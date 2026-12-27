@@ -51,12 +51,26 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
 
     public ProcessedText? RecoveryText { get; private set; }
 
+    private DeliveryResult NothingWritten(TextDeliveryRequest request)
+    {
+        RecoveryText = null;
+        return new DeliveryResult(request.Text.SessionId, Delivered: true, ClipboardFallback: false, NothingToWrite: true);
+    }
+
     public async Task<DeliveryResult> DeliverAsync(
         TextDeliveryRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (string.IsNullOrWhiteSpace(request.Text.Text))
+        // A take that is only "new line" is written into the box; a copy of a bare break would only replace
+        // what the person had copied (#770).
+        if (request.Options.CopyInsteadOfPaste &&
+            string.IsNullOrWhiteSpace(request.Text.Text) && !EdgeLineBreaks.IsNothing(request.Text.Text))
+        {
+            return NothingWritten(request);
+        }
+
+        if (EdgeLineBreaks.IsNothing(request.Text.Text))
         {
             return new DeliveryResult(
                 request.Text.SessionId,
@@ -112,13 +126,20 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
         if (request.Options.RemoteDesktopPasteMode == RemoteDesktopPasteMode.Off &&
             RemoteDesktopTargetCatalog.IsRemoteDesktopProcess(request.Target.ProcessName))
         {
+            // What is pasted there by hand may run in a remote terminal.
+            var remoteText = request.Text with { Text = EdgeLineBreaks.Keep(request.Text.Text, TextEdges.None) };
+            if (EdgeLineBreaks.IsNothing(remoteText.Text))
+            {
+                return NothingWritten(request);
+            }
+
             TextCommitResult remoteCopied;
             try
             {
                 remoteCopied = await _targetAdapter.CommitAsync(
                     new TextCommitRequest(
-                        request.Text,
-                        request.Text,
+                        remoteText,
+                        remoteText,
                         request.Target,
                         ExpectedContext: null,
                         TextTargetKind.Unknown,
@@ -169,6 +190,17 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
         // alone and puts the text on the clipboard - the same road every refused paste takes. (Copy-
         // only, the person's own choice, took its own early branch above; it does not come through here.)
         var forcedRefusal = RefusalFor(capture);
+        // EDGE BREAKS ONLY WHERE THE BOX TAKES THEM (#770). In a terminal a break runs the line, a one-line box
+        // can drop the whole take for a break at its start, and a box that was not read gets none.
+        var words = request.Text with
+        {
+            Text = EdgeLineBreaks.Keep(request.Text.Text, capture.Context?.KeptEdgeBreaks ?? TextEdges.None),
+        };
+        if (EdgeLineBreaks.IsNothing(words.Text) ||
+            (string.IsNullOrWhiteSpace(words.Text) && forcedRefusal != TextDeliveryRefusalReason.None))
+        {
+            return NothingWritten(request);
+        }
         var repairContext = capture.Status == TargetContextStatus.Available && !request.SnippetExpanded
             ? capture.Context
             : null;
@@ -216,7 +248,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
         // capture still runs: its refusals (a protected field, an elevated or changed window) and the
         // target facts the commit routes on are about WHERE the words go, not what they say.
         var repair = CursorInsertionRepair.Apply(
-            request.Text,
+            words,
             repairContext,
             resolution.Language,
             request.ProtectedWords,
@@ -262,6 +294,12 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                 repair.LowercasedFirst,
                 repair.CaseDecision,
                 repair.CandidateDeletesDictatedText);
+        }
+
+        // Only line breaks, refused late: nothing was written and nothing is on the clipboard (#770).
+        if (string.IsNullOrWhiteSpace(words.Text) && !commit.Delivered && !commit.ClipboardFallback)
+        {
+            return NothingWritten(request);
         }
 
         if (commit.Delivered || commit.ClipboardFallback)

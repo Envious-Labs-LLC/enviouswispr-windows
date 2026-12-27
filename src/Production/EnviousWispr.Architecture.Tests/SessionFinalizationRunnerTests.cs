@@ -4,6 +4,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
@@ -51,6 +52,45 @@ public sealed class SessionFinalizationRunnerTests
         Assert.False(world.Persistence.HasPendingRecovery);
         var entry = Assert.Single(world.History.Added);
         Assert.True(entry.WasDelivered);
+    }
+
+    [Fact]
+    public async Task NewLineAloneIsDeliveredAndKeptNowhere()
+    {
+        var world = await World.RecordingFinishedAsync("new line");
+
+        var report = await world.RunAsync();
+
+        Assert.Equal(FinalizationOutcome.Delivered, report.Outcome);
+        Assert.Equal("\n", Assert.Single(world.Delivery.Requests).Text.Text);
+        Assert.Empty(world.History.Added);
+        Assert.False(world.Persistence.HasPendingRecovery);
+    }
+
+    [Fact]
+    public async Task NewLineAloneWhereNoBreakGoesEndsLikeATakeWithNoWords()
+    {
+        var world = await World.RecordingFinishedAsync("new line");
+        world.Delivery.Answer = (id, _) => new DeliveryResult(id, Delivered: true, ClipboardFallback: false, NothingToWrite: true);
+
+        var report = await world.RunAsync();
+
+        Assert.Equal(FinalizationOutcome.Held, report.Outcome);
+        Assert.DoesNotContain("ReportDelivery", world.Trace);
+        Assert.Empty(world.History.Added);
+    }
+
+    /// <summary>A box need not show an edge break as it was sent, so the watcher looks for the words (#770).</summary>
+    [Fact]
+    public async Task ACorrectionIsStillWatchedForATakeThatEndsWithABreak()
+    {
+        var world = await World.RecordingFinishedAsync("hello saurab new line");
+
+        await world.RunAsync();
+
+        var watched = Assert.IsType<PasteCompletedEvent>(world.Effects.Completed).PastedText;
+        Assert.True(PastedRegionTracker.TryCaptureTarget(
+            "hello saurab\r\n", watched, processId: 1, windowHandle: 2, processName: "app", out _, out _));
     }
 
     /// <summary>
@@ -650,6 +690,10 @@ public sealed class SessionFinalizationRunnerTests
         public ITextDelivery? DeliveryRoute { get; set; }
 
         public ITextDelivery? Delivery => DeliveryRoute;
+
+        public PasteCompletedEvent? Completed { get; private set; }
+
+        public void NotifyPasteCompleted(PasteCompletedEvent paste) => Completed = paste;
 
         public Func<FinalizationOptions> Options { get; set; } =
             () => new FinalizationOptions([], new DeterministicTextOptions(true, true, true, true), SnippetVocabulary.Empty, null);

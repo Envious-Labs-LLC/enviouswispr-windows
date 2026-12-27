@@ -71,6 +71,29 @@ public static class WindowsPastePolicy
         "conemu64",
     };
 
+    // Programs whose terminal looks like any other box from outside, and spreadsheets, where a break moves cells.
+    private static readonly HashSet<string> NoEdgeBreakProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "idea64",
+        "pycharm64",
+        "webstorm64",
+        "rider64",
+        "clion64",
+        "goland64",
+        "datagrip64",
+        "studio64",
+        "phpstorm64",
+        "rubymine64",
+        "rustrover64",
+        "dataspell64",
+        "devenv",
+        "excel",
+    };
+
+    /// <summary>Whether a line break at an end of a take is kept out of this program whatever its box (#770).</summary>
+    public static bool TakesNoEdgeBreak(string? processName) =>
+        NoEdgeBreakProcesses.Contains(NormalizeProcessName(processName));
+
     private static readonly HashSet<string> BrowserProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
         "chrome",

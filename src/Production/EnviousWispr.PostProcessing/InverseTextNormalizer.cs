@@ -496,7 +496,8 @@ public static partial class InverseTextNormalizer
             match => $"{match.Groups[1].Value}-{match.Groups[2].Value}",
             ignoreCase: false);
         working = Replace(working, @"[ \t]+", _ => " ", ignoreCase: false);
-        return working.Trim();
+        // Spaces only: a line break at an end is what "new line" said there wrote. Ref: #770.
+        return working.Trim(' ', '\t');
     }
 
     internal static long? WordsToInteger(IEnumerable<string> source)
@@ -1386,15 +1387,19 @@ public static partial class InverseTextNormalizer
 
             // A spoken break after a finished sentence takes the engine's own mark after it, so
             // "there. New line. World" does not end in two full stops. Ref: macOS #3041, #4149.
+            // At the start of a take there is no sentence before it, and the mark is as stray there. Ref: #770.
             const string AfterSentenceEnd =
-                @"(?:(?<=[.!?\u2026][\u201d\u2019""')\]}\u00bb]{0,3})[ \t]+|(?<=[.!?\u2026][\u201d\u2019""')\]}\u00bb]{0,3}[\r\n]))";
+                @"(?:^[ \t]*|(?<=[.!?\u2026][\u201d\u2019""')\]}\u00bb]{0,3})[ \t]+|(?<=[.!?\u2026][\u201d\u2019""')\]}\u00bb]{0,3}[\r\n]))";
+            // Nothing follows a break that ends the take, so the engine's mark after it goes too: left, the
+            // spacing before punctuation below would join it to the word and remove the break. Ref: #770.
+            const string LastMark = @"(?:[.,](?=[ \t]*$))?";
             var replacements = new List<(string Pattern, string Value)>(11)
             {
                 (AfterSentenceEnd + @"new paragraph\b[.,]?[ \t]*", "\n\n"),
                 (AfterSentenceEnd + @"new line\b[.,]?[ \t]*", "\n"),
                 // The spaces beside the words go with them, so no line starts or ends with one. Ref: macOS #4149.
-                (@"[ \t]*\bnew paragraph\b[ \t]*", "\n\n"),
-                (@"[ \t]*\bnew line\b[ \t]*", "\n"),
+                (@"[ \t]*\bnew paragraph\b" + LastMark + @"[ \t]*", "\n\n"),
+                (@"[ \t]*\bnew line\b" + LastMark + @"[ \t]*", "\n"),
                 (@"\s+comma\b", ","),
             };
             if (englishPeriodWord)

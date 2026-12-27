@@ -91,6 +91,8 @@ internal static partial class WindowsClipboardPaste
         TextDeliveryRefusalReason refusalReason,
         CancellationToken cancellationToken,
         ClipboardBoardOwnership? boardOwnership = null) =>
+        // Nothing to hold on the clipboard: a bare line break would only replace a copy (#770).
+        IsBare(text) ? Task.FromResult(NotCopied(refusalReason)) :
         CopyWithTakeoverAsync(
             ClipboardBoardOwnershipOrShared(boardOwnership),
             () => TrySetClipboardText(text)
@@ -124,6 +126,7 @@ internal static partial class WindowsClipboardPaste
         uint noted,
         ClipboardBoardOwnership boardOwnership,
         CancellationToken cancellationToken) =>
+        IsBare(text) ? Task.FromResult(NotCopied(refusalReason)) :
         CopyWithTakeoverAsync(
             boardOwnership,
             () =>
@@ -139,6 +142,12 @@ internal static partial class WindowsClipboardPaste
                     PasteStopped: write.LeftSomebodyElses);
             },
             cancellationToken);
+
+    // Only line breaks. A null payload is left to the clipboard write, which refuses it.
+    private static bool IsBare(string text) => text?.Trim().Length == 0;
+
+    private static TextCommitResult NotCopied(TextDeliveryRefusalReason refusalReason) =>
+        new(TextDeliveryRoute.None, Delivered: false, ClipboardFallback: false, ClipboardRestored: false, refusalReason);
 
     private static ClipboardBoardOwnership ClipboardBoardOwnershipOrShared(ClipboardBoardOwnership? boardOwnership) =>
         boardOwnership ?? ClipboardBoardOwnership.Shared;
@@ -716,7 +725,9 @@ internal static partial class WindowsClipboardPaste
         // A COPY MADE WHILE THE PASTE WAITED FOR KEYS (#499) is put back if the paste is then refused.
         var theirCopy = noted != 0 && GetClipboardSequenceNumber() != noted;
         // A CLIPBOARD THAT CANNOT BE COPIED DOES NOT STOP THE WORDS (#646), but a copy made while the paste waited does.
-        if (BorrowClipboard(handle, text, writeText, restoreClipboard || theirCopy, !theirCopy, cancellationToken) is not var (snapshot, insertion))
+        // A bare line break goes only over a clipboard that can be given back (#770).
+        var bare = IsBare(fallbackText);
+        if (BorrowClipboard(handle, text, writeText, restoreClipboard || theirCopy || bare, !theirCopy && !bare, cancellationToken) is not var (snapshot, insertion))
         {
             return new DeferredPasteDispatch(
                 new TextCommitResult(
@@ -790,7 +801,7 @@ internal static partial class WindowsClipboardPaste
 
         if (refusal != TextDeliveryRefusalReason.None)
         {
-            if (theirCopy)
+            if (theirCopy || bare)
             {
                 return KeepTheirCopy(refusal);
             }
@@ -881,7 +892,7 @@ internal static partial class WindowsClipboardPaste
                 return Stopped();
             }
 
-            if (theirCopy)
+            if (theirCopy || bare)
             {
                 return KeepTheirCopy(TextDeliveryRefusalReason.InputBlocked, pasteKeys);
             }

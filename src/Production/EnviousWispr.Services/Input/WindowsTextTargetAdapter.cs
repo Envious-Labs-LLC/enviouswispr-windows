@@ -275,14 +275,16 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var keystroke = isRemoteDesktopSend
             ? PasteKeystrokeKind.CtrlV
             : ResolveCommitKeystroke(currentContext, commitRule);
-        var restoreClipboard = !isRemoteDesktopSend && request.Options.RestoreClipboardAfterPaste;
+        // A bare line break never takes the place of what the person had copied (#770).
+        var restoreClipboard = !isRemoteDesktopSend &&
+            (request.Options.RestoreClipboardAfterPaste || string.IsNullOrWhiteSpace(request.FallbackText.Text));
         var settleFloor = TimeSpan.FromMilliseconds(commitRule.MinimumPasteSettleMilliseconds);
         var settleDelay = _revealPatience.GetSettleDelay(processName, settleFloor);
         var dispatchToken = _revealPatience.RecordDispatch(processName);
         Stopwatch? dispatchedWatch = null;
 
         var dispatch = await WindowsClipboardPaste.PasteDeferredRestoreAsync(
-            request.Text.Text,
+            WindowsTextDeliveryPolicy.PasteText(request.Text.Text, focus?.ClassName ?? currentContext.ElementClassName),
             request.FallbackText.Text,
             restoreClipboard,
             keystroke,
@@ -1269,6 +1271,14 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var rule = evaluation.Rule!;
         var targetKind = rule.TargetKind;
         var noRead = evaluation.WindowFallbackOnly || !focus.IsEnabled || !focus.IsKeyboardFocusable;
+        // A box that was not read gets no edge break (#770).
+        var keptEdgeBreaks = noRead
+            ? TextEdges.None
+            : WindowsTextDeliveryPolicy.KeptEdgeBreaks(
+                targetKind,
+                ResolveFocusProcessName(target, focus.ProcessId),
+                focus,
+                WindowsTargetWindowNative.IsMultilineBox(focus.NativeWindowHandle));
         var outOfTime = !noRead && !budget.TryAdmit();
         if (noRead || outOfTime)
         {
@@ -1281,6 +1291,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                         IsControlEdit = focus.IsControlEdit,
                         TakesNoText = focus.TakesNoText,
                         TextUnread = outOfTime,
+                        KeptEdgeBreaks = keptEdgeBreaks,
                     }),
                 focus);
         }
@@ -1292,7 +1303,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         if (textPattern is null)
         {
             string? baselineValue = null;
-            if (budget.TryAdmit())
+            var valueAsked = budget.TryAdmit();
+            if (valueAsked)
             {
                 var maxBaseline = options.ContextWindowCharacters * 2;
                 baselineValue = Automation(() =>
@@ -1312,6 +1324,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                         ElementClassName = focus.ClassName,
                         IsControlEdit = focus.IsControlEdit,
                         TakesNoText = focus.TakesNoText,
+                        KeptEdgeBreaks = WindowsTextDeliveryPolicy.KeptWithoutText(
+                            keptEdgeBreaks, valueAsked, baselineValue, focus.IsControlEdit),
                     }),
                 focus);
         }
@@ -1405,6 +1419,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     {
                         ElementClassName = focus.ClassName,
                         IsControlEdit = focus.IsControlEdit,
+                        KeptEdgeBreaks = keptEdgeBreaks,
                     }),
                 focus);
         }
@@ -1437,7 +1452,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     IsScreenDerived: false,
                     IsUrlBarField: urlBar,
                     ElementClassName: focus.ClassName,
-                    IsControlEdit: focus.IsControlEdit)),
+                    IsControlEdit: focus.IsControlEdit,
+                    KeptEdgeBreaks: keptEdgeBreaks)),
             focus);
     }
 
@@ -1468,7 +1484,10 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     controlType == ControlType.Edit,
                     cached.ClassName ?? string.Empty,
                     controlType == ControlType.Document,
-                    TakesNoText(element, controlType));
+                    TakesNoText(element, controlType),
+                    cached.Name ?? string.Empty,
+                    cached.FrameworkId ?? string.Empty,
+                    cached.NativeWindowHandle);
             });
 
     // A focused entry of these kinds takes no typing unless it says it holds text or a value (#713). An editor
@@ -1516,7 +1535,10 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         bool IsControlEdit,
         string ClassName,
         bool IsControlDocument = false,
-        bool TakesNoText = false);
+        bool TakesNoText = false,
+        string Name = "",
+        string FrameworkId = "",
+        int NativeWindowHandle = 0);
 
     /// <summary>The text around the caret, as the text pattern reports it.</summary>
     private sealed record CaretText(

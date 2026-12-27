@@ -379,7 +379,8 @@ public static partial class PolishOutputGuard
             return Refuse(PolishOutputVerdict.RefusedLanguageDrift, input);
         }
 
-        return new PolishOutputReview(PolishOutputVerdict.Accepted, wrote);
+        // Providers trim their answers, so a break said at an end of the take is put back. Ref: #770.
+        return new PolishOutputReview(PolishOutputVerdict.Accepted, EdgeLineBreaks.Restore(input, wrote));
     }
 
     internal static bool LooksLikeQuestion(string text, bool inferFromOpening = true) =>

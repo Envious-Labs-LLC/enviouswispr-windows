@@ -290,6 +290,52 @@ internal static partial class WindowsTextDeliveryPolicy
         _ => TextDeliveryRefusalReason.None,
     };
 
+    /// <summary>
+    /// The ends of a take where a line break may be written into the focused box (#770). Not where it would run a
+    /// command: a terminal, one inside another program's window (known by its box), or a program that shows no sign
+    /// of its terminal. Not in a spreadsheet, where it moves cells. Not in a classic edit box, which shows no lone
+    /// break (and a one-line one can drop the take), nor in a one-line rich box. A WPF or WinUI text box does not
+    /// say whether it takes lines: a one-line one drops the whole take for a break at the start, and only that one.
+    /// </summary>
+    internal static TextEdges KeptEdgeBreaks(
+        TextTargetKind targetKind,
+        string? processName,
+        WindowsTextTargetAdapter.FocusedElementFacts focus,
+        bool? multilineBox)
+    {
+        ArgumentNullException.ThrowIfNull(focus);
+        if (targetKind is TextTargetKind.Terminal or TextTargetKind.Game ||
+            WindowsPastePolicy.TakesNoEdgeBreak(processName) ||
+            focus.ClassName.Contains("xterm-helper-textarea", StringComparison.Ordinal) ||
+            string.Equals(focus.Name, "Terminal input", StringComparison.Ordinal) ||
+            IsClassicEditClass(focus.ClassName) ||
+            focus.ClassName.Contains("RichEdit", StringComparison.OrdinalIgnoreCase) && multilineBox != true)
+        {
+            return TextEdges.None;
+        }
+
+        return focus.IsControlEdit && focus.FrameworkId is "WPF" or "XAML" ? TextEdges.End : TextEdges.Both;
+    }
+
+    /// <summary>
+    /// For a box with no text pattern. One that was asked for its value, gave none and is no edit box shows us no
+    /// text at all, as a hand-drawn terminal does: it gets no edge break (#770).
+    /// </summary>
+    internal static TextEdges KeptWithoutText(TextEdges kept, bool valueAsked, string? value, bool isControlEdit) =>
+        valueAsked && value is null && !isControlEdit ? TextEdges.None : kept;
+
+    /// <summary>
+    /// The text as a paste carries it. The system's rich edit boxes drop one line break at the end of a paste, so one
+    /// more goes with it. Measured on hidden boxes; Notepad's own box keeps every break (#770).
+    /// </summary>
+    internal static string PasteText(string text, string? className) =>
+        text.EndsWith('\n') && className is not null &&
+        (className.Contains("RICHEDIT50W", StringComparison.OrdinalIgnoreCase) ||
+            className.Contains("RichEdit20W", StringComparison.OrdinalIgnoreCase) &&
+                !className.Contains("RichEdit20WPT", StringComparison.OrdinalIgnoreCase)) // the mail program's, unmeasured
+            ? text + "\n"
+            : text;
+
     /// <summary>The Win32 edit box itself or its Windows Forms form. Nothing else is assumed to answer its messages.</summary>
     internal static bool IsClassicEditClass(string? className) =>
         string.Equals(className, "Edit", StringComparison.OrdinalIgnoreCase) ||

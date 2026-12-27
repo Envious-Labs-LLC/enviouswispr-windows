@@ -29,6 +29,55 @@ public sealed class ContextAwareTextDeliveryTests
     }
 
     /// <summary>
+    /// A break at an end of a take is committed only where the box takes one (#770). A terminal's box takes none,
+    /// so "git status" is typed there and nothing runs.
+    /// </summary>
+    [Theory]
+    [InlineData("git status\n", TextEdges.None, "git status ")]
+    [InlineData("\nthanks", TextEdges.End, "thanks ")]
+    [InlineData("thanks\n", TextEdges.End, "thanks\n")]
+    [InlineData("\n", TextEdges.Both, "\n")]
+    public async Task ABreakAtAnEndIsCommittedOnlyWhereTheBoxTakesIt(string take, TextEdges kept, string committed)
+    {
+        var context = AvailableContext(left: "", right: "");
+        var adapter = new FakeTargetAdapter(context with { Context = context.Context! with { KeptEdgeBreaks = kept } });
+
+        await new ContextAwareTextDelivery(adapter).DeliverAsync(Request(take));
+
+        Assert.Equal(committed, adapter.LastCommit?.Text.Text);
+        Assert.Equal(committed, adapter.LastCommit?.FallbackText.Text);
+    }
+
+    /// <summary>"New line" alone, where no break goes: nothing is pasted and nothing replaces the clipboard.</summary>
+    [Fact]
+    public async Task ATakeThatIsOnlyABreakDoesNothingWhereTheBoxTakesNone()
+    {
+        var adapter = new FakeTargetAdapter(AvailableContext(left: "git status", right: ""));
+
+        var result = await new ContextAwareTextDelivery(adapter).DeliverAsync(Request("\n"));
+
+        Assert.True(result.NothingToWrite);
+        Assert.Null(adapter.LastCommit);
+        Assert.Null(adapter.LastCopied);
+    }
+
+    /// <summary>A break-only take refused after the field was read ends quietly: no notice, nothing to recover.</summary>
+    [Fact]
+    public async Task ATakeThatIsOnlyABreakAndIsRefusedLateEndsQuietly()
+    {
+        var context = AvailableContext(left: "", right: "");
+        var adapter = new FakeTargetAdapter(
+            context with { Context = context.Context! with { KeptEdgeBreaks = TextEdges.Both } },
+            new TextCommitResult(TextDeliveryRoute.None, false, false, false, TextDeliveryRefusalReason.TargetChanged));
+        var delivery = new ContextAwareTextDelivery(adapter);
+
+        var result = await delivery.DeliverAsync(Request("\n"));
+
+        Assert.True(result.NothingToWrite);
+        Assert.Null(delivery.RecoveryText);
+    }
+
+    /// <summary>
     /// A TAKE THAT EXPANDED A SNIPPET IS NOT REPAIRED: the words are committed as the fallback payload,
     /// with no seam space added before them and nothing re-cased, while the target is still read and
     /// handed to the commit, which routes on it. The twin above, with the same caret, is repaired.
