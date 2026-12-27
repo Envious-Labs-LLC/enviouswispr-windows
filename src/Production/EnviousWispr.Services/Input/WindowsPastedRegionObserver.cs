@@ -253,7 +253,7 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                 _tracker = tracker;
             }
 
-            var looked = false;
+            int[]? emptyBox = null;
             while (IsCurrent(gen, token) && !tracker.HasEnded)
             {
                 await Task.Delay(PastedRegionTiming.PollMs, token).ConfigureAwait(false);
@@ -262,15 +262,7 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                     return;
                 }
 
-                var snapshot = ReadLiveSnapshot(target, capturedRuntimeId, capturedBox, capturedTitle, out var looksSent);
-                // Asked twice, one poll apart: opening another chat swaps the box a moment before the window's title
-                // changes, so one look can take it for a send (#758).
-                if (looksSent && looked)
-                {
-                    snapshot = snapshot with { ElementAlive = false };
-                }
-
-                looked = looksSent;
+                var snapshot = ReadLiveSnapshot(target, capturedRuntimeId, capturedBox, capturedTitle, ref emptyBox);
                 IReadOnlyList<PastedRegionEvent> events;
                 lock (_sync)
                 {
@@ -419,9 +411,8 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
         int[]? capturedRuntimeId,
         AutomationElement? capturedBox,
         string? capturedTitle,
-        out bool looksSent)
+        ref int[]? emptyBox)
     {
-        looksSent = false;
         if (!IsWindow(target.Value))
         {
             return new PastedRegionTracker.ReadSnapshot(false, null, null, false, false, ElementAlive: false);
@@ -476,16 +467,23 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                 {
                     // A sent chat message often leaves a new, empty box and no old one: the watched box is destroyed,
                     // not merely left, so a correction typed just before counts in full (#758).
+                    // Asked at two looks, one poll apart: opening another chat swaps the box a moment before the window's
+                    // title changes, so one look can take it for a send. The box has to be empty at the first look only,
+                    // because the next message may be started before the second.
+                    var seenBefore = emptyBox is not null && focusedRuntimeId is not null &&
+                        emptyBox.AsSpan().SequenceEqual(focusedRuntimeId);
                     var isTextBox = isSameElementFocus && current.ControlType == ControlType.Edit;
-                    looksSent = isTextBox && PastedRegionTracker.IsReplacedByEmptyBox(
+                    var replaced = isTextBox && PastedRegionTracker.IsReplacedByEmptyBox(
                         IsGone(capturedBox),
                         capturedTitle,
                         WindowTitle(target),
-                        ReadTextAndCaret(focused).Text,
+                        seenBefore ? string.Empty : ReadTextAndCaret(focused).Text,
                         current.Name,
                         current.HelpText);
+                    emptyBox = replaced ? focusedRuntimeId : null;
                     return new PastedRegionTracker.ReadSnapshot(
-                        false, null, null, SameApplicationFocus: true, SameElementFocus: false, ElementAlive: true);
+                        false, null, null, SameApplicationFocus: true, SameElementFocus: false,
+                        ElementAlive: !(replaced && seenBefore));
                 }
             }
         }
