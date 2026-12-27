@@ -118,7 +118,10 @@ public static partial class InverseTextNormalizer
     /// <summary>Whether <paramref name="spelling"/>, whole, is <paramref name="address"/> in a form this file reads.</summary>
     internal static bool CanReadLostSign(string spelling, string address) =>
         IsWhole(spelling, SignGonePattern(address)) ||
-        (IsWhole(spelling, LostAtPattern) &&
+        // A dot or hyphen is read only where the sign was: a spelling that differs elsewhere is not rewritten here.
+        ((spelling.Equals(address.Replace('@', '.'), StringComparison.OrdinalIgnoreCase) ||
+          spelling.Equals(address.Replace('@', '-'), StringComparison.OrdinalIgnoreCase)) &&
+         IsWhole(spelling, LostAtPattern) &&
          !LongAtWords.Any(word => spelling.Contains(word, StringComparison.OrdinalIgnoreCase)));
 
     private static bool IsWhole(string spelling, string pattern) =>
@@ -135,12 +138,16 @@ public static partial class InverseTextNormalizer
             @"(?![\p{L}\p{M}\p{N}_@-]|\.[\p{L}\p{N}])";
     }
 
+    private static string LettersOf(string value) => string.Concat(value.Where(char.IsLetterOrDigit));
+
     private static string WriteSignGoneAddresses(string input, bool english, IReadOnlySet<string> saved)
     {
+        var written = saved.Count > 0 ? LettersOf(input) : string.Empty;
         foreach (var address in saved)
         {
+            // Only an address whose letters are here gets a pattern: a large Dictionary must not build thousands.
             var text = input;
-            if (!text.Contains(address[(address.IndexOf('@') + 1)..], StringComparison.OrdinalIgnoreCase))
+            if (!written.Contains(LettersOf(address), StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -148,10 +155,14 @@ public static partial class InverseTextNormalizer
             input = Compiled(SignGonePattern(address), ignoreCase: true).Replace(text, match =>
             {
                 var end = match.Index + match.Length;
-                var isCued = english ? AddressCueStands(text, match.Index) : EmailCueStands(text, match.Index, end);
+                var isCued = english
+                    ? AddressCueStands(text, match.Index) && !FollowsWebsiteWord(text, match.Index)
+                    : EmailCueStands(text, match.Index, end);
+                var letters = LettersOf(match.Value);
                 // Two saved addresses that both fit say nothing about which was meant.
                 return isCued && !RefusesAroundHost(match.Value, text, end) &&
-                    saved.Count(other => IsWhole(match.Value, SignGonePattern(other))) == 1
+                    saved.Count(other => letters.Equals(LettersOf(other), StringComparison.OrdinalIgnoreCase) &&
+                        IsWhole(match.Value, SignGonePattern(other))) == 1
                         ? address
                         : match.Value;
             });
@@ -159,6 +170,11 @@ public static partial class InverseTextNormalizer
 
         return input;
     }
+
+    // "The website address is ..." names a website. The other languages' cue reads this itself.
+    private static bool FollowsWebsiteWord(string text, int start) =>
+        Compiled(WebsiteWordPattern + @"(?:\s+address)?(?:\s+is)?\s*[:,-]?\s*\z", ignoreCase: true)
+            .IsMatch(text[Math.Max(0, start - 40)..start]);
 
     private static string? ReadLostSign(
         string text, Match match, bool english, bool german, Lazy<HashSet<string>?> words, IReadOnlySet<string> saved)

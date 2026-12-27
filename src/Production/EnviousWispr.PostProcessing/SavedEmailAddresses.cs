@@ -61,6 +61,7 @@ public static class SavedEmailAddresses
     /// </summary>
     internal static bool IsMarkRepair(string original, string replacement) =>
         !replacement.Any(char.IsWhiteSpace) && replacement.Contains('@') && Parse(replacement) is { } address &&
+        !replacement.Contains("..", StringComparison.Ordinal) && !replacement.Contains(".@", StringComparison.Ordinal) &&
         InverseTextNormalizer.IsWebEnding(address[(address.LastIndexOf('.') + 1)..]) &&
         !string.Equals(original, replacement, StringComparison.OrdinalIgnoreCase) &&
         EditAlignment.LettersAndDigitsFolded(original) == EditAlignment.LettersAndDigitsFolded(replacement) &&
@@ -76,6 +77,18 @@ public static class SavedEmailAddresses
         !spelling.Contains('@') && canonical.Contains('@') && Parse(canonical) is { } address &&
         EditAlignment.LettersAndDigitsFolded(spelling) == EditAlignment.LettersAndDigitsFolded(address) &&
         InverseTextNormalizer.CanReadLostSign(spelling, address);
+
+    /// <summary>
+    /// Whether these characters are a whole address and not part of a longer one: "johnsmith@example.com" inside
+    /// "big.johnsmith@example.com" or "johnsmith@example.com.au" is somebody else's. Ref: #748.
+    /// </summary>
+    internal static bool StandsAlone(string text, int start, int length)
+    {
+        var end = start + length;
+        return (start == 0 || !(char.IsLetterOrDigit(text[start - 1]) || "._-+%@".Contains(text[start - 1]))) &&
+            (end == text.Length || !(char.IsLetterOrDigit(text[end]) || "_-@".Contains(text[end]) ||
+                (text[end] == '.' && end + 1 < text.Length && char.IsLetterOrDigit(text[end + 1]))));
+    }
 
     /// <summary>
     /// The one saved address at <paramref name="host"/> with the same letters as <paramref name="mailbox"/> in the

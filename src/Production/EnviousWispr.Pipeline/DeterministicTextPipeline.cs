@@ -774,9 +774,11 @@ public sealed class DeterministicTextPipeline
                 spokenPunctuation: spokenPunctuation && !hasEnglishStartWord,
                 spokenSymbols: true,
                 englishPeriodWord: context.Options.EnglishPeriodWordEnabled,
-                // A saved address counts only while the Dictionary is on.
+                // A saved address counts only while the Dictionary is on, a learned one only while learned words apply.
                 savedAddresses: context.Options.WordCorrectionEnabled
-                    ? SavedEmailAddresses.FromWords(context.CustomWords)
+                    ? SavedEmailAddresses.FromWords(context.Options.FixLearnedWordsEnabled
+                        ? context.CustomWords
+                        : context.CustomWords.Where(static word => !word.IsPureAutoLearned))
                     : null);
             var text = execution.Text;
             var spokenFinalFullStop = execution.SpokenFinalFullStop;

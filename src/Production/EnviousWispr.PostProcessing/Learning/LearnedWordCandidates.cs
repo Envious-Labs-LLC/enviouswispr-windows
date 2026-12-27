@@ -155,8 +155,8 @@ public static class LearnedWordCandidates
 
                 var surface = CustomWordCorrector.CollapseSpaces(misspelling);
                 // An address with its sign lost is the address pass's to read: it can tell a website apart. Ref: #748.
-                if (string.IsNullOrEmpty(surface) || SavedEmailAddresses.IsReadByAddressPass(surface, word.Canonical) ||
-                    !ContainsAllSurfaceTokens(text, surface))
+                if (string.IsNullOrEmpty(surface) || !ContainsAllSurfaceTokens(text, surface) ||
+                    SavedEmailAddresses.IsReadByAddressPass(surface, word.Canonical))
                 {
                     continue;
                 }
@@ -180,6 +180,7 @@ public static class LearnedWordCandidates
                     {
                         if (match.Length > 0 &&
                             IsWholeWord(text, match.Index, match.Length, allowPossessive) &&
+                            (!surface.Contains('@') || SavedEmailAddresses.StandsAlone(text, match.Index, match.Length)) &&
                             !string.Equals(match.Value, word.Canonical, StringComparison.Ordinal) &&
                             !OverlapsSpan(match.Index, match.Length, hardSwapSpans) &&
                             !OverlapsSpan(match.Index, match.Length, settled))

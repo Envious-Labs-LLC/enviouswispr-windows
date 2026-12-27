@@ -471,9 +471,10 @@ public sealed class ObservedCorrectionWatcher
                     if (SavedEmailAddresses.IsMarkRepair(item.Run.CoreOriginal, item.Run.CoreReplacement))
                     {
                         _watch.SentPairKeys.Add(item.PairKey);
-                        if (target is LearnTargetState.ExistingWord)
+                        if (target is LearnTargetState.ExistingWord &&
+                            SavedEmailAddresses.IsReadByAddressPass(item.Run.CoreOriginal, item.Run.CoreReplacement))
                         {
-                            // The address is in the Dictionary already, and the address pass reads it from there.
+                            // Saved already, and the address pass writes this form from the saved address itself.
                         }
                         else if (evidence == SettleEvidence.Strong)
                         {

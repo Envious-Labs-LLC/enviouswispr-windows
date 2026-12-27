@@ -1644,7 +1644,9 @@ public static partial class CustomWordCorrector
             {
                 var isLearnedAlias = entry.HasCheckerAliases &&
                     (learnedAliases is not null ? learnedAliases.Contains(alias) : entry.IsPureAutoLearned);
-                if (excludeLearnedAliases && isLearnedAlias)
+                // A lost-sign form also reads as a website: only the address pass may rewrite it, never a plain swap.
+                if (isLearnedAlias &&
+                    (excludeLearnedAliases || SavedEmailAddresses.IsReadByAddressPass(alias, entry.Replacement)))
                 {
                     continue;
                 }
@@ -2095,7 +2097,8 @@ public static partial class CustomWordCorrector
                 {
                     var isLearnedAlias = entry.HasCheckerAliases &&
                         (learnedAliases is not null ? learnedAliases.Contains(alias) : entry.IsPureAutoLearned);
-                    if (excludeLearnedAliases && isLearnedAlias)
+                    if (isLearnedAlias &&
+                        (excludeLearnedAliases || SavedEmailAddresses.IsReadByAddressPass(alias, entry.Replacement)))
                     {
                         continue;
                     }
