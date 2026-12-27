@@ -189,7 +189,8 @@ public static partial class InverseTextNormalizer
             return null;
         }
 
-        return (sign, runStart, "+");
+        // The edit reaches the end of the number, so a following number knows these digits were one.
+        return (sign, run.End, "+" + text[runStart..run.End]);
     }
 
     // Nothing but punctuation follows: a number dictated alone into a field needs no calling word.
