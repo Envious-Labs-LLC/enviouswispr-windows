@@ -373,6 +373,27 @@ public sealed class LiveMemoryBudgetTests
         Assert.Contains("AppWindow.Changed += OnMainAppWindowChanged", windowCode, StringComparison.Ordinal);
         Assert.Contains("UpdateEgOneMemoryTimer(", navigationCode, StringComparison.Ordinal);
         Assert.Contains("QueryEgOneServerActivities", appPolishCode, StringComparison.Ordinal);
+        Assert.Contains("loadedModelId: loadedModelId", aiPolishCode, StringComparison.Ordinal);
+    }
+
+    // #756: the loaded size leaves before the next one loads. 16 GiB PC; "other" is what everything else holds.
+    [Theory]
+    [InlineData("eg-1", "eg-1-mini", 11, 79, EgOneMemoryWarning.None)]
+    [InlineData("eg-1-mini", "eg-1", 10, 84, EgOneMemoryWarning.None)]
+    [InlineData("eg-1-mini", "eg-1", 12, 96, EgOneMemoryWarning.WontFitNow)]
+    [InlineData(null, "eg-1-mini", 12, 85, EgOneMemoryWarning.None)]
+    [InlineData(null, "eg-1", 12, 96, EgOneMemoryWarning.WontFitNow)]
+    public void ASizeThatIsNotRunningIsCountedWithoutTheLoadedOne(
+        string? loaded, string asked, int otherGiB, int percent, EgOneMemoryWarning warning)
+    {
+        var gib = EgOneMemoryFacts.BytesPerGiB;
+        var used = ((ulong)otherGiB * gib) + (loaded is null ? 0UL : (ulong)EgOneMemoryFacts.PeakMemoryBytes(loaded));
+
+        var card = EnginePolishPresentation.DescribeEgOneCard(
+            asked, asked, null, EgOneModelState.Unknown(asked), false, true, 16UL * gib, used, loadedModelId: loaded);
+
+        Assert.Equal(percent, card.Memory!.ProjectedPercent);
+        Assert.Equal(warning, card.Memory.Warning);
     }
 
     [Fact]

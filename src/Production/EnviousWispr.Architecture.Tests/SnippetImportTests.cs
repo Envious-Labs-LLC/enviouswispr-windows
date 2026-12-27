@@ -415,6 +415,15 @@ public sealed class SnippetImportTests
         Assert.Equal(SnippetImportCommitKind.NothingApproved, result.Value.Kind);
         Assert.Equal(0, store.Saves);
         Assert.Equal("You skipped everything, so nothing was changed.", SnippetImportCopy.NothingApproved);
+
+        // #756: nothing was skipped when every trigger is already there; one row left to tick is a choice.
+        SnippetEntry[] mine = [new("sign off", "Kind regards")];
+        Assert.Equal(
+            "You already have a snippet for each of these triggers, so nothing was changed.",
+            SnippetImportCopy.NothingAdded(SnippetImportReview.BuildRows([new("sign off", "Cheers")], mine)));
+        Assert.Equal(
+            SnippetImportCopy.NothingApproved,
+            SnippetImportCopy.NothingAdded(SnippetImportReview.BuildRows([new("sign off", "Cheers"), new("my address", "1 Main Street")], mine)));
     }
 
     [Fact]

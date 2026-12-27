@@ -95,8 +95,8 @@ public static class WhatsNewPresentation
                 new(
                     "single-drop-explorer",
                     "\uE8E5",
-                    "Single drop area and File Explorer launch",
-                    "Drop an audio or video file into one clean drop zone or open supported media directly in EnviousWispr from File Explorer."),
+                    "Single drop area",
+                    "Drop an audio or video file into one clean drop zone, or choose one."),
                 new(
                     "cleaned-original-subtitles",
                     "\uE7F0",
