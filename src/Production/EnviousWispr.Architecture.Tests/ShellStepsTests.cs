@@ -68,6 +68,20 @@ public sealed class ShellStepsTests
             },
             SessionSettings.ReuseDeliveryOptions(Saved));
 
+    [Fact]
+    public async Task QuittingFinishesTheTakeInFlightIntoHistory()
+    {
+        var world = ComposedSessionWorld.Create("words");
+        await world.PressAsync();
+
+        ExitSteps.CloseAdmission(world.Persistence, world.Coordinator);
+        await ExitSteps.PreserveInFlightDictationAsync(
+            world.Coordinator, _ => Task.CompletedTask, world.Persistence, TimeSpan.FromSeconds(5));
+
+        Assert.True(world.Persistence.IsExitPreservationActive, "A take cut off by quitting is no longer kept for the next start.");
+        Assert.True(world.HistoryStore.Added.Count == 1, "Quitting during a dictation loses it.");
+    }
+
     // THE LINES THAT STAY IN THE SHELL, which no test compiles. Each is read as code, so a commented-out line fails.
     [Theory]
     [InlineData("App.xaml.cs", "App", "wasapi.AttachRecoverySpoolSink",
