@@ -45,7 +45,7 @@ public sealed class DataClaimTests
     [InlineData("Pages/MeetingsPageView.xaml", "names of the people", 2)]
     [InlineData("../EnviousWispr.Presentation/WhatsNewPresentation.cs", "names of the people", 1)]
     [InlineData("MainWindow.AiPolish.cs", "hosted ones send text to Ollama's servers", 1)]
-    [InlineData("Pages/MeetingsPageView.xaml", "your voice is recorded as usual", 1)]
+    [InlineData("Pages/MeetingsPageView.xaml", "If it cannot tell that you are muted, your voice is recorded.", 1)]
     [InlineData("Pages/MeetingsPageView.xaml", "also when Call detection is off", 1)]
     public void APageSaysWhatHappens(string file, string sentence, int places) =>
         Assert.Equal(places, Regex.Count(Source(file), Regex.Escape(sentence)));
