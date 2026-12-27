@@ -22,7 +22,15 @@ public sealed record MeetingRuntimeSnapshot(
     string DictationLanguageCode = LanguageCatalog.AutomaticCode,
     IReadOnlyCollection<FinalAsrEngine>? InstalledEngines = null,
     MeetingCaptureHealth? CaptureHealth = null,
-    bool CallSoundWanted = false);
+    bool CallSoundWanted = false,
+    MeetingPress NextPress = MeetingPress.Nothing);
+
+public enum MeetingPress
+{
+    Nothing = 0,
+    Start = 1,
+    Stop = 2,
+}
 
 /// <summary>Headless bridge connecting MainWindow EnviousMeet views with App-owned coordinators and stores.</summary>
 public interface IMeetingUiHost

@@ -41,6 +41,8 @@ public sealed class WindowsTrayIcon : IDisposable
     private bool _showUpdateAlert = true;
     private bool _hasLastDictation;
     private TrayIconState _state = TrayIconState.Idle;
+    private bool _meetingRecording;
+    private string _status = string.Empty;
     private TrayIconPalette _palette = TrayIconPalette.Brand;
     private AppTheme _appTheme = AppTheme.System;
     private TrayMenuColors _menuColors = TrayMenuColors.Dark;
@@ -307,6 +309,12 @@ public sealed class WindowsTrayIcon : IDisposable
             _recordMeetingItem.Text = isRecording
                 ? $"Stop meeting ({(int)elapsed.TotalMinutes:D2}:{elapsed.Seconds:D2})"
                 : "Record a meeting";
+            if (_meetingRecording != isRecording)
+            {
+                _meetingRecording = isRecording;
+                ShowHoverText();
+                PaintState();
+            }
         });
     }
 
@@ -407,7 +415,16 @@ public sealed class WindowsTrayIcon : IDisposable
     public void SetStatus(string status)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var text = $"EnviousWispr: {status}";
+        _status = status;
+        ShowHoverText();
+    }
+
+    // A meeting recording is what a resting icon reports; a dictation on screen reports itself.
+    private bool ShowsMeeting => _meetingRecording && _state == TrayIconState.Idle;
+
+    private void ShowHoverText()
+    {
+        var text = ShowsMeeting ? "EnviousWispr: recording a meeting" : $"EnviousWispr: {_status}";
         _notifyIcon.Text = text.Length <= 127 ? text : text[..127];
     }
 
@@ -429,6 +446,7 @@ public sealed class WindowsTrayIcon : IDisposable
         RefreshItemIcon(_recordItem, _itemGlyphs[_recordItem]);
         _sweepAngle = 0;
         ReconcileSweep();
+        ShowHoverText();
         PaintState();
     }
 
@@ -755,13 +773,14 @@ public sealed class WindowsTrayIcon : IDisposable
             ? ((int)Math.Round(_sweepAngle / SweepStepDegrees) % SweepFrameCount + SweepFrameCount) % SweepFrameCount
             : 0;
         var showBadge = _updateAvailable && _showUpdateAlert;
-        var key = (_state, step, showBadge);
+        var shown = ShowsMeeting ? TrayIconState.Meeting : _state;
+        var key = (shown, step, showBadge);
 
         if (!_iconCache.TryGetValue(key, out var icon))
         {
             var angle = step * SweepStepDegrees;
             using var frame = TrayIconRenderer.Render(
-                _state,
+                shown,
                 _iconSize,
                 _palette,
                 angle,

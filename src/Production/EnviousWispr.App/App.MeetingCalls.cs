@@ -29,6 +29,7 @@ public partial class App
     private bool _isMeetingAskCardVisibleOnOverlay;
     private int _callDecisionHandlingInProgress;
     private long _lastMeetingAudioActivityUtcTicks;
+    private long _lastMeetingCallSoundUtcTicks;
 
     private void InitializeCallDetectionAndLiveWords()
     {
@@ -53,6 +54,7 @@ public partial class App
                 _sessionController?.CurrentSession is not null ||
                 _sessionCoordinator?.IsProcessing == true,
             hasRecentMeetingAudio: HasRecentMeetingAudioActivity,
+            callSoundHeardAtUtc: MeetingCallSoundHeardAtUtc,
             timeProvider: TimeProvider.System);
         _callDetector.DecisionRaised += OnCallDetectorDecisionRaised;
         _callDetector.Start();
@@ -150,20 +152,31 @@ public partial class App
             return;
         }
 
-        RecordMeetingAudioActivity(samples.Span);
+        if (RecordMeetingAudioActivity(samples.Span) && track == MeetingTrackKind.System)
+        {
+            Interlocked.Exchange(ref _lastMeetingCallSoundUtcTicks, DateTimeOffset.UtcNow.UtcTicks);
+        }
+
         _meetingLiveWordsController?.PushSamples(track, samples, elapsedMs);
     }
 
-    private void RecordMeetingAudioActivity(ReadOnlySpan<float> samples)
+    private DateTimeOffset? MeetingCallSoundHeardAtUtc() =>
+        Volatile.Read(ref _lastMeetingCallSoundUtcTicks) is > 0 and var ticks
+            ? new DateTimeOffset(ticks, TimeSpan.Zero)
+            : null;
+
+    private bool RecordMeetingAudioActivity(ReadOnlySpan<float> samples)
     {
         for (var i = 0; i < samples.Length; i += 8)
         {
             if (Math.Abs(samples[i]) >= MeetingAudioActivityThreshold)
             {
                 Interlocked.Exchange(ref _lastMeetingAudioActivityUtcTicks, DateTimeOffset.UtcNow.UtcTicks);
-                return;
+                return true;
             }
         }
+
+        return false;
     }
 
     private bool HasRecentMeetingAudioActivity()
@@ -348,7 +361,7 @@ public partial class App
             case CallDetectionActionKind.UpdateEndCountdown:
                 PostToLiveWindow(window =>
                 {
-                    if (window.TryShowMeetingCallEndCountdownCard(decision.AppName, decision.RemainingSeconds))
+                    if (window.TryShowMeetingCallEndCountdownCard(decision.AppName, decision.RemainingSeconds, decision.IsQuietCheck))
                     {
                         if (decision.Action == CallDetectionActionKind.ShowEndCountdown)
                         {
@@ -464,7 +477,12 @@ public partial class App
                     isDefaultCallTitle: true,
                     cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
-            if (!startResult.Succeeded)
+            if (startResult.Succeeded && isAutoStart)
+            {
+                // Nobody pressed anything, so the pill says what started.
+                PostToLiveWindow(window => window.TryShowMeetingCallNote(appName));
+            }
+            else if (!startResult.Succeeded)
             {
                 _nextMeetingStartOwnedByCallDetector = false;
                 _activeMeetingIsGoogleVoiceCall = false;
@@ -511,7 +529,7 @@ public partial class App
         try
         {
             PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
-            if (Leaving || _meetingCoordinator is null || !_meetingCoordinator.IsRecording)
+            if (Leaving || _meetingCoordinator?.NextPress != MeetingPress.Stop)
             {
                 return;
             }

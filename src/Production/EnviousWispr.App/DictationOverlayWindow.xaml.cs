@@ -154,6 +154,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
     public bool IsShowingMeetingCallCard =>
         _state is DictationOverlayState.MeetingCallAsk or DictationOverlayState.MeetingCallEndCountdown
+            or DictationOverlayState.MeetingCallNote
         && !_isPreviewSession;
 
     public event Action<DictationStatus?>? ActiveStatusChanged;
@@ -286,7 +287,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 or DictationOverlayState.PolishSetupCard
                 or DictationOverlayState.RemoteDesktopDiscovery
                 or DictationOverlayState.MeetingCallAsk
-                or DictationOverlayState.MeetingCallEndCountdown))
+                or DictationOverlayState.MeetingCallEndCountdown
+                or DictationOverlayState.MeetingCallNote))
         {
             return false;
         }
@@ -897,7 +899,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         var isBluetooth = status.State == DictationOverlayState.BluetoothCard;
         var isRemoteDesktop = status.State == DictationOverlayState.RemoteDesktopDiscovery;
         var isMeetingCall = status.State is DictationOverlayState.MeetingCallAsk
-            or DictationOverlayState.MeetingCallEndCountdown;
+            or DictationOverlayState.MeetingCallEndCountdown
+            or DictationOverlayState.MeetingCallNote;
         _action = status.Action;
         _secondaryAction = status.SecondaryAction;
 
@@ -1664,9 +1667,12 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         var defaultTitle = isAsk
             ? MeetingCallCardCopy.AskTitle(null)
             : MeetingCallCardCopy.EndCountdownTitle(10);
-        var defaultSubtitle = isAsk
-            ? MeetingCallCardCopy.AskBody
-            : MeetingCallCardCopy.EndCountdownBody(null);
+        // The note is its title and two buttons; it has no line of its own.
+        var defaultSubtitle = status.State == DictationOverlayState.MeetingCallNote
+            ? string.Empty
+            : isAsk
+                ? MeetingCallCardCopy.AskBody
+                : MeetingCallCardCopy.EndCountdownBody(null);
         var defaultPrimary = isAsk
             ? MeetingCallCardCopy.AskRecordLabel
             : MeetingCallCardCopy.EndStopNowLabel;

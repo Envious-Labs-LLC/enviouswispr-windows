@@ -58,6 +58,7 @@ public enum PillPreviewKind
     RemoteDesktopDiscoveryCard,
     MeetingCallAskCard,
     MeetingCallEndCountdownCard,
+    MeetingCallNoteCard,
 }
 
 /// <summary>Presentation descriptor for a single entry in the Diagnostics Pill Preview gallery.</summary>
@@ -223,6 +224,7 @@ public static class PillPreviewCatalog
         PillPreviewKind.RemoteDesktopDiscoveryCard => DictationStatus.RemoteDesktopDiscovery("Remote Desktop"),
         PillPreviewKind.MeetingCallAskCard => DictationStatus.MeetingCallAsk("Zoom"),
         PillPreviewKind.MeetingCallEndCountdownCard => DictationStatus.MeetingCallEndCountdown("Zoom", 10),
+        PillPreviewKind.MeetingCallNoteCard => DictationStatus.MeetingCallNote("Zoom"),
         _ => DictationStatus.Quiet("Unknown pill"),
     };
 
@@ -561,5 +563,11 @@ public static class PillPreviewCatalog
             "Meeting Call End Countdown Card",
             "320px theme-aware card counting down to auto-stop after a detected call releases the microphone.",
             PersistsUntilDismissed: true),
+        new(
+            PillPreviewKind.MeetingCallNoteCard,
+            PillPreviewGroup.CardsAndChips,
+            TitleFor(PillPreviewGroup.CardsAndChips),
+            "Meeting Call Recording Note",
+            "320px theme-aware card saying a recording started by itself, with Stop and save and Close."),
     ];
 }

@@ -63,6 +63,7 @@ public static class OverlayPillCatalog
         DictationOverlayState.RemoteDesktopDiscovery => OverlayPillSurfaceKind.RemoteDesktopDiscovery,
         DictationOverlayState.MeetingCallAsk => OverlayPillSurfaceKind.MeetingCallAsk,
         DictationOverlayState.MeetingCallEndCountdown => OverlayPillSurfaceKind.MeetingCallEndCountdown,
+        DictationOverlayState.MeetingCallNote => OverlayPillSurfaceKind.MeetingCallAsk,
         _ => OverlayPillSurfaceKind.Notice,
     };
 
@@ -97,7 +98,8 @@ public static class OverlayPillCatalog
                 or DictationOverlayState.PolishSetupCard
                 or DictationOverlayState.RemoteDesktopDiscovery
                 or DictationOverlayState.MeetingCallAsk
-                or DictationOverlayState.MeetingCallEndCountdown =>
+                or DictationOverlayState.MeetingCallEndCountdown
+                or DictationOverlayState.MeetingCallNote =>
                 ("PillNeutralIconStyle", "PillNeutralEdgeStyle", "PillNeutralWashStyle"),
             DictationOverlayState.CorrectionLearned =>
                 ("PillLearnedIconStyle", "PillLearnedEdgeStyle", "PillLearnedWashStyle"),
@@ -118,7 +120,8 @@ public static class OverlayPillCatalog
                 or DictationOverlayState.PolishSetupCard
                 or DictationOverlayState.RemoteDesktopDiscovery
                 or DictationOverlayState.MeetingCallAsk
-                or DictationOverlayState.MeetingCallEndCountdown => "PillCardEdgeStyle",
+                or DictationOverlayState.MeetingCallEndCountdown
+                or DictationOverlayState.MeetingCallNote => "PillCardEdgeStyle",
             DictationOverlayState.CorrectionLearned => "PillLearnedEdgeStyle",
             _ => "PillCapsuleEdgeStyle",
         };
@@ -166,6 +169,9 @@ public static class OverlayPillCatalog
             DictationOverlayState.MeetingCallEndCountdown => (
                 string.IsNullOrWhiteSpace(detail) ? MeetingCallCardCopy.EndCountdownTitle(10) : detail,
                 "\uE717"),
+            DictationOverlayState.MeetingCallNote => (
+                string.IsNullOrWhiteSpace(detail) ? MeetingCallCardCopy.NoteTitle(null) : detail,
+                "\uE717"),
             _ => (fallback, "\uE720"),
         };
     }
@@ -180,7 +186,8 @@ public static class OverlayPillCatalog
         or DictationOverlayState.RetainedPaste
         or DictationOverlayState.Distress
         or DictationOverlayState.Error
-        or DictationOverlayState.Busy;
+        or DictationOverlayState.Busy
+        or DictationOverlayState.MeetingCallNote;
 
     public static double DefaultDwellSeconds(DictationStatus status) => status.State switch
     {
@@ -255,6 +262,7 @@ public static class OverlayPillCatalog
             $"{title}. {status.Subtitle ?? MeetingCallCardCopy.AskBody} {OverlayCardMenu.MenuHint}",
         DictationOverlayState.MeetingCallEndCountdown =>
             $"{title}. {status.Subtitle ?? MeetingCallCardCopy.EndCountdownBody(null)} {OverlayCardMenu.MenuHint}",
+        DictationOverlayState.MeetingCallNote => $"{title}. {OverlayCardMenu.MenuHint}",
         // A headline that ends in its own full stop is not given a second one (#652).
         _ => string.IsNullOrWhiteSpace(status.Subtitle)
             ? title

@@ -27,6 +27,7 @@ public sealed partial class MeetingCallPromptCardView : UserControl
     {
         MeetingCallCardTitle.Text = title;
         MeetingCallCardSubtitle.Text = subtitle;
+        MeetingCallCardSubtitle.Visibility = subtitle.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         MeetingCallPrimaryButton.Content = primaryLabel;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
             MeetingCallPrimaryButton,

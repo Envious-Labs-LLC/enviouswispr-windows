@@ -191,7 +191,7 @@ public sealed partial class MainWindow
             MeetingCallDetectionMode.Ask =>
                 "Shows a prompt when Zoom, Teams, Google Meet, Slack, Webex, or Discord uses your microphone.",
             MeetingCallDetectionMode.AutoStart =>
-                "Starts and stops EnviousMeet automatically when a call uses your microphone.",
+                "Starts and stops EnviousMeet by itself for a call. When it cannot tell that it is a call, it asks first.",
             _ => "Manual recording only. Microphone activity in call apps is not monitored.",
         };
         view.CallDetectionModeHintText.Text = modeHint;
@@ -356,7 +356,8 @@ public sealed partial class MainWindow
         }
     }
 
-    public bool TryShowMeetingCallEndCountdownCard(string? appName, int remainingSeconds)
+    /// <summary>Says once that a recording started by itself. A busy pill keeps what it shows.</summary>
+    public bool TryShowMeetingCallNote(string? appName)
     {
         if (_overlayWindow.IsPreviewVisible ||
             (_overlayWindow.IsActiveNonPreview && !_overlayWindow.IsShowingMeetingCallCard))
@@ -364,7 +365,19 @@ public sealed partial class MainWindow
             return false;
         }
 
-        _overlayWindow.ShowState(DictationStatus.MeetingCallEndCountdown(appName, remainingSeconds));
+        _overlayWindow.ShowState(DictationStatus.MeetingCallNote(appName));
+        return true;
+    }
+
+    public bool TryShowMeetingCallEndCountdownCard(string? appName, int remainingSeconds, bool isQuietCheck = false)
+    {
+        if (_overlayWindow.IsPreviewVisible ||
+            (_overlayWindow.IsActiveNonPreview && !_overlayWindow.IsShowingMeetingCallCard))
+        {
+            return false;
+        }
+
+        _overlayWindow.ShowState(DictationStatus.MeetingCallEndCountdown(appName, remainingSeconds, isQuietCheck));
         return true;
     }
 
