@@ -480,8 +480,22 @@ public sealed partial class MainWindow
 
     private void FocusOnboardingScreen(OnboardingStep step)
     {
+        // What was only just shown takes the focus after this layout.
+        OnboardingView?.UpdateLayout();
         switch (step)
         {
+            // These three are opened by a press that leaves with the old screen (#798). While getting ready has
+            // nothing of its own to press, the focus stays where Windows puts it.
+            case OnboardingStep.SpeechCompare:
+                FocusFirstControlIn(OnboardingSpeechComparePanel);
+                break;
+            case OnboardingStep.PolishSeeAll:
+                (_onboardingSeeAllCloudTab ? OnboardingPolishTabCloudButton : OnboardingPolishTabLocalButton)
+                    .Focus(FocusState.Programmatic);
+                break;
+            case OnboardingStep.GettingReady:
+                FocusFirstControlIn(OnboardingGettingReadyPanel);
+                break;
             case OnboardingStep.Practice:
                 OnboardingPracticeBox.Focus(FocusState.Programmatic);
                 break;

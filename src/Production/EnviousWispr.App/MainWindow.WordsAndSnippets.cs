@@ -3,6 +3,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Windows.System;
 
 namespace EnviousWispr.App;
@@ -647,10 +648,15 @@ public sealed partial class MainWindow
                     "This removes the word and all its mishearings from Your Words.",
                     "Delete").ConfigureAwait(true))
             {
+                var focusBeside = FocusBesideOnceDeleted(
+                    _dictionaryPageView?.DictionaryList,
+                    item => item is DictionaryWordRow row && Equals(row.Entry, existing),
+                    _dictionaryPageView?.OpenAddWordDialogButton);
                 var removed = await CommitVocabularyAsync(_session.Vocabulary.RemoveWordsAndReportAsync(new[] { existing }))
                     .ConfigureAwait(true);
                 if (removed.Saved && removed.Value.Count > 0)
                 {
+                    focusBeside();
                     WordsRemovedFromDictionary?.Invoke(removed.Value);
                     RefreshLearnMemoryUi();
                     ShowMessage("Word deleted", $"\u201C{existing.Replacement}\u201D was removed.", InfoBarSeverity.Informational);
@@ -923,11 +929,52 @@ public sealed partial class MainWindow
         var result = await TryShowContentDialogAsync(dialog).ConfigureAwait(true) ?? ContentDialogResult.None;
         if (result == ContentDialogResult.Secondary && existing is not null)
         {
-            await CommitVocabularyAsync(
+            var focusBeside = FocusBesideOnceDeleted(
+                SnippetList,
+                item => item is SnippetRow row && Equals(row.Entry, existing),
+                _snippetsPageView?.AddSnippetToolbarButton);
+            if (await CommitVocabularyAsync(
                 _session.Vocabulary.RemoveSnippetAsync(existing),
                 "Snippet deleted",
-                scope: UserDataRefreshScope.Snippets).ConfigureAwait(true);
+                scope: UserDataRefreshScope.Snippets).ConfigureAwait(true))
+            {
+                focusBeside();
+            }
         }
+    }
+
+    /// <summary>
+    /// Call before a delete, run the result once it is saved: focus goes to the row beside the one that went, else to
+    /// the add button (#798). Only when the deleted row had the focus, and not when the person has since gone elsewhere.
+    /// </summary>
+    private Action FocusBesideOnceDeleted(ListViewBase? list, Func<object, bool> isDeleted, Control? add)
+    {
+        if (list is null || Content?.XamlRoot is not { } root ||
+            list.Items.FirstOrDefault(isDeleted) is not { } deleted ||
+            list.ContainerFromItem(deleted) is not { } container ||
+            FocusManager.GetFocusedElement(root) is not UIElement had || !IsInside(had, container))
+        {
+            return static () => { };
+        }
+
+        // The neighbour's row object stays in the list through the refresh, whether that runs now or later.
+        var index = list.Items.IndexOf(deleted);
+        var beside = index + 1 < list.Items.Count ? list.Items[index + 1] : index > 0 ? list.Items[index - 1] : null;
+        return () =>
+        {
+            var now = FocusManager.GetFocusedElement(root) as UIElement;
+            if (now is not null && !ReferenceEquals(now, had) && !ReferenceEquals(now, SidebarResizeHandle) && IsStillOnScreen(now))
+            {
+                return;
+            }
+
+            list.UpdateLayout();
+            var row = beside is null ? null : list.ContainerFromItem(beside) as Control;
+            if (row?.Focus(FocusState.Programmatic) != true)
+            {
+                add?.Focus(FocusState.Programmatic);
+            }
+        };
     }
 
     internal void GoToQuickAddKeybindButton_Click(object sender, RoutedEventArgs e)

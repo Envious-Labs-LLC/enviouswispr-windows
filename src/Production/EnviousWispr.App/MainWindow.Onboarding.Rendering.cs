@@ -338,6 +338,7 @@ public sealed partial class MainWindow
         {
             OnboardingSuggestedLanguageButton.Visibility = Visibility.Visible;
             OnboardingSuggestedLanguageText.Text = $"Suggested from Windows: {suggestedEntry.DisplayName}";
+            AutomationProperties.SetName(OnboardingSuggestedLanguageButton, OnboardingSuggestedLanguageText.Text);
         }
         else
         {

@@ -927,7 +927,6 @@ public sealed partial class MainWindow
         if (ResetHistoryFiltersBarButton is not null)
         {
             var hasAnyFilter = !string.IsNullOrWhiteSpace(query)
-                || _historyKindFilter != HistoryKindFilter.Dictation
                 || _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime
                 || !string.IsNullOrWhiteSpace(_historyAppFilter);
             ResetHistoryFiltersBarButton.Visibility = hasAnyFilter ? Visibility.Visible : Visibility.Collapsed;
