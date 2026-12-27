@@ -113,3 +113,9 @@
 {"route": "en", "said": "will at example.com", "written": null}
 {"route": "en", "said": "meet me at gmail.com", "written": null}
 {"route": "en", "said": "IT WAS MINUS POINT TWO FIVE.", "written": "IT WAS NEGATIVE 0.25."}
+{"route": "en", "said": "Watch the movie Harry Potter at example.com", "written": null}
+{"route": "en", "said": "John Michael David Smith at gmail.com", "written": null}
+{"route": "en", "said": "J. Michael Smith at gmail.com", "written": null}
+{"route": "en", "said": "Dr. John Smith at gmail.com", "written": "Dr. johnsmith@gmail.com"}
+{"route": "en", "said": "Email John Smith at sales_east.example.com", "written": null}
+{"route": "en", "said": "John Smith at gmail.com SLASH team", "written": null}

@@ -55,7 +55,8 @@ public static partial class InverseTextNormalizer
 
     // Words before a full name that make it a work or a subject, at a host that is not a mail service.
     private static readonly HashSet<string> FullNameRefusedBefore = WordSet(
-        "by about starring featuring watched watching streamed streaming bought buying ordered reading", WebVerbs);
+        "by about starring featuring watched watching streamed streaming bought buying ordered reading " +
+        "movie film novel show series song album game episode documentary video podcast trailer", WebVerbs);
 
     // The same, where the first name is on no list ("free returns on Nike Jordans at ...").
     private static readonly HashSet<string> UnlistedNameRefusedBefore = WordSet("on in into");
@@ -217,25 +218,35 @@ public static partial class InverseTextNormalizer
                 return refused;
             }
 
-            // "the CEO John Smith" is not a longer name.
-            if (previous is { IsAfterPunctuation: false } word && char.IsUpper(word.Text[0]) && !IsAllCapitals(word.Text))
+            // Whether the word before is more of the name. "the CEO John Smith" and "Will John Smith" are not.
+            bool IsMoreOfTheName(WordBefore? before) =>
+                before is { IsAfterPunctuation: false } word && char.IsUpper(word.Text[0]) && !IsAllCapitals(word.Text) &&
+                (IsListed(word.Text) || !IsOrdinary(word.Text)) &&
+                !(word.OpensSentence && IsOrdinary(word.Text) && (!IsListed(word.Text) || NamesAfterCue.Contains(word.Text)));
+
+            if (previous is { } middle && IsMoreOfTheName(previous))
             {
-                // "Will John Smith at ...", but "Mary Jane Watson at ...".
-                var isWordOfTheSentence = word.OpensSentence && IsOrdinary(word.Text) &&
-                    (!IsListed(word.Text) || NamesAfterCue.Contains(word.Text));
-                if (IsListed(word.Text) && IsListed(first) && !isWordOfTheSentence)
-                {
-                    // A middle name.
-                    start = word.Start;
-                    names.Insert(0, word.Text);
-                    previous = WordBeforeStart(text, start);
-                    isCued = AddressCueStands(text, start);
-                }
-                else if ((IsListed(word.Text) || !IsOrdinary(word.Text)) && !isWordOfTheSentence)
+                if (!(IsListed(middle.Text) && IsListed(first)))
                 {
                     // A longer name than this rule reads ("John Dodd Smith").
                     return refused;
                 }
+
+                // A middle name ("Mary Jane Watson").
+                start = middle.Start;
+                names.Insert(0, middle.Text);
+                previous = WordBeforeStart(text, start);
+                isCued = AddressCueStands(text, start);
+                if (IsMoreOfTheName(previous))
+                {
+                    return refused;
+                }
+            }
+
+            // "J. Michael Smith": the name started at the initial.
+            if (previous?.Text is [var initial, '.'] && char.IsUpper(initial))
+            {
+                return refused;
             }
         }
         else
@@ -296,7 +307,8 @@ public static partial class InverseTextNormalizer
         var end = match.Index + match.Length;
         var tail = text.Substring(end, Math.Min(30, text.Length - end));
         return ProseHostWords.Contains(label) || label == "www" || label.StartsWith("therate", StringComparison.Ordinal) ||
-               Compiled(@"\A(?:/|[?#:]\w|['’]\w|\s+slash\s+\w|\s+(?:dot|underscore)\s+\w)", ignoreCase: false).IsMatch(tail) ||
+               host.Contains('_') ||
+               Compiled(@"\A(?:/|[?#:]\w|['’]\w|\s+slash\s+\w|\s+(?:dot|underscore)\s+\w)", ignoreCase: true).IsMatch(tail) ||
                NeutralEmailFollowedBySlash(text, end) || HasFurtherSpokenLabel(text, end)
             ? null
             : host;
