@@ -122,3 +122,7 @@
 {"route": "en", "said": "Approximately three point twenty one seconds elapsed.", "written": "Approximately three point 21 seconds elapsed."}
 {"route": "en", "said": "Open https://example.com/events?dates=2026-1-1,2026-2-2", "written": "Open https://example.com/events?dates=2026-1-1,2026-2-2"}
 {"route": "en", "said": "Open localhost colon three thousand and ones like it", "written": "Open localhost:3000 and ones like it"}
+{"route": "en", "said": "She works for the UN dash two of her brothers do as well.", "written": "She works for the UN dash two of her brothers do as well."}
+{"route": "en", "said": "The CEO dash one hundred percent behind it", "written": "The CEO dash 100% behind it"}
+{"route": "en", "said": "I like TV dash ten hours a day.", "written": "I like TV dash 10 hours a day."}
+{"route": "en", "said": "We had a COVID dash nineteen cases spike.", "written": "We had a COVID-19 cases spike."}

@@ -1484,6 +1484,13 @@ public static partial class InverseTextNormalizer
             var num = match.Groups["num"].Value.ToLowerInvariant();
             if (englishWords)
             {
+                // People also say "dash" as a mark: "the CEO dash one of the best" counts something.
+                if (hcode is null && num.Any(char.IsLetter) &&
+                    Compiled(SpokenQuantityAfter, ignoreCase: true).IsMatch(t.AsSpan(match.Index + match.Length)))
+                {
+                    return match.Value;
+                }
+
                 // Number words only beside an English dash word, or the dash the engine wrote itself.
                 var allowWords = hcode is not null || NeutralEnglishDashWords.Contains(dw);
                 return DottedPartDigits(num, allowWords) is { } digits ? $"{code}-{digits}" : match.Value;

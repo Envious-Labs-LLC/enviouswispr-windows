@@ -18,7 +18,7 @@ public sealed class SpokenVersionRowTests
         var rows = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "spoken-version-rows.jsonl"))
             .Select(line => JsonSerializer.Deserialize<Row>(line, JsonSerializerOptions.Web)!)
             .ToArray();
-        Assert.Equal(124, rows.Length);
+        Assert.Equal(128, rows.Length);
 
         Assert.All(rows, row => Assert.Equal(
             row.Written,

@@ -16,6 +16,12 @@ public static partial class InverseTextNormalizer
     // The endings a lone site may carry. A country ending needs two parts before it ("acme dot co dot uk").
     private const string CommonTlds = "com|org|io|co|dev|me|net";
 
+    private const string TimeUnits = "year|month|week|day|hour|minute|second";
+
+    // After a spoken number these make it an amount or a pronoun, so the "dash" before it was a mark.
+    private const string SpokenQuantityAfter =
+        $@"^[^\S\r\n]+(?:of|or|more|times|percent|way|people|person|thing|others|dollars|(?:{TimeUnits})s?)\b";
+
     // A sentence starts with these, so no version follows them ("At one point twelve people left").
     private static readonly string[] NoVersionLeads =
     [
@@ -35,7 +41,7 @@ public static partial class InverseTextNormalizer
             $@"(?<lead>\b(?:version|v|release|build|update|[A-Z][A-Za-z]*|[a-z]+[A-Z][A-Za-z]*))[^\S\r\n]+" +
             $@"(?<major>(?i:{DottedPart}))[^\S\r\n]+(?i:point)[^\S\r\n]+(?<minor>(?>(?i:{minor})))(?=[\s.,;:!?)\]”""']|$)" +
             // "one point twenty years ago" counts time.
-            @"(?![^\S\r\n]+(?i:year|month|week|day|hour|minute|second)(?i:s)?\b)";
+            $@"(?![^\S\r\n]+(?i:{TimeUnits})(?i:s)?\b)";
 
         return Replace(input, pattern, match =>
         {
