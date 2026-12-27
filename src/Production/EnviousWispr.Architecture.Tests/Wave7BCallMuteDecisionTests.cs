@@ -27,6 +27,7 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
     [InlineData("discord", CallSelfMuteState.Muted, CallSelfMuteState.Muted)]
     [InlineData("discord", CallSelfMuteState.Unmuted, CallSelfMuteState.Unmuted)]
     [InlineData("discord", CallSelfMuteState.Unknown, CallSelfMuteState.Unknown)]
+    [InlineData("cpthost", CallSelfMuteState.Unmuted, CallSelfMuteState.Unmuted)]
     [InlineData("msedge", CallSelfMuteState.Unknown, CallSelfMuteState.Unknown)]
     [InlineData("obs64", CallSelfMuteState.Unknown, CallSelfMuteState.Muted)]
     public async Task TheMicrophoneIsSilencedOnlyWhenEveryCallProgramAndBrowserHoldingItShowsMuted(

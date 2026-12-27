@@ -110,11 +110,12 @@
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                                     <TextBlock x:Name="MeetingsStatusTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="Recording meeting..." />
                                     <TextBlock x:Name="MeetingsStatusSubtitleText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Capturing microphone and system playback tracks locally." TextWrapping="Wrap" />
+                                    <!-- In the text column so that a whole sentence can wrap in a narrow window. -->
+                                    <Border x:Name="MeetingMuteStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" HorizontalAlignment="Left" Visibility="Collapsed">
+                                        <TextBlock x:Name="MeetingMuteStatusText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" AutomationProperties.LiveSetting="Polite" Text="" TextWrapping="Wrap" />
+                                    </Border>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                    <Border x:Name="MeetingMuteStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center" Visibility="Collapsed">
-                                        <TextBlock x:Name="MeetingMuteStatusText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" AutomationProperties.LiveSetting="Polite" Text="" />
-                                    </Border>
                                     <Border x:Name="MeetingsElapsedChip" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center" Visibility="Collapsed">
                                         <TextBlock x:Name="MeetingsElapsedText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Typography.NumeralAlignment="Tabular" Text="00:00" />
                                     </Border>

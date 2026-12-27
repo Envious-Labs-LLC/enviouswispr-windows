@@ -119,14 +119,9 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
                 CallAppCatalog.NormalizeProcessName(entry.capture.ProcessName),
                 IsBrowser: entry.role == CallAppRole.Browser,
                 entry.capture.ProcessId))
-            .Where(program => !IsSameProgram(program, active))
-            .DistinctBy(program => (program.IsBrowser ? program.ProcessName : program.AppName).ToUpperInvariant());
-
-    private static bool IsSameProgram(DetectedCallSignal first, DetectedCallSignal second) =>
-        first.IsBrowser == second.IsBrowser &&
-        (first.IsBrowser
-            ? string.Equals(first.ProcessName, second.ProcessName, StringComparison.OrdinalIgnoreCase)
-            : string.Equals(first.AppName, second.AppName, StringComparison.Ordinal));
+            // By program file, not by app name: two editions of one call app each have their own button.
+            .Where(program => !string.Equals(program.ProcessName, active.ProcessName, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(program => program.ProcessName.ToUpperInvariant());
 
     private async Task<CallSelfMuteState> ReadProgramAsync(
         DetectedCallSignal program,

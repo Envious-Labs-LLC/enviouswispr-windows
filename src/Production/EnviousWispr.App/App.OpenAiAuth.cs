@@ -274,8 +274,10 @@ public partial class App
             SetChatGptSignInPhase(new ChatGptSignInUiPhase(ChatGptSignInPhaseKind.Waiting));
 
             // Only a refusal ends the sign-in: with no answer yet the page may still appear, and the card
-            // that waits for it offers to open it again.
-            if (await DesktopWebLink.OpenAsync(authorizeUri).ConfigureAwait(true) == WebLinkResult.NotOpened)
+            // that waits for it offers to open it again. Cancel does not wait for the answer.
+            var opening = DesktopWebLink.OpenAsync(authorizeUri).WaitAsync(signInCts.Token);
+            await ((Task)opening).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+            if (opening.IsCompletedSuccessfully && opening.Result == WebLinkResult.NotOpened)
             {
                 SetChatGptSignInPhase(new ChatGptSignInUiPhase(
                     ChatGptSignInPhaseKind.DidNotFinish,
