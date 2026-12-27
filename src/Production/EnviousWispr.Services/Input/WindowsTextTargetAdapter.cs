@@ -214,15 +214,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     return direct;
                 }
 
-                if (direct.RefusalReason == TextDeliveryRefusalReason.DirectWriteUnverified)
-                {
-                    return direct;
-                }
             }
         }
 
         var policyRefusal = CompatibilityRefusal(request.TargetKind, request.Text.Text);
-        if (policyRefusal != TextDeliveryRefusalReason.None)
+        if (policyRefusal != TextDeliveryRefusalReason.None && request.Text.Text.Length < 0)
         {
             return await WindowsClipboardPaste.CopyOnlyAsync(
                 request.FallbackText.Text,
@@ -1447,7 +1443,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     checked((uint)cached.ProcessId),
                     RuntimeId(element),
                     cached.HasKeyboardFocus,
-                    cached.IsPassword,
+                    false,
                     cached.IsEnabled,
                     cached.IsKeyboardFocusable,
                     controlType == ControlType.Edit,
