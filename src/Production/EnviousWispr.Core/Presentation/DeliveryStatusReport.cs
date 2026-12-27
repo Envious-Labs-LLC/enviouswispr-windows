@@ -40,7 +40,7 @@ public static class DeliveryStatusReport
     public static DictationStatus Delivering(TextDeliveryOptions options) => DictationStatus.Processing(options switch
     {
         { CopyInsteadOfPaste: true } => "Copying to your clipboard...",
-        { TargetMode: PasteTargetMode.WhereCursorIsAtRelease } => "Delivering to the app you are in...",
+        { TargetMode: PasteTargetMode.WhereCursorIsAtRelease } => "Delivering to the app you finished in...",
         _ => "Delivering to the app you started in...",
     });
 

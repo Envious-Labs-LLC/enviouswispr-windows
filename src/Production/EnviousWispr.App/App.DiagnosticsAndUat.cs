@@ -214,7 +214,7 @@ public partial class App
             // The shipped mapping, so the picture cannot show words the app does not say (#724).
             "rich-error-mic-stuck" => SessionEffects.SessionStatus(new SessionTransitionResult(
                 SessionTransitionKind.Failed,
-                Error: new AppError(AppErrorCode.AudioDeviceNotResponding, AppErrorStage.AudioCapture, CanRetry: true)), DictationPreferences.Default.CancelGesture),
+                Error: new AppError(AppErrorCode.AudioDeviceNotResponding, AppErrorStage.AudioCapture, CanRetry: true)), DictationPreferences.Default),
             "bluetooth-card" => DictationStatus.BluetoothCard(),
             "polish-setup-card" => DictationStatus.PolishSetupCard("Choose a model for Claude.", "Select a new cloud model"),
             "remote-desktop-card" => DictationStatus.RemoteDesktopDiscovery("Remote Desktop"),

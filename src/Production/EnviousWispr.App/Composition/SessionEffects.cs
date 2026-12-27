@@ -5,6 +5,7 @@ using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Sessions;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 
 namespace EnviousWispr.App.Composition;
@@ -108,7 +109,7 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
                      parts.Shell.AutoStopUnavailable?.Invoke(result.IsHandsFree) == true
             ? RecordingNoticeKind.AutoStopUnavailable
             : RecordingNoticeKind.None;
-        _view.ShowStatus(SessionStatus(result, parts.Shell.Dictation().CancelGesture, notice));
+        _view.ShowStatus(SessionStatus(result, parts.Shell.Dictation(), notice));
     }
 
     public void ShowProcessing() =>
@@ -269,13 +270,13 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
 
     internal static DictationStatus SessionStatus(
         SessionTransitionResult result,
-        string cancelGesture,
+        DictationPreferences dictation,
         RecordingNoticeKind notice = RecordingNoticeKind.None) => result.Kind switch
     {
         SessionTransitionKind.Started => DictationStatus.Recording(
             result.IsHandsFree
-                ? $"Recording hands-free. Press again to finish, {cancelGesture} to cancel"
-                : $"Recording. Release to finish, {cancelGesture} to cancel",
+                ? $"Recording hands-free. Press again to finish, {dictation.CancelGesture} to cancel"
+                : $"Recording. Release to finish, {dictation.CancelGesture} to cancel",
             result.IsHandsFree,
             notice),
         SessionTransitionKind.FinalizeReady when result.Error is not null =>

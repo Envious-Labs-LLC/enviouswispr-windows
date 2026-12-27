@@ -338,7 +338,7 @@ public sealed partial class SqliteHistoryStore
             var indexed = CultureInfo.CurrentCulture.TwoLetterISOLanguageName is "tr" or "az"
                 ? trimmed.Split('i', 'I').MaxBy(part => part.Length)!
                 : trimmed;
-            if (indexed.Length >= 3 && Ascii.IsValid(indexed))
+            if (indexed.Length >= 3 && Ascii.IsValid(trimmed))
             {
                 var escapedFtsPhrase = "\"" + indexed.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
                 clauses.Add("e.id IN (SELECT entry_id FROM history_fts WHERE history_fts MATCH $ftsQuery)");
