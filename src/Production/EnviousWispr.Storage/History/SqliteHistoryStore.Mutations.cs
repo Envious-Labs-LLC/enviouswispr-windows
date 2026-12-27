@@ -56,6 +56,7 @@ public sealed partial class SqliteHistoryStore
 
             InsertEntryCore(connection, tx, entry);
             tx.Commit();
+            InvalidatePruneWatermark();
 
             if (timingSidecar is not null)
             {
@@ -172,6 +173,8 @@ public sealed partial class SqliteHistoryStore
 
             InsertFtsCore(connection, tx, replacement);
             tx.Commit();
+            // The entry may now be older, or expire sooner, than any the watermark knows.
+            InvalidatePruneWatermark();
             return HistoryRepolishUpdateResult.Updated(replacement);
         }
         catch (Exception exception)

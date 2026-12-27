@@ -408,6 +408,11 @@ public sealed class SqliteHistoryStoreTests
             Assert.Null(await store.FindAsync(30, Now, tooOld.Id, _ => true));
             Assert.True((await store.DeleteAsync(held.Id)).Succeeded);
             Assert.Null(await store.FindAsync(30, Now, null, reusable));
+
+            // An edit that dates an entry past the keep time is seen by the next read.
+            var saved = (await store.GetAsync(file.Id))!;
+            Assert.True((await store.ReplaceAsync(saved, saved with { CreatedAt = Now.AddDays(-40) })).Succeeded);
+            Assert.Null(await store.FindAsync(30, Now, file.Id, _ => true));
         });
     }
 
