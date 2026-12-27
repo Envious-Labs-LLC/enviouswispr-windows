@@ -702,7 +702,7 @@ public sealed class FocusTargetArchitectureTests
         Assert.Contains("elementClassName: focus?.ClassName", adapterSource, StringComparison.Ordinal);
         Assert.Contains("WindowsTextDeliveryPolicy.ShouldCheckCaretTextUnchanged", adapterSource, StringComparison.Ordinal);
         Assert.Contains("checkCaretTextUnchanged: verifyCaretText", adapterSource, StringComparison.Ordinal);
-        Assert.Contains("PreflightInput(", adapterSource, StringComparison.Ordinal);
+        Assert.Contains("GuardedPreflight(() => PreflightInput(", adapterSource, StringComparison.Ordinal);
         Assert.Contains("verifyCaretText)),", adapterSource, StringComparison.Ordinal);
     }
 

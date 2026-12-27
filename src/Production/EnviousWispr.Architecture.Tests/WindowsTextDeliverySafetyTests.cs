@@ -2289,7 +2289,7 @@ public sealed class WindowsTextDeliverySafetyTests
     /// too. A capture that cannot copy every format refuses, and the test does not run against a
     /// clipboard it could not restore.
     /// </summary>
-    private sealed class ClipboardGuard : IDisposable
+    internal sealed class ClipboardGuard : IDisposable
     {
         private readonly WindowsClipboardPaste.ClipboardSnapshot _snapshot;
 
