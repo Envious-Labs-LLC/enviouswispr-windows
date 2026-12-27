@@ -188,6 +188,23 @@ public sealed class SpokenEmailRowTests
             InverseTextNormalizer.NormalizeLanguageNeutral("Escribe a John Smith arroba gmail.com", set));
     }
 
+    [Fact]
+    public void ASavedAddressAloneDecidesAtAnyHost()
+    {
+        var german = new LanguageRuleSet("de");
+        var both = SavedEmailAddresses.FromWords(
+        [
+            new CustomWordEntry("one", "muller@example.com"),
+            new CustomWordEntry("two", "mueller@example.com"),
+            new CustomWordEntry("three", "dev-test@example.com"),
+        ]);
+
+        // Two saved spellings of one German name say nothing about which was meant.
+        Assert.Equal("Frag m\u00fcller.example.com", InverseTextNormalizer.Normalize("Frag m\u00fcller.example.com", german, both));
+        // A page name of a mail service is an ordinary mailbox at any other host.
+        Assert.Equal("Ask dev-test@example.com", InverseTextNormalizer.Normalize("Ask dev-test.example.com", false, false, true, out _, both));
+    }
+
     // The whole clean-up, as the app runs it: the saved address counts only while the Dictionary is on.
     [Theory]
     [InlineData(true, "My email is john.smith@gmail.com")]

@@ -172,10 +172,10 @@ public static partial class InverseTextNormalizer
                 PlainLetters(reading.Name, german: false) + "@" + PlainLetters(reading.Host, german: false),
             ];
             var isEverydayWord = NeutralMailboxWords.Contains(reading.Name) || ServiceHostWords.Contains(reading.Name) ||
-                ServicePageNames.Contains(reading.Name);
-            if (Array.Find(spellings, saved.Contains) is { } address && (isCued || !isEverydayWord))
+                (ServicePageNames.Contains(reading.Name) && MailServiceOf(reading.Host) != MailService.None);
+            if (isCued || !isEverydayWord)
             {
-                fitting.Add(address);
+                fitting.AddRange(spellings.Where(saved.Contains));
             }
         }
 
