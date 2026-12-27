@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.PostProcessing.Learning;
 
 namespace EnviousWispr.PostProcessing;
 
@@ -50,6 +51,50 @@ public static class SavedEmailAddresses
         return IsMadeOf(mailbox, "._-+") && labels.Length > 1 && labels.All(label => IsMadeOf(label, "-"))
             ? mailbox + "@" + host
             : null;
+    }
+
+    /// <summary>
+    /// Whether a hand fix put one address right by its marks alone: <paramref name="replacement"/> is one address
+    /// written with "@", ending as a web address does ("logo@2x.png" is a file), with the letters and digits of
+    /// <paramref name="original"/> in the same order, and more than the capitals changed. A "@" that was already
+    /// there stays where it was: moved, it names somebody else. Ref: #748.
+    /// </summary>
+    internal static bool IsMarkRepair(string original, string replacement) =>
+        !replacement.Any(char.IsWhiteSpace) && replacement.Contains('@') && Parse(replacement) is { } address &&
+        !replacement.Contains("..", StringComparison.Ordinal) && !replacement.Contains(".@", StringComparison.Ordinal) &&
+        InverseTextNormalizer.IsWebEnding(address[(address.LastIndexOf('.') + 1)..]) &&
+        !string.Equals(original, replacement, StringComparison.OrdinalIgnoreCase) &&
+        EditAlignment.LettersAndDigitsFolded(original) == EditAlignment.LettersAndDigitsFolded(replacement) &&
+        (!original.Contains('@') || EditAlignment.LettersAndDigitsFolded(original[..original.IndexOf('@')]) ==
+            EditAlignment.LettersAndDigitsFolded(replacement[..replacement.IndexOf('@')]));
+
+    /// <summary>
+    /// Whether <paramref name="spelling"/> is the address <paramref name="canonical"/> with its sign lost, in a form
+    /// the address pass reads. That pass owns such a form, because it can tell a website from an address; the
+    /// learned-word check must not swap it. Ref: #748.
+    /// </summary>
+    internal static bool IsReadByAddressPass(string spelling, string canonical) =>
+        !spelling.Contains('@') && canonical.Contains('@') && Parse(canonical) is { } address &&
+        EditAlignment.LettersAndDigitsFolded(spelling) == EditAlignment.LettersAndDigitsFolded(address) &&
+        InverseTextNormalizer.CanReadLostSign(spelling, address);
+
+    /// <summary>
+    /// Whether a learned <paramref name="spelling"/> of <paramref name="address"/> has no "@". It reads as a website
+    /// or as plain words, so no plain swap writes it: only the address pass or the learned-word check may. Ref: #748.
+    /// </summary>
+    internal static bool IsNeverSwappedPlainly(string spelling, string address) =>
+        !spelling.Contains('@') && (IsMarkRepair(spelling, address) || IsReadByAddressPass(spelling, address));
+
+    /// <summary>
+    /// Whether these characters are a whole address and not part of a longer one: "johnsmith@example.com" inside
+    /// "big.johnsmith@example.com" or "johnsmith@example.com.au" is somebody else's. Ref: #748.
+    /// </summary>
+    internal static bool StandsAlone(string text, int start, int length)
+    {
+        var end = start + length;
+        return (start == 0 || !(char.IsLetterOrDigit(text[start - 1]) || "._-+%@".Contains(text[start - 1]))) &&
+            (end == text.Length || !(char.IsLetterOrDigit(text[end]) || "_-@".Contains(text[end]) ||
+                (text[end] == '.' && end + 1 < text.Length && char.IsLetterOrDigit(text[end + 1]))));
     }
 
     /// <summary>

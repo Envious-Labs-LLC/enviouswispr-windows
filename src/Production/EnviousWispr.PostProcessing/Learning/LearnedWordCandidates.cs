@@ -99,10 +99,8 @@ public static class LearnedWordCandidates
             return false;
         }
 
-        return Search(
-            cleanSpelling,
-            [new LearnedWord(cleanCanonical, [cleanSpelling])],
-            maxSpots: 1).Count > 0;
+        return SavedEmailAddresses.IsReadByAddressPass(cleanSpelling, cleanCanonical) ||
+            Search(cleanSpelling, [new LearnedWord(cleanCanonical, [cleanSpelling])], maxSpots: 1).Count > 0;
     }
 
     public static IReadOnlyList<LearnedWordCheckQuestion> Search(
@@ -156,7 +154,9 @@ public static class LearnedWordCandidates
                 }
 
                 var surface = CustomWordCorrector.CollapseSpaces(misspelling);
-                if (string.IsNullOrEmpty(surface) || !ContainsAllSurfaceTokens(text, surface))
+                // An address with its sign lost is the address pass's to read: it can tell a website apart. Ref: #748.
+                if (string.IsNullOrEmpty(surface) || !ContainsAllSurfaceTokens(text, surface) ||
+                    SavedEmailAddresses.IsReadByAddressPass(surface, word.Canonical))
                 {
                     continue;
                 }
@@ -180,6 +180,7 @@ public static class LearnedWordCandidates
                     {
                         if (match.Length > 0 &&
                             IsWholeWord(text, match.Index, match.Length, allowPossessive) &&
+                            (!surface.Contains('@') || SavedEmailAddresses.StandsAlone(text, match.Index, match.Length)) &&
                             !string.Equals(match.Value, word.Canonical, StringComparison.Ordinal) &&
                             !OverlapsSpan(match.Index, match.Length, hardSwapSpans) &&
                             !OverlapsSpan(match.Index, match.Length, settled))

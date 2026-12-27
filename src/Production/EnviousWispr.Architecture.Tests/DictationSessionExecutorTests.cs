@@ -244,21 +244,27 @@ public sealed class DictationSessionExecutorTests
     public async Task EscapeWhileAStuckMicrophoneIsStoppingStillThrowsTheTakeAway()
     {
         using var driver = new ManualResetEventSlim();
-        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var recorder = new WasapiAudioCaptureTests.FakeRecorderSession { HangStop = driver, OnStop = () => stopping.TrySetResult() };
+        var escaped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        DictationSessionExecutor? pressed = null;
+        // Escape is pressed as the stop begins: pressed after it, a slow machine may already have given the driver up.
+        var recorder = new WasapiAudioCaptureTests.FakeRecorderSession
+        {
+            HangStop = driver,
+            OnStop = () => escaped.TrySetResult(pressed!.TryCancelProcessingForEscape()),
+        };
         await using var microphone = new WasapiAudioCapture(
             new WasapiAudioCaptureTests.FakeRecorderFactory(recorder),
             TimeSpan.FromSeconds(1),
             deviceCallLimit: TimeSpan.FromMilliseconds(500));
         var (executor, _, _, _, world) = BuildWithFinalization(microphone: microphone);
+        pressed = executor;
         await executor.ExecuteAsync(Press(), CancellationToken.None);
         recorder.Emit(0.25f);
 
         var release = Task.Run(() => executor.ExecuteAsync(new SessionCommand(PushToTalkSignal.Released), CancellationToken.None));
         try
         {
-            await stopping.Task.WaitAsync(TimeSpan.FromSeconds(15));
-            Assert.True(executor.TryCancelProcessingForEscape());
+            Assert.True(await escaped.Task.WaitAsync(TimeSpan.FromSeconds(15)));
             await release.WaitAsync(TimeSpan.FromSeconds(15));
         }
         finally
