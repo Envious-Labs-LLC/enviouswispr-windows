@@ -589,6 +589,7 @@ public sealed partial class MainWindow
                 CancelOnboardingDualDownload();
             }
 
+            var asked = _onboarding.Choices;
             bool saved;
             _savingPolishChoice = true;
             try
@@ -604,7 +605,8 @@ public sealed partial class MainWindow
                 _savingPolishChoice = false;
             }
 
-            if (!saved)
+            // A choice changed while the save ran has not been saved: the step stays for it.
+            if (!saved || _onboarding.Choices != asked)
             {
                 // A missing model is still fetched, as before: with it, dictation works on what is saved.
                 StartOnboardingDownloadsIfNeeded();

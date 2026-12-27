@@ -113,6 +113,7 @@ public sealed partial class MainWindow
             ShowBluetoothTips: ShowBluetoothTipsToggle?.IsOn ?? prefs.ShowBluetoothTips,
             InstallUpdatesAutomatically: InstallUpdatesAutomaticallyToggle?.IsOn ?? prefs.InstallUpdatesAutomatically);
 
+        var putBack = _controlsPutBack;
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
         if (outcome.Save is { Saved: false } refused)
         {
@@ -146,6 +147,12 @@ public sealed partial class MainWindow
                 ShowMessage(GeneralSaveOutcome.OverlappingShortcutsTitle, outcome.Overlap ?? string.Empty, InfoBarSeverity.Error);
                 RefreshKeybindConflicts();
                 break;
+        }
+
+        // An earlier save was refused while this one waited, and redrew the controls without what this one kept.
+        if (putBack != _controlsPutBack)
+        {
+            PutControlsBackToSaved();
         }
 
         return true;
@@ -1096,6 +1103,11 @@ public sealed partial class MainWindow
         // read the saved files already says why there.
         if (OnboardingView is { Visibility: Visibility.Visible } && _whyNotSaved is null)
         {
+            if (_pendingOnboardingReliabilityNotice != _setupRefusalNotice)
+            {
+                _noticeUnderRefusal = _pendingOnboardingReliabilityNotice;
+            }
+
             SetOnboardingReliabilityNotice(OperationInfoBar.Title, OperationInfoBar.Message);
             _setupRefusalNotice = _pendingOnboardingReliabilityNotice;
         }
@@ -1108,27 +1120,37 @@ public sealed partial class MainWindow
     }
 
     private (string Title, string Message)? _setupRefusalNotice;
+    private (string Title, string Message)? _noticeUnderRefusal;
+    private int _controlsPutBack;
 
     /// <summary>Takes the refusal off setup's bar before the next try, which says it again if it must.</summary>
     private void ForgetSetupRefusal()
     {
-        // Only its own: a notice that replaced it says something else.
+        // Only its own: a notice that replaced it says something else. One it covered comes back.
         if (_setupRefusalNotice is { } mine && _pendingOnboardingReliabilityNotice == mine)
         {
-            ClearOnboardingReliabilityNotice();
+            if (_noticeUnderRefusal is { } under)
+            {
+                SetOnboardingReliabilityNotice(under.Title, under.Message);
+            }
+            else
+            {
+                ClearOnboardingReliabilityNotice();
+            }
         }
 
-        _setupRefusalNotice = null;
+        _setupRefusalNotice = _noticeUnderRefusal = null;
     }
 
     /// <summary>After Windows refused a save, every control shows what is really saved again (#783).</summary>
     /// <remarks>
-    /// NOTHING HERE SAVES: the controls are filled under the applying guard, and the model list is told not
-    /// to keep what it picks. Theme and pill keep the choice, as their own message says. A key, or an address
+    /// NOTHING HERE SAVES: the controls are filled under the applying guard, and the model list is told to
+    /// pick nothing. Theme and pill keep the choice, as their own message says. A key, or an address
     /// being typed, stays.
     /// </remarks>
     private void PutControlsBackToSaved()
     {
+        _controlsPutBack++;
         _settings = _session.Settings.Current;
         var typedKey = ApiKeyPasswordBox?.Password;
         var typedAddress = OllamaEndpointTextBox is { FocusState: not FocusState.Unfocused } address ? address.Text : null;
@@ -1434,11 +1456,11 @@ public sealed partial class MainWindow
             }
 
             RefreshApiKeyStatus();
-            // Keeping what the list picks would save again, be refused again, and come back here.
+            // A model the list picked for itself is not saved: it would show unsaved, or be saved and refused again.
             _ = RefreshPolishModelChoicesAsync(
                 _settings.Preferences.Polish.Provider,
                 chooseDefault: false,
-                savePicks: !afterRefusal);
+                pickModels: !afterRefusal);
         }
     }
 

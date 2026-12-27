@@ -1692,7 +1692,7 @@ public sealed partial class MainWindow
         OllamaModelChange? ollamaChange = null,
         bool silentPoll = false,
         bool restored = false,
-        bool savePicks = true)
+        bool pickModels = true)
     {
         if (!IsSettingsPageLoaded || PolishModelPicker is null || OllamaEndpointTextBox is null)
         {
@@ -1843,7 +1843,8 @@ public sealed partial class MainWindow
         else
         {
             // An Ollama field with nothing in it takes the first good list, whenever Ollama answers.
-            var mayChoose = chooseDefault || (provider == PolishProvider.Ollama && _selectedPolishModelId.Length == 0);
+            var mayChoose = pickModels &&
+                (chooseDefault || (provider == PolishProvider.Ollama && _selectedPolishModelId.Length == 0));
             choices = _session.Provider.Choose(
                 listing,
                 _selectedPolishModelId,
@@ -1851,7 +1852,7 @@ public sealed partial class MainWindow
                 restored && !isPlanMode && !selectedMeanwhile);
         }
 
-        var replaceUnsupportedPlanModel = isPlanMode &&
+        var replaceUnsupportedPlanModel = pickModels && isPlanMode &&
             choices.Discovery is { Status: PolishModelDiscoveryStatus.Ready } &&
             choices.Models.Count > 0 &&
             choices.SelectedIndex < 0 &&
@@ -1908,9 +1909,9 @@ public sealed partial class MainWindow
             isRefreshing: false);
 
         // WHAT THE APP PUT INTO THE OLLAMA FIELD IS SAVED (#665): a downloaded model was shown as chosen and not kept.
-        if (savePicks && ((replaceUnsupportedPlanModel && appliedAutoModel) ||
+        if ((replaceUnsupportedPlanModel && appliedAutoModel) ||
             (provider == PolishProvider.Ollama && !selectedMeanwhile &&
-             !string.Equals(_selectedPolishModelId, selectionBefore, StringComparison.Ordinal))))
+             !string.Equals(_selectedPolishModelId, selectionBefore, StringComparison.Ordinal)))
         {
             _ = TriggerAutoSaveAsync();
         }

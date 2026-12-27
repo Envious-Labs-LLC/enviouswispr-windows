@@ -166,8 +166,8 @@ public sealed class SetupShowsWhatItSavesTests
     [InlineData("App.ModelDelivery.Onboarding.cs", "private void OnOnboardingDualDownloadRequested", "_pendingOnboardingDownloadRequest ?? _lastOnboardingDownloadRequest", true)]
     [InlineData("MainWindow.Settings.cs", "private void PutControlsBackToSaved", "ApplySettingsToControls(afterRefusal: true)", true)]
     [InlineData("MainWindow.Settings.cs", "private void ApplySettingsToControls", "_isApplyingSettings = true", true)]
-    [InlineData("MainWindow.Settings.cs", "private void ApplySettingsToControls", "savePicks: !afterRefusal", true)]
-    [InlineData("MainWindow.Onboarding.Steps.cs", "private async Task AdvanceFromPolishChoiceAsync", "if (!saved)", true)]
+    [InlineData("MainWindow.Settings.cs", "private void ApplySettingsToControls", "pickModels: !afterRefusal", true)]
+    [InlineData("MainWindow.Onboarding.Steps.cs", "private async Task AdvanceFromPolishChoiceAsync", "if (!saved || _onboarding.Choices != asked)", true)]
     [InlineData("MainWindow.xaml.cs", "public MainWindow(", "SetOnboardingReliabilityNotice(savedFiles.Title", true)]
     [InlineData("MainWindow.Onboarding.cs", "private bool HeldForSetup", "_pendingOnboardingReliabilityNotice is null", true)]
     public void TheHandlerDoesWhatThePersonSees(string file, string method, string text, bool present)
