@@ -3,6 +3,7 @@ using System.Reflection;
 using EnviousWispr.ASR;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Distribution;
+using EnviousWispr.Core.Networking;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
@@ -41,7 +42,8 @@ public sealed record ModelDeliveryPresentation(
 /// </remarks>
 public partial class App
 {
-    private static readonly HttpClient ModelDeliveryHttpClient = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly HttpClient ModelDeliveryHttpClient =
+        SharedHttpClients.CreateClient(timeout: Timeout.InfiniteTimeSpan);
     private readonly Dictionary<string, SpeechEngineTransientDelivery> _speechEngineDeliveries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SpeechEngineTransientDelivery> _egOneDeliveries = new(StringComparer.Ordinal);
     private CancellationTokenSource? _modelDownload;

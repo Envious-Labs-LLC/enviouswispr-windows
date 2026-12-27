@@ -850,6 +850,10 @@ public partial class App
             "Could not reach the model server. Check your connection and try again; the download resumes where it stopped.",
         ModelDeliveryFailure.SourceRejected =>
             "The model server refused the request. Try again later.",
+        ModelDeliveryFailure.ProxySignInRefused =>
+            "Your network asks for a sign-in that Windows could not give. Ask the person who runs your network.",
+        ModelDeliveryFailure.FilesInUse =>
+            "Another program is using the files. Try again in a moment.",
         ModelDeliveryFailure.InsufficientDisk =>
             $"Not enough free disk space: about {Megabytes(result.RequiredBytes)} MB needed, {Megabytes(result.AvailableBytes)} MB free.",
         ModelDeliveryFailure.IntegrityMismatch =>

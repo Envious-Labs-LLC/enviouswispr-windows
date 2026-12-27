@@ -14,8 +14,12 @@
 //
 // `--record-input <path>` is a different stand-in: a speech worker that never becomes ready. It writes every
 // line it is sent to the file and answers none (#663).
+//
+// `--get <url>` asks one address through the shared client, under the proxy variables it was started with, which
+// .NET reads once for a whole process (#733).
 using EnviousWispr.App.Composition;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Networking;
 using EnviousWispr.Core.Reliability;
 
 if (ReadArgument(args, "--record-input") is { } record)
@@ -25,6 +29,14 @@ if (ReadArgument(args, "--record-input") is { } record)
         File.AppendAllText(record, line + Environment.NewLine);
     }
 
+    return 0;
+}
+
+if (ReadArgument(args, "--get") is { } address)
+{
+    using var client = SharedHttpClients.CreateClient();
+    using var answer = await client.GetAsync(new Uri(address));
+    Console.WriteLine((int)answer.StatusCode);
     return 0;
 }
 

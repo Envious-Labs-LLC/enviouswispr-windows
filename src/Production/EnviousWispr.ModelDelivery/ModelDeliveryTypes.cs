@@ -14,6 +14,8 @@ public enum ModelDeliveryFailure
     StorageUnavailable,
     VersionNotInstalled,
     Cancelled,
+    ProxySignInRefused,
+    FilesInUse,
 }
 
 public enum ModelDeliveryEventCode

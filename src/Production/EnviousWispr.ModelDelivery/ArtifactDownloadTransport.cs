@@ -373,6 +373,13 @@ public sealed class ArtifactDownloadTransport
 /// <summary>The file operations the store, the downloader and the transport share.</summary>
 internal static class DeliveryFiles
 {
+    /// <summary>Windows' answer when another handle holds what is being opened or renamed.</summary>
+    public const int SharingViolation = unchecked((int)0x80070020);
+
+    private const int AccessDenied = unchecked((int)0x80070005);
+    private const int MoveTries = 20;
+    private static readonly TimeSpan MovePause = TimeSpan.FromMilliseconds(500);
+
     /// <summary>Whether the file at the path is exactly the artifact: its size, then its hash.</summary>
     public static async Task<bool> MatchesAsync(
         string path,
@@ -423,12 +430,93 @@ internal static class DeliveryFiles
         {
             await File.WriteAllBytesAsync(temporary, bytes.ToArray(), cancellationToken)
                 .ConfigureAwait(false);
-            File.Move(temporary, destination, overwrite: true);
+            await MoveAsync(temporary, destination, TimeProvider.System, cancellationToken)
+                .ConfigureAwait(false);
         }
         finally
         {
             DeleteIfExists(temporary);
         }
+    }
+
+    /// <summary>
+    /// Renames a file or folder just written, waiting while another program still holds it: a virus scanner
+    /// opens a new file for a moment. Ref: #733.
+    /// </summary>
+    /// <exception cref="IOException">The rename failed; <see cref="SharingViolation"/> when it stayed held.</exception>
+    public static async Task MoveAsync(
+        string source,
+        string destination,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        var folder = Directory.Exists(source);
+        var deniedWithNothingHeld = false;
+        var tries = 1;
+        while (true)
+        {
+            try
+            {
+                if (folder)
+                {
+                    Directory.Move(source, destination);
+                }
+                else
+                {
+                    File.Move(source, destination, overwrite: true);
+                }
+
+                return;
+            }
+            catch (IOException failure)
+            {
+                // A FOLDER WITH AN OPEN FILE AND A FOLDER WITHOUT THE RIGHT BOTH ANSWER "ACCESS DENIED". Only the
+                // first has a file that cannot be opened alone. A holder can let go between the two looks, so a
+                // refusal with nothing held is asked once more before it is believed.
+                if (failure.HResult != SharingViolation)
+                {
+                    if (!folder || failure.HResult != AccessDenied)
+                    {
+                        throw;
+                    }
+
+                    if (!HoldsAnOpenFile(source))
+                    {
+                        if (deniedWithNothingHeld)
+                        {
+                            throw;
+                        }
+
+                        deniedWithNothingHeld = true;
+                        continue;
+                    }
+                }
+
+                if (tries++ >= MoveTries)
+                {
+                    throw new IOException("Another program is still using the files.", SharingViolation);
+                }
+
+                await Task.Delay(MovePause, clock, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static bool HoldsAnOpenFile(string directory)
+    {
+        foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+        {
+            try
+            {
+                using var alone = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            }
+            catch (IOException failure) when (failure.HResult == SharingViolation)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static void DeleteIfExists(string path)
