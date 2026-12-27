@@ -1101,6 +1101,91 @@ public sealed class WindowsTextDeliverySafetyTests
         Assert.Null(selection);
     }
 
+    [ClipboardTheory]
+    [InlineData(true, SelectionReadOutcome.KeysHeld)]
+    [InlineData(false, SelectionReadOutcome.WindowChanged)]
+    public async Task QuickAddSendsNoCopyWhenTheKeystrokeWouldGoWrong(bool keysDownAgain, SelectionReadOutcome expected)
+    {
+        // #714: the keys were up when the read began; at the keystroke one is down, or another window is in front.
+        const string sentinel = "EnviousWispr sentinel copied before Quick Add";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText(sentinel);
+        var asked = 0;
+        var looked = 0;
+        var copySent = false;
+
+        var read = await WindowsClipboardPaste.ReadSelectionWhenSafeAsync(
+            RealWrite,
+            () => copySent = true,
+            () => keysDownAgain && ++asked > 1,
+            () => keysDownAgain || ++looked == 1,
+            static _ => false,
+            static () => false,
+            TimeSpan.FromSeconds(10),
+            CancellationToken.None);
+
+        Assert.Equal(expected, read.Outcome);
+        Assert.False(copySent);
+        Assert.Equal(sentinel, ClipboardGuard.GetText());
+    }
+
+    [ClipboardFact]
+    public async Task QuickAddLeavesTheClipboardUntouchedWhileAKeyStaysDown()
+    {
+        var wrote = false;
+
+        var read = await WindowsClipboardPaste.ReadSelectionWhenSafeAsync(
+            (window, text, expected) =>
+            {
+                wrote = true;
+                return RealWrite(window, text, expected);
+            },
+            static () => throw new InvalidOperationException("no Copy under a held key"),
+            static () => true,
+            static () => true,
+            static _ => false,
+            static () => false,
+            TimeSpan.Zero,
+            CancellationToken.None);
+
+        Assert.Equal(SelectionReadOutcome.KeysHeld, read.Outcome);
+        Assert.False(wrote);
+    }
+
+    [ClipboardTheory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ALateAnswerIsTakenBackAndThePersonsOwnCopyStays(bool fromTheProgramAsked, bool personCopying)
+    {
+        // #714: the Copy is answered after the read gave up. The asked program's answer is replaced by what the
+        // person had; a copy from anywhere else, or one made after a key or mouse press in that program, is theirs.
+        const string sentinel = "EnviousWispr sentinel copied before Quick Add";
+        const string late = "EnviousWispr text written after Quick Add gave up";
+        using var guard = ClipboardGuard.Capture();
+        ClipboardGuard.SetText(sentinel);
+        using var writer = new ClipboardWriters();
+        Task? watch = null;
+
+        var read = await WindowsClipboardPaste.ReadSelectionWhenSafeAsync(
+            RealWrite,
+            static () => true,
+            static () => false,
+            static () => true,
+            _ => fromTheProgramAsked,
+            () => personCopying,
+            TimeSpan.Zero,
+            CancellationToken.None,
+            watching: task => watch = task);
+        Assert.Equal(SelectionReadOutcome.NothingCopied, read.Outcome);
+        Assert.Equal(sentinel, ClipboardGuard.GetText());
+
+        Assert.True(writer.StartWrite(late) && writer.AllLanded());
+        await watch!;
+
+        Assert.Equal(fromTheProgramAsked && !personCopying ? sentinel : late, ClipboardGuard.GetText());
+    }
+
     [ClipboardFact]
     public async Task ACopyMadeBetweenTheReadingAndTheWriteIsKeptAndPutBack()
     {

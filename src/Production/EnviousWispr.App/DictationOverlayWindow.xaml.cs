@@ -78,6 +78,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private bool _handsFree;
     private bool _autoCapNoticeShown;
     private readonly PillUnderPassingNote _underNote = new();
+    private readonly LearnedCardWaiting _waitingCard = new();
     private bool _pointerIsOver;
     private bool _isPreviewSession;
     private bool _previewHoldOpen;
@@ -360,7 +361,14 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         }
     }
 
-    public bool ShowLearnedCorrection(LearnedCorrectionPillModel model)
+    /// <summary>Shows the learned card, or keeps it for a short time while a take has the pill. Ref: #714.</summary>
+    public void OfferLearnedCorrection(LearnedCorrectionPillModel model, Action shown, Action dropped)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        _waitingCard.Offer(model.PillId, () => ShowLearnedCorrection(model), shown, dropped, Environment.TickCount64);
+    }
+
+    private bool ShowLearnedCorrection(LearnedCorrectionPillModel model)
     {
         _isPreviewSession = false;
         _previewHoldOpen = false;
@@ -410,6 +418,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
     public void CloseLearnedCorrection(Guid pillId)
     {
+        _waitingCard.Withdraw(pillId);
         if (_state != DictationOverlayState.CorrectionLearned
             || _learnedModel?.PillId != pillId)
         {
@@ -626,7 +635,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private bool ShowLearnedCorrectionInternal(LearnedCorrectionPillModel model, bool isPreview)
     {
         ArgumentNullException.ThrowIfNull(model);
-        if (_cleanedUp || (!isPreview && _state is DictationOverlayState.Recording or DictationOverlayState.Processing))
+        if (_cleanedUp || (!isPreview && (_underNote.IsCovering || _state is DictationOverlayState.Recording or DictationOverlayState.Processing)))
         {
             return false;
         }
@@ -789,6 +798,15 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _state = DictationOverlayState.Hidden;
         _win32Host.Hide();
         NotifyActiveStatusChanged(null);
+
+        // POSTED, so a hide that is only the first half of a change to another pill does not count.
+        _ = DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_cleanedUp && _state == DictationOverlayState.Hidden)
+            {
+                _waitingCard.PillIsFree(Environment.TickCount64);
+            }
+        });
     }
 
     private void ConfigureRecordingDesign()

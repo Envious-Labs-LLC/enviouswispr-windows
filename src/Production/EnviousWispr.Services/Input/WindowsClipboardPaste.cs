@@ -13,7 +13,6 @@ internal static partial class WindowsClipboardPaste
     private const ushort VkControl = 0x11;
     private const ushort VkInsert = 0x2D;
     private const ushort VkV = 0x56;
-    private const ushort VkC = 0x43;
     private const uint InputKeyboard = 1;
     private const uint KeyEventExtendedKey = 0x0001;
     private const uint KeyEventKeyUp = 0x0002;
@@ -189,14 +188,94 @@ internal static partial class WindowsClipboardPaste
     /// restores what is ours, or never wrote, or leaves a newer write alone; a clearing write that
     /// emptied the clipboard and then failed is ours and is put back.
     ///
-    /// Returns null when the selection could not be read for any reason. The caller cannot tell
-    /// WHY, deliberately: every reason has the same remedy, which is to tell the user to try again,
-    /// and a caller branching on the reason would be inventing distinctions it cannot act on.
+    /// Returns no text when the selection could not be read; the outcome says which of the reasons the
+    /// person can act on it was.
     /// </remarks>
-    public static Task<string?> TryReadSelectionAsync(
+    public static Task<SelectionRead> ReadSelectionFromAsync(
+        TargetWindowId target,
+        Func<bool> stillWanted,
         CancellationToken cancellationToken,
         ClipboardBoardOwnership? boardOwnership = null) =>
-        TryReadSelectionAsync(TemporaryClipboardWriter(excludeFromClipboardHistory: true), SendCtrlC, cancellationToken, boardOwnership);
+        ReadSelectionWhenSafeAsync(
+            TemporaryClipboardWriter(excludeFromClipboardHistory: true),
+            SendCtrlInsert,
+            ModifierKeys.AnyHeld,
+            () => stillWanted() && WindowsTargetWindowNative.IsSameForegroundWindowAndProcess(target),
+            owner => IsFromProgramAsked(target, owner),
+            // Any window of that program: a write from any of them counts as its answer.
+            () => IsFromProgramAsked(target, WindowsTargetWindowNative.CurrentForegroundWindow()) && ModifierKeys.AnyKeyOrButtonDown(),
+            KeyReleaseWait,
+            cancellationToken,
+            boardOwnership);
+
+    /// <summary>The selection read once the person's own keys are up, with the Copy sent only if they still are and the same window is in front. Ref: #714.</summary>
+    /// <remarks>
+    /// A SHORTCUT'S MODIFIERS ARE STILL DOWN WHEN ITS KEY IS, and a Copy sent under a held Alt or Shift is a
+    /// different shortcut in the target. The clipboard is not touched while they are waited for.
+    /// </remarks>
+    internal static async Task<SelectionRead> ReadSelectionWhenSafeAsync(
+        ClipboardTextWriter writeText,
+        Func<bool> sendCopy,
+        Func<bool> keysHeld,
+        Func<bool> targetInFront,
+        Func<nint, bool> fromProgramAsked,
+        Func<bool> personCopying,
+        TimeSpan keyReleaseWait,
+        CancellationToken cancellationToken,
+        ClipboardBoardOwnership? boardOwnership = null,
+        Action<Task>? watching = null)
+    {
+        if (!await ModifierKeys.WaitForReleaseAsync(keyReleaseWait, cancellationToken, keysHeld).ConfigureAwait(false))
+        {
+            return new SelectionRead(SelectionReadOutcome.KeysHeld);
+        }
+
+        // THE WAIT CAN BE LONG: the clipboard is not borrowed for a window that is no longer wanted.
+        if (!targetInFront())
+        {
+            return new SelectionRead(SelectionReadOutcome.WindowChanged);
+        }
+
+        var withoutText = SelectionReadOutcome.NothingCopied;
+        var text = await TryReadSelectionAsync(
+            writeText,
+            () =>
+            {
+                // ASKED AGAIN AT THE KEYSTROKE: taking the clipboard takes a moment.
+                if (keysHeld())
+                {
+                    withoutText = SelectionReadOutcome.KeysHeld;
+                    return false;
+                }
+
+                if (!targetInFront())
+                {
+                    withoutText = SelectionReadOutcome.WindowChanged;
+                    return false;
+                }
+
+                return sendCopy();
+            },
+            cancellationToken,
+            boardOwnership,
+            fromProgramAsked,
+            personCopying,
+            watching).ConfigureAwait(false);
+        return text is null ? new SelectionRead(withoutText) : new SelectionRead(SelectionReadOutcome.Read, text);
+    }
+
+    /// <summary>Whether the window that wrote the clipboard belongs to the program the Copy was sent to.</summary>
+    /// <remarks>Never our own: every write this app makes would count as the program's answer.</remarks>
+    private static bool IsFromProgramAsked(TargetWindowId target, nint owner)
+    {
+        if (owner == 0 || target.ProcessId == (uint)Environment.ProcessId)
+        {
+            return false;
+        }
+
+        _ = GetWindowThreadProcessId(owner, out var processId);
+        return WindowsWindowIdentity.IsMatchingFocusProcess(target.Value, target.ProcessId, processId);
+    }
 
     /// <summary>The selection read with its clipboard writer and its Copy named: production passes the real ones; a test passes a writer that fails after changing the clipboard, and a Copy answered by a stand-in app.</summary>
     /// <remarks>
@@ -207,17 +286,69 @@ internal static partial class WindowsClipboardPaste
         ClipboardTextWriter writeText,
         Func<bool> sendCopy,
         CancellationToken cancellationToken,
-        ClipboardBoardOwnership? boardOwnership = null)
+        ClipboardBoardOwnership? boardOwnership = null,
+        Func<nint, bool>? fromProgramAsked = null,
+        Func<bool>? personCopying = null,
+        Action<Task>? watching = null)
     {
         ArgumentNullException.ThrowIfNull(writeText);
         ArgumentNullException.ThrowIfNull(sendCopy);
-        await using var takeover = await ClipboardBoardOwnershipOrShared(boardOwnership)
-            .BeginTakeoverAsync(cancellationToken)
-            .ConfigureAwait(false);
-        return await RunStaAsync<string?>(
-            () => ReadSelectionOnSta(writeText, sendCopy, cancellationToken),
-            onUnexpectedFailure: static _ => null,
-            cancellationToken).ConfigureAwait(false);
+        var ownership = ClipboardBoardOwnershipOrShared(boardOwnership);
+        UnansweredCopy? unanswered = null;
+        string? selection;
+        await using (await ownership.BeginTakeoverAsync(cancellationToken).ConfigureAwait(false))
+        {
+            selection = await RunStaAsync<string?>(
+                () => ReadSelectionOnSta(writeText, sendCopy, copy => unanswered = copy, cancellationToken),
+                onUnexpectedFailure: static _ => null,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        if (unanswered is not null && fromProgramAsked is not null)
+        {
+            var watch = PutBackOverLateAnswerAsync(unanswered, fromProgramAsked, personCopying ?? (static () => false), ownership);
+            watching?.Invoke(watch);
+        }
+
+        return selection;
+    }
+
+    /// <summary>A Copy nobody had answered in time: what the person had, and the clipboard's number as it was given back.</summary>
+    private sealed record UnansweredCopy(ClipboardSnapshot Snapshot, uint Sequence);
+
+    /// <summary>Puts the person's clipboard back over an answer that came after the read had given up. Ref: #714.</summary>
+    /// <remarks>
+    /// THE CLIPBOARD IS NOT HELD WHILE IT WAITS, and not from the clipboard's one thread, so nothing queues behind it.
+    /// ONLY THE FIRST WRITE AFTER THE GIVE-BACK, AND ONLY FROM THE PROGRAM THAT WAS ASKED, is taken back: the
+    /// person's own copy from anywhere else stays, and so does everything after it. A WRITE DOES NOT SAY WHAT
+    /// CAUSED IT, so once the person presses any key or mouse button in that program the next write may be theirs,
+    /// and the watch ends. A late answer needs no press.
+    /// </remarks>
+    private static async Task PutBackOverLateAnswerAsync(
+        UnansweredCopy copy,
+        Func<nint, bool> fromProgramAsked,
+        Func<bool> personCopying,
+        ClipboardBoardOwnership ownership)
+    {
+        var answer = await Task.Run(() =>
+        {
+            var acted = false;
+            var found = AwaitCopyAnswer(copy.Sequence, LateAnswerWait, () => acted = personCopying());
+            return !acted && !personCopying() &&
+                found.Kind is CopyAnswerKind.Answered or CopyAnswerKind.Unsettled && fromProgramAsked(GetClipboardOwner())
+                ? found
+                : new CopyAnswer(CopyAnswerKind.None, 0);
+        }).ConfigureAwait(false);
+        if (answer.Kind == CopyAnswerKind.None)
+        {
+            return;
+        }
+
+        await using var slot = await ownership.TryBeginRestoreAsync(ownership.CurrentGeneration).ConfigureAwait(false);
+        if (slot is not null)
+        {
+            _ = await RestoreSnapshotOnStaAsync(copy.Snapshot, answer.Sequence).ConfigureAwait(false);
+        }
     }
 
     /// <summary>How long the app has to start answering the Copy; the macOS fallback's own wait.</summary>
@@ -229,12 +360,19 @@ internal static partial class WindowsClipboardPaste
     /// <summary>How often the clipboard is looked at while the app's answer is awaited.</summary>
     private static readonly TimeSpan CopyAnswerPoll = TimeSpan.FromMilliseconds(5);
 
+    /// <summary>How long the person's shortcut keys are given to come up before a Copy; the macOS cap (`modifierReleaseCap`).</summary>
+    private static readonly TimeSpan KeyReleaseWait = TimeSpan.FromMilliseconds(1500);
+
+    /// <summary>How long after an unanswered Copy a late answer is still looked for.</summary>
+    private static readonly TimeSpan LateAnswerWait = TimeSpan.FromSeconds(2);
+
     /// <summary>How long the target has to read the words after the paste keystroke, before the clipboard is given back.</summary>
     private static readonly TimeSpan PasteSettle = TimeSpan.FromMilliseconds(200);
 
     private static string? ReadSelectionOnSta(
         ClipboardTextWriter writeText,
         Func<bool> sendCopy,
+        Action<UnansweredCopy> unanswered,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -272,13 +410,19 @@ internal static partial class WindowsClipboardPaste
             return null;
         }
 
-        var answer = AwaitCopyAnswer(ourClear);
+        var answer = AwaitCopyAnswer(ourClear, CopyAnswerDeadline);
         switch (answer.Kind)
         {
             case CopyAnswerKind.None:
                 // The app did not answer: the clipboard still holds our clearing write, or has moved
-                // since, and only the first is ours to put back.
-                _ = GiveBack(snapshot, ourClear);
+                // since, and only the first is ours to put back. It may still answer, so what the person had
+                // is kept for the watch; when nothing could be given back, the change is already waiting for it.
+                var givenBack = GiveBack(snapshot, ourClear).Restored;
+                if (snapshot is not null)
+                {
+                    unanswered(new UnansweredCopy(snapshot, givenBack ? GetClipboardSequenceNumber() : ourClear));
+                }
+
                 return null;
 
             case CopyAnswerKind.Unsettled:
@@ -304,13 +448,13 @@ internal static partial class WindowsClipboardPaste
     }
 
     /// <summary>Waits for the app's answer to the Copy: the first change after our clearing write, once it holds still, while one owner made all of it.</summary>
-    private static CopyAnswer AwaitCopyAnswer(uint ourClear)
+    private static CopyAnswer AwaitCopyAnswer(uint ourClear, TimeSpan firstChangeDeadline, Func<bool>? giveUp = null)
     {
         var started = Stopwatch.StartNew();
         var current = GetClipboardSequenceNumber();
         while (current == ourClear)
         {
-            if (started.Elapsed >= CopyAnswerDeadline)
+            if (started.Elapsed >= firstChangeDeadline || giveUp?.Invoke() == true)
             {
                 return new CopyAnswer(CopyAnswerKind.None, 0);
             }
@@ -324,6 +468,11 @@ internal static partial class WindowsClipboardPaste
         while (true)
         {
             PumpingWait(CopyAnswerSettle);
+            if (giveUp?.Invoke() == true)
+            {
+                return new CopyAnswer(CopyAnswerKind.None, 0);
+            }
+
             var next = GetClipboardSequenceNumber();
             if (GetClipboardOwner() != answeringOwner)
             {

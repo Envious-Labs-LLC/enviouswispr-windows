@@ -32,6 +32,9 @@ public sealed class PillUnderPassingNote
         }
     }
 
+    /// <summary>Whether a working pill is under a note, so the pill is still that take's.</summary>
+    public bool IsCovering => _covered.State != DictationOverlayState.Hidden;
+
     /// <summary>Something else is going on the pill, or nothing is.</summary>
     public void Forget()
     {

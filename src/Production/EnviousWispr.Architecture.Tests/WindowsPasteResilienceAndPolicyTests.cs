@@ -17,6 +17,7 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class WindowsPasteResilienceAndPolicyTests
 {
     private const ushort VkShift = 0x10;
+    private const ushort VkControl = 0x11;
     private const ushort VkInsert = 0x2D;
     private const uint KeyEventExtendedKey = 0x0001;
     private const uint KeyEventKeyUp = 0x0002;
@@ -409,6 +410,19 @@ public sealed class WindowsPasteResilienceAndPolicyTests
         Assert.Equal(TextTargetKind.Game, rule.TargetKind);
         Assert.True(rule.SkipDirectValueWrite);
         Assert.False(rule.AllowsWindowFallbackWithoutFocusedElement);
+    }
+
+    [Fact]
+    public void TheSelectionCopyIsCtrlInsertWithTheExtendedInsertKey()
+    {
+        // #714: never Ctrl+C, which stops a program running in a terminal. Without the extended flag, Insert with
+        // Num Lock on arrives as the 0 of the number pad.
+        var inputs = WindowsClipboardPaste.BuildCtrlInsertInputs();
+
+        Assert.Equal(
+            [(VkControl, 0u), (VkInsert, KeyEventExtendedKey), (VkInsert, KeyEventExtendedKey | KeyEventKeyUp), (VkControl, KeyEventKeyUp)],
+            inputs.Select(input => (input.Union.Keyboard.VirtualKey, input.Union.Keyboard.Flags)));
+        Assert.All(inputs, input => Assert.Equal(MenuKeyMask.Tag, input.Union.Keyboard.ExtraInfo));
     }
 
     [Fact]

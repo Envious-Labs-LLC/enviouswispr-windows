@@ -15,18 +15,37 @@ public static class ModifierKeys
         IsDown(VirtualKeyShift) || IsDown(VirtualKeyControl) || IsDown(VirtualKeyAlt) ||
         IsDown(VirtualKeyLeftWindows) || IsDown(VirtualKeyRightWindows);
 
+    /// <summary>Whether any key or mouse button is down.</summary>
+    /// <remarks>
+    /// EVERY ONE, NOT A LIST OF COPY SHORTCUTS: a program can copy on Ctrl+C, Shift+Delete, Enter, a single letter or a
+    /// side button, and a list would miss the next one.
+    /// </remarks>
+    public static bool AnyKeyOrButtonDown()
+    {
+        for (var virtualKey = 0x01; virtualKey <= 0xFE; virtualKey++)
+        {
+            if (IsDown(virtualKey))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Returns once no modifier is down, or once <paramref name="deadline"/> has passed; true when they came up.</summary>
     /// <remarks>
     /// ON THE CLOCK, NOT A COUNT OF SLEEPS: a loaded machine makes every sleep longer than asked, and a wait counted in
     /// sleeps would run long exactly when the person is waiting on it. Ref: #206 (macOS `waitUntil`).
     /// </remarks>
-    public static async Task<bool> WaitForReleaseAsync(TimeSpan deadline, CancellationToken cancellationToken)
+    public static async Task<bool> WaitForReleaseAsync(TimeSpan deadline, CancellationToken cancellationToken, Func<bool>? anyHeld = null)
     {
+        anyHeld ??= AnyHeld;
         var end = Environment.TickCount64 + (long)deadline.TotalMilliseconds;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!AnyHeld())
+            if (!anyHeld())
             {
                 return true;
             }

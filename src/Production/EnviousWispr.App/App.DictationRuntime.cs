@@ -1156,6 +1156,11 @@ public partial class App
             return;
         }
 
+        ShowBusyWithADictation();
+    }
+
+    /// <summary>A note over the working pill, never over a live recording.</summary>
+    private void ShowBusyWithADictation() =>
         PostToLiveWindow(window =>
         {
             if (_sessionController?.CurrentSession?.State != EnviousWispr.Core.Sessions.DictationSessionState.Recording)
@@ -1164,7 +1169,6 @@ public partial class App
                     "EnviousWispr is busy with a dictation. Try again in a moment"));
             }
         });
-    }
 
     /// <summary>Paste or copy the last dictation, from the tray. Ref: #206.</summary>
     /// <remarks>
@@ -1570,9 +1574,20 @@ public partial class App
         // step, the presentation drain, joins before the session is asked to shut down, so the
         // adapter is never disposed under a read still inside it, and an operation admitted after
         // the drain began is refused here rather than half-run.
-        if (_exitRequested || _disposed || _textTargetAdapter is null ||
-            _sessionController?.CurrentSession is not null ||
-            _presentation is not { } presentation ||
+        if (_exitRequested || _disposed || _textTargetAdapter is null)
+        {
+            return;
+        }
+
+        // SAID, NOT SWALLOWED (#714).
+        if (_sessionController?.CurrentSession is not null)
+        {
+            _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.QuickAddRefused));
+            ShowBusyWithADictation();
+            return;
+        }
+
+        if (_presentation is not { } presentation ||
             !presentation.TryEnter(out var lease))
         {
             return;
@@ -1634,24 +1649,42 @@ public partial class App
 
             case SelectionAcquisition.SyntheticCopy:
                 // Static because it holds no state - it borrows the clipboard and gives it back.
-                selection = await WindowsTextTargetAdapter
-                    .TryReadSelectionWithCopyAsync(lease.Closing)
+                var read = await WindowsTextTargetAdapter
+                    .TryReadSelectionWithCopyAsync(target.Value, () => _sessionController?.CurrentSession is null, lease.Closing)
                     .ConfigureAwait(false);
                 if (lease.Closing.IsCancellationRequested)
                 {
                     return;
                 }
 
-                selection = selection?.Trim();
-                message = string.IsNullOrWhiteSpace(selection)
-                    ? "Nothing was selected in that app. Select a misheard word, then try the shortcut again."
-                    : null;
+                // A DICTATION STARTED WHILE THE KEYS WERE WAITED FOR: no window comes forward over it (#714).
+                if (_sessionController?.CurrentSession is not null)
+                {
+                    _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.QuickAddRefused));
+                    ShowBusyWithADictation();
+                    return;
+                }
+
+                selection = read.Text?.Trim();
+                message = !string.IsNullOrWhiteSpace(selection)
+                    ? null
+                    : read.Outcome switch
+                    {
+                        SelectionReadOutcome.KeysHeld =>
+                            "A key was still held down. Let go of the keys, then use the shortcut again.",
+                        SelectionReadOutcome.NothingCopied when context.Status == TargetContextStatus.Available =>
+                            "Nothing was selected in that app. Select a misheard word, then try the shortcut again.",
+                        // NOT "NOTHING WAS SELECTED" for a field that could not be read, or a window that changed.
+                        _ => "EnviousWispr could not read the selected word here. Try again, or type the word.",
+                    };
                 break;
 
             default:
-                selection = null;
-                message = "EnviousWispr was busy with a dictation, so it left your clipboard alone. Try the shortcut again in a moment.";
-                break;
+                // ON THE PILL, NOT IN THE WINDOW: the window coming forward would change the window the words
+                // are on their way into.
+                _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.QuickAddRefused));
+                ShowBusyWithADictation();
+                return;
         }
 
         // THREE OUTCOMES, THREE EVENTS. The first version had two, so "the copy found nothing" and
@@ -1660,11 +1693,9 @@ public partial class App
         // had not, which is the half that goes unnoticed until it is needed.
         _logger.Write(new AppLogEntry(
             DateTimeOffset.UtcNow,
-            acquisition == SelectionAcquisition.Refuse
-                ? AppEventCode.QuickAddRefused
-                : string.IsNullOrWhiteSpace(selection)
-                    ? AppEventCode.QuickAddSelectionEmpty
-                    : AppEventCode.QuickAddPrepared));
+            string.IsNullOrWhiteSpace(selection)
+                ? AppEventCode.QuickAddSelectionEmpty
+                : AppEventCode.QuickAddPrepared));
         OpenQuickAddUnlessLeaving(selection, message);
     }
 
