@@ -339,11 +339,12 @@ public sealed class Wave2AsrStreamingHardeningTests : IDisposable
             maxProgressStartupTimeout: TimeSpan.FromSeconds(15),
             clock: clock))
         {
+            await using var ends = new EndsTheWorker(progressing);
             var starting = progressing.StartAsync(TimeSpan.FromMilliseconds(1500));
-            await StepAfterAsync(clock, gate, 1, TimeSpan.FromMilliseconds(1400));
-            await StepAfterAsync(clock, gate, 2, TimeSpan.FromMilliseconds(2400));
-            await StepAfterAsync(clock, gate, 3, TimeSpan.FromMilliseconds(2400));
-            await StepAfterAsync(clock, gate, 4, TimeSpan.FromMilliseconds(2400));
+            await StepAfterAsync(clock, gate, 1, TimeSpan.FromMilliseconds(1400), starting);
+            await StepAfterAsync(clock, gate, 2, TimeSpan.FromMilliseconds(2400), starting);
+            await StepAfterAsync(clock, gate, 3, TimeSpan.FromMilliseconds(2400), starting);
+            await StepAfterAsync(clock, gate, 4, TimeSpan.FromMilliseconds(2400), starting);
             var started = await starting.WaitAsync(Patience);
             Assert.True(started.Succeeded, $"slow but moving was refused (state={started.State}, error={started.Error}).");
         }
@@ -357,11 +358,15 @@ public sealed class Wave2AsrStreamingHardeningTests : IDisposable
             stageStallTimeout: TimeSpan.FromMilliseconds(800),
             maxProgressStartupTimeout: TimeSpan.FromSeconds(10),
             clock: clock);
+        await using var endsWedged = new EndsTheWorker(wedged);
         var registered = clock.Registered;
         var stalling = wedged.StartAsync(TimeSpan.FromSeconds(10));
         await clock.WhenRegistered(registered + 1).WaitAsync(Patience);
         clock.Advance(TimeSpan.FromMilliseconds(800));
-        var failed = await stalling.WaitAsync(Patience);
+        Assert.True(
+            await Task.WhenAny(stalling, Task.Delay(Patience)) == stalling,
+            "a silent start was not given up at the step limit: it is still being waited for.");
+        var failed = await stalling;
         Assert.False(failed.Succeeded, $"a silent start was not given up at the step limit (state={failed.State}).");
     }
 
@@ -389,11 +394,25 @@ public sealed class Wave2AsrStreamingHardeningTests : IDisposable
 
     /// <summary>Lets the worker's next line out, after that much silence on the clock the app is waiting by.</summary>
     /// <remarks>ONLY ONCE THE APP IS WAITING for that line, which is when its timer is on the clock.</remarks>
-    private static async Task StepAfterAsync(Deterministic.ManualClock clock, string gate, int step, TimeSpan silence)
+    private static async Task StepAfterAsync(
+        Deterministic.ManualClock clock, string gate, int step, TimeSpan silence, Task request)
     {
-        await clock.WhenRegistered(step).WaitAsync(Patience);
+        var waiting = clock.WhenRegistered(step);
+        Assert.True(
+            await Task.WhenAny(waiting, request).WaitAsync(Patience) == waiting,
+            $"the app stopped waiting for the worker before step {step}.");
         clock.Advance(silence);
         await File.WriteAllTextAsync($"{gate}.{step}", string.Empty);
+    }
+
+    /// <summary>Kills the worker as the test leaves, passed or failed, before the supervisor is disposed.</summary>
+    /// <remarks>
+    /// A WAIT ON A CLOCK NOBODY MOVES ENDS ONLY THIS WAY. With the fault a test guards against, the request was still
+    /// being waited for when the test failed, disposal waited behind it, and the run hung instead of going red (#768).
+    /// </remarks>
+    private sealed class EndsTheWorker(RuntimeWorkerSupervisor supervisor) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync() => await supervisor.AbortAsync(TimeSpan.FromSeconds(10));
     }
 
     // ------------------------------------------------------------------
@@ -794,9 +813,10 @@ public sealed class Wave2AsrStreamingHardeningTests : IDisposable
             "test:transcribe-budget",
             startupTimeout: TimeSpan.FromSeconds(12),
             transcriptionTimeout: TimeSpan.FromSeconds(12));
+        await using var ends = new EndsTheWorker(supervisor);
 
         var starting = engine.StartAsync();
-        await StepAfterAsync(clock, gate, 1, TimeSpan.Zero);
+        await StepAfterAsync(clock, gate, 1, TimeSpan.Zero, starting);
         var started = await starting.WaitAsync(Patience);
         Assert.True(started.Succeeded, $"state={started.State}, error={started.Error}");
 
@@ -804,7 +824,7 @@ public sealed class Wave2AsrStreamingHardeningTests : IDisposable
         Array.Fill(speech, 0.2f);
         var transcribing = engine.TranscribeAsync(
             new CapturedAudio(DictationSessionId.Create(), speech, SampleRate, 1));
-        await StepAfterAsync(clock, gate, 2, TimeSpan.FromMilliseconds(3200));
+        await StepAfterAsync(clock, gate, 2, TimeSpan.FromMilliseconds(3200), transcribing);
         var transcript = await transcribing.WaitAsync(Patience);
 
         Assert.Equal("test-transcribe-stub", transcript.EngineId);
@@ -829,9 +849,10 @@ public sealed class Wave2AsrStreamingHardeningTests : IDisposable
             "test:transcribe-progress-gaps",
             startupTimeout: TimeSpan.FromSeconds(12),
             transcriptionTimeout: TimeSpan.FromSeconds(12));
+        await using var ends = new EndsTheWorker(supervisor);
 
         var starting = engine.StartAsync();
-        await StepAfterAsync(clock, gate, 1, TimeSpan.Zero);
+        await StepAfterAsync(clock, gate, 1, TimeSpan.Zero, starting);
         var started = await starting.WaitAsync(Patience);
         Assert.True(started.Succeeded, $"state={started.State}, error={started.Error}");
 
@@ -841,7 +862,7 @@ public sealed class Wave2AsrStreamingHardeningTests : IDisposable
             new CapturedAudio(DictationSessionId.Create(), speech, SampleRate, 1));
         for (var step = 2; step <= 4; step++)
         {
-            await StepAfterAsync(clock, gate, step, TimeSpan.FromMilliseconds(2600));
+            await StepAfterAsync(clock, gate, step, TimeSpan.FromMilliseconds(2600), transcribing);
         }
 
         var transcript = await transcribing.WaitAsync(Patience);

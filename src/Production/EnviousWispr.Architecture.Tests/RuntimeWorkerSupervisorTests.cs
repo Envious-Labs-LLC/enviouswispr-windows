@@ -20,7 +20,7 @@ public sealed class RuntimeWorkerSupervisorTests
 
         var started = await supervisor.StartAsync(TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(30));
         var firstProcessId = supervisor.WorkerProcessId;
-        var health = await supervisor.CheckHealthAsync(TimeSpan.FromSeconds(2));
+        var health = await supervisor.CheckHealthAsync(TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(30));
         Assert.NotNull(firstProcessId);
         using (var worker = Process.GetProcessById(firstProcessId.Value))
         {
@@ -28,7 +28,7 @@ public sealed class RuntimeWorkerSupervisorTests
             await worker.WaitForExitAsync();
         }
 
-        var recovered = await supervisor.EnsureHealthyAsync(TimeSpan.FromSeconds(2));
+        var recovered = await supervisor.EnsureHealthyAsync(TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(30));
         var secondProcessId = supervisor.WorkerProcessId;
         await supervisor.DisposeAsync();
 
