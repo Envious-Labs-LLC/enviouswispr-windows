@@ -83,10 +83,15 @@ public static class HistoryRetranscriptionPresentation
         return $"Transcribing again with {name}\u2026 {(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}.{from}";
     }
 
-    public static string DoneLine(string name, bool polishFellBack) =>
-        polishFellBack
-            ? $"Transcribed again with {name}. AI Polish didn't run, so the new text is unpolished."
-            : $"Transcribed again with {name}.";
+    /// <summary>
+    /// A text polished in part says so in the words Transcribe a File uses, never that AI Polish did not run. Ref: #801.
+    /// </summary>
+    public static string DoneLine(string name, bool wasPolished, string? polishReason) =>
+        polishReason is null
+            ? $"Transcribed again with {name}."
+            : wasPolished
+                ? $"Transcribed again with {name}. {polishReason}"
+                : $"Transcribed again with {name}. AI Polish didn't run, so the new text is unpolished.";
 
     public static string StoppedText => "Stopped. The text wasn't changed.";
 

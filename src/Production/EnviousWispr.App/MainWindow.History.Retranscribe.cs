@@ -170,7 +170,7 @@ public sealed partial class MainWindow
             entry.Id,
             result.Status switch
             {
-                HistoryRetranscriptionStatus.Replaced => Words.DoneLine(row.Name, result.PolishFellBack),
+                HistoryRetranscriptionStatus.Replaced => Words.DoneLine(row.Name, result.WasPolished, result.PolishReason),
                 HistoryRetranscriptionStatus.Stopped => Words.StoppedText,
                 HistoryRetranscriptionStatus.UnloadableModel => Words.UnloadableText(row.Name),
                 HistoryRetranscriptionStatus.SourceUnreadable => Words.UnreadableText,
