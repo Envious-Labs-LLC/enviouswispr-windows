@@ -1111,14 +1111,16 @@ public sealed class WindowsTextDeliverySafetyTests
         using var guard = ClipboardGuard.Capture();
         ClipboardGuard.SetText(sentinel);
         var asked = 0;
+        var looked = 0;
         var copySent = false;
 
         var read = await WindowsClipboardPaste.ReadSelectionWhenSafeAsync(
             RealWrite,
             () => copySent = true,
             () => keysDownAgain && ++asked > 1,
-            () => false,
+            () => keysDownAgain || ++looked == 1,
             static _ => false,
+            static () => false,
             TimeSpan.FromSeconds(10),
             CancellationToken.None);
 
@@ -1142,6 +1144,7 @@ public sealed class WindowsTextDeliverySafetyTests
             static () => true,
             static () => true,
             static _ => false,
+            static () => false,
             TimeSpan.Zero,
             CancellationToken.None);
 
@@ -1150,12 +1153,13 @@ public sealed class WindowsTextDeliverySafetyTests
     }
 
     [ClipboardTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ALateAnswerIsTakenBackAndThePersonsOwnCopyStays(bool fromTheProgramAsked)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ALateAnswerIsTakenBackAndThePersonsOwnCopyStays(bool fromTheProgramAsked, bool personCopying)
     {
         // #714: the Copy is answered after the read gave up. The asked program's answer is replaced by what the
-        // person had; a copy from anywhere else is theirs and stays.
+        // person had; a copy from anywhere else, or one made with Ctrl or the mouse in that program, is theirs.
         const string sentinel = "EnviousWispr sentinel copied before Quick Add";
         const string late = "EnviousWispr text written after Quick Add gave up";
         using var guard = ClipboardGuard.Capture();
@@ -1169,6 +1173,7 @@ public sealed class WindowsTextDeliverySafetyTests
             static () => false,
             static () => true,
             _ => fromTheProgramAsked,
+            () => personCopying,
             TimeSpan.Zero,
             CancellationToken.None,
             watching: task => watch = task);
@@ -1178,7 +1183,7 @@ public sealed class WindowsTextDeliverySafetyTests
         Assert.True(writer.StartWrite(late) && writer.AllLanded());
         await watch!;
 
-        Assert.Equal(fromTheProgramAsked ? sentinel : late, ClipboardGuard.GetText());
+        Assert.Equal(fromTheProgramAsked && !personCopying ? sentinel : late, ClipboardGuard.GetText());
     }
 
     [ClipboardFact]

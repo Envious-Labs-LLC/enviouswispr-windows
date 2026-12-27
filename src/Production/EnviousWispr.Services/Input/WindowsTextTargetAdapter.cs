@@ -127,8 +127,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
     /// <remarks>
     /// For apps that publish no selection. The outcome says why nothing came back where the person can act on it.
     /// </remarks>
-    public static Task<SelectionRead> TryReadSelectionWithCopyAsync(TargetWindowId target, CancellationToken cancellationToken) =>
-        WindowsClipboardPaste.ReadSelectionFromAsync(target, cancellationToken, ClipboardBoardOwnership.Shared);
+    public static Task<SelectionRead> TryReadSelectionWithCopyAsync(
+        TargetWindowId target,
+        Func<bool> stillWanted,
+        CancellationToken cancellationToken) =>
+        WindowsClipboardPaste.ReadSelectionFromAsync(target, stillWanted, cancellationToken, ClipboardBoardOwnership.Shared);
 
     public async Task<TextCommitResult> CommitAsync(
         TextCommitRequest request,

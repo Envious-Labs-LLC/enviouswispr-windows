@@ -36,7 +36,9 @@ public sealed class PillMessageTests
         var pill = new Pill(DictationStatus.Processing("Transcribing locally..."));
         pill.Note();
         pill.Note();
+        Assert.True(pill.StillATakes, "a learned card waits under the note too (#714)");
         pill.NoteEnds();
+        Assert.False(pill.StillATakes);
 
         Assert.Equal("Transcribing locally...", pill.Shown?.Text);
     }
@@ -144,5 +146,7 @@ public sealed class PillMessageTests
         public void Note() => _under.Cover(Shown, () => Show(DictationStatus.Warning("busy")));
 
         public void NoteEnds() => Shown = _under.Take();
+
+        public bool StillATakes => _under.IsCovering;
     }
 }

@@ -635,7 +635,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private bool ShowLearnedCorrectionInternal(LearnedCorrectionPillModel model, bool isPreview)
     {
         ArgumentNullException.ThrowIfNull(model);
-        if (_cleanedUp || (!isPreview && _state is DictationOverlayState.Recording or DictationOverlayState.Processing))
+        if (_cleanedUp || (!isPreview && (_underNote.IsCovering || _state is DictationOverlayState.Recording or DictationOverlayState.Processing)))
         {
             return false;
         }

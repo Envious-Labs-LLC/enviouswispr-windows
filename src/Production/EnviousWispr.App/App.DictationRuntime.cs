@@ -1650,10 +1650,18 @@ public partial class App
             case SelectionAcquisition.SyntheticCopy:
                 // Static because it holds no state - it borrows the clipboard and gives it back.
                 var read = await WindowsTextTargetAdapter
-                    .TryReadSelectionWithCopyAsync(target.Value, lease.Closing)
+                    .TryReadSelectionWithCopyAsync(target.Value, () => _sessionController?.CurrentSession is null, lease.Closing)
                     .ConfigureAwait(false);
                 if (lease.Closing.IsCancellationRequested)
                 {
+                    return;
+                }
+
+                // A DICTATION STARTED WHILE THE KEYS WERE WAITED FOR: no window comes forward over it (#714).
+                if (_sessionController?.CurrentSession is not null)
+                {
+                    _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.QuickAddRefused));
+                    ShowBusyWithADictation();
                     return;
                 }
 
