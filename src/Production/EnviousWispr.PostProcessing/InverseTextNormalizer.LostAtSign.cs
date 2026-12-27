@@ -12,8 +12,8 @@ public static partial class InverseTextNormalizer
 {
     // Host names of a mail service's own machines and pages, never a mailbox there.
     private static readonly HashSet<string> ServiceHostWords = WordSet("""
-        www web webmail mail email mx smtp imap pop pop3 ftp api app login signin signup accounts auth
-        sso autodiscover autoconfig caldav carddav protection cdn static
+        www web webmail mail email mx smtp imap pop pop3 ftp api app login signin signup account accounts auth
+        sso autodiscover autoconfig caldav carddav protection cdn static status mobile outlook test staging
         """);
 
     // The everyday mailbox names in the languages of the email cue, beside the English ones.
@@ -94,7 +94,8 @@ public static partial class InverseTextNormalizer
     /// <param name="english">The take is on the English route.</param>
     /// <param name="german">The take is on the German route, so "ü" in a mailbox is "ue".</param>
     /// <param name="words">The ordinary-word list. Without it a one-word name needs a cue or a first name.</param>
-    internal static string LostAtSignAddresses(string input, bool english, bool german, Lazy<HashSet<string>?> words)
+    internal static string LostAtSignAddresses(
+        string input, bool english, bool german, Lazy<HashSet<string>?> words, IReadOnlySet<string> saved)
     {
         // A lost sign needs a website of at least two parts after it: most dictations have none.
         if (!Compiled(@"[\p{L}\p{M}\p{N}_][.-][\p{L}\p{M}\p{N}_-]*\.\p{L}", ignoreCase: false).IsMatch(input))
@@ -103,10 +104,11 @@ public static partial class InverseTextNormalizer
         }
 
         return Compiled(LostAtPattern, ignoreCase: true).Replace(
-            input, match => ReadLostSign(input, match, english, german, words) ?? match.Value);
+            input, match => ReadLostSign(input, match, english, german, words, saved) ?? match.Value);
     }
 
-    private static string? ReadLostSign(string text, Match match, bool english, bool german, Lazy<HashSet<string>?> words)
+    private static string? ReadLostSign(
+        string text, Match match, bool english, bool german, Lazy<HashSet<string>?> words, IReadOnlySet<string> saved)
     {
         var token = match.Value.ToLowerInvariant();
         if (System.Text.Encoding.UTF8.GetByteCount(token) > LongestAddress)
@@ -130,6 +132,11 @@ public static partial class InverseTextNormalizer
 
         var isSurname = FollowsFirstName(text, start);
         var isCued = english ? AddressCueStands(text, start) : EmailCueStands(text, start, start + match.Length);
+        if (saved.Count > 0 && SavedReading(readings, saved, isSurname, isCued, german) is { } known)
+        {
+            return known;
+        }
+
         var (reading, service) = readings
             .Select(static candidate => (candidate, MailServiceOf(candidate.Host)))
             .FirstOrDefault(static pair => pair.Item2 != MailService.None);
@@ -142,6 +149,29 @@ public static partial class InverseTextNormalizer
         return found is { } address && !(isSurname && address.IsOneWord)
             ? PlainLetters(address.Name, german) + "@" + address.Host
             : null;
+    }
+
+    // A saved address at any host, unless its mailbox is an everyday word with no cue: `support.example.com` is a
+    // website too.
+    private static string? SavedReading(
+        LostAtReading[] readings, IReadOnlySet<string> saved, bool isSurname, bool isCued, bool german)
+    {
+        foreach (var reading in readings.Where(reading => !(isSurname && reading.IsOneWord)))
+        {
+            string[] spellings =
+            [
+                reading.Name + "@" + reading.Host,
+                PlainLetters(reading.Name, german) + "@" + reading.Host,
+                PlainLetters(reading.Name, german: false) + "@" + PlainLetters(reading.Host, german: false),
+            ];
+            var isEverydayWord = NeutralMailboxWords.Contains(reading.Name) || ServiceHostWords.Contains(reading.Name);
+            if (Array.Find(spellings, saved.Contains) is { } known && (isCued || !isEverydayWord))
+            {
+                return known;
+            }
+        }
+
+        return null;
     }
 
     private static MailService MailServiceOf(string host)

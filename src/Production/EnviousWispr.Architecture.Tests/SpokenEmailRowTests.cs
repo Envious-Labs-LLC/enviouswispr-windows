@@ -1,6 +1,9 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Settings;
+using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -65,7 +68,8 @@ public sealed class SpokenEmailRowTests
         const string Said = " My email is John Smith at gmail dot com ";
         var shielded = new List<string>();
 
-        var held = InverseTextNormalizer.FullNameAddresses(Said, shielded, new Lazy<HashSet<string>?>(() => null));
+        var held = InverseTextNormalizer.FullNameAddresses(
+            Said, shielded, new Lazy<HashSet<string>?>(() => null), SavedEmailAddresses.None);
 
         // No later rule can read the surname, and it goes back where it was.
         Assert.DoesNotContain("Smith", held, StringComparison.Ordinal);
@@ -77,10 +81,10 @@ public sealed class SpokenEmailRowTests
     {
         var none = new Lazy<HashSet<string>?>(() => null);
 
-        Assert.Equal(" and priya at example.com ", InverseTextNormalizer.JoinedAddresses(" and priya at example.com ", none));
+        Assert.Equal(" and priya at example.com ", InverseTextNormalizer.JoinedAddresses(" and priya at example.com ", none, SavedEmailAddresses.None));
         Assert.Equal(
             " my email is priya@example.com ",
-            InverseTextNormalizer.JoinedAddresses(" my email is priya at example.com ", none));
+            InverseTextNormalizer.JoinedAddresses(" my email is priya at example.com ", none, SavedEmailAddresses.None));
     }
 
     // The list is 118,000 words: a start-up that reads it makes every user wait for a rule few dictations need.
@@ -107,6 +111,87 @@ public sealed class SpokenEmailRowTests
         {
             context.Unload();
         }
+    }
+
+    // What the user saved in their Dictionary. Pack words and words that are not one address never count.
+    private static readonly IReadOnlySet<string> Saved = SavedEmailAddresses.FromWords(
+    [
+        new CustomWordEntry("lucia", "Lucia@example.com"),
+        new CustomWordEntry("support", "support@example.com"),
+        new CustomWordEntry("perez", "perez@gmail.com"),
+        new CustomWordEntry("pena", "lucia@pena.com"),
+        new CustomWordEntry("muller", "muller@example.com"),
+        new CustomWordEntry("walnut", "walnut@example.com"),
+        new CustomWordEntry("y rose", "rose at example.com"),
+        new CustomWordEntry("escribe", "escribe@example.com"),
+        new CustomWordEntry("digita", "digita@example.com"),
+        new CustomWordEntry(["mail"], "mail lena@example.com"),
+        new CustomWordEntry(["pack"], "pack@example.com", origin: CustomWordOrigin.Pack),
+    ]);
+
+    [Fact]
+    public void ASavedAddressIsWrittenWhereItWasSaid()
+    {
+        Assert.Equal(9, Saved.Count);
+        var english = new[]
+        {
+            ("Ask lucia.example.com", "Ask lucia@example.com"),
+            ("Ask lucia-example.com", "Ask lucia@example.com"),
+            ("Open support.example.com", "Open support.example.com"),
+            ("Send an email to support.example.com", "Send an email to support@example.com"),
+            ("Write to Juan P\u00e9rez.gmail.com", "Write to Juan P\u00e9rez.gmail.com"),
+            ("and walnut at example.com", "and walnut@example.com"),
+            // The end of a longer mailbox.
+            ("john dash walnut at example.com", "john dash walnut at example.com"),
+        };
+        var others = new[]
+        {
+            ("Pregunta a luc\u00eda.example.com", "Pregunta a lucia@example.com"),
+            ("Pregunta a luc\u00eda.pe\u00f1a.com", "Pregunta a lucia@pena.com"),
+            ("y rose at example.com", "y rose@example.com"),
+            ("Escribe arroba example.com", "Escribe@example.com"),
+            ("Escribe arroba example punto com", "Escribe@example.com"),
+            ("Digita chiocciolaexample.com", "Digita@example.com"),
+        };
+        var german = new LanguageRuleSet("de");
+
+        Assert.All(english, row => Assert.Equal(row.Item2, InverseTextNormalizer.Normalize(row.Item1, false, false, true, out _, Saved)));
+        Assert.All(others, row => Assert.Equal(row.Item2, InverseTextNormalizer.NormalizeLanguageNeutral(row.Item1, Saved)));
+        Assert.Equal("Frag muller@example.com", InverseTextNormalizer.Normalize("Frag m\u00fcller.example.com", german, Saved));
+        // Without the saved words the same text stays.
+        Assert.All(others, row => Assert.Equal(row.Item1, InverseTextNormalizer.NormalizeLanguageNeutral(row.Item1)));
+    }
+
+    [Theory]
+    [InlineData("john.smith@gmail.com", "john.smith@gmail.com")]
+    [InlineData("John_Smith@gmail.com", "john_smith@gmail.com")]
+    [InlineData("john.smith@example.com", "johnsmith@gmail.com")] // another host
+    [InlineData("jsmith@gmail.com", "johnsmith@gmail.com")] // can be another person
+    [InlineData("john.smith@gmail.com john_smith@gmail.com", "johnsmith@gmail.com")] // two fit
+    public void ASavedAddressWithTheSameLettersWins(string saved, string written)
+    {
+        var set = SavedEmailAddresses.FromWords(saved.Split(' ').Select(address => new CustomWordEntry("x" + address, address)));
+
+        Assert.Equal(
+            "My email is " + written,
+            InverseTextNormalizer.Normalize("My email is John Smith at gmail.com", false, false, true, out _, set));
+        Assert.Equal(
+            "Escribe a " + written,
+            InverseTextNormalizer.NormalizeLanguageNeutral("Escribe a John Smith arroba gmail.com", set));
+    }
+
+    // The whole clean-up, as the app runs it: the saved address counts only while the Dictionary is on.
+    [Theory]
+    [InlineData(true, "My email is john.smith@gmail.com")]
+    [InlineData(false, "My email is johnsmith@gmail.com")]
+    public async Task TheSavedAddressCountsOnlyWhileTheDictionaryIsOn(bool dictionaryOn, string expected)
+    {
+        var result = await PatientPipeline.Create().ProcessAsync(new DeterministicTextRequest(
+            new Transcript(DictationSessionId.Create(), "My email is John Smith at gmail.com", "test", DetectedLanguage: "en"),
+            [new CustomWordEntry([], "john.smith@gmail.com")],
+            new DeterministicTextOptions(dictionaryOn, false, false, false)));
+
+        Assert.Equal(expected, result.DeterministicText);
     }
 
     private static void AssertRows(string route, Func<string, string> write)

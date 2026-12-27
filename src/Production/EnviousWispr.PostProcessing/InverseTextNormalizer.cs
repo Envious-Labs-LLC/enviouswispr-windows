@@ -339,9 +339,11 @@ public static partial class InverseTextNormalizer
         bool spokenPunctuation,
         bool spokenSymbols,
         bool englishPeriodWord,
-        out bool spokenFinalFullStop)
+        out bool spokenFinalFullStop,
+        IReadOnlySet<string>? savedAddresses = null)
     {
         ArgumentNullException.ThrowIfNull(text);
+        var saved = savedAddresses ?? SavedEmailAddresses.None;
         if (string.IsNullOrWhiteSpace(text))
         {
             spokenFinalFullStop = false;
@@ -402,13 +404,13 @@ public static partial class InverseTextNormalizer
                     match.Groups["gap"].Value + match.Groups["noun"].Value);
 
         // First, or the email rule writes only the surname of a full name.
-        working = FullNameAddresses(working, protectedSpans, OrdinaryEnglishWords.Shared);
+        working = FullNameAddresses(working, protectedSpans, OrdinaryEnglishWords.Shared, saved);
         working = NormalizeEmails(working);
-        working = JoinedAddresses(working, OrdinaryEnglishWords.Shared);
+        working = JoinedAddresses(working, OrdinaryEnglishWords.Shared, saved);
         working = NormalizeUrls(working);
         // Again: the link pass writes the dot of a host said as words.
-        working = JoinedAddresses(working, OrdinaryEnglishWords.Shared);
-        working = LostAtSignAddresses(working, english: true, german: false, OrdinaryEnglishWords.Shared);
+        working = JoinedAddresses(working, OrdinaryEnglishWords.Shared, saved);
+        working = LostAtSignAddresses(working, english: true, german: false, OrdinaryEnglishWords.Shared, saved);
         var dotPart = $@"(?:{DigitWordAlternation}|\d[\d,]*)(?:\s+(?:{DigitWordAlternation}|\d[\d,]*))*";
         working = Protect(
             working,
