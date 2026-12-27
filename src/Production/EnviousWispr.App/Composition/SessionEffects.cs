@@ -108,7 +108,7 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
                      parts.Shell.AutoStopUnavailable?.Invoke(result.IsHandsFree) == true
             ? RecordingNoticeKind.AutoStopUnavailable
             : RecordingNoticeKind.None;
-        _view.ShowStatus(SessionStatus(result, notice));
+        _view.ShowStatus(SessionStatus(result, parts.Shell.Dictation().CancelGesture, notice));
     }
 
     public void ShowProcessing() =>
@@ -269,12 +269,13 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
 
     internal static DictationStatus SessionStatus(
         SessionTransitionResult result,
+        string cancelGesture,
         RecordingNoticeKind notice = RecordingNoticeKind.None) => result.Kind switch
     {
         SessionTransitionKind.Started => DictationStatus.Recording(
             result.IsHandsFree
-                ? "Recording hands-free. Press again to finish, Escape to cancel"
-                : "Recording. Release to finish, Escape to cancel",
+                ? $"Recording hands-free. Press again to finish, {cancelGesture} to cancel"
+                : $"Recording. Release to finish, {cancelGesture} to cancel",
             result.IsHandsFree,
             notice),
         SessionTransitionKind.FinalizeReady when result.Error is not null =>
