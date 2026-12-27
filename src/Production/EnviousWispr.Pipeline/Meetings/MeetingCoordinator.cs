@@ -103,6 +103,10 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     /// <summary>True while a meeting is actively recording OR inside start/stop finalization.</summary>
     public bool IsRecordingOrTransitioning => IsRecording || Volatile.Read(ref _transitionCount) > 0;
 
+    /// <summary>What a press on a record or stop button does now: nothing while a start or stop is running.</summary>
+    public MeetingPress NextPress =>
+        Volatile.Read(ref _transitionCount) > 0 ? MeetingPress.Nothing : IsRecording ? MeetingPress.Stop : MeetingPress.Start;
+
     /// <summary>True while a meeting is recording, transitioning, or queued/running final-pass transcription.</summary>
     public bool HasPendingWork
     {

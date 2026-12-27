@@ -14,12 +14,15 @@ public enum TrayIconState
 
     /// <summary>Something failed, or something outside the app interrupted a dictation.</summary>
     Error,
+
+    /// <summary>A meeting is recording and no dictation is on screen.</summary>
+    Meeting,
 }
 
 /// <summary>Which icon a pill state puts in the tray.</summary>
 public static class TrayIconStates
 {
-    /// <summary>Maps one pill state onto the four ideas an icon can carry.</summary>
+    /// <summary>Maps one pill state onto the ideas an icon can carry.</summary>
     public static TrayIconState For(DictationOverlayState state) => state switch
     {
         DictationOverlayState.Recording => TrayIconState.Recording,
@@ -41,7 +44,8 @@ public static class TrayIconStates
             or DictationOverlayState.PolishSetupCard
             or DictationOverlayState.RemoteDesktopDiscovery
             or DictationOverlayState.MeetingCallAsk
-            or DictationOverlayState.MeetingCallEndCountdown => TrayIconState.Idle,
+            or DictationOverlayState.MeetingCallEndCountdown
+            or DictationOverlayState.MeetingCallNote => TrayIconState.Idle,
         _ => TrayIconState.Idle,
     };
 }

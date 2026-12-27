@@ -187,8 +187,13 @@ public sealed partial class MainWindow
             return;
         }
 
-        var snapshot = _meetingHost.GetRuntimeSnapshot();
-        if (snapshot.IsRecording)
+        var press = _meetingHost.GetRuntimeSnapshot().NextPress;
+        if (press == MeetingPress.Nothing)
+        {
+            return;
+        }
+
+        if (press == MeetingPress.Stop)
         {
             MeetingStopResult stopResult;
             try

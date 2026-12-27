@@ -57,6 +57,9 @@ public enum DictationOverlayState
     /// <summary>Floating theme-aware card counting down to stop after a detected call ended.</summary>
     MeetingCallEndCountdown,
 
+    /// <summary>A recording started by itself and says so.</summary>
+    MeetingCallNote,
+
     /// <summary>Replaying encrypted interrupted audio from a previous run into History.</summary>
     Recovering,
 
@@ -383,13 +386,24 @@ public readonly record struct DictationStatus(
                 PillActionKind.DismissMeetingCallPrompt,
                 "Dismiss call recording prompt"));
 
-    /// <summary>Floating countdown card offered when a tracked call releases the microphone.</summary>
-    public static DictationStatus MeetingCallEndCountdown(string? appName = null, int remainingSeconds = 10) =>
+    /// <summary>Card shown once when a recording started by itself. It leaves on its own.</summary>
+    public static DictationStatus MeetingCallNote(string? appName = null) =>
         new(
-            MeetingCallCardCopy.EndCountdownTitle(remainingSeconds),
+            MeetingCallCardCopy.NoteTitle(appName),
+            DictationOverlayState.MeetingCallNote,
+            Action: new(MeetingCallCardCopy.EndStopNowLabel, PillActionKind.StopDetectedMeetingNow, "Stop and save meeting now"),
+            DwellSeconds: MeetingCallCardCopy.NoteSeconds,
+            SecondaryAction: new(MeetingCallCardCopy.NoteCloseLabel, PillActionKind.DismissOverlayCard, "Close recording note"));
+
+    /// <summary>Floating countdown card offered when a call releases the microphone, or has gone quiet.</summary>
+    public static DictationStatus MeetingCallEndCountdown(string? appName = null, int remainingSeconds = 10, bool isQuietCheck = false) =>
+        new(
+            isQuietCheck ? MeetingCallCardCopy.QuietTitle : MeetingCallCardCopy.EndCountdownTitle(remainingSeconds),
             DictationOverlayState.MeetingCallEndCountdown,
             Action: new(MeetingCallCardCopy.EndStopNowLabel, PillActionKind.StopDetectedMeetingNow, "Stop and save meeting now"),
-            Subtitle: MeetingCallCardCopy.EndCountdownBody(appName),
+            Subtitle: isQuietCheck
+                ? MeetingCallCardCopy.QuietBody(remainingSeconds)
+                : MeetingCallCardCopy.EndCountdownBody(appName),
             SecondaryAction: new(
                 MeetingCallCardCopy.EndKeepRecordingLabel,
                 PillActionKind.KeepDetectedMeetingRecording,

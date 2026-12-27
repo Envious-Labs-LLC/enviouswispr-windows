@@ -212,7 +212,13 @@ public partial class App
 
         try
         {
-            if (_meetingCoordinator.IsRecording)
+            var press = _meetingCoordinator.NextPress;
+            if (press == MeetingPress.Nothing)
+            {
+                return;
+            }
+
+            if (press == MeetingPress.Stop)
             {
                 var stopResult = await _meetingCoordinator.StopMeetingAsync().ConfigureAwait(false);
                 if (!stopResult.Succeeded)
@@ -831,7 +837,8 @@ public partial class App
                 DictationLanguageCode: _app.CurrentWhisperLanguage(),
                 InstalledEngines: _app._installedFinalEngines,
                 CaptureHealth: coordinator?.ActiveCaptureHealth,
-                CallSoundWanted: coordinator?.ActiveCallSoundWanted ?? false);
+                CallSoundWanted: coordinator?.ActiveCallSoundWanted ?? false,
+                NextPress: coordinator?.NextPress ?? MeetingPress.Nothing);
         }
 
         internal void NotifyStateChanged() => StateChanged?.Invoke();

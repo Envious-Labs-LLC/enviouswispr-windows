@@ -343,7 +343,7 @@ public static class TrayIconRenderer
 
         // Idle is slightly more compact than Recording so the two remain shape-distinct under High Contrast
         // while keeping the exact Cupid's-bow two-row lips silhouette and crisp mouth gap.
-        var markScale = state == TrayIconState.Idle ? 0.80f : 0.92f;
+        var markScale = state is TrayIconState.Idle or TrayIconState.Meeting ? 0.80f : 0.92f;
         var markWidth = canvasSize * markScale;
         var markHeight = markWidth * (151.67f / 206f);
         var markLeft = (canvasSize - markWidth) / 2f;
@@ -367,6 +367,29 @@ public static class TrayIconRenderer
             FillLipBar(canvas, x, markTop + (upper[col].Top * markHeight), barWidth, upper[col].Height * markHeight, cornerRadius, upperColor);
             FillLipBar(canvas, x, markTop + (lower[col].Top * markHeight), barWidth, lower[col].Height * markHeight, cornerRadius, lowerColor);
         }
+
+        if (state == TrayIconState.Meeting)
+        {
+            DrawMeetingDot(canvas, canvasSize, colours.Spectrum.Length == 0 ? colours.Idle : colours.Spectrum[0]);
+        }
+    }
+
+    // The dot keeps a recording meeting apart from an idle icon where High Contrast leaves one colour.
+    private static void DrawMeetingDot(Graphics canvas, int canvasSize, Color colour)
+    {
+        var diameter = canvasSize * 0.34f;
+        var halo = canvasSize * 0.05f;
+        var corner = canvasSize - diameter;
+        var mode = canvas.CompositingMode;
+        canvas.CompositingMode = CompositingMode.SourceCopy;
+        using (var clear = new SolidBrush(Color.Transparent))
+        {
+            canvas.FillEllipse(clear, corner - halo, corner - halo, diameter + (halo * 2f), diameter + (halo * 2f));
+        }
+
+        canvas.CompositingMode = mode;
+        using var brush = new SolidBrush(colour);
+        canvas.FillEllipse(brush, corner, corner, diameter, diameter);
     }
 
     private static Color ResolveLipColor(
@@ -377,7 +400,9 @@ public static class TrayIconRenderer
             return colours.Fault;
         }
 
-        if (state != TrayIconState.Recording || colours.Spectrum.Length == 0)
+        // A recording meeting is half coloured: the upper lip in the spectrum, the lower one at rest.
+        var coloured = state == TrayIconState.Recording || (state == TrayIconState.Meeting && !isLower);
+        if (!coloured || colours.Spectrum.Length == 0)
         {
             return colours.Idle;
         }

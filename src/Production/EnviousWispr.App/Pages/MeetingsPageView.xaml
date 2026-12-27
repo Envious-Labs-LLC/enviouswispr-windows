@@ -261,7 +261,7 @@
                                         <Button x:Name="CallDetectionAskButton" x:FieldModifier="internal" Click="CallDetectionAskButton_Click" AutomationProperties.Name="Ask before recording when a call uses your microphone." Style="{StaticResource BrandSegmentedButtonStyle}">
                                             <TextBlock Text="Ask before recording" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.AccessibilityView="Raw" />
                                         </Button>
-                                        <Button x:Name="CallDetectionAutoStartButton" x:FieldModifier="internal" Click="CallDetectionAutoStartButton_Click" AutomationProperties.Name="Start recording automatically when a call uses your microphone." Style="{StaticResource BrandSegmentedButtonStyle}">
+                                        <Button x:Name="CallDetectionAutoStartButton" x:FieldModifier="internal" Click="CallDetectionAutoStartButton_Click" AutomationProperties.Name="Start recording by itself for a call, and ask first when unsure." Style="{StaticResource BrandSegmentedButtonStyle}">
                                             <TextBlock Text="Start automatically" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.AccessibilityView="Raw" />
                                         </Button>
                                     </controls:ChoiceRow>

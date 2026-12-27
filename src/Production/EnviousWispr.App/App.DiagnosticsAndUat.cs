@@ -216,6 +216,8 @@ public partial class App
             "remote-desktop-card" => DictationStatus.RemoteDesktopDiscovery("Remote Desktop"),
             "meeting-call-ask" => DictationStatus.MeetingCallAsk("Zoom"),
             "meeting-call-end-countdown" => DictationStatus.MeetingCallEndCountdown("Zoom", 8),
+            "meeting-call-note" => DictationStatus.MeetingCallNote("Zoom"),
+            "meeting-quiet-check" => DictationStatus.MeetingCallEndCountdown("Zoom", 27, isQuietCheck: true),
             _ => null,
         };
         if (status.HasValue)
