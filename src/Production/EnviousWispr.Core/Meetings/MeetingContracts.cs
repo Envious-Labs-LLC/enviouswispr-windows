@@ -301,6 +301,9 @@ public sealed record MeetingRecord(
         }
     }
 
+    /// <summary>What a meeting with no name is listed as in History.</summary>
+    public const string UntitledHistoryName = "Untitled meeting";
+
     public static MeetingRecord CreateNew(
         Guid id,
         Guid historyEntryId,

@@ -837,10 +837,12 @@ public sealed partial class MainWindow
                 var inlineNotice = _cardInlineNotices.GetValueOrDefault(entry.Id);
 
                 HistoryItemViewModel vm;
+                // A card with its rename field open stays: a new one would take the field from under the typing.
                 if (_renderedItemsById.TryGetValue(entry.Id, out var existing)
-                    && Equals(existing.Entry, entry)
-                    && existing.HasAudioRecording == hasRecording
-                    && existing.HasTimingSidecar == hasTimingSidecar)
+                    && (existing.IsRenaming
+                        || (Equals(existing.Entry, entry)
+                            && existing.HasAudioRecording == hasRecording
+                            && existing.HasTimingSidecar == hasTimingSidecar)))
                 {
                     vm = existing;
                     vm.SetSelectionState(_isHistorySelectionMode, isSelected);
@@ -885,7 +887,8 @@ public sealed partial class MainWindow
                         isExportingAudio: _audioExportWorkflow.IsExporting(entry.Id),
                         hasTimingSidecar: hasTimingSidecar,
                         isExportingSubtitles: _subtitleExportWorkflow.IsExporting(entry.Id),
-                        isWaveformExpanded: isWaveformExpanded);
+                        isWaveformExpanded: isWaveformExpanded,
+                        titleEdit: _titleEdit);
                 }
 
                 var rerun = _rerunLines.GetValueOrDefault(entry.Id);
@@ -904,6 +907,11 @@ public sealed partial class MainWindow
         }
 
         ReconcileHistoryRows(nextRows);
+        if (_titleEdit.MeetingId is { } renaming && !renderedCards.Any(card => card.MeetingId == renaming))
+        {
+            DropMeetingTitleEdit(); // filtered or searched away
+        }
+
         if (HistoryCountText is not null)
         {
             HistoryCountText.Text = HistoryDiaryPresentation.FormatItemCount(_historyMatchingCount);

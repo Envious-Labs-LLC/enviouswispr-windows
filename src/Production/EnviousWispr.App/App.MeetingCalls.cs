@@ -469,7 +469,7 @@ public partial class App
                 _callDetector?.NotifyRecordingStartedFromAsk(appName);
             }
 
-            var initialTitle = string.IsNullOrWhiteSpace(appName) ? null : $"{appName} call";
+            var initialTitle = string.IsNullOrWhiteSpace(appName) ? null : CallAppCatalog.DetectedCallTitle(appName);
             var startResult = await _meetingCoordinator
                 .StartMeetingAsync(
                     captureSystemAudio: true,

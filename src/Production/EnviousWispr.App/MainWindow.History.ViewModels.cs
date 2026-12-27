@@ -108,7 +108,8 @@ public sealed partial class MainWindow
             bool isExportingAudio = false,
             bool hasTimingSidecar = false,
             bool isExportingSubtitles = false,
-            bool isWaveformExpanded = false)
+            bool isWaveformExpanded = false,
+            MeetingTitleEdit? titleEdit = null)
         {
             _entry = entry;
             _diffResult = diffResult ?? HistoryDiffResult.Empty;
@@ -131,6 +132,7 @@ public sealed partial class MainWindow
             _isExportingSubtitles = isExportingSubtitles;
             _isWaveformExpanded = isWaveformExpanded;
             _inlineNotice = inlineNotice;
+            _titleEdit = titleEdit ?? new MeetingTitleEdit();
 
             Id = entry.Id;
             Text = entry.Text;
@@ -156,6 +158,41 @@ public sealed partial class MainWindow
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
+
+        private readonly MeetingTitleEdit _titleEdit;
+
+        public Guid MeetingId => _entry.MeetingId ?? Guid.Empty;
+
+        public string? StoredMeetingTitle => HistoryMeetingTitle.Stored(_entry.TargetAppName);
+
+        public string MeetingTitle => IsMeeting ? HistoryMeetingTitle.Shown(_entry.TargetAppName, _entry.CreatedAt) : string.Empty;
+
+        public bool IsRenaming => IsMeeting && _titleEdit.IsOpenFor(MeetingId);
+
+        public Visibility MeetingTitleButtonVisibility =>
+            IsMeeting && !IsRenaming ? Visibility.Visible : Visibility.Collapsed;
+
+        public Visibility MeetingTitleEditorVisibility => IsRenaming ? Visibility.Visible : Visibility.Collapsed;
+
+        public bool CanRename => !_isSelectionMode;
+
+        public string RenameMeetingName => $"{MeetingTitle}, Rename meeting";
+
+        public string OpenMeetingName => $"Open {MeetingTitle}";
+
+        public string TitleDraft => IsRenaming ? _titleEdit.Draft : string.Empty;
+
+        public bool IsSavingTitle => IsRenaming && _titleEdit.IsSaving;
+
+        public Visibility RenameFailedVisibility =>
+            IsRenaming && _titleEdit.IsFailed ? Visibility.Visible : Visibility.Collapsed;
+
+        public void NotifyTitleEdit() => Notify(
+            nameof(MeetingTitleButtonVisibility),
+            nameof(MeetingTitleEditorVisibility),
+            nameof(TitleDraft),
+            nameof(IsSavingTitle),
+            nameof(RenameFailedVisibility));
 
         public DictationHistoryEntry Entry => _entry;
 
@@ -423,6 +460,7 @@ public sealed partial class MainWindow
             _isSelectionMode = isSelectionMode;
             _isSelected = isSelected;
             Notify(
+                nameof(CanRename),
                 nameof(SelectionCheckBoxVisibility),
                 nameof(IsSelected),
                 nameof(SelectedAccentVisibility),
@@ -835,7 +873,8 @@ public sealed partial class MainWindow
         /// <summary>
         /// What a screen reader announces for this row.
         /// </summary>
-        public override string ToString() => $"{CardText}, {(IsMeeting ? "meeting recorded" : "dictated")} {CreatedDisplay}";
+        public override string ToString() =>
+            $"{(IsMeeting ? MeetingTitle : CardText)}, {(IsMeeting ? "meeting recorded" : "dictated")} {CreatedDisplay}";
     }
 
     private void UpdateFilteredEmptyHistoryPresentation(string query, bool hasQuery)

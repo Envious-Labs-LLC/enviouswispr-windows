@@ -145,20 +145,37 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null, "Tuesday Launch Sync")]
-    [InlineData("My own name", "My own name")]
-    public async Task HistoryTakesTheSummaryTitleOnlyWhereThePersonTypedNone(string? typed, string listed)
+    [InlineData(null, null, "Tuesday Launch Sync")]
+    [InlineData(null, "My own name", "My own name")]
+    [InlineData("Zoom call", null, "Tuesday Launch Sync")] // the app's own name for a detected call
+    [InlineData(null, "Zoom call", "Zoom call")] // the same words, typed by the person
+    [InlineData("Call with Sam", null, "Call with Sam")]
+    public async Task HistoryTakesTheSummaryTitleOnlyWhereThePersonTypedNone(string? detected, string? typed, string listed)
     {
         var record = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet)
-            with { State = MeetingLifecycleState.Ready, TranscriptText = "[00:00] You: Let us launch Tuesday." };
+            with { State = MeetingLifecycleState.Ready, TranscriptText = "[00:00] You: Let us launch Tuesday.", Title = detected };
         await _store.SaveRecordAsync(record);
-        await _coordinator.RenameMeetingAsync(record.Id, typed);
+        await _history.AddAsync(MeetingCoordinator.BuildHistoryEntry(record), 30, DateTimeOffset.UtcNow);
+        if (typed is not null)
+        {
+            await _coordinator.RenameMeetingAsync(record.Id, typed);
+        }
         var service = new MeetingSummaryService(_store, () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o"),
             _ => new TitleProvider(), _coordinator.ApplySuggestedTitleAsync);
 
         Assert.True((await service.GenerateSummaryAsync(record.Id)).Succeeded);
 
         Assert.Equal(listed, (await _history.GetAsync(record.HistoryEntryId))!.TargetAppName);
+    }
+
+    [Fact]
+    public void AMeetingStillBeingTranscribedDoesNotRepeatItsNameInItsWords()
+    {
+        var entry = MeetingCoordinator.BuildHistoryEntry(
+            MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet, "Weekly sync")
+                with { State = MeetingLifecycleState.Queued });
+
+        Assert.Equal(("Weekly sync", "Transcribing meeting..."), (entry.TargetAppName, entry.Text));
     }
 
     public void Dispose()
