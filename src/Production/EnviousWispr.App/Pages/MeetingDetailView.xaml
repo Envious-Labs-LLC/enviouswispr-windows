@@ -114,6 +114,8 @@
                             </Grid>
                         </Border>
 
+                        <TextBlock x:Name="MeetingSummaryWaitingText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+
                         <TextBlock x:Name="MeetingSummaryStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandWarningBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
 
                         <!-- Compare preview before overwriting an existing summary -->

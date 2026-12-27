@@ -439,7 +439,7 @@ public sealed partial class MainWindow
             view.MeetingGenerateSummaryButton.IsEnabled = false;
             view.MeetingSummaryReadinessPanel.Visibility = Visibility.Collapsed;
             view.MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
-            ShowMeetingSummaryProgress(view, writing: false);
+            ShowMeetingSummaryProgress(view, writing: false, waiting: false);
             return;
         }
 
@@ -481,7 +481,7 @@ public sealed partial class MainWindow
         _activeDetailSummarySettingsTarget = card.SettingsTarget;
         view.MeetingGenerateSummaryButton.Content = card.ButtonText;
         var writing = _meetingSummaries.IsWriting(detail.Record.Id);
-        ShowMeetingSummaryProgress(view, writing);
+        ShowMeetingSummaryProgress(view, writing, _meetingSummaries.IsWaiting(detail.Record.Id));
         view.MeetingGenerateSummaryButton.IsEnabled = !writing && card.CanWriteSummary;
         view.MeetingSummaryReadinessPanel.Visibility = card.ShowReadinessExplanation
             ? Visibility.Visible
@@ -507,10 +507,28 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void ShowMeetingSummaryProgress(MeetingDetailView view, bool writing)
+    /// <summary>Made on the window's thread, so it reports there.</summary>
+    private Progress<bool> ReportSummaryWait(Guid id, CancellationToken token) => new(waiting =>
+    {
+        if (!_meetingSummaries.SetWaiting(id, waiting, token) || _shuttingDownProductWindows ||
+            _meetingDetailView is null || _activeDetailMeetingId != id)
+        {
+            return;
+        }
+
+        RefreshActiveMeetingDetailSummaryCard();
+        if (waiting)
+        {
+            Speak(_meetingDetailView.MeetingSummaryWaitingText, MeetingSummaryCopy.WaitingForAnother);
+        }
+    });
+
+    private static void ShowMeetingSummaryProgress(MeetingDetailView view, bool writing, bool waiting)
     {
         view.MeetingSummaryProgress.IsActive = writing;
         view.MeetingSummaryProgress.Visibility = writing ? Visibility.Visible : Visibility.Collapsed;
+        view.MeetingSummaryWaitingText.Text = MeetingSummaryCopy.WaitingForAnother;
+        view.MeetingSummaryWaitingText.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ScrollMeetingSummarySectionIntoView()

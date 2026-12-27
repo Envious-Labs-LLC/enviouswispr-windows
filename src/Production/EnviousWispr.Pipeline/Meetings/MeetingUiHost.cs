@@ -66,7 +66,10 @@ public interface IMeetingUiHost
 
     Task<bool> DeleteMeetingAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
-    Task<MeetingSummaryOutcome> GenerateSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default);
+    Task<MeetingSummaryOutcome> GenerateSummaryAsync(
+        Guid meetingId,
+        IProgress<bool>? waitsForTurn = null,
+        CancellationToken cancellationToken = default);
 
     Task<bool> AcceptSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default);
 

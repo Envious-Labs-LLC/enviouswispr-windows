@@ -315,6 +315,8 @@ public static class MeetingSummaryCopy
 
     public const string KeepCurrentLabel = "Keep current";
 
+    public const string WaitingForAnother = "Waiting for another summary to finish.";
+
     public static string FailureMessage(MeetingSummaryOutcome outcome, PolishProvider provider = PolishProvider.None)
     {
         ArgumentNullException.ThrowIfNull(outcome);

@@ -65,8 +65,10 @@ public sealed class MeetingSummaryService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    /// <param name="waitsForTurn">Told true when another summary is being written first, and false at this one's turn.</param>
     public async Task<MeetingSummaryOutcome> GenerateSummaryAsync(
         Guid meetingId,
+        IProgress<bool>? waitsForTurn = null,
         CancellationToken cancellationToken = default)
     {
         // Read when asked for: a summary that waits its turn goes where the person sent it, not where a later
@@ -77,9 +79,22 @@ public sealed class MeetingSummaryService
             return await WriteSummaryAsync(meetingId, preferences, cancellationToken).ConfigureAwait(false);
         }
 
-        await OllamaTurn.WaitAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        var waits = !OllamaTurn.Wait(0, CancellationToken.None);
+        if (waits)
+        {
+            waitsForTurn?.Report(true);
+            await OllamaTurn.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         try
         {
+            // Inside, so a listener that throws cannot keep the turn.
+            if (waits)
+            {
+                waitsForTurn?.Report(false);
+            }
+
             return await WriteSummaryAsync(meetingId, preferences, cancellationToken).ConfigureAwait(false);
         }
         finally

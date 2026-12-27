@@ -834,7 +834,7 @@ public sealed partial class MainWindow
         var stillWanted = false;
         try
         {
-            var outcome = await _meetingHost.GenerateSummaryAsync(id, token).ConfigureAwait(true);
+            var outcome = await _meetingHost.GenerateSummaryAsync(id, ReportSummaryWait(id, token), token).ConfigureAwait(true);
             failure = outcome.Succeeded ? null : MeetingSummaryCopy.FailureMessage(outcome, service);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

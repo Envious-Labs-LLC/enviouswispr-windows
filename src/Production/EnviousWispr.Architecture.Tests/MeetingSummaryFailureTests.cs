@@ -95,6 +95,65 @@ public sealed class MeetingSummaryFailureTests
     }
 
     [Fact]
+    public async Task ASummaryBehindAnotherOneSaysItWaits()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            using var store = new MeetingStore(directory);
+            var records = new[] { Guid.NewGuid(), Guid.NewGuid() }.Select(history =>
+                MeetingRecord.CreateNew(Guid.NewGuid(), history, DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet)
+                    with { TranscriptText = "we talked." }).ToArray();
+            foreach (var record in records)
+            {
+                await store.SaveRecordAsync(record);
+            }
+
+            var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var chosen = new MeetingPreferences(PolishProvider.Ollama, "qwen3:4b");
+            var service = new MeetingSummaryService(
+                store, () => chosen, _ => new NeverFits(held.Task), (_, _, _) => Task.CompletedTask);
+            var (first, second) = (new Reports(), new Reports());
+
+            var writing = service.GenerateSummaryAsync(records[0].Id, first);
+            var waiting = service.GenerateSummaryAsync(records[1].Id, second);
+            try
+            {
+                Assert.Equal([true], second.Said);
+            }
+            finally
+            {
+                // The turn is shared by every test in the process.
+                held.SetResult();
+            }
+
+            await Task.WhenAll(writing, waiting).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.Equal([true, false], second.Said);
+        });
+    }
+
+    [Fact]
+    public void AWaitIsForgottenWithTheWriteItBelongsTo()
+    {
+        var summaries = new MeetingSummaryActivity();
+        var meeting = Guid.NewGuid();
+        var writing = summaries.Begin(meeting)!.Value;
+        Assert.True(summaries.SetWaiting(meeting, true, writing));
+
+        summaries.Finish(meeting, null, writing);
+
+        Assert.False(summaries.IsWaiting(meeting));
+        // A report that arrives after its write is over changes nothing.
+        Assert.False(summaries.SetWaiting(meeting, true, writing));
+    }
+
+    private sealed class Reports : IProgress<bool>
+    {
+        public List<bool> Said { get; } = [];
+
+        public void Report(bool value) => Said.Add(value);
+    }
+
+    [Fact]
     public void AFailureStaysOnItsOwnMeetingAndADeletedOneSaysNothing()
     {
         var summaries = new MeetingSummaryActivity();
@@ -187,7 +246,8 @@ public sealed class MeetingSummaryFailureTests
         throw new InvalidOperationException("Repository root not found.");
     }
 
-    private sealed class NeverFits : IPromptCompletionProvider
+    /// <param name="answers">When given, no answer leaves before it completes.</param>
+    private sealed class NeverFits(Task? answers = null) : IPromptCompletionProvider
     {
         private int _now;
 
@@ -205,6 +265,7 @@ public sealed class MeetingSummaryFailureTests
             Calls++;
             MostAtOnce = Math.Max(MostAtOnce, Interlocked.Increment(ref _now));
             await Task.Yield();
+            await (answers ?? Task.CompletedTask);
             Interlocked.Decrement(ref _now);
             return new PromptCompletionResult(PromptCompletionStatus.InputTooLarge);
         }
