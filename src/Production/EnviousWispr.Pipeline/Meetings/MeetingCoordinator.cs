@@ -1222,35 +1222,85 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 var piece = samples.AsSpan(offsetSamples, pieceLen);
                 if (!AudioPieceCutter.IsSilent(piece))
                 {
-                    var pieceStartMs = segment.StartMs + (long)Math.Round(offsetSamples * 1000.0 / MeetingAudioFormat.SampleRate);
-                    var pieceEndMs = segment.StartMs + (long)Math.Round((offsetSamples + pieceLen) * 1000.0 / MeetingAudioFormat.SampleRate);
-
-                    var key = $"{segment.FileName}:{offsetSamples}:{pieceLen}";
-                    if (!pass.Pieces.TryGetValue(key, out var heard))
+                    foreach (var part in PartsToSend(piece, pass.Resolution!.EffectiveEngine))
                     {
-                        var transcript = await TranscribePieceYieldingToDictationAsync(
-                            samples.AsMemory(offsetSamples, pieceLen),
-                            pass,
-                            reportEngineId,
-                            cancellationToken).ConfigureAwait(false);
-                        heard = string.IsNullOrWhiteSpace(transcript.Text)
-                            ? []
-                            : MeetingTextUtilities.SplitAtPauses(
-                                track,
-                                transcript.Text.Trim(),
-                                transcript.TokenTimings,
-                                pieceStartMs,
-                                pieceEndMs);
-                        pass.Pieces[key] = heard;
-                        await KeepFinishedPiecesAsync(pass).ConfigureAwait(false);
-                    }
+                        var from = offsetSamples + part.From;
+                        long At(int inPiece) => segment.StartMs + (long)Math.Round((offsetSamples + inPiece) * 1000.0 / MeetingAudioFormat.SampleRate);
 
-                    destination.AddRange(heard);
+                        // Where the speech is not all of the audio, its place is part of the name, so a piece kept
+                        // from before pieces were cut, stamped with the whole piece's time, is not taken for it.
+                        var key = part.SpeechStart == part.From && part.SpeechEnd == part.From + part.Length
+                            ? $"{segment.FileName}:{from}:{part.Length}"
+                            : $"{segment.FileName}:{from}:{part.Length}:{part.SpeechStart}-{part.SpeechEnd}";
+                        if (!pass.Pieces.TryGetValue(key, out var heard))
+                        {
+                            var transcript = await TranscribePieceYieldingToDictationAsync(
+                                samples.AsMemory(from, part.Length),
+                                pass,
+                                reportEngineId,
+                                cancellationToken).ConfigureAwait(false);
+                            var text = transcript.Text.Trim();
+                            var (startMs, endMs) = TimeFor(text, At(part.SpeechStart), At(part.SpeechEnd), At(part.From), At(part.From + part.Length));
+                            heard = text.Length == 0
+                                ? []
+                                : MeetingTextUtilities.SplitAtPauses(track, text, transcript.TokenTimings, startMs, endMs);
+                            pass.Pieces[key] = heard;
+                            await KeepFinishedPiecesAsync(pass).ConfigureAwait(false);
+                        }
+
+                        destination.AddRange(heard);
+                    }
                 }
 
                 offsetSamples += pieceLen;
             }
         }
+    }
+
+    /// <summary>
+    /// What one piece sends to the engine, in samples, and where the speech in it starts and ends. Cohere Small
+    /// gives no word times, so its piece is cut in the middle of each pause and every part is sent, quiet and all:
+    /// a stretch judged quiet is still heard. The time of the speech in a part is its turn's. The other engines
+    /// get the piece whole; Cohere Large got more German words wrong when cut. Ref: #661.
+    /// </summary>
+    private static List<(int From, int Length, int SpeechStart, int SpeechEnd)> PartsToSend(
+        ReadOnlySpan<float> piece,
+        FinalAsrEngine engine)
+    {
+        var pause = TimeSpan.FromMilliseconds(MeetingTextUtilities.TurnSplitPauseMs);
+        var speech = engine == FinalAsrEngine.CohereSmall
+            ? new SpeechSegmenter(MeetingAudioFormat.SampleRate, pause).Segment(piece).Where(stretch => stretch.IsSpeech).ToList()
+            : [];
+        if (speech.Count == 0)
+        {
+            return [(0, piece.Length, 0, piece.Length)];
+        }
+
+        var parts = new List<(int, int, int, int)>(speech.Count);
+        for (int i = 0, from = 0; i < speech.Count; i++)
+        {
+            var to = i == speech.Count - 1 ? piece.Length : (speech[i].EndSample + speech[i + 1].StartSample) / 2;
+            parts.Add((from, to - from, speech[i].StartSample, speech[i].EndSample));
+            from = to;
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// The time a part's text is shown at: its speech's. Speech too short to have held the words (under 200 ms
+    /// each) was not where they were, so they get that much time inside the part, or their subtitle lines flash by.
+    /// </summary>
+    private static (long StartMs, long EndMs) TimeFor(string text, long speechStartMs, long speechEndMs, long partStartMs, long partEndMs)
+    {
+        var needed = 200L * text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        if (speechEndMs - speechStartMs >= needed)
+        {
+            return (speechStartMs, speechEndMs);
+        }
+
+        var end = Math.Max(speechEndMs, Math.Min(partEndMs, speechStartMs + needed));
+        return (Math.Min(speechStartMs, Math.Max(partStartMs, end - needed)), end);
     }
 
     private async Task<Transcript> TranscribePieceYieldingToDictationAsync(
