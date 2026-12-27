@@ -228,14 +228,17 @@ public sealed class EgOneServerManager : IEgOneRuntime
         }
     }
 
-    private void StopLoad(bool forGood = false)
+    /// <returns>False when it was already closed for good: the caller has nothing left to clean up.</returns>
+    private bool StopLoad(bool forGood = false)
     {
         lock (_loadLock)
         {
+            var wasDisposed = _disposed;
             _disposed |= forGood;
             // CancelAsync: what the loading does on its way out must not run on the thread that is leaving.
             _ = _loadStop?.CancelAsync();
             _load = null;
+            return !wasDisposed;
         }
     }
 
@@ -789,12 +792,12 @@ public sealed class EgOneServerManager : IEgOneRuntime
 
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        // Claimed under the lock: of two closings at once, only one may wait for the gate and dispose it.
+        if (!StopLoad(forGood: true))
         {
             return;
         }
 
-        StopLoad(forGood: true);
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
