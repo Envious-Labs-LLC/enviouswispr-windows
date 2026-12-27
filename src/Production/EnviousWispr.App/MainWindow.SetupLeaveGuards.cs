@@ -441,7 +441,7 @@ public sealed partial class MainWindow
                 break;
 
             case SpeechSetupLeaveOutcomeKind.RestoreAndNavigate when outcome.Engine is { } previousEngine && outcome.Target is { } restoreTarget:
-                ApplySelectedEngineCard(previousEngine);
+                _ = ApplySelectedEngineCard(previousEngine);
                 NavigateCommittedRoute(restoreTarget);
                 break;
 

@@ -123,7 +123,7 @@ public sealed partial class MainWindow
     public Func<string, DictationRecordingMode, Task<(bool Applied, string? Error)>>? ApplyOnboardingRecordingKey { get; set; }
 
     /// <summary>Applies selected speech/polish engines in the background when skipping the Downloads screen.</summary>
-    public Func<FinalAsrEngine?, OnboardingPolishChoiceKind, string?, string?, Task>? ApplyOnboardingEnginesChoice { get; set; }
+    public Func<FinalAsrEngine?, OnboardingPolishChoiceKind, string?, string?, Task<bool>>? ApplyOnboardingEnginesChoice { get; set; }
 
     /// <summary>Refreshes on-disk model probe state before deciding whether the Downloads screen can be skipped.</summary>
     public Func<FinalAsrEngine, string?, Task<(bool SpeechInstalled, bool PolishInstalled)>>? ProbeOnboardingModelsInstalled { get; set; }
@@ -771,6 +771,7 @@ public sealed partial class MainWindow
 
     internal void OnboardingBackButton_Click(object sender, RoutedEventArgs e)
     {
+        ForgetSetupRefusal();
         _onboardingUatPinnedStep = null;
         CancelOnboardingKeyCapture();
         if (_onboarding.GoBack())
@@ -791,6 +792,7 @@ public sealed partial class MainWindow
 
     internal async void FinishOnboardingButton_Click(object sender, RoutedEventArgs e)
     {
+        ForgetSetupRefusal();
         _onboardingUatPinnedStep = null;
         CancelOnboardingKeyCapture();
         switch (_onboarding.Step)
@@ -914,6 +916,7 @@ public sealed partial class MainWindow
 
     internal async void OnboardingSkipButton_Click(object sender, RoutedEventArgs e)
     {
+        ForgetSetupRefusal();
         _onboardingUatPinnedStep = null;
         CancelOnboardingKeyCapture();
         switch (_onboarding.Step)

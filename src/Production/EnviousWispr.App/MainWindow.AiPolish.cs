@@ -1691,7 +1691,8 @@ public sealed partial class MainWindow
         bool chooseDefault,
         OllamaModelChange? ollamaChange = null,
         bool silentPoll = false,
-        bool restored = false)
+        bool restored = false,
+        bool savePicks = true)
     {
         if (!IsSettingsPageLoaded || PolishModelPicker is null || OllamaEndpointTextBox is null)
         {
@@ -1907,9 +1908,9 @@ public sealed partial class MainWindow
             isRefreshing: false);
 
         // WHAT THE APP PUT INTO THE OLLAMA FIELD IS SAVED (#665): a downloaded model was shown as chosen and not kept.
-        if ((replaceUnsupportedPlanModel && appliedAutoModel) ||
+        if (savePicks && ((replaceUnsupportedPlanModel && appliedAutoModel) ||
             (provider == PolishProvider.Ollama && !selectedMeanwhile &&
-             !string.Equals(_selectedPolishModelId, selectionBefore, StringComparison.Ordinal)))
+             !string.Equals(_selectedPolishModelId, selectionBefore, StringComparison.Ordinal))))
         {
             _ = TriggerAutoSaveAsync();
         }

@@ -21,12 +21,12 @@ public sealed partial class MainWindow
     private int _otherAudioBehaviorIndex = SettingsPresenter.OtherAudioBehaviorIndex(UserPreferences.Default.OtherAudioBehavior);
     private RecordingPillDesign _lastWithoutWordsPillDesign = RecordingPillDesign.Classic;
 
-    /// <summary>Auto-saves settings changes quietly whenever a control is updated.</summary>
-    private async Task TriggerAutoSaveAsync()
+    /// <summary>Auto-saves settings changes quietly whenever a control is updated. True when it was saved.</summary>
+    private async Task<bool> TriggerAutoSaveAsync()
     {
         if (_isApplyingSettings || _isRefreshingMicrophones || _keybindCaptureSession is not null)
         {
-            return;
+            return false;
         }
 
         // RAW, INCLUDING "NOTHING SELECTED": the indices go across as -1 when no choice is selected
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
         if (outcome.Save is { Saved: false } refused)
         {
             ShowSettingsRefusal(refused.Refusal!.Value);
-            return;
+            return false;
         }
 
         // EVERYTHING THAT COULD BE STORED WAS, so it applies before the shortcut is complained about.
@@ -147,6 +147,8 @@ public sealed partial class MainWindow
                 RefreshKeybindConflicts();
                 break;
         }
+
+        return true;
     }
 
     private bool _polishChoicesWired;
@@ -1065,29 +1067,90 @@ public sealed partial class MainWindow
     /// </remarks>
     internal void ShowSettingsRefusal(SettingsSaveRefusal refusal)
     {
-        // A start that could not read the saved files says why the first time a change is refused (#647).
-        if (ExplainedNotSaved(refusal))
+        if (refusal == SettingsSaveRefusal.Closing)
         {
             return;
         }
 
-        switch (refusal)
+        // A start that could not read the saved files says why the first time a change is refused (#647).
+        if (!ExplainedNotSaved(refusal))
         {
-            case SettingsSaveRefusal.Closing:
-                return;
-            case SettingsSaveRefusal.InvalidValues:
-                ShowMessage(
-                    "Settings were not saved",
-                    "One or more values are invalid. Your previous settings remain active.",
-                    InfoBarSeverity.Error);
-                return;
-            case SettingsSaveRefusal.StorageBlocked:
-                ShowMessage("Windows blocked settings storage", "Your previous settings remain active.", InfoBarSeverity.Error);
-                return;
-            default:
-                ShowMessage("Settings storage is unavailable", "Your previous settings remain active.", InfoBarSeverity.Error);
-                return;
+            switch (refusal)
+            {
+                case SettingsSaveRefusal.InvalidValues:
+                    ShowMessage(
+                        "Settings were not saved",
+                        "One or more values are invalid. Your previous settings remain active.",
+                        InfoBarSeverity.Error);
+                    break;
+                case SettingsSaveRefusal.StorageBlocked:
+                    ShowMessage("Windows blocked settings storage", "Your previous settings remain active.", InfoBarSeverity.Error);
+                    break;
+                default:
+                    ShowMessage("Settings storage is unavailable", "Your previous settings remain active.", InfoBarSeverity.Error);
+                    break;
+            }
         }
+
+        // Setup covers the window's message bar, so it says the same in its own (#783). A start that cannot
+        // read the saved files already says why there.
+        if (OnboardingView is { Visibility: Visibility.Visible } && _whyNotSaved is null)
+        {
+            SetOnboardingReliabilityNotice(OperationInfoBar.Title, OperationInfoBar.Message);
+            _setupRefusalNotice = _pendingOnboardingReliabilityNotice;
+        }
+
+        // Only where Windows refused the write. A value refused for its own reason stays, to be corrected.
+        if (refusal is SettingsSaveRefusal.StorageBlocked or SettingsSaveRefusal.StorageUnavailable)
+        {
+            PutControlsBackToSaved();
+        }
+    }
+
+    private (string Title, string Message)? _setupRefusalNotice;
+
+    /// <summary>Takes the refusal off setup's bar before the next try, which says it again if it must.</summary>
+    private void ForgetSetupRefusal()
+    {
+        // Only its own: a notice that replaced it says something else.
+        if (_setupRefusalNotice is { } mine && _pendingOnboardingReliabilityNotice == mine)
+        {
+            ClearOnboardingReliabilityNotice();
+        }
+
+        _setupRefusalNotice = null;
+    }
+
+    /// <summary>After Windows refused a save, every control shows what is really saved again (#783).</summary>
+    /// <remarks>
+    /// NOTHING HERE SAVES: the controls are filled under the applying guard, and the model list is told not
+    /// to keep what it picks. Theme and pill keep the choice, as their own message says. A key, or an address
+    /// being typed, stays.
+    /// </remarks>
+    private void PutControlsBackToSaved()
+    {
+        _settings = _session.Settings.Current;
+        var typedKey = ApiKeyPasswordBox?.Password;
+        var typedAddress = OllamaEndpointTextBox is { FocusState: not FocusState.Unfocused } address ? address.Text : null;
+        ApplySettingsToControls(afterRefusal: true);
+        if (ApiKeyPasswordBox is not null && typedKey is not null)
+        {
+            ApiKeyPasswordBox.Password = typedKey;
+        }
+
+        if (OllamaEndpointTextBox is not null && typedAddress is not null)
+        {
+            OllamaEndpointTextBox.Text = typedAddress;
+        }
+
+        if (MicrophoneComboBox is not null)
+        {
+            _ = LoadMicrophonesAsync();
+        }
+
+        RefreshMeetingsPage();
+        NotifyFileImportUsageMetricsToggle(
+            (_settings.Observability ?? ObservabilityPreferences.Default).ShareAnonymousTelemetry);
     }
 
     /// <summary>Takes the presenter's settings as this window's, and tells the app.</summary>
@@ -1281,7 +1344,8 @@ public sealed partial class MainWindow
         return true;
     }
 
-    private void ApplySettingsToControls()
+    /// <param name="afterRefusal">Theme, pill and lists of words stay as they are: a refused save changed none of them.</param>
+    private void ApplySettingsToControls(bool afterRefusal = false)
     {
         RefreshRecordingNotice();
         _isApplyingSettings = true;
@@ -1298,12 +1362,15 @@ public sealed partial class MainWindow
             _openAiFasterPolish = preferences.Polish.OpenAiFasterPolish;
             _anthropicFasterPolish = preferences.Polish.AnthropicFasterPolish;
             _recordingModeIndex = (int)preferences.Dictation.RecordingMode;
-            _selectedThemeIndex = ThemeIndex(preferences.Theme);
-            _selectedOverlayPositionIndex = OverlayPositionIndex(preferences.OverlayPosition);
             _selectedRecordingSoundPairing = preferences.RecordingSoundPairing;
-            _lastWithoutWordsPillDesign = preferences.PillDesignWithoutWords == RecordingPillDesign.LevelRail
-                ? RecordingPillDesign.LevelRail
-                : RecordingPillDesign.Classic;
+            if (!afterRefusal)
+            {
+                _selectedThemeIndex = ThemeIndex(preferences.Theme);
+                _selectedOverlayPositionIndex = OverlayPositionIndex(preferences.OverlayPosition);
+                _lastWithoutWordsPillDesign = preferences.PillDesignWithoutWords == RecordingPillDesign.LevelRail
+                    ? RecordingPillDesign.LevelRail
+                    : RecordingPillDesign.Classic;
+            }
 
             if (preferences.Polish.Provider != PolishProvider.None)
             {
@@ -1327,12 +1394,15 @@ public sealed partial class MainWindow
             SelectChoice(PolishProviderChoices, PolishProviderIndex(preferences.Polish.Provider));
             UpdateOpenAiAuthModeUi();
 
-            ApplyTheme(preferences.Theme);
-            _overlayWindow.ApplyPreferences(
-                preferences.OverlayPosition,
-                preferences.LivePreviewEnabled,
-                preferences.PillDesignWithoutWords,
-                preferences.PillDesignWithWords);
+            if (!afterRefusal)
+            {
+                ApplyTheme(preferences.Theme);
+                _overlayWindow.ApplyPreferences(
+                    preferences.OverlayPosition,
+                    preferences.LivePreviewEnabled,
+                    preferences.PillDesignWithoutWords,
+                    preferences.PillDesignWithWords);
+            }
 
             if (IsDictionaryPageLoaded)
             {
@@ -1341,10 +1411,14 @@ public sealed partial class MainWindow
 
             if (IsSettingsPageLoaded)
             {
-                ApplySettingsToSettingsPageControlsCore();
+                ApplySettingsToSettingsPageControlsCore(includeAppearance: !afterRefusal);
             }
 
-            RefreshReusableUserDataViews();
+            if (!afterRefusal)
+            {
+                RefreshReusableUserDataViews();
+            }
+
             UpdateHistoryPolishState();
         }
         finally
@@ -1360,9 +1434,11 @@ public sealed partial class MainWindow
             }
 
             RefreshApiKeyStatus();
+            // Keeping what the list picks would save again, be refused again, and come back here.
             _ = RefreshPolishModelChoicesAsync(
                 _settings.Preferences.Polish.Provider,
-                chooseDefault: false);
+                chooseDefault: false,
+                savePicks: !afterRefusal);
         }
     }
 
@@ -1416,16 +1492,16 @@ public sealed partial class MainWindow
         }
     }
 
-    private void ApplySettingsToSettingsPageControlsCore()
+    private void ApplySettingsToSettingsPageControlsCore(bool includeAppearance = true)
     {
         if (_settingsPageView?.EngineSectionView is not null) ApplySettingsToEngineSectionCore();
         if (_settingsPageView?.KeybindsSectionView is not null) ApplySettingsToKeybindsSectionCore();
         if (_settingsPageView?.MicrophoneSectionView is not null) ApplySettingsToMicrophoneSectionCore();
         if (_settingsPageView?.AiPolishSectionView is not null) ApplySettingsToAiPolishSectionCore();
         if (_settingsPageView?.AppRecordingsSectionView is not null) ApplySettingsToAppRecordingsSectionCore();
-        if (_settingsPageView?.AppAppearanceSectionView is not null) ApplySettingsToAppAppearanceSectionCore();
+        if (includeAppearance && _settingsPageView?.AppAppearanceSectionView is not null) ApplySettingsToAppAppearanceSectionCore();
         if (_settingsPageView?.LivePreviewSectionView is not null) ApplySettingsToLivePreviewSectionCore();
-        if (_settingsPageView?.PillSectionView is not null) ApplySettingsToPillSectionCore();
+        if (includeAppearance && _settingsPageView?.PillSectionView is not null) ApplySettingsToPillSectionCore();
         if (_settingsPageView?.ChimesSectionView is not null) ApplySettingsToChimesSectionCore();
         if (_settingsPageView?.ClipboardSectionView is not null) ApplySettingsToClipboardSectionCore();
         if (_settingsPageView?.AppUpdatesLicensesSectionView is not null) ApplySettingsToAppUpdatesLicensesSectionCore();

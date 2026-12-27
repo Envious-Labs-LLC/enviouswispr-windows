@@ -500,7 +500,7 @@ public partial class App
     }
 
     /// <param name="speechEngine">Null writes the AI polish choice alone and leaves the speech engine as it is.</param>
-    private async Task ApplyOnboardingSelectedEnginesAsync(
+    private async Task<bool> ApplyOnboardingSelectedEnginesAsync(
         FinalAsrEngine? speechEngine,
         OnboardingPolishChoiceKind polishChoice,
         string? egOneModelId,
@@ -508,7 +508,7 @@ public partial class App
     {
         if (Leaving)
         {
-            return;
+            return false;
         }
 
         var choices = new OnboardingChoices(
@@ -518,7 +518,7 @@ public partial class App
             CloudModelId: cloudModelId);
         var openAiKeyStored = _credentialStore.GetStatus(PolishProvider.OpenAI) == ApiKeyReadStatus.Found;
         var openAiKeyEntered = _window?.OnboardingEnteredOpenAiKey == true;
-        var saved = await TrySaveOnboardingSettingsAsync(latest => OnboardingFlow.WithEngineChoices(
+        var saved = await TrySaveOnboardingSettingsAsync(say: true, transform: latest => OnboardingFlow.WithEngineChoices(
             latest,
             // Read inside the save: a speech model that lands meanwhile is not written back over.
             choices with { SpeechEngine = speechEngine ?? latest.Preferences.Dictation.FinalEngine },
@@ -527,7 +527,7 @@ public partial class App
             openAiKeyEntered)).ConfigureAwait(true);
         if (!saved || Leaving)
         {
-            return;
+            return false;
         }
 
         if (speechEngine is not null)
@@ -539,6 +539,8 @@ public partial class App
         {
             await TryReconfigurePolishUnderHoldAsync().ConfigureAwait(true);
         }
+
+        return true;
     }
 
     private async Task<bool> ApplyOnboardingPolishChoiceAsync(string egOneModelId)
@@ -569,7 +571,11 @@ public partial class App
             openAiKeyEntered: false)).ConfigureAwait(true);
     }
 
-    private async Task<bool> TrySaveOnboardingSettingsAsync(Func<AppSettings, AppSettings> transform)
+    /// <param name="say">
+    /// Says a refusal on the window and returns false, where nothing above would tell the person (#783). Elsewhere
+    /// it throws, and the caller turns that into its own words or the download's Retry.
+    /// </param>
+    private async Task<bool> TrySaveOnboardingSettingsAsync(Func<AppSettings, AppSettings> transform, bool say = false)
     {
         if (Leaving)
         {
@@ -593,14 +599,19 @@ public partial class App
 
             if (!result.Saved)
             {
-                if (result.Refusal != SettingsSaveRefusal.Closing)
+                if (result.Refusal is { } refusal && refusal != SettingsSaveRefusal.Closing)
                 {
                     _logger.Write(new AppLogEntry(
                         DateTimeOffset.UtcNow,
                         AppEventCode.SettingsRecovered,
                         AppFailureCategory.StorageUnavailable));
-                    throw new InvalidOperationException(
-                        $"Could not persist onboarding settings ({result.Refusal}).");
+                    if (!say)
+                    {
+                        throw new InvalidOperationException(
+                            $"Could not persist onboarding settings ({result.Refusal}).");
+                    }
+
+                    _window?.ShowSettingsRefusal(refusal);
                 }
 
                 return false;

@@ -180,10 +180,8 @@ public sealed partial class MainWindow
 
         await _meetingHost.SaveMeetingPreferencesAsync(p => p with { ShowOnboardingIntro = false })
             .ConfigureAwait(true);
-        if (_meetingsPageView?.MeetingsIntroBanner is { } banner)
-        {
-            banner.Visibility = Visibility.Collapsed;
-        }
+        // Gone only if that was saved.
+        RefreshMeetingsPage();
     }
 
     private async Task ToggleMeetingRecordingFromUiAsync()

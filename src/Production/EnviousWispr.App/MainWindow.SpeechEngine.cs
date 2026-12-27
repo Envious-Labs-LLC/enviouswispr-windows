@@ -282,16 +282,17 @@ public sealed partial class MainWindow
         }
 
         RefreshLivePreviewSectionPresentation();
-        if (ReferenceEquals(sender, LivePreviewWhisperEngineCard)
+        var download = ReferenceEquals(sender, LivePreviewWhisperEngineCard)
             && LivePreviewWhisperEngineCard?.IsChecked == true
             && !_livePreviewWhisperInstalled
             && _livePreviewWhisperDeliveryStage is not (SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating)
-            && IsSpeechEngineBusy?.Invoke() != true)
+            && IsSpeechEngineBusy?.Invoke() != true;
+
+        // Downloaded only once the choice is saved: a refused one puts the card back (#783).
+        if (await TriggerAutoSaveAsync().ConfigureAwait(true) && download)
         {
             PreviewModelDownloadRequested?.Invoke();
         }
-
-        await TriggerAutoSaveAsync().ConfigureAwait(true);
     }
 
     internal void DownloadLivePreviewWhisperButton_Click(object sender, RoutedEventArgs e) =>
@@ -626,21 +627,21 @@ public sealed partial class MainWindow
         SpeechModelRows().FirstOrDefault(row => row.IsChosen)?.Engine
             ?? _settings?.Preferences.Dictation.FinalEngine ?? _lastActiveEngine ?? FinalAsrEngine.Parakeet;
 
-    private void ApplySelectedEngineCard(FinalAsrEngine selectedEngine)
+    private Task<bool> ApplySelectedEngineCard(FinalAsrEngine selectedEngine)
     {
         _lastActiveEngine = selectedEngine;
         RenderSpeechEngineCards(selectedEngine);
         UpdateActiveEngineDisplay(selectedEngine);
         UpdateHistoryStatusCards();
         ShowSpeechEngineNotice(string.Empty);
-        _ = TriggerAutoSaveAsync();
+        return TriggerAutoSaveAsync();
     }
 
     /// <summary>
     /// A model already on this PC is used from the next recording. One that is not starts its download,
     /// and the model that is running keeps taking dictation until the new one is ready.
     /// </summary>
-    internal void SpeechModelChosen(FinalAsrEngine engine)
+    internal async void SpeechModelChosen(FinalAsrEngine engine)
     {
         if (_renderingSpeechModels || _isApplyingSettings || _settings is null || _lastActiveEngine == engine)
         {
@@ -663,8 +664,9 @@ public sealed partial class MainWindow
             return;
         }
 
-        ApplySelectedEngineCard(engine);
-        if (!state.IsInstalled && state.CanDownload && _activeSpeechDownloadEngine != engine)
+        // Downloaded only once the choice is saved: a refused one puts the card back (#783).
+        if (await ApplySelectedEngineCard(engine).ConfigureAwait(true) &&
+            !state.IsInstalled && state.CanDownload && _activeSpeechDownloadEngine != engine)
         {
             SpeechEngineDownloadRequested?.Invoke(engine);
         }

@@ -162,8 +162,12 @@ public sealed class SetupShowsWhatItSavesTests
     [InlineData("App.ModelDelivery.Onboarding.cs", "private async Task<bool> ApplyOnboardingPolishChoiceAsync", "OnboardingFlow.WithEngineChoices", true)]
     [InlineData("App.ModelDelivery.Onboarding.cs", "private async Task<bool> ApplyOnboardingPolishChoiceAsync", "Provider = PolishProvider", false)]
     [InlineData("MainWindow.Onboarding.Steps.cs", "private async Task AdvanceFromPolishChoiceAsync", "applyPolishNow", true)]
-    [InlineData("App.ModelDelivery.Onboarding.cs", "private async Task ApplyOnboardingSelectedEnginesAsync", "?? latest.Preferences.Dictation.FinalEngine }", true)]
+    [InlineData("App.ModelDelivery.Onboarding.cs", "private async Task<bool> ApplyOnboardingSelectedEnginesAsync", "?? latest.Preferences.Dictation.FinalEngine }", true)]
     [InlineData("App.ModelDelivery.Onboarding.cs", "private void OnOnboardingDualDownloadRequested", "_pendingOnboardingDownloadRequest ?? _lastOnboardingDownloadRequest", true)]
+    [InlineData("MainWindow.Settings.cs", "private void PutControlsBackToSaved", "ApplySettingsToControls(afterRefusal: true)", true)]
+    [InlineData("MainWindow.Settings.cs", "private void ApplySettingsToControls", "_isApplyingSettings = true", true)]
+    [InlineData("MainWindow.Settings.cs", "private void ApplySettingsToControls", "savePicks: !afterRefusal", true)]
+    [InlineData("MainWindow.Onboarding.Steps.cs", "private async Task AdvanceFromPolishChoiceAsync", "if (!saved)", true)]
     [InlineData("MainWindow.xaml.cs", "public MainWindow(", "SetOnboardingReliabilityNotice(savedFiles.Title", true)]
     [InlineData("MainWindow.Onboarding.cs", "private bool HeldForSetup", "_pendingOnboardingReliabilityNotice is null", true)]
     public void TheHandlerDoesWhatThePersonSees(string file, string method, string text, bool present)
