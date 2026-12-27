@@ -380,7 +380,11 @@ internal sealed class OverlayWin32Host : IDisposable
 
     private async Task AllowCaptureAfterCommitAsync(int generation)
     {
-        await WindowCloak.FrameCommittedAsync(CardGoneWaitLimit).ConfigureAwait(true);
+        // NOT CONFIRMED MEANS THE CARD MAY STILL BE THE LAST FRAME: the setting stays on until a later show.
+        if (!await WindowCloak.FrameCommittedAsync(CardGoneWaitLimit).ConfigureAwait(true))
+        {
+            return;
+        }
 
         // Committed is handed to the compositor; this waits for it to have put that frame on the screen.
         _ = DwmFlush();
@@ -390,7 +394,7 @@ internal sealed class OverlayWin32Host : IDisposable
         }
     }
 
-    // A refusal leaves the card shown as it always was, and the next show tries again.
+    // A refusal leaves the window as it was and the next show tries again. Only a refusal to hide a card is noted.
     private void SetDisplayAffinity(bool hidden)
     {
         if (hidden == _hiddenFromCapture)
@@ -402,7 +406,7 @@ internal sealed class OverlayWin32Host : IDisposable
         {
             _hiddenFromCapture = hidden;
         }
-        else if (!_captureRefused)
+        else if (hidden && !_captureRefused)
         {
             _captureRefused = true;
             _captureRefusal = Marshal.GetLastWin32Error();
@@ -461,7 +465,7 @@ internal sealed class OverlayWin32Host : IDisposable
         return applied;
     }
 
-    private static Task FrameCommittedAsync() => WindowCloak.FrameCommittedAsync(FrameWaitLimit);
+    private static Task<bool> FrameCommittedAsync() => WindowCloak.FrameCommittedAsync(FrameWaitLimit);
 
     public void BeginDrag(uint pointerId)
     {

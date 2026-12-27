@@ -21,9 +21,9 @@ internal static class WindowCloak
     /// <summary>
     /// Completes once XAML has drawn the current content AND the compositor has committed it, or once each
     /// of those has had <paramref name="limit"/> and not reported. Call it on the window thread, before the
-    /// change whose frame is wanted can be drawn.
+    /// change whose frame is wanted can be drawn. True when both reported in time.
     /// </summary>
-    public static async Task FrameCommittedAsync(TimeSpan limit)
+    public static async Task<bool> FrameCommittedAsync(TimeSpan limit)
     {
         var rendered = new TaskCompletionSource();
         EventHandler<RenderedEventArgs> onRendered = (_, _) => rendered.TrySetResult();
@@ -39,6 +39,7 @@ internal static class WindowCloak
 
         var commit = CompositionTarget.GetCompositorForCurrentThread().RequestCommitAsync().AsTask();
         await WithinAsync(commit, limit).ConfigureAwait(true);
+        return rendered.Task.IsCompleted && commit.IsCompletedSuccessfully;
     }
 
     // Returns when the work ends or the limit passes, on the window thread, and throws for neither.
