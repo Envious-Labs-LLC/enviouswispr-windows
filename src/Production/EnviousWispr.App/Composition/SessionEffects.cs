@@ -267,7 +267,7 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
             AppFailureCategory.RuntimeWorker,
             ErrorCode: AppErrorCode.RuntimeResourceBusy));
 
-    private static DictationStatus SessionStatus(
+    internal static DictationStatus SessionStatus(
         SessionTransitionResult result,
         RecordingNoticeKind notice = RecordingNoticeKind.None) => result.Kind switch
     {
