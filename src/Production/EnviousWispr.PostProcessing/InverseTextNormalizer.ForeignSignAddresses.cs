@@ -36,7 +36,7 @@ public static partial class InverseTextNormalizer
     {
         new("arroba", "punto|ponto"), new("arobase", "point"), new("chiocciola", "punto"),
         new("apenstaartje", "punt"), new("apestaartje", "punt"), new("at", "punkt"),
-        new("snabel-a", "punkt|punktum"), new("snabela", "punkt|punktum"), new("krøllalfa", "punktum|prikk"),
+        new("snabel-a", "punkt|punktum|prikk"), new("snabela", "punkt|punktum|prikk"), new("krøllalfa", "punktum|prikk"),
         new("miukumauku", "piste"),
         new("zavináč", "tečka|bodka", Ordinary: true), new("kukac", "pont", Ordinary: true),
         new("małpa", "kropka", Ordinary: true), new("malpa", "kropka", Ordinary: true),

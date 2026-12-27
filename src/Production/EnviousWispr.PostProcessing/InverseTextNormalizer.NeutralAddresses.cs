@@ -55,8 +55,8 @@ public static partial class InverseTextNormalizer
         ["малпа"] = new(["кропка"], StringComparer.OrdinalIgnoreCase),
         ["собачка"] = new(["крапка", "точка"], StringComparer.OrdinalIgnoreCase),
         ["равлик"] = new(["крапка"], StringComparer.OrdinalIgnoreCase),
-        ["snabel-a"] = new(["punkt", "punktum"], StringComparer.OrdinalIgnoreCase),
-        ["snabela"] = new(["punkt", "punktum"], StringComparer.OrdinalIgnoreCase),
+        ["snabel-a"] = new(["punkt", "punktum", "prikk"], StringComparer.OrdinalIgnoreCase),
+        ["snabela"] = new(["punkt", "punktum", "prikk"], StringComparer.OrdinalIgnoreCase),
         ["krøllalfa"] = new(["punktum", "prikk"], StringComparer.OrdinalIgnoreCase),
         ["zavináč"] = new(["tečka", "bodka"], StringComparer.OrdinalIgnoreCase),
         ["kukac"] = new(["pont"], StringComparer.OrdinalIgnoreCase),
@@ -149,10 +149,10 @@ public static partial class InverseTextNormalizer
     private static string? neutralDottedTldAlt;
 
     private static string NeutralDottedTldAlt => neutralDottedTldAlt ??= Alternation(
-        NeutralBaseEmailTlds!.Concat(NeutralExtraTlds).Concat(SpokenTldWords.Keys).Concat(JoinedAddressEndings)) + NorwegianEnding;
+        NeutralBaseEmailTlds!.Concat(NeutralExtraTlds).Concat(SpokenTldWords.Keys).Concat(JoinedAddressEndings));
 
     // "no" is also the English word, so as a said ending it counts only after a Norwegian dot word (#795).
-    private const string NorwegianEnding = @"|(?<=\b(?:punktum|prikk)\s+)no";
+    private const string NorwegianEnding = @"|(?<=\b(?:punktum|prikk)\s+)no(?!-)";
     private const string SaidNorwegianEndingPattern = @"\b(?:punktum|prikk)\s+no$";
 
     private static bool IsEmailTld(string tld) =>

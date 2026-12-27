@@ -64,7 +64,9 @@ public sealed class ForeignSignAddressTests
     [InlineData("ola krøllalfa online punktum no", null, "ola@online.no")]
     [InlineData("per krøllalfa firma prikk no", null, "per@firma.no")]
     [InlineData("mette snabel-a skole punktum no", null, "mette@skole.no")]
+    [InlineData("kari snabel-a bedrift prikk no", null, "kari@bedrift.no")]
     [InlineData("carmen arroba empresa punto no", null, "carmen arroba empresa punto no")]
+    [InlineData("kari krøllalfa firma punktum no-no", null, "kari krøllalfa firma punktum no-no")]
     // Also an everyday word: no written website, no dot said elsewhere, and no dot said only in the name.
     [InlineData("jan zavináč seznam.cz a potom tečka konec", null, "jan zavináč seznam.cz a potom tečka konec")]
     [InlineData("bořek zavináč seznam.cz", null, "bořek zavináč seznam.cz")]
