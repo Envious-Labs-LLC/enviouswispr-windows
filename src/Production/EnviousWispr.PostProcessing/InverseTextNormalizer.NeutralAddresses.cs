@@ -469,6 +469,21 @@ public static partial class InverseTextNormalizer
             return text;
         }
 
+        var t = NeutralAtWordAddresses(text, german, saved);
+        t = NeutralUrlSchemes(t);
+        // After the spoken links, which it would take the host from.
+        t = LostAtSignAddresses(t, english: false, german, OrdinaryEnglishWords.Shared, saved);
+        t = NeutralUrlPaths(t);
+        t = NeutralWwwHosts(t);
+        t = NeutralLocalhostPorts(t);
+        t = DottedNumberChains(t, englishWords: false);
+        t = DashedCodes(t, englishWords: false);
+        return DashedDates(t, englishWords: false);
+    }
+
+    // The addresses said with a sign word, which a take with no language also reads (#782).
+    private static string NeutralAtWordAddresses(string text, bool german, IReadOnlySet<string> saved)
+    {
         // First, or a rule below writes only the last word of a full name.
         var protectedSpans = new List<string>();
         var t = FullNameAddresses(text, protectedSpans, OrdinaryEnglishWords.Shared, saved, english: false, german);
@@ -481,15 +496,7 @@ public static partial class InverseTextNormalizer
             t = t.Replace(Placeholder(index), protectedSpans[index], StringComparison.Ordinal);
         }
 
-        t = NeutralUrlSchemes(t);
-        // After the spoken links, which it would take the host from.
-        t = LostAtSignAddresses(t, english: false, german, OrdinaryEnglishWords.Shared, saved);
-        t = NeutralUrlPaths(t);
-        t = NeutralWwwHosts(t);
-        t = NeutralLocalhostPorts(t);
-        t = DottedNumberChains(t, englishWords: false);
-        t = DashedCodes(t, englishWords: false);
-        return DashedDates(t, englishWords: false);
+        return t;
     }
 
     public static string Normalize(string text, LanguageRuleSet ruleSet) =>
