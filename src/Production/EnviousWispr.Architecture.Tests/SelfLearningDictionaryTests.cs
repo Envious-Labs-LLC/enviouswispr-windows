@@ -47,7 +47,19 @@ public sealed class SelfLearningDictionaryTests : IDisposable
 
     // ── 1. EditAlignment ─────────────────────────────────────────────────────
 
-    /// <summary>A sent chat box rebuilt empty counted a typed fix only weakly, so the word was not learned (#758).</summary>
+    /// <summary>A second window of the same program had its box read and ended the watch at once (#758).</summary>
+    [Theory]
+    [InlineData(new[] { 1, 2 }, new[] { 1, 2 }, false, true)]
+    [InlineData(new[] { 1, 2 }, new[] { 1, 3 }, true, false)]
+    [InlineData(new[] { 1, 2 }, new[] { 1, 3 }, false, false)] // another window of the same program
+    [InlineData(new[] { 1, 2 }, null, true, false)]
+    [InlineData(null, new[] { 1, 3 }, true, true)] // a box that gave no id: the window decides, as before
+    [InlineData(null, new[] { 1, 3 }, false, false)]
+    public void OnlyTheWatchedBoxIsReadAsTheWatchedBox(
+        int[]? watchedId, int[]? focusedId, bool focusInTargetWindow, bool expected) =>
+        Assert.Equal(expected, PastedRegionTracker.IsWatchedBox(watchedId, focusedId, focusInTargetWindow));
+
+    /// <summary>A sent chat box rebuilt empty counted a typed fix only weakly, so a word turned down once was never learned (#758).</summary>
     [Theory]
     [InlineData(true, "Chat", "Chat", "", "", true)]
     [InlineData(true, "Chat", "Chat", "\n", "", true)] // a block composer with one empty line
