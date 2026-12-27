@@ -271,7 +271,12 @@ public sealed class PolishExecutor
             return new PolishOutputReview(PolishOutputVerdict.Accepted, input.Text);
         }
 
-        return PolishOutputGuard.Review(input.Text, result.Output.Text, context);
+        var review = PolishOutputGuard.Review(input.Text, result.Output.Text, context);
+
+        // HERE BECAUSE EVERY ROUTE AND PROVIDER PASSES: live, Re-polish, files and Transcribe again. Ref: #804.
+        return review.Accepted
+            ? review with { Text = UnsaidCurrencySigns.Remove(input.Text, review.Text, context.SourceLanguageHint) }
+            : review;
     }
 
     private async Task<PolishGuardedResult?> ExecutePolishCoreAsync(
