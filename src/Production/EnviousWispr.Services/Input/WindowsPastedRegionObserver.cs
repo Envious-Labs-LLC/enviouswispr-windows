@@ -413,6 +413,9 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
         string? capturedTitle,
         ref int[]? emptyBox)
     {
+        // Kept for one look only: a look that ends early in any way forgets it, so the two looks stay consecutive.
+        var previousEmptyBox = emptyBox;
+        emptyBox = null;
         if (!IsWindow(target.Value))
         {
             return new PastedRegionTracker.ReadSnapshot(false, null, null, false, false, ElementAlive: false);
@@ -470,8 +473,8 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                     // Asked at two looks, one poll apart: opening another chat swaps the box a moment before the window's
                     // title changes, so one look can take it for a send. The box has to be empty at the first look only,
                     // because the next message may be started before the second.
-                    var seenBefore = emptyBox is not null && focusedRuntimeId is not null &&
-                        emptyBox.AsSpan().SequenceEqual(focusedRuntimeId);
+                    var seenBefore = previousEmptyBox is not null && focusedRuntimeId is not null &&
+                        previousEmptyBox.AsSpan().SequenceEqual(focusedRuntimeId);
                     var isTextBox = isSameElementFocus && current.ControlType == ControlType.Edit;
                     var replaced = isTextBox && PastedRegionTracker.IsReplacedByEmptyBox(
                         IsGone(capturedBox),
