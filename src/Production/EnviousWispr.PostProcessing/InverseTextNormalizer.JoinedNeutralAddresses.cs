@@ -27,7 +27,10 @@ public static partial class InverseTextNormalizer
         """);
 
     private const string GermanCuePattern =
-        @"(?<![\p{L}\p{N}])(?:an|unter|(?:(?:e-?mail|mail)(?:-?adresse)?|adresse)(?:\s+(?:ist|lautet))?)\s*[:(]?\s*\z";
+        // "an" and "unter" also lead to a part of a website, so a verb of writing or reaching must stand before them.
+        @"(?<![\p{L}\p{N}])(?:(?:schreib|schick|send|mail|e-?mail|erreich|kontaktier|antwort|meld|wend|leit)\p{L}*" +
+        @"(?:\s+[^\s.!?;:]+){0,4}?\s+(?:an|unter)" +
+        @"|(?:(?:e-?mail|mail)(?:-?adresse)?|adresse)(?:\s+(?:ist|lautet))?)\s*[:(]?\s*\z";
 
     // Built on first use: the refused words of the other languages are fields of another file.
     private static HashSet<string>? neutralFunctionWords;
@@ -83,7 +86,7 @@ public static partial class InverseTextNormalizer
     // The host refusals of an address on these routes: the English ones, and a slash or a further dot word of any
     // language after it.
     private static bool RefusesNeutralHost(string host, string text, int end) =>
-        RefusesJoinedHost(host, text.Substring(end, Math.Min(30, text.Length - end))) ||
+        host.Contains('_') || RefusesJoinedHost(host, text.Substring(end, Math.Min(30, text.Length - end))) ||
         NeutralEmailFollowedBySlash(text, end) || HasFurtherSpokenLabel(text, end);
 
     private static bool JoinsNeutral(
@@ -181,7 +184,7 @@ public static partial class InverseTextNormalizer
 
     private static bool GermanCueStands(string text, int end)
     {
-        var lead = Math.Min(end, 40);
+        var lead = Math.Min(end, 60);
         return Compiled(GermanCuePattern, ignoreCase: true).IsMatch(text.AsSpan(end - lead, lead));
     }
 }

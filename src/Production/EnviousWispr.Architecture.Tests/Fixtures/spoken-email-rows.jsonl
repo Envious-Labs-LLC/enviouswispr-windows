@@ -361,19 +361,19 @@
 {"route": "neutral-de", "said": "Er arbeitet bei sap.com.", "written": null}
 {"route": "neutral-de", "said": "Frag doch mal bei dhl.de nach.", "written": null}
 {"route": "neutral-de", "said": "Die Bestellung bei thomann.de ist angekommen.", "written": null}
-{"route": "neutral-de", "said": "Peter hat es at amazon.de gekauft.", "written": null}
+{"route": "neutral-de", "said": "Jonas hat es at amazon.de gekauft.", "written": null}
 {"route": "neutral-de", "said": "Anna bestellt immer at zalando.de.", "written": null}
 {"route": "neutral-de", "said": "Lukas schaut das at youtube.com.", "written": null}
 {"route": "neutral-de", "said": "Herr Müller hat at otto.de bestellt.", "written": null}
 {"route": "neutral-de", "said": "Frau Schneider findet alles at ikea.com.", "written": null}
 {"route": "neutral-de", "said": "Die Firma verkauft at amazon.de.", "written": null}
 {"route": "neutral-de", "said": "Unser Shop at etsy.com läuft gut.", "written": null}
-{"route": "neutral-de", "said": "Die Doku über Albert Einstein at arte.tv ist gut.", "written": null}
+{"route": "neutral-de", "said": "Die Doku über Albert Vostrik at arte.tv ist gut.", "written": null}
 {"route": "neutral-de", "said": "Ich schaue Harry Potter at netflix.com.", "written": null}
-{"route": "neutral-de", "said": "Die Songs von Taylor Swift at spotify.com sind neu.", "written": null}
-{"route": "neutral-de", "said": "Das Interview mit Angela Merkel at zdf.de war lang.", "written": null}
-{"route": "neutral-de", "said": "Lies den Artikel über Thomas Mann at wikipedia.de.", "written": null}
-{"route": "neutral-de", "said": "Die Trikots von Manuel Neuer at adidas.de sind ausverkauft.", "written": null}
+{"route": "neutral-de", "said": "Die Songs von Taylor Penwick at spotify.com sind neu.", "written": null}
+{"route": "neutral-de", "said": "Das Interview mit Angela Vostrik at zdf.de war lang.", "written": null}
+{"route": "neutral-de", "said": "Lies den Artikel über Thomas Penwick at wikipedia.de.", "written": null}
+{"route": "neutral-de", "said": "Die Trikots von Manuel Zorvan at adidas.de sind ausverkauft.", "written": null}
 {"route": "neutral-de", "said": "Kennst du die Seite Stiftung Warentest at test.de?", "written": null}
 {"route": "neutral-de", "said": "Alles Weitere at example.de.", "written": null}
 {"route": "neutral-de", "said": "Mehr Infos at bundestag.de.", "written": null}
@@ -391,3 +391,12 @@
 {"route": "neutral-de", "said": "Wir haben Team at slack.com getestet.", "written": null}
 {"route": "neutral-de", "said": "Viel Feedback at github.com gesammelt.", "written": null}
 {"route": "neutral-de", "said": "Kostenlose Orders at amazon.de sind möglich.", "written": null}
+{"route": "en", "said": "Use https://example.org/?redirect=john.gmail.com", "written": null}
+{"route": "neutral", "said": "Escribe a info.example.com?next=john.gmail.com", "written": null}
+{"route": "neutral", "said": "Escribe a Ana García López arroba example.es", "written": null}
+{"route": "neutral", "said": "Escribe a info.servicio_web.es", "written": null}
+{"route": "neutral", "said": "ventas arroba mi_empresa.es", "written": null}
+{"route": "neutral-de", "said": "Mehr Infos findest du unter Kontakt at example.de.", "written": null}
+{"route": "neutral-de", "said": "Die Anleitung findest du unter Hilfe at example.de.", "written": null}
+{"route": "neutral-de", "said": "Ich denke an Urlaub at booking.com.", "written": null}
+{"route": "neutral-de", "said": "Klick an Angebote at example.de.", "written": null}

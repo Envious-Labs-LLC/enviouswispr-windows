@@ -83,7 +83,7 @@ public static partial class InverseTextNormalizer
         longAtWords ??= NeutralAddressWordPairs.Keys.Where(static word => word.Length > 2).ToArray();
 
     private static string LostAtPattern => lostAtPattern ??=
-        $@"(?<![\p{{L}}\p{{M}}\p{{N}}_.@+/:'’\\-]){ULabel}(?:\.{ULabel}){{0,4}}\.(?:" +
+        $@"(?<![\p{{L}}\p{{M}}\p{{N}}_.@+/:'’\\=&?#%~-]){ULabel}(?:\.{ULabel}){{0,4}}\.(?:" +
         NeutralDottedTldAlt +
         @")(?![\p{L}\p{M}\p{N}_@-]|\.[\p{L}\p{N}])";
 
@@ -117,7 +117,8 @@ public static partial class InverseTextNormalizer
         var readings = Enumerable.Range(0, token.Length)
             .Where(index => token[index] is '.' or '-')
             .Select(index => new LostAtReading(token[..index], token[(index + 1)..], token[index] == '.'))
-            .Where(static reading => reading.Host.Contains('.'))
+            // A mail host holds no underscore.
+            .Where(static reading => reading.Host.Contains('.') && !reading.Host.Contains('_'))
             .ToArray();
         var start = match.Index;
         if (readings.Length == 0 || RefusesNeutralHost(token, text, start + match.Length) ||

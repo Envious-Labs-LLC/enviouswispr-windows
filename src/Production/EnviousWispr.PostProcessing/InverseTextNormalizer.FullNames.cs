@@ -255,7 +255,7 @@ public static partial class InverseTextNormalizer
                         return refused;
                     }
                 }
-                else if (english)
+                else
                 {
                     // A longer name than this rule reads ("John Dodd Smith").
                     return refused;
