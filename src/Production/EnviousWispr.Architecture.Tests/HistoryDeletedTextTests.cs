@@ -12,6 +12,10 @@ public sealed class HistoryDeletedTextTests
     // Letters no other word, id or column here uses, so three of them in the file are this word's.
     private const string Secret = "qzxqzxqzx";
     private const string SecretTrigram = "qzx";
+    private const string OtherSecret = "jqvjqvjqv";
+    private const string OtherSecretTrigram = "jqv";
+    private static readonly string[] Queries =
+        [ "plain words", "za\u017c\u00f3\u0142\u0107", "stra\u00dfe", "CAF\u00c9", "caf", "stanbul", "budget meeting", "number 7", "st" ];
 
     [Theory]
     [InlineData("one")]
@@ -231,6 +235,115 @@ public sealed class HistoryDeletedTextTests
             Assert.Equal(after, read!.LanguageCode);
             Assert.Null(read.SpokenLanguageCode);
         });
+    }
+
+    // A large selection builds the search index again instead of taking each entry out of it (#807).
+    [Fact]
+    public async Task ALargeSelectionLeavesNoDeletedWordAndTheNextDeleteStillErases()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var path = Path.Combine(directory, "history.db");
+            using var store = new SqliteHistoryStore(path);
+            var (kept, doomed) = await AddManyAsync(store);
+            var later = Entry($"the {OtherSecret} word", Now);
+            Assert.True((await store.AddAsync(later, 0, Now)).Succeeded);
+            var before = await MatchesAsync(store, Queries);
+            Assert.True(FileHolds(path, SecretTrigram));
+
+            Assert.True((await store.DeleteManyAsync(doomed)).Succeeded);
+
+            Assert.Equal("1", SecureDelete(path));
+            // What the app does when it is next idle: older copies of a row can sit in unused parts of a page.
+            Assert.True(await store.RemoveDeletedTextAsync());
+            Assert.False(FileHolds(path, SecretTrigram));
+            var after = await MatchesAsync(store, Queries);
+            for (var i = 0; i < Queries.Length; i++)
+            {
+                Assert.Equal(before[i].Except(doomed), after[i]);
+            }
+
+            Assert.Equal(kept.Count + 1, (await store.LoadAsync(0, Now)).Entries.Count);
+            Assert.True(FileHolds(path, OtherSecretTrigram));
+            Assert.True((await store.DeleteAsync(later.Id)).Succeeded);
+            Assert.False(FileHolds(path, OtherSecretTrigram));
+        });
+    }
+
+    // The setting that makes the index erase is kept in the file, so a delete that fails must not leave it off.
+    [Fact]
+    public async Task ALargeSelectionThatFailsPartwayDeletesNothingAndKeepsErasing()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var path = Path.Combine(directory, "history.db");
+            using var store = new SqliteHistoryStore(path);
+            var (kept, doomed) = await AddManyAsync(store);
+            var later = Entry($"the {OtherSecret} word", Now);
+            Assert.True((await store.AddAsync(later, 0, Now)).Succeeded);
+            using (var other = Open(path))
+            {
+                // Fails after the index has lost the entries and before the entries themselves go.
+                Execute(other, "CREATE TRIGGER stop BEFORE DELETE ON history_entries BEGIN SELECT RAISE(ABORT, 'stop'); END;");
+            }
+
+            Assert.False((await store.DeleteManyAsync(doomed)).Succeeded);
+
+            Assert.Equal("1", SecureDelete(path));
+            Assert.Equal(kept.Count + doomed.Count + 1, (await store.LoadAsync(0, Now)).Entries.Count);
+            Assert.Equal(doomed.Count, (await MatchesAsync(store, [Secret]))[0].Count);
+            using (var other = Open(path))
+            {
+                Execute(other, "DROP TRIGGER stop;");
+            }
+
+            // A single delete on the same connection erases from the index itself: the setting is back there too.
+            Assert.True(FileHolds(path, OtherSecretTrigram));
+            Assert.True((await store.DeleteAsync(later.Id)).Succeeded);
+            Assert.False(FileHolds(path, OtherSecretTrigram));
+            Assert.True((await store.DeleteManyAsync(doomed)).Succeeded);
+            Assert.True(await store.RemoveDeletedTextAsync());
+            Assert.False(FileHolds(path, SecretTrigram));
+        });
+    }
+
+    private static async Task<(List<Guid> Kept, List<Guid> Doomed)> AddManyAsync(SqliteHistoryStore store)
+    {
+        var kept = new List<Guid>();
+        var doomed = new List<Guid>();
+        var special = new[] { "Za\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105", "die Stra\u00dfe", "un caf\u00e9", "\u0130stanbul", "plain words" };
+        for (var i = 0; i < 300; i++)
+        {
+            var doom = i % 3 != 0;
+            var entry = Entry(
+                    $"plain words {special[i % special.Length]} number {i} {(doom ? Secret : "stays")}",
+                    Now.AddMinutes(-i)) with { SearchKeywords = i % 7 == 0 ? "budget meeting" : null };
+            Assert.True((await store.AddAsync(entry, 0, Now)).Succeeded);
+            (doom ? doomed : kept).Add(entry.Id);
+        }
+
+        return (kept, doomed);
+    }
+
+    private static async Task<List<List<Guid>>> MatchesAsync(SqliteHistoryStore store, IReadOnlyList<string> queries)
+    {
+        var all = new List<List<Guid>>();
+        foreach (var query in queries)
+        {
+            var ids = await store.QueryMatchingIdsAsync(new HistoryPageQuery(0, Now, 0, SearchQuery: query));
+            Assert.NotEmpty(ids);
+            all.Add([.. ids]);
+        }
+
+        return all;
+    }
+
+    private static string SecureDelete(string path)
+    {
+        using var connection = Open(path);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT v FROM history_fts_config WHERE k = 'secure-delete';";
+        return Convert.ToString(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture)!;
     }
 
     private static DictationHistoryEntry Entry(string text, DateTimeOffset at) =>

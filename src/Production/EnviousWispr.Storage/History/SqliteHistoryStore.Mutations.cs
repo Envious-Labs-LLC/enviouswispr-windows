@@ -628,15 +628,36 @@ public sealed partial class SqliteHistoryStore
 
     // ONE STATEMENT FOR ALL OF THEM: the search index has no index on the entry id, so each statement reads all
     // of it. One per entry made deleting a few thousand take minutes. One value too, so no parameter limit.
+    //
+    // MANY AT ONCE BUILD THE INDEX AGAIN FROM WHAT IS LEFT (#807): erasing an entry's words out of it costs a few
+    // milliseconds each, building it again costs about 30 ms per 1,000 entries kept. Measured, erasing against
+    // building again: 27,000 entries, 200 gone 0.85 and 0.87 s, 1,000 gone 3.3 and 0.9 s, all gone 61 and 1.4 s;
+    // 5,000 entries, 50 gone 0.19 and 0.13 s, all gone 7.5 and 0.23 s. So from one entry in 150 on, and never for
+    // a few. What the old index held is freed, and freed pages are wiped. Saves can leave an older copy of a row
+    // in the unused part of a page, which a delete does not reach: the idle cleaning is asked for again, and takes
+    // those out too.
     private static void DeleteEntriesCore(SqliteConnection connection, SqliteTransaction tx, IReadOnlyCollection<string> ids)
     {
-        using var cmd = connection.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText =
+        var rebuild = ids.Count >= 20 &&
+            ids.Count * 150L >= ScalarInt(connection, "SELECT COUNT(*) FROM history_entries", tx);
+        const string delete =
             """
             DELETE FROM history_fts WHERE entry_id IN (SELECT value FROM json_each($ids));
             DELETE FROM history_entries WHERE id IN (SELECT value FROM json_each($ids));
             """;
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        // The setting is kept in the file. It is off only inside this transaction: a failure or a closed app
+        // undoes it with the rest.
+        cmd.CommandText = rebuild
+            ? $"""
+              INSERT INTO history_fts (history_fts, rank) VALUES ('secure-delete', 0);
+              {delete}
+              INSERT INTO history_fts (history_fts) VALUES ('rebuild');
+              INSERT INTO history_fts (history_fts, rank) VALUES ('secure-delete', 1);
+              DELETE FROM history_meta WHERE key = '{DeletedTextRemovedKey}';
+              """
+            : delete;
         cmd.Parameters.AddWithValue("$ids", JsonSerializer.Serialize(ids));
         cmd.ExecuteNonQuery();
     }
