@@ -12,8 +12,17 @@ public sealed class MeetingSummaryActivity
 {
     private readonly Dictionary<Guid, CancellationTokenSource> _writing = [];
     private readonly Dictionary<Guid, string> _failures = [];
+    private readonly HashSet<Guid> _waiting = [];
 
     public bool IsWriting(Guid meetingId) => _writing.ContainsKey(meetingId);
+
+    /// <summary>Being written, but behind another meeting's summary.</summary>
+    public bool IsWaiting(Guid meetingId) => _waiting.Contains(meetingId);
+
+    /// <summary>A write started or stopped waiting. False when nothing changed or that write is over.</summary>
+    public bool SetWaiting(Guid meetingId, bool waiting, CancellationToken token) =>
+        _writing.TryGetValue(meetingId, out var cancellation) && cancellation.Token == token &&
+        (waiting ? _waiting.Add(meetingId) : _waiting.Remove(meetingId));
 
     public string? FailureFor(Guid meetingId) => _failures.GetValueOrDefault(meetingId);
 
@@ -40,6 +49,7 @@ public sealed class MeetingSummaryActivity
         }
 
         _writing.Remove(meetingId);
+        _waiting.Remove(meetingId);
         cancellation.Dispose();
         if (failure is not null)
         {
@@ -53,6 +63,7 @@ public sealed class MeetingSummaryActivity
     public void Forget(Guid meetingId)
     {
         _failures.Remove(meetingId);
+        _waiting.Remove(meetingId);
         if (_writing.Remove(meetingId, out var cancellation))
         {
             cancellation.Cancel();

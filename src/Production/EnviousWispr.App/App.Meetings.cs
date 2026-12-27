@@ -918,9 +918,10 @@ public partial class App
 
         public Task<MeetingSummaryOutcome> GenerateSummaryAsync(
             Guid meetingId,
+            IProgress<bool>? waitsForTurn = null,
             CancellationToken cancellationToken = default) =>
             _app._meetingSummaryService is { } svc
-                ? svc.GenerateSummaryAsync(meetingId, cancellationToken)
+                ? svc.GenerateSummaryAsync(meetingId, waitsForTurn, cancellationToken)
                 : Task.FromResult(MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed));
 
         public Task<bool> AcceptSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
