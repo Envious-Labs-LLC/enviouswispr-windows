@@ -88,7 +88,7 @@ public sealed class PolishChoiceMovedTests
         Assert.Contains("SummaryStillChosen(prefs, polish)", AppSource("App.Meetings.cs"), StringComparison.Ordinal);
     }
 
-    private static string AppSource(string file)
+    internal static string AppSource(string file)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "EnviousWispr.Windows.slnx")))

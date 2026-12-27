@@ -2,6 +2,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
 
@@ -34,9 +35,19 @@ public sealed class RepolishExecutionLease(Action onDispose, CancellationToken t
 /// </summary>
 public sealed class HistoryRepolishService : IHistoryRepolishService
 {
+    /// <summary>A run that leaves this PC in more requests than this asks first: about ten minutes of talk.</summary>
+    public const int RequestsWithoutAsking = 3;
+
+    // ONE PART IS ONE REQUEST (#703). On this PC a part is the size the local services cut to themselves. Off this
+    // PC 2,400 characters also fit one request in a script of three bytes a character, written without spaces.
+    private const int LocalPartWords = 200;
+    private const int RemotePartCharacters = 2_400;
+
+    // Each service limits its own request; this only ends a part that never comes back.
+    private static readonly TimeSpan PartLimit = TimeSpan.FromMinutes(3);
+
     private readonly IHistoryStore _historyStore;
-    private readonly PolishExecutor _polishExecutor;
-    private readonly DeterministicTextPipeline _pipeline;
+    private readonly FileTranscriptionPolishPostProcessor _parts;
     private readonly Func<PolishSetup?> _polishSetup;
     private readonly Func<DeterministicTextOptions> _textOptions;
     private readonly Func<IReadOnlyList<CustomWordEntry>> _customWords;
@@ -64,8 +75,7 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
         ArgumentNullException.ThrowIfNull(pipeline);
         ArgumentNullException.ThrowIfNull(polishSetup);
         _historyStore = historyStore;
-        _polishExecutor = polishExecutor;
-        _pipeline = pipeline;
+        _parts = new FileTranscriptionPolishPostProcessor(polishExecutor, pipeline);
         _polishSetup = polishSetup;
         _textOptions = textOptions ?? (() => new DeterministicTextOptions(true, true, true, true));
         _customWords = customWords ?? (() => Array.Empty<CustomWordEntry>());
@@ -79,6 +89,7 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
     /// <summary>Writes a new version of an entry's text. Nothing is saved.</summary>
     public async Task<HistoryRepolishResult> PrepareAsync(
         Guid entryId,
+        HistoryRepolishRun? run = null,
         CancellationToken cancellationToken = default)
     {
         using var executionLease = _beginExecution?.Invoke(cancellationToken);
@@ -104,7 +115,7 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             return HistoryRepolishResult.NotFound();
         }
 
-        return await WriteCoreAsync(entry, setup, cancellationToken, effectiveToken).ConfigureAwait(false);
+        return await WriteCoreAsync(entry, setup, run ?? new(), cancellationToken, effectiveToken).ConfigureAwait(false);
     }
 
     /// <summary>Saves a new version over the entry, unless its text changed since it was written.</summary>
@@ -141,6 +152,7 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
     private async Task<HistoryRepolishResult> WriteCoreAsync(
         DictationHistoryEntry entry,
         PolishSetup setup,
+        HistoryRepolishRun run,
         CancellationToken callerCancellationToken,
         CancellationToken effectiveCancellationToken)
     {
@@ -188,66 +200,88 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             }
         }
 
+        var parts = FileTranscriptionPolishPostProcessor.SplitIntoChunks(
+            sendText,
+            setup.UsesLocalRuntime ? LocalPartWords : FileTranscriptionPolishPostProcessor.DefaultCloudChunkWordLimit,
+            setup.UsesLocalRuntime ? null : RemotePartCharacters,
+            acrossParagraphs: true);
+        var provider = setup.Provider.ProviderId;
+        if (!setup.UsesLocalRuntime && parts.Count > RequestsWithoutAsking &&
+            (run.Approved is not { } approved || approved.ProviderId != provider || approved.Requests < parts.Count))
+        {
+            return HistoryRepolishResult.AsksFirst(new HistoryRepolishQuestion(provider, parts.Count));
+        }
+
         // The words go out as they were spoken, so a translated entry is polished in the spoken language.
         var language = entry.SpokenWordsLanguageCode;
         var sessionId = DictationSessionId.Create();
-        var input = new ProcessedText(sessionId, sendText);
+        var request = new DeterministicTextRequest(
+            new Transcript(sessionId, sendText, entry.EngineId, DetectedLanguage: language),
+            _customWords(),
+            _textOptions() with { CasualModeEnabled = false },
+            EnabledVocabularyPackIds: _enabledVocabularyPackIds(),
+            VocabularyPackOverrides: _vocabularyPackOverrides());
 
-        PolishGuardedResult polishExecution;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(effectiveCancellationToken);
+        HistoryRepolishResult? changed = null;
+
+        // NOTHING MORE IS SENT FOR AN ENTRY THAT IS GONE OR NO LONGER SAYS WHAT IS BEING POLISHED (#703).
+        async Task<bool> StillThereAsync()
+        {
+            var now = await _historyStore.GetAsync(entry.Id, callerCancellationToken).ConfigureAwait(false);
+            changed = now is null ? HistoryRepolishResult.NotFound()
+                : now.Text != entry.Text || now.OriginalText != entry.OriginalText ? HistoryRepolishResult.Stale()
+                : null;
+            return changed is null;
+        }
+
+        FileTranscriptionPolishOutcome outcome;
         try
         {
-            polishExecution = await _polishExecutor
-                .TryPolishGuardedAsync(setup, input, language, effectiveCancellationToken)
-                .ConfigureAwait(false);
+            outcome = await _parts.PolishAsync(
+                sendText,
+                language,
+                setup,
+                request,
+                PartLimit,
+                cancellationToken: stop.Token,
+                parts: parts,
+                beforePart: async index =>
+                {
+                    if (!await StillThereAsync().ConfigureAwait(false))
+                    {
+                        await stop.CancelAsync().ConfigureAwait(false);
+                        return;
+                    }
+
+                    run.OnPart?.Invoke(new HistoryRepolishProgress(index + 1, parts.Count, provider, setup.ModelId));
+                }).ConfigureAwait(false);
+
+            // A service that answered a stopped request with a failure must not leave a half-written version.
+            effectiveCancellationToken.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException) when (!callerCancellationToken.IsCancellationRequested)
         {
             RecordRefusal();
-            return HistoryRepolishResult.Refused();
+            return changed ?? HistoryRepolishResult.Refused();
         }
-        catch (ObjectDisposedException)
+
+        if (!await StillThereAsync().ConfigureAwait(false))
+        {
+            RecordRefusal();
+            return changed!;
+        }
+
+        // A rewrite of every part that reads as before is still a version to compare.
+        if (!outcome.WasPolished && !(outcome.Rewritten && outcome.FallbackReason is null))
         {
             RecordRefusal();
             return HistoryRepolishResult.Refused();
         }
-
-        var polishResult = polishExecution.Attempt;
-        var polishReview = polishExecution.Review;
-        if (polishResult is null || polishResult.UsedFallback ||
-            polishResult.Status != PolishAttemptStatus.Polished ||
-            !polishReview.Accepted ||
-            string.IsNullOrWhiteSpace(polishReview.Text))
-        {
-            RecordRefusal();
-            return HistoryRepolishResult.Refused();
-        }
-
-        var transcript = new Transcript(sessionId, sendText, entry.EngineId, DetectedLanguage: language);
-        var deterministicOptions = _textOptions() with { CasualModeEnabled = false };
-        var customWords = _customWords();
-        var enabledPackIds = _enabledVocabularyPackIds();
-        var packOverrides = _vocabularyPackOverrides();
-        var request = new DeterministicTextRequest(
-            transcript,
-            customWords,
-            deterministicOptions,
-            EnabledVocabularyPackIds: enabledPackIds,
-            VocabularyPackOverrides: packOverrides);
-        var deterministicResult = new DeterministicTextResult(
-            input,
-            [],
-            IsDegraded: false)
-        {
-            DeterministicText = sendText,
-        };
-
-        var applied = await _pipeline
-            .ApplyPolishedTextAsync(request, deterministicResult, polishReview.Text, callerCancellationToken)
-            .ConfigureAwait(false);
 
         // Restored after the last writer, by the rule live dictation uses: a polish that lost, copied or
         // swapped a placeholder is refused whole.
-        var resolution = SnippetFinalizer.Resolve(applied.DeterministicText, applied.Output.Text, slots);
+        var resolution = SnippetFinalizer.Resolve(sendText, outcome.DisplayText, slots);
         if (resolution.RejectedPolish)
         {
             RecordRefusal();
@@ -257,8 +291,14 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
         return HistoryRepolishResult.Written(new HistoryRepolishProposal(
             entry,
             resolution.PolishedText!,
-            setup.Provider.ProviderId,
-            setup.ModelId));
+            provider,
+            setup.ModelId)
+        {
+            // The file run's own sentence, with why it stopped asking when the service said so.
+            Note = outcome.StoppedBy is { } code && provider != "eg-one"
+                ? $"{outcome.FallbackReason} {PolishShortfall.Cause(provider, code).Reason}"
+                : outcome.FallbackReason,
+        });
     }
 
     private void RecordRefusal() =>

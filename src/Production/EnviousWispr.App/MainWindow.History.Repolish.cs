@@ -4,6 +4,7 @@ using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Words = EnviousWispr.Presentation.HistoryRepolishPresentation;
 
 namespace EnviousWispr.App;
 
@@ -49,9 +50,60 @@ public sealed partial class MainWindow
         _repolishingHistoryEntryId = selected.Id;
         UpdateHistorySelectionDependentButtons();
 
+        // The card's running line and its button are the ones "Transcribe again" uses; what it said before comes back.
+        (string Text, string? Action)? earlier = _rerunLines.TryGetValue(selected.Id, out var line) ? line : null;
+        using var cancel = new CancellationTokenSource();
+        _rerunCancel = cancel;
+        // An earlier Undo must not be pressed as this run's Cancel.
+        ShowRerunLine(selected.Id, null);
+        var announced = false;
+        var run = new HistoryRepolishRun(OnPart: progress => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_rerunCancel != cancel || cancel.IsCancellationRequested)
+            {
+                return;
+            }
+
+            SetRerunLine(selected.Id, Words.RunningLine(progress), Words.CancelText);
+            if (!announced)
+            {
+                announced = true;
+                AnnounceRerunLine(selected.Id);
+            }
+        }));
+
+        void EndRunningLine()
+        {
+            if (_rerunCancel != cancel)
+            {
+                return;
+            }
+
+            _rerunCancel = null;
+            ShowRerunLine(selected.Id, earlier);
+        }
+
         try
         {
-            var written = await _session.History.PrepareRepolishAsync(selected.Id).ConfigureAwait(true);
+            var written = await _session.History.PrepareRepolishAsync(selected.Id, run, cancel.Token).ConfigureAwait(true);
+            while (written.Question is { } question && !_session.Closing)
+            {
+                if (!await AskToRepolishLongEntryAsync(question).ConfigureAwait(true))
+                {
+                    return;
+                }
+
+                written = await _session.History
+                    .PrepareRepolishAsync(selected.Id, run with { Approved = question }, cancel.Token)
+                    .ConfigureAwait(true);
+            }
+
+            EndRunningLine();
+            if (written.Status == HistoryRepolishStatus.Stopped)
+            {
+                return;
+            }
+
             if (written.Status == HistoryRepolishStatus.Closing || _session.Closing)
             {
                 return;
@@ -87,6 +139,9 @@ public sealed partial class MainWindow
 
             if (kept.Succeeded)
             {
+                // An earlier "Transcribe again" result and its Undo are about the text that was just replaced.
+                _rerunUndos.Forget(selected.Id);
+                ShowRerunLine(selected.Id, null);
                 _editsViewModes.Remove(selected.Id);
                 await RefreshHistoryAsync(showLoadingState: false).ConfigureAwait(true);
             }
@@ -97,6 +152,7 @@ public sealed partial class MainWindow
         }
         finally
         {
+            EndRunningLine();
             _isRepolishing = false;
             _repolishingHistoryEntryId = null;
             UpdateHistorySelectionDependentButtons();
@@ -116,6 +172,40 @@ public sealed partial class MainWindow
         _ => "The AI polish service encountered an error.",
     };
 
+    private void ShowRerunLine(Guid entryId, (string Text, string? Action)? line)
+    {
+        if (line is { } said)
+        {
+            SetRerunLine(entryId, said.Text, said.Action);
+            return;
+        }
+
+        _rerunLines.Remove(entryId);
+        if (_renderedItemsById.TryGetValue(entryId, out var card))
+        {
+            card.SetRerunLine(null, null);
+        }
+    }
+
+    private async Task<bool> AskToRepolishLongEntryAsync(HistoryRepolishQuestion question)
+    {
+        if (WindowRoot.XamlRoot is not { } root)
+        {
+            return false;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = Words.QuestionTitle,
+            Content = new TextBlock { Text = Words.QuestionBody(question), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = Words.ConfirmText,
+            CloseButtonText = Words.CancelText,
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary;
+    }
+
     /// <summary>Null when the dialog could not be shown. Escape and Enter both keep the current version.</summary>
     private async Task<ContentDialogResult?> ShowCompareVersionsAsync(HistoryRepolishProposal proposal)
     {
@@ -132,6 +222,11 @@ public sealed partial class MainWindow
         if (proposal.LeavesTranslation)
         {
             content.Children.Add(CompareNote("The new text is in the language you spoke, not the translation."));
+        }
+
+        if (proposal.Note is { } note)
+        {
+            content.Children.Add(CompareNote(note));
         }
 
         var panes = new Grid { ColumnSpacing = 16 };
