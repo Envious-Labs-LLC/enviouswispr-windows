@@ -15,6 +15,25 @@ public enum SelectionAcquisition
     Refuse,
 }
 
+/// <summary>How a read of the selection with a synthetic Copy ended.</summary>
+public enum SelectionReadOutcome
+{
+    /// <summary>The app copied its selection.</summary>
+    Read,
+
+    /// <summary>The Copy brought nothing back.</summary>
+    NothingCopied,
+
+    /// <summary>The person's shortcut keys stayed down, so no Copy was sent.</summary>
+    KeysHeld,
+
+    /// <summary>Another window came to the front, so no Copy was sent.</summary>
+    WindowChanged,
+}
+
+/// <summary>A read of the selection: how it ended, and the text when there is one.</summary>
+public readonly record struct SelectionRead(SelectionReadOutcome Outcome, string? Text = null);
+
 /// <summary>
 /// Decides whether it is safe to take the user's clipboard for a moment to read their selection.
 /// </summary>
@@ -24,8 +43,8 @@ public enum SelectionAcquisition
 /// anything drawing its own text - and there Quick Add currently does nothing but ask the user to
 /// try again, which they have no way to act on because the problem is not something they did.
 ///
-/// A synthetic Copy gets the selection out of any app that supports Ctrl+C, which is nearly all of
-/// them. The cost is that it BORROWS THE USER'S CLIPBOARD, and borrowing it at the wrong moment is
+/// A synthetic Copy (Ctrl+Insert, which stops nothing in a terminal) gets the selection out of
+/// nearly any app. The cost is that it BORROWS THE USER'S CLIPBOARD, and borrowing it at the wrong moment is
 /// worse than the feature is good: someone who copied a paragraph, dictated, and found their
 /// paragraph gone would not connect it to a word they added.
 ///

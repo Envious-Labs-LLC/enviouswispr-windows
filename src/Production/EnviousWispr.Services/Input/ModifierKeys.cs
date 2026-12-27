@@ -20,13 +20,14 @@ public static class ModifierKeys
     /// ON THE CLOCK, NOT A COUNT OF SLEEPS: a loaded machine makes every sleep longer than asked, and a wait counted in
     /// sleeps would run long exactly when the person is waiting on it. Ref: #206 (macOS `waitUntil`).
     /// </remarks>
-    public static async Task<bool> WaitForReleaseAsync(TimeSpan deadline, CancellationToken cancellationToken)
+    public static async Task<bool> WaitForReleaseAsync(TimeSpan deadline, CancellationToken cancellationToken, Func<bool>? anyHeld = null)
     {
+        anyHeld ??= AnyHeld;
         var end = Environment.TickCount64 + (long)deadline.TotalMilliseconds;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!AnyHeld())
+            if (!anyHeld())
             {
                 return true;
             }

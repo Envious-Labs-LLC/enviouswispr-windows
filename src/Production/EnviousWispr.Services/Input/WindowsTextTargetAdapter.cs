@@ -125,12 +125,10 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
     /// Asks the focused app for its selection with a synthetic Copy, and puts the clipboard back.
     /// </summary>
     /// <remarks>
-    /// For apps that publish no selection. Returns null when nothing could be read, for any reason:
-    /// every reason has the same remedy, so a caller branching on them would be inventing
-    /// distinctions it cannot act on.
+    /// For apps that publish no selection. The outcome says why nothing came back where the person can act on it.
     /// </remarks>
-    public static Task<string?> TryReadSelectionWithCopyAsync(CancellationToken cancellationToken) =>
-        WindowsClipboardPaste.TryReadSelectionAsync(cancellationToken, ClipboardBoardOwnership.Shared);
+    public static Task<SelectionRead> TryReadSelectionWithCopyAsync(TargetWindowId target, CancellationToken cancellationToken) =>
+        WindowsClipboardPaste.ReadSelectionFromAsync(target, cancellationToken, ClipboardBoardOwnership.Shared);
 
     public async Task<TextCommitResult> CommitAsync(
         TextCommitRequest request,

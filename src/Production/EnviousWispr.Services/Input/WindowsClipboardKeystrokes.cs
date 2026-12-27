@@ -30,7 +30,7 @@ internal static partial class WindowsClipboardPaste
             sent ? default : new(PasteSendFailure.Unavailable, 0, 0);
     }
 
-    private static bool SendCtrlC() => SendInputs(BuildCtrlCInputs()).Complete;
+    private static bool SendCtrlInsert() => SendInputs(BuildCtrlInsertInputs()).Complete;
 
     private static PasteKeySend SendCtrlV() =>
         SendHoldAndReleaseChord(BuildCtrlVInputs(), SyntheticPasteKeyHoldDuration, SendInputs, PumpingWait);
@@ -128,11 +128,17 @@ internal static partial class WindowsClipboardPaste
         }
     }
 
-    internal static NativeInput[] BuildCtrlCInputs() =>
+    /// <summary>The copy chord for reading a selection. Ref: #714.</summary>
+    /// <remarks>
+    /// CTRL+INSERT, NEVER CTRL+C: the same copy in Windows programs, and it never stops a program running in a
+    /// terminal, the terminals this app cannot recognise included. Insert is sent extended: without the flag, with
+    /// Num Lock on, it arrives as the 0 of the number pad.
+    /// </remarks>
+    internal static NativeInput[] BuildCtrlInsertInputs() =>
     [
         MakeInput(VkControl, keyUp: false),
-        MakeInput(VkC, keyUp: false),
-        MakeInput(VkC, keyUp: true),
+        MakeInput(VkInsert, keyUp: false, extended: true),
+        MakeInput(VkInsert, keyUp: true, extended: true),
         MakeInput(VkControl, keyUp: true),
     ];
 

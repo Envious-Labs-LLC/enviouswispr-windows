@@ -247,18 +247,15 @@ public partial class App
                 _activeModel = pill;
             }
 
-            owner.PostToLiveWindow(window =>
-            {
-                if (window.ShowLearnedCorrectionPill(pill))
-                {
-                    coordinator.PillAdmitted(pill.PillId);
-                }
-                else
+            // A take in progress keeps the pill; the card waits for it (#714).
+            owner.PostToLiveWindow(window => window.OfferLearnedCorrectionPill(
+                pill,
+                shown: () => coordinator.PillAdmitted(pill.PillId),
+                dropped: () =>
                 {
                     ClearIfMatches(pill.PillId);
                     coordinator.PillEnded(pill.PillId);
-                }
-            });
+                }));
         }
 
         public void ShowUndoPending(Guid pillId) =>

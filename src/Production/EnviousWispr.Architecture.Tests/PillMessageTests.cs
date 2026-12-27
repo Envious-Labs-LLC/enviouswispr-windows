@@ -92,6 +92,42 @@ public sealed class PillMessageTests
         return Path.Combine(directory.FullName, "src", "Production", "EnviousWispr.App");
     }
 
+    [Theory]
+    [InlineData(29, true)]
+    [InlineData(31, false)]
+    public void ALearnedCardRefusedDuringATakeIsShownWhenThePillFreesInTime(int secondsLater, bool inTime)
+    {
+        // #714: the card carries the only Undo for a word the app just learned.
+        var waiting = new LearnedCardWaiting();
+        var busy = true;
+        var events = new List<string>();
+        waiting.Offer(Guid.NewGuid(), () => !busy, () => events.Add("shown"), () => events.Add("dropped"), now: 0);
+        Assert.Empty(events);
+
+        busy = false;
+        waiting.PillIsFree(secondsLater * 1000L);
+        waiting.PillIsFree(secondsLater * 1000L);
+
+        Assert.Equal([inTime ? "shown" : "dropped"], events);
+    }
+
+    [Fact]
+    public void ANewerLearnedCardReplacesTheWaitingOneAndAWithdrawnOneNeverShows()
+    {
+        var waiting = new LearnedCardWaiting();
+        var events = new List<string>();
+        var newer = Guid.NewGuid();
+        var busy = true;
+        waiting.Offer(Guid.NewGuid(), () => !busy, () => events.Add("first shown"), () => events.Add("first dropped"), now: 0);
+        waiting.Offer(newer, () => !busy, () => events.Add("second shown"), () => events.Add("second dropped"), now: 0);
+        waiting.Withdraw(newer);
+        busy = false;
+
+        waiting.PillIsFree(0);
+
+        Assert.Equal(["first dropped"], events);
+    }
+
     /// <summary>The pill as the rule sees it: a status forgets what a note covered, as the window does.</summary>
     private sealed class Pill(DictationStatus first)
     {

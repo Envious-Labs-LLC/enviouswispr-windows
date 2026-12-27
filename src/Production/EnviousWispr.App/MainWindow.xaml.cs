@@ -857,8 +857,8 @@ public sealed partial class MainWindow : Window, IDisposable
 
     public event Action<Guid>? LearnedPillEnded;
 
-    public bool ShowLearnedCorrectionPill(EnviousWispr.Core.Learning.LearnedCorrectionPillModel model) =>
-        _overlayWindow.ShowLearnedCorrection(model);
+    public void OfferLearnedCorrectionPill(EnviousWispr.Core.Learning.LearnedCorrectionPillModel model, Action shown, Action dropped) =>
+        _overlayWindow.OfferLearnedCorrection(model, shown, dropped);
 
     public void UpdateLearnedCorrectionPill(EnviousWispr.Core.Learning.LearnedCorrectionPillModel model) =>
         _overlayWindow.UpdateLearnedCorrection(model);
