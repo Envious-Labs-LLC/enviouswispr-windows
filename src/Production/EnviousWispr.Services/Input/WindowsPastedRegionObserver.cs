@@ -463,39 +463,36 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                 target.Value,
                 target.ProcessId,
                 checked((uint)current.ProcessId));
-            if (isSameElementFocus && capturedRuntimeId is { Length: > 0 })
+            var focusedRuntimeId = TryGetRuntimeId(focused);
+            if (!PastedRegionTracker.IsWatchedBox(capturedRuntimeId, focusedRuntimeId, isSameElementFocus))
             {
-                var focusedRuntimeId = TryGetRuntimeId(focused);
-                if (focusedRuntimeId is null || !capturedRuntimeId.AsSpan().SequenceEqual(focusedRuntimeId))
-                {
-                    // A sent chat message often leaves a new, empty box and no old one: the watched box is destroyed,
-                    // not merely left, so a correction typed just before counts in full (#758).
-                    // Asked at two looks, one poll apart: opening another chat swaps the box a moment before the window's
-                    // title changes, so one look can take it for a send. The box has to be empty at the first look only,
-                    // because the next message may be started before the second.
-                    var seenBefore = previousEmptyBox is not null && focusedRuntimeId is not null &&
-                        previousEmptyBox.AsSpan().SequenceEqual(focusedRuntimeId);
-                    var isTextBox = isSameElementFocus && current.ControlType == ControlType.Edit;
-                    var gone = isTextBox && IsGone(capturedBox);
-                    var title = gone ? WindowTitle(target) : null;
-                    // Another box's text is read only when it can be the watched one rebuilt; a move to another field is
-                    // answered without it.
-                    var boxText = !gone || string.IsNullOrEmpty(title) ||
-                        !string.Equals(capturedTitle, title, StringComparison.Ordinal)
-                            ? null
-                            : seenBefore ? string.Empty : ReadTextAndCaret(focused).Text;
-                    var replaced = PastedRegionTracker.IsReplacedByEmptyBox(
-                        gone,
-                        capturedTitle,
-                        title,
-                        boxText,
-                        current.Name,
-                        current.HelpText);
-                    emptyBox = replaced ? focusedRuntimeId : null;
-                    return new PastedRegionTracker.ReadSnapshot(
-                        false, null, null, SameApplicationFocus: true, SameElementFocus: false,
-                        ElementAlive: !(replaced && seenBefore));
-                }
+                // A sent chat message often leaves a new, empty box and no old one: the watched box is destroyed,
+                // not merely left, so a correction typed just before counts in full (#758).
+                // Asked at two looks, one poll apart: opening another chat swaps the box a moment before the window's
+                // title changes, so one look can take it for a send. The box has to be empty at the first look only,
+                // because the next message may be started before the second.
+                var seenBefore = previousEmptyBox is not null && focusedRuntimeId is not null &&
+                    previousEmptyBox.AsSpan().SequenceEqual(focusedRuntimeId);
+                var isTextBox = isSameElementFocus && current.ControlType == ControlType.Edit;
+                var gone = isTextBox && IsGone(capturedBox);
+                var title = gone ? WindowTitle(target) : null;
+                // Another box's text is read only when it can be the watched one rebuilt; a move to another field is
+                // answered without it.
+                var boxText = !gone || string.IsNullOrEmpty(title) ||
+                    !string.Equals(capturedTitle, title, StringComparison.Ordinal)
+                        ? null
+                        : seenBefore ? string.Empty : ReadTextAndCaret(focused).Text;
+                var replaced = PastedRegionTracker.IsReplacedByEmptyBox(
+                    gone,
+                    capturedTitle,
+                    title,
+                    boxText,
+                    current.Name,
+                    current.HelpText);
+                emptyBox = replaced ? focusedRuntimeId : null;
+                return new PastedRegionTracker.ReadSnapshot(
+                    false, null, null, SameApplicationFocus: true, SameElementFocus: false,
+                    ElementAlive: !(replaced && seenBefore));
             }
         }
         catch (Exception exception) when (IsExpectedUiaException(exception))

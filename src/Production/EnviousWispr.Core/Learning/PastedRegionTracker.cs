@@ -192,6 +192,16 @@ public sealed class PastedRegionTracker
     }
 
     /// <summary>
+    /// Whether the focused element may be read as the watched box. By its own id wherever one was captured, so another
+    /// field, in this window or another of the same program, is focus away and is never read; the window alone
+    /// decides only for a box that gave no id. Ref: #758.
+    /// </summary>
+    public static bool IsWatchedBox(int[]? watchedId, int[]? focusedId, bool focusInTargetWindow) =>
+        watchedId is { Length: > 0 }
+            ? focusedId is not null && watchedId.AsSpan().SequenceEqual(focusedId)
+            : focusInTargetWindow;
+
+    /// <summary>
     /// A chat box rebuilt empty after Send: the watched box is gone and focus sits on an empty text box of the same
     /// window, whose title has not changed. Anything short of all of that is only a move of focus.
     /// </summary>
