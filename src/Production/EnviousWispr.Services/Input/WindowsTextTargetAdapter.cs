@@ -927,14 +927,15 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 return null;
             }
 
-            var (valuePattern, box) = Automation(static () =>
-                AutomationElement.FocusedElement is { } element &&
-                element.TryGetCurrentPattern(ValuePattern.Pattern, out var patternObject) &&
+            var target = Automation(static () => AutomationElement.FocusedElement);
+            var valuePattern = Automation(() =>
+                target is not null &&
+                target.TryGetCurrentPattern(ValuePattern.Pattern, out var patternObject) &&
                 patternObject is ValuePattern pattern &&
                 !pattern.Current.IsReadOnly
-                    ? (pattern, (nint)element.Current.NativeWindowHandle)
-                    : (null, 0));
-            if (valuePattern is null)
+                    ? pattern
+                    : null);
+            if (target is null || valuePattern is null)
             {
                 return null;
             }
@@ -954,6 +955,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
             // A CLASSIC EDIT BOX IS TOLD TO ADD AT ITS CARET, which keeps Ctrl+Z; SetValue replaces the whole text and
             // empties Undo (#758). Same route and same read back; once either is issued, no paste follows.
+            var box = Automation(() => (nint)target.Current.NativeWindowHandle);
             var keepsUndo = WindowsTargetWindowNative.PrepareAppend(
                 box, request.Target, existing.Length, request.Text.Text.Length);
 
