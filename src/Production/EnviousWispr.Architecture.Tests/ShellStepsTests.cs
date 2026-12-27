@@ -95,6 +95,14 @@ public sealed class ShellStepsTests
     [InlineData("App.Transcription.cs", "ConfigureTranscriptionCoreAsync",
         "await_transcriptionEngine.DisposeAsync().ConfigureAwait(true);_transcriptionEngine=CreateCpuEngine(engine,",
         "a graphics card that does not start leaves no speech at all")]
+    [InlineData("App.DictationRuntime.cs", "OnPushToTalkSignalled", "polishIntent,args.HoldDurationOffset);",
+        "the no-polish and translate keys polish the dictation the ordinary way")]
+    [InlineData("App.DictationRuntime.cs", "ConfigurePushToTalk", "()=>_settings.Preferences,ResolveCaptureAudioDeviceAsync);",
+        "a dictation ignores the saved delivery settings and the chosen microphone")]
+    [InlineData("App.DictationRuntime.cs", "ConfigurePushToTalk", "()=>SessionSettings.ReuseDeliveryOptions(_settings.Preferences),",
+        "an earlier dictation is pasted again without the saved delivery settings", 2)]
+    [InlineData("App.DictationRuntime.cs", "ResolveCaptureAudioDeviceAsync", "varpreferredId=_settings.PreferredMicrophoneId;",
+        "the chosen microphone is ignored")]
     [InlineData("App.DictationRuntime.cs", "ConfigurePushToTalk", "CancelArmed:armed=>_pushToTalkHook?.SetCancelArmed(armed)",
         "Escape no longer cancels a dictation while it is transcribing")]
     [InlineData("App.DictationRuntime.cs", "ConfigurePushToTalk", "_pushToTalkHook.Signalled+=OnPushToTalkSignalled;",
@@ -108,9 +116,9 @@ public sealed class ShellStepsTests
     [InlineData("App.UserData.cs", "DeleteAllDataAndLeaveAsync",
         "Volatile.Write(ref_dataDeletion,DeletionPending);_exitRequested=true;awaitPrepareForExitAsync()",
         "Delete all EnviousWispr data removes the keys and leaves the words on the disk")]
-    public void TheShellStillConnects(string file, string member, string code, string whatAPersonWouldMeet) =>
+    public void TheShellStillConnects(string file, string member, string code, string whatAPersonWouldMeet, int times = 1) =>
         Assert.True(
-            CodeOf(file, member).Contains(code, StringComparison.Ordinal),
+            CodeOf(file, member).Split(code).Length > times,
             $"{file} {member} lost `{code}`: {whatAPersonWouldMeet}.");
 
     /// <summary>A shell method or constructor (every overload) as its tokens run together: no comments, no spacing.</summary>
