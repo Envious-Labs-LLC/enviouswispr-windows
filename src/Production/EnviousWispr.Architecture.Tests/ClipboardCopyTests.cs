@@ -36,7 +36,8 @@ public sealed class ClipboardCopyTests
         var held = false;
         var holder = new Thread(() =>
         {
-            held = OpenClipboard(0);
+            // Another program can have the clipboard open for an instant after any write; taking it waits for that to end.
+            held = SpinWait.SpinUntil(() => OpenClipboard(0), TimeSpan.FromSeconds(10));
             opened.Set();
             letGo.Wait();
             if (held)
