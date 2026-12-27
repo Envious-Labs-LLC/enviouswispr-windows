@@ -112,10 +112,17 @@ public sealed class HotkeyGesturePolicy
     /// </summary>
     public static readonly TimeSpan OtherKeyDismissalWindow = TimeSpan.FromSeconds(1);
 
+    /// <summary>How long after its latest key-down another key still counts as held, and so refuses a start.</summary>
+    /// <remarks>
+    /// A HELD KEY REPEATS AND STAYS FRESH; a key another program left down sends nothing more, and without an age
+    /// limit it refused every start until it was tapped. macOS uses the same 2.5 seconds. Ref: #758.
+    /// </remarks>
+    public static readonly TimeSpan HeldKeyWindow = TimeSpan.FromSeconds(2.5);
+
     private readonly uint _boundKey;
     private readonly TimeSpan _holdThreshold;
     private readonly bool _toggleMode;
-    private readonly HashSet<uint> _heldOtherKeys = [];
+    private readonly Dictionary<uint, TimeSpan> _heldOtherKeys = [];
 
     private TimeSpan? _pressedAt;
     private TimeSpan? _lastOtherKeyDownAt;
@@ -240,7 +247,13 @@ public sealed class HotkeyGesturePolicy
     public void ForgetReleasedKeys(Func<uint, bool> isKeyDown)
     {
         ArgumentNullException.ThrowIfNull(isKeyDown);
-        _heldOtherKeys.RemoveWhere(key => !isKeyDown(key));
+        foreach (var key in _heldOtherKeys.Keys)
+        {
+            if (!isKeyDown(key))
+            {
+                _heldOtherKeys.Remove(key);
+            }
+        }
     }
 
     /// <summary>Arms an idle policy temporarily to evaluate a cross-key stop gesture during a hands-free take.</summary>
@@ -288,7 +301,7 @@ public sealed class HotkeyGesturePolicy
             // Key-UP is ignored so lift order never affects shortcut safety.
             if (isKeyDown)
             {
-                _heldOtherKeys.Add(virtualKey);
+                _heldOtherKeys[virtualKey] = now;
                 _lastOtherKeyDownAt = now;
                 if (_deferredStartWhileTyping)
                 {
@@ -479,7 +492,7 @@ public sealed class HotkeyGesturePolicy
         _holdConfirmed = false;
         if (!_toggleRecording && !_tentativeRecording && _tapCount == 0)
         {
-            if (_heldOtherKeys.Count > 0)
+            if (_heldOtherKeys.Values.Any(lastDown => now - lastDown <= HeldKeyWindow))
             {
                 _pressDisqualified = true;
                 return HotkeyGestureOutcome.Nothing;

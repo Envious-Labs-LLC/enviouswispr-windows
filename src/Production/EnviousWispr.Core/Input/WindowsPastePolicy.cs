@@ -63,6 +63,12 @@ public static class WindowsPastePolicy
         "ubuntu",
         "rio",
         "warp",
+        // Named from their makers' documentation, each pasting with Shift+Insert. ConEmu is Cmder's window. Ref: #758.
+        "mobaxterm",
+        "ttermpro",
+        "xshell",
+        "conemu",
+        "conemu64",
     };
 
     private static readonly HashSet<string> BrowserProcesses = new(StringComparer.OrdinalIgnoreCase)
@@ -155,6 +161,9 @@ public static class WindowsPastePolicy
         "ConsoleWindowClass",
         "mintty",
         "PuTTY",
+        "TMobaXtermForm",
+        "VTWin32",
+        "VirtualConsoleClass",
     };
 
     private static readonly HashSet<string> ChromiumOrGeckoHostClasses = new(StringComparer.OrdinalIgnoreCase)
