@@ -303,6 +303,15 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
                     PillActionKind.OpenMicrophoneSettings,
                     "Open microphone settings to troubleshoot"),
                 RichErrorVariant.MicNotResponding),
+        SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AudioDeviceNotResponding =>
+            DictationStatus.RichError(
+                "Can't reach your microphone",
+                "Another app's audio driver may be stuck. Restarting your PC usually fixes this.",
+                new PillAction(
+                    "How to fix",
+                    PillActionKind.OpenMicrophoneSettings,
+                    "Open microphone settings to troubleshoot"),
+                RichErrorVariant.MicNotResponding),
         SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AudioDeviceUnavailable =>
             DictationStatus.RichError(
                 "Microphone not responding",

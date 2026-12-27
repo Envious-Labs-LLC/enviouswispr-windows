@@ -41,7 +41,7 @@ public sealed class WasapiAudioCapture :
     private int _nextWarmTeardownId;
     private readonly MemoryStream _capturedBytes = new();
     private readonly float[] _preRollRing = new float[PreRollCapacitySamples];
-    private readonly IAudioRecorderFactory _recorderFactory;
+    private readonly TimeLimitedRecorderFactory _recorderFactory;
     private readonly Func<AudioDeviceId?, bool> _isBluetoothDevice;
     private readonly Func<MicrophoneConsent> _readConsent;
     private readonly TimeSpan _stopTimeout;
@@ -95,7 +95,8 @@ public sealed class WasapiAudioCapture :
             TimeSpan.FromSeconds(2),
             DefaultHardCaptureBackstop,
             TimeProvider.System,
-            WasapiDeviceCatalog.IsBluetoothDevice)
+            WasapiDeviceCatalog.IsBluetoothDevice,
+            defaultDeviceId: WasapiDeviceCatalog.CachedDefaultCaptureId)
     {
     }
 
@@ -141,14 +142,18 @@ public sealed class WasapiAudioCapture :
         TimeSpan? hardCaptureBackstop = null,
         TimeProvider? timeProvider = null,
         Func<AudioDeviceId?, bool>? isBluetoothDevice = null,
-        Func<MicrophoneConsent>? readConsent = null)
+        Func<MicrophoneConsent>? readConsent = null,
+        TimeSpan? deviceCallLimit = null,
+        Func<string?>? defaultDeviceId = null)
     {
         ArgumentNullException.ThrowIfNull(recorderFactory);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(stopTimeout, TimeSpan.Zero);
         var effectiveBackstop = hardCaptureBackstop ?? DefaultHardCaptureBackstop;
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(effectiveBackstop, TimeSpan.Zero);
 
-        _recorderFactory = recorderFactory;
+        // Five seconds, the Mac's limit: a sleeping headset opens inside it, a stuck driver never does (#724).
+        _recorderFactory = new TimeLimitedRecorderFactory(
+            recorderFactory, deviceCallLimit ?? TimeSpan.FromSeconds(5), defaultDeviceId ?? (static () => null));
         _isBluetoothDevice = isBluetoothDevice ?? (static _ => false);
         _readConsent = readConsent ?? WindowsMicrophoneConsent.Read;
         _stopTimeout = stopTimeout;
@@ -494,7 +499,18 @@ public sealed class WasapiAudioCapture :
 
             CancelWarmTeardownTimer();
             CancelFirstPacketWatchdogTimer();
-            var isBluetooth = request.IsBluetooth || _isBluetoothDevice(request.DeviceId);
+            bool isBluetooth;
+            try
+            {
+                isBluetooth = request.IsBluetooth || await _recorderFactory
+                    .AskAsync(request.DeviceId, () => _isBluetoothDevice(request.DeviceId))
+                    .ConfigureAwait(false);
+            }
+            catch (AudioDriverTimeoutException)
+            {
+                return Failure(AppErrorCode.AudioDeviceNotResponding, canRetry: true);
+            }
+
             if (_state == CaptureState.WarmIdle)
             {
                 var reusedWarm = false;
@@ -585,6 +601,10 @@ public sealed class WasapiAudioCapture :
                 catch (UnauthorizedAccessException)
                 {
                     return Failure(AppErrorCode.AccessDenied, canRetry: true);
+                }
+                catch (AudioDriverTimeoutException)
+                {
+                    return Failure(AppErrorCode.AudioDeviceNotResponding, canRetry: true);
                 }
                 catch (Exception exception) when (exception is InvalidOperationException or COMException)
                 {
@@ -700,6 +720,12 @@ public sealed class WasapiAudioCapture :
                     }
 
                     return new AudioOperationResult(Succeeded: true);
+                }
+                catch (AudioDriverTimeoutException)
+                {
+                    await ReleaseRecorderAsync(recorder).ConfigureAwait(false);
+                    ClearSession();
+                    return Failure(AppErrorCode.AudioDeviceNotResponding, canRetry: true);
                 }
                 catch (Exception exception) when (
                     exception is InvalidOperationException or ArgumentException or COMException)
@@ -863,6 +889,12 @@ public sealed class WasapiAudioCapture :
             }
 
             Exception? stopException = null;
+            int heldAtRelease;
+            lock (_bufferGate)
+            {
+                heldAtRelease = (int)_capturedBytes.Length;
+            }
+
             if (!_backendStopped)
             {
                 _clientRequestedStop = true;
@@ -892,11 +924,20 @@ public sealed class WasapiAudioCapture :
             }
 
             var interrupted = _unexpectedStop || stopException is not null;
-            var errorCode = _stallErrorCode ?? AppErrorCode.AudioDeviceLost;
+            var errorCode = stopException is AudioDriverTimeoutException
+                ? AppErrorCode.AudioDeviceNotResponding
+                : _stallErrorCode ?? AppErrorCode.AudioDeviceLost;
             float[] samples;
             int coldDrainedPreRoll;
             lock (_bufferGate)
             {
+                // A STOP THAT TIMED OUT LEFT THE MICROPHONE RUNNING: what arrived after the release is not
+                // part of the dictation (#724).
+                if (stopException is TimeoutException or AudioDriverTimeoutException)
+                {
+                    _capturedBytes.SetLength(Math.Min(heldAtRelease, _capturedBytes.Length));
+                }
+
                 samples = SnapshotSamplesLocked();
                 coldDrainedPreRoll = _drainedPreRollSampleCount;
                 var isWholeZero = !_sawNonZeroPostPreRoll && (_packets > 0 || samples.Length > coldDrainedPreRoll);
@@ -1027,7 +1068,11 @@ public sealed class WasapiAudioCapture :
 
         return cleanupException is null
             ? new AudioOperationResult(Succeeded: true)
-            : Failure(AppErrorCode.AudioDeviceLost, canRetry: true);
+            : Failure(
+                cleanupException is AudioDriverTimeoutException
+                    ? AppErrorCode.AudioDeviceNotResponding
+                    : AppErrorCode.AudioDeviceLost,
+                canRetry: true);
     }
 
     private sealed record DetachedWarmCapture(
@@ -2176,6 +2221,7 @@ public sealed class WasapiAudioCapture :
                 {
                     stallErrorCode = exception switch
                     {
+                        AudioDriverTimeoutException => AppErrorCode.AudioDeviceNotResponding,
                         UnauthorizedAccessException => AppErrorCode.AccessDenied,
                         ArgumentException => AppErrorCode.AudioFormatUnsupported,
                         _ => AppErrorCode.AudioDeviceUnavailable,

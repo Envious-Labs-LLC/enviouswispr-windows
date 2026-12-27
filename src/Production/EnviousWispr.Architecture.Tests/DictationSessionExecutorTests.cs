@@ -1,3 +1,4 @@
+using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
@@ -237,6 +238,36 @@ public sealed class DictationSessionExecutorTests
         Assert.Equal(
             ["Background:StopWatchdog", "RecordTransition:Cancelled", "Background:Stop", "ShowTransitionStatus:Cancelled", "RecordDictationEdge"],
             effects.Trace);
+    }
+
+    [Fact]
+    public async Task EscapeWhileAStuckMicrophoneIsStoppingStillThrowsTheTakeAway()
+    {
+        using var driver = new ManualResetEventSlim();
+        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var recorder = new WasapiAudioCaptureTests.FakeRecorderSession { HangStop = driver, OnStop = () => stopping.TrySetResult() };
+        await using var microphone = new WasapiAudioCapture(
+            new WasapiAudioCaptureTests.FakeRecorderFactory(recorder),
+            TimeSpan.FromSeconds(1),
+            deviceCallLimit: TimeSpan.FromMilliseconds(500));
+        var (executor, _, _, _, world) = BuildWithFinalization(microphone: microphone);
+        await executor.ExecuteAsync(Press(), CancellationToken.None);
+        recorder.Emit(0.25f);
+
+        var release = Task.Run(() => executor.ExecuteAsync(new SessionCommand(PushToTalkSignal.Released), CancellationToken.None));
+        try
+        {
+            await stopping.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.True(executor.TryCancelProcessingForEscape());
+            await release.WaitAsync(TimeSpan.FromSeconds(15));
+        }
+        finally
+        {
+            driver.Set();
+        }
+
+        // Either it was never handed on, or it was handed on already cancelled: no words come of it.
+        Assert.True(world.Finalization.Token is null or { IsCancellationRequested: true });
     }
 
     [Fact]
@@ -1117,11 +1148,12 @@ public sealed class DictationSessionExecutorTests
     private static (DictationSessionExecutor Executor, FakeAudioCapture Capture, FakeEffects Effects, PushToTalkSessionController Controller, ExecutorWorld World) BuildWithFinalization(
         SystemResourceSnapshot? resources = null,
         TimeSpan? processingDeadline = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IAudioCapture? microphone = null)
     {
         var capture = new FakeAudioCapture();
         var controller = new PushToTalkSessionController(
-            capture,
+            microphone ?? capture,
             new FakeTargetProvider(101),
             minimumHoldDuration: TimeSpan.Zero);
         var effects = new FakeEffects();
@@ -1298,6 +1330,10 @@ public sealed class DictationSessionExecutorTests
         public bool DeliveryClosed { get; private set; }
 
         public void CloseDelivery() => DeliveryClosed = true;
+
+        public bool IsEscapeClaimed { get; private set; }
+
+        public bool TryAdmitEscape() => IsEscapeClaimed = true;
 
         public bool Throws { get; set; }
 

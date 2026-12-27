@@ -115,6 +115,17 @@ public sealed class SpeechPresenceCheckTests
     }
 
     [Fact]
+    public void WhileTheModelLoadsNobodyIsHeardAndOneThatWillNotLoadCannotTell()
+    {
+        var loading = new TaskCompletionSource<SpeechPresenceCheck?>();
+        var voice = new VoiceListener(() => loading.Task);
+
+        Assert.Equal(false, voice.HearsVoice(new float[Rate]));
+        loading.SetResult(null);
+        Assert.Null(voice.HearsVoice(new float[Rate]));
+    }
+
+    [Fact]
     public void TheCheckNeverChangesTheAudio()
     {
         using var check = Load();
