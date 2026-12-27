@@ -27,6 +27,7 @@ public sealed record CallDetectionDecision(
 /// Pure policy state machine governing EnviousMeet automatic call prompts, auto-start,
 /// 1.5s mic-release debounce, 15s minimum recording age, 10-minute quiet backstop,
 /// single-call manual-start follow, unseen-card deferrals, and end-of-call countdowns.
+/// A recording never ends during a call: when unsure it goes on, or asks.
 /// </summary>
 public sealed class CallDetectionPolicy
 {
@@ -40,8 +41,12 @@ public sealed class CallDetectionPolicy
     public static readonly TimeSpan StartupGraceWindow = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan AlwaysAsksRepeatCooldown = TimeSpan.FromMinutes(2);
 
+    // A call joined long after a hand start is more likely a break in a talk being recorded than its subject.
+    public static readonly TimeSpan HandStartFollowWindow = TimeSpan.FromMinutes(10);
+
     private bool _detectorOwnedRecording;
-    private bool _endFollowingReleased;
+    private DateTimeOffset? _handStartedAtUtc; // Started by hand with no call, and none taken up yet.
+    private DetectedCallSignal? _keptCall; // Kept with the microphone free: no count until it is on it again.
     private DateTimeOffset? _recordingStartedAtUtc;
     private DateTimeOffset? _pendingStartUntilUtc;
     private string? _trackedAppName;
@@ -69,10 +74,15 @@ public sealed class CallDetectionPolicy
 
     public bool IsEndCountdownActive => _countdownStartedAtUtc.HasValue;
 
-    public bool IsDetectorFollowingCall => _detectorOwnedRecording && !_endFollowingReleased;
+    public bool IsDetectorFollowingCall => _detectorOwnedRecording;
+
+    public bool IsDeclined(DetectedCallSignal call) => _declinedCallKeys.Contains(BuildCallKey(call));
+
+    public bool AwaitsCallAfterHandStart(DateTimeOffset nowUtc) =>
+        nowUtc - _handStartedAtUtc <= HandStartFollowWindow;
 
     public DetectedCallSignal? ActiveTrackedBrowserCall =>
-        _detectorOwnedRecording && !_endFollowingReleased && _trackedCall is { IsBrowser: true }
+        _detectorOwnedRecording && _trackedCall is { IsBrowser: true }
             ? _trackedCall
             : null;
 
@@ -90,7 +100,8 @@ public sealed class CallDetectionPolicy
     public void NotifyRecordingStartedFromAsk(string? appName, DateTimeOffset nowUtc)
     {
         _detectorOwnedRecording = true;
-        _endFollowingReleased = false;
+        _handStartedAtUtc = null;
+        _keptCall = null;
         _recordingStartedAtUtc = nowUtc;
         _pendingStartUntilUtc = nowUtc + StartupGraceWindow;
         _trackedAppName = NormalizeAppName(appName, _trackedAppName);
@@ -162,9 +173,14 @@ public sealed class CallDetectionPolicy
 
     public void NotifyKeepRecording()
     {
-        _endFollowingReleased = true;
+        // The call is still followed. With the microphone already free, nothing counts until this call takes it
+        // again; with the call still on it (the quiet card), the next hang-up counts.
+        _keptCall = IsSameRoom(_lastObservedCall, _trackedCall)
+            ? null
+            : _trackedCall ?? new(_trackedAppName ?? string.Empty, string.Empty, false, 0);
         _countdownStartedAtUtc = null;
         _countdownDisplayed = false;
+        _countdownStartedByMicRelease = false;
         _micReleasedAtUtc = _releasedAtUtc = null;
         _quietStartedAtUtc = null;
         _lastCountdownSeconds = -1;
@@ -183,25 +199,32 @@ public sealed class CallDetectionPolicy
         _micReleasedAtUtc = _releasedAtUtc = null;
         _quietStartedAtUtc = null;
         _lastCountdownSeconds = -1;
+        _handStartedAtUtc = null;
+        _keptCall = null;
 
         if (mode != MeetingCallDetectionMode.Off && activeCall is not null)
         {
-            _detectorOwnedRecording = true;
-            _endFollowingReleased = false;
-            _recordingStartedAtUtc = nowUtc;
-            _trackedAppName = activeCall.AppName;
-            _trackedCall = activeCall;
-            _activeCallKey = BuildCallKey(activeCall);
-            _lastObservedCallKey = _activeCallKey;
+            Follow(activeCall, nowUtc);
             return;
         }
 
         _detectorOwnedRecording = false;
-        _endFollowingReleased = true;
+        _handStartedAtUtc = mode == MeetingCallDetectionMode.Off ? null : nowUtc;
         _recordingStartedAtUtc = null;
         _trackedAppName = null;
         _trackedCall = null;
         _activeCallKey = null;
+    }
+
+    private void Follow(DetectedCallSignal call, DateTimeOffset recordingStartedAtUtc)
+    {
+        _detectorOwnedRecording = true;
+        _handStartedAtUtc = null;
+        _recordingStartedAtUtc = recordingStartedAtUtc;
+        _trackedAppName = call.AppName;
+        _trackedCall = call;
+        _activeCallKey = BuildCallKey(call);
+        _lastObservedCallKey = _activeCallKey;
     }
 
     public void NotifyRecordingStopped()
@@ -214,7 +237,8 @@ public sealed class CallDetectionPolicy
         }
 
         _detectorOwnedRecording = false;
-        _endFollowingReleased = false;
+        _handStartedAtUtc = null;
+        _keptCall = null;
         _recordingStartedAtUtc = null;
         _pendingStartUntilUtc = null;
         _trackedAppName = null;
@@ -363,7 +387,8 @@ public sealed class CallDetectionPolicy
         _askPromptVisible = false;
         _offeredCallKey = null;
         _detectorOwnedRecording = true;
-        _endFollowingReleased = false;
+        _handStartedAtUtc = null;
+        _keptCall = null;
         _recordingStartedAtUtc = nowUtc;
         _pendingStartUntilUtc = nowUtc + StartupGraceWindow;
         _micReleasedAtUtc = _releasedAtUtc = null;
@@ -388,7 +413,15 @@ public sealed class CallDetectionPolicy
             return new CallDetectionDecision(CallDetectionActionKind.DismissAskPrompt);
         }
 
-        if (mode == MeetingCallDetectionMode.Off || !_detectorOwnedRecording || _endFollowingReleased)
+        // A hand start takes up one proven call, and only when nothing else holds the microphone.
+        if (!_detectorOwnedRecording && AwaitsCallAfterHandStart(nowUtc) &&
+            activeCall is { IsMicrophoneOnly: false, IsAlwaysAsks: false, SharesMicrophone: false } &&
+            !_declinedCallKeys.Contains(BuildCallKey(activeCall)))
+        {
+            Follow(activeCall, _handStartedAtUtc!.Value);
+        }
+
+        if (mode == MeetingCallDetectionMode.Off || !_detectorOwnedRecording)
         {
             if (_countdownStartedAtUtc.HasValue)
             {
@@ -417,6 +450,10 @@ public sealed class CallDetectionPolicy
             _trackedCall = effectiveCall;
             _activeCallKey = BuildCallKey(effectiveCall);
             _micReleasedAtUtc = _releasedAtUtc = null;
+            if (IsSameRoom(effectiveCall, _keptCall))
+            {
+                _keptCall = null;
+            }
         }
 
         if (effectiveCall is null)
@@ -432,7 +469,8 @@ public sealed class CallDetectionPolicy
 
         if (_countdownStartedAtUtc.HasValue)
         {
-            var callIsBack = effectiveCall is not null && (_countdownStartedByMicRelease || hasRecentCaptureAudio);
+            // The quiet card asks about silence, so any sound withdraws it, also while the microphone is free.
+            var callIsBack = _countdownStartedByMicRelease ? effectiveCall is not null : hasRecentCaptureAudio;
             if (callIsBack || (_countdownStartedByMicRelease && callSoundHolds))
             {
                 _countdownStartedAtUtc = null;
@@ -482,7 +520,7 @@ public sealed class CallDetectionPolicy
 
         var shouldTriggerEnd = false;
         var triggeredByMicRelease = false;
-        if (effectiveCall is null)
+        if (effectiveCall is null && _keptCall is null)
         {
             _micReleasedAtUtc ??= nowUtc;
             if (!callSoundHolds && nowUtc - _micReleasedAtUtc.Value >= ReleaseDebounce)
@@ -529,7 +567,8 @@ public sealed class CallDetectionPolicy
     private CallDetectionDecision HandleOffMode()
     {
         _detectorOwnedRecording = false;
-        _endFollowingReleased = false;
+        _handStartedAtUtc = null;
+        _keptCall = null;
         _recordingStartedAtUtc = null;
         _pendingStartUntilUtc = null;
         _trackedAppName = null;
@@ -557,6 +596,13 @@ public sealed class CallDetectionPolicy
 
         return CallDetectionDecision.None;
     }
+
+    // A browser call is told from another of the same service by its room, where one is known.
+    private static bool IsSameRoom(DetectedCallSignal? call, DetectedCallSignal? other) =>
+        call is not null && other is not null &&
+        string.Equals(call.AppName, other.AppName, StringComparison.Ordinal) &&
+        (call.CallingRoomKey is null || other.CallingRoomKey is null ||
+            string.Equals(call.CallingRoomKey, other.CallingRoomKey, StringComparison.OrdinalIgnoreCase));
 
     private static string BuildCallKey(DetectedCallSignal signal) =>
         string.IsNullOrWhiteSpace(signal.CallingRoomKey)

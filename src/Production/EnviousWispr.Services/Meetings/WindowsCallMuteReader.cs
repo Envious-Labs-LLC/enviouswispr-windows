@@ -9,6 +9,7 @@ namespace EnviousWispr.Services.Meetings;
 /// Bounded fail-open reader inspecting active call UI controls (UI Automation) and optional
 /// per-process capture session mute state. Any error, timeout, or ambiguity returns
 /// <see cref="CallSelfMuteReading.Unavailable"/> so the microphone is never silenced silently.
+/// It also says whether a call window shows the button that leaves a joined call.
 /// </summary>
 public sealed class WindowsCallMuteReader : ICallMuteReader
 {
@@ -41,6 +42,10 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private readonly Func<IntPtr, bool, CallSelfMuteState>? _inspectWindow;
     private readonly TimeSpan _readBudget;
     private int _staReadInFlight;
+    private int _buttonReadInFlight;
+
+    // Nothing waits for this read, so it may take longer than a mute read.
+    private static readonly TimeSpan ButtonReadBudget = TimeSpan.FromSeconds(2);
 
     public WindowsCallMuteReader(
         ICaptureSessionSource captureSource,
@@ -168,6 +173,87 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         }
 
         return CallSelfMuteState.Unknown;
+    }
+
+    /// <summary>
+    /// True only when the call's window shows the button that leaves a joined call, which the screen before
+    /// joining does not have. Teams is known by the button's id, the same in every language. Any error, timeout
+    /// or doubt answers false.
+    /// </summary>
+    public async Task<bool> ShowsLeaveButtonAsync(
+        DetectedCallSignal call,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        if (!OperatingSystem.IsWindows() || Interlocked.CompareExchange(ref _buttonReadInFlight, 1, 0) != 0)
+        {
+            return false;
+        }
+
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            var found = false;
+            try
+            {
+                // A Teams page can be a call by its address alone, with no window title that says so. Only then is
+                // every window of that browser asked. With call titles about, the button must be in the one
+                // matched: another meeting's button says nothing about this one.
+                var own = _visibleWindows()
+                    .Where(window => string.Equals(
+                        CallAppCatalog.NormalizeProcessName(window.ProcessName),
+                        call.ProcessName,
+                        StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var windows = call is { IsBrowser: true, AppName: "Microsoft Teams" } &&
+                    own.All(window => CallAppCatalog.ClassifyBrowserWindowTitle(window.Title) is null)
+                        ? own.Select(window => window.Hwnd)
+                        : FindMatchingCallWindowHandles(call);
+                found = windows.Any(window => HasLeaveButton(window, call.AppName));
+            }
+            catch
+            {
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _buttonReadInFlight, 0);
+                answer.TrySetResult(found);
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "EnviousWispr-CallButtonReader",
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+
+        try
+        {
+            return await answer.Task.WaitAsync(ButtonReadBudget, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is TimeoutException or OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasLeaveButton(IntPtr window, string appName)
+    {
+        var root = AutomationElement.FromHandle(window);
+        if (appName == "Microsoft Teams")
+        {
+            return root.FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "hangup-button")) is not null;
+        }
+
+        var names = root
+            .FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button))
+            .Cast<AutomationElement>()
+            .Select(button => button.Current.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToList();
+        return names.Any(IsBrowserLeaveCallLabel) && !names.Any(IsBrowserPreJoinLabel);
     }
 
     public static bool TryReadUatOverride(

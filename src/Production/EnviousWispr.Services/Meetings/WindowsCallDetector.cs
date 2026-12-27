@@ -461,6 +461,13 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
+    // Reading a call window's buttons walks its whole tree, so it is asked less often than the microphone.
+    public static readonly TimeSpan ButtonReadInterval = TimeSpan.FromSeconds(3);
+
+    // A button still not there after this long may never be, and the walk goes on for the whole call.
+    public static readonly TimeSpan ButtonSlowAfter = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan SlowButtonReadInterval = TimeSpan.FromSeconds(15);
+
     private readonly ICaptureSessionSource _captureSource;
     private readonly IOpenWindowSource _windowSource;
     private readonly Func<MeetingCallDetectionMode> _getMode;
@@ -468,6 +475,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     private readonly Func<bool> _isDictationActive;
     private readonly Func<bool>? _hasRecentMeetingAudio;
     private readonly Func<DateTimeOffset?>? _callSoundHeardAtUtc;
+    private readonly Func<DetectedCallSignal, CancellationToken, Task<bool>>? _showsLeaveButton;
     private readonly TimeProvider _timeProvider;
     private readonly CallDetectionPolicy _policy = new();
     private readonly object _gate = new();
@@ -478,6 +486,10 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     private Task? _loopTask;
     private int _pollInProgress;
     private bool _disposed;
+    private string? _joinedCall; // The call whose leave button has been seen.
+    private (string Call, Task<bool> Answer)? _buttonRead;
+    private DateTimeOffset _nextButtonReadUtc;
+    private (string Call, DateTimeOffset Since)? _buttonSought;
 
     public WindowsCallDetector(
         ICaptureSessionSource captureSource,
@@ -487,7 +499,8 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         Func<bool> isDictationActive,
         TimeProvider? timeProvider = null,
         Func<bool>? hasRecentMeetingAudio = null,
-        Func<DateTimeOffset?>? callSoundHeardAtUtc = null)
+        Func<DateTimeOffset?>? callSoundHeardAtUtc = null,
+        Func<DetectedCallSignal, CancellationToken, Task<bool>>? showsLeaveButton = null)
     {
         _captureSource = captureSource ?? throw new ArgumentNullException(nameof(captureSource));
         _windowSource = windowSource ?? throw new ArgumentNullException(nameof(windowSource));
@@ -497,6 +510,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         _timeProvider = timeProvider ?? TimeProvider.System;
         _hasRecentMeetingAudio = hasRecentMeetingAudio;
         _callSoundHeardAtUtc = callSoundHeardAtUtc;
+        _showsLeaveButton = showsLeaveButton;
     }
 
     public event Action<CallDetectionDecision>? DecisionRaised;
@@ -546,7 +560,87 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         }
 
         var openWindows = _windowSource.GetVisibleWindows(captureProcesses, cancellationToken);
-        return CallAppCatalog.MatchActiveCall(captureProcesses, openWindows, trackedBrowser, declinedBrowser);
+        var call = CallAppCatalog.MatchActiveCall(captureProcesses, openWindows, trackedBrowser, declinedBrowser);
+        return call is null ? null : call with { SharesMicrophone = CallAppCatalog.HasSecondCall(captureProcesses, openWindows) };
+    }
+
+    /// <summary>
+    /// A held microphone or a meeting page is also the screen before joining. Where that matters, the call counts
+    /// as microphone only until its leave button is seen: Teams before it starts by itself, and Teams or a browser
+    /// call before a hand-started recording takes it up.
+    /// </summary>
+    private DetectedCallSignal? RequireLeaveButton(
+        DetectedCallSignal? call,
+        MeetingCallDetectionMode mode,
+        bool isRecording,
+        CancellationToken cancellationToken)
+    {
+        if (call is null)
+        {
+            ForgetLeaveButton();
+            return null;
+        }
+
+        // A button seen, or still being read, counts for this call only: another one in between ends it.
+        var key = $"{call.ProcessId}:{call.AppName}:{call.CallingRoomKey}";
+        if (_buttonSought is { } sought && sought.Call != key)
+        {
+            ForgetLeaveButton();
+        }
+
+        bool awaited;
+        bool declined;
+        lock (_gate)
+        {
+            awaited = _policy.AwaitsCallAfterHandStart(_timeProvider.GetUtcNow());
+            declined = _policy.IsDeclined(call);
+        }
+
+        // The Zoom and Slack apps are proven by their call window; a call that could not be taken up is not read.
+        var needed = isRecording
+            ? awaited && call is { IsMicrophoneOnly: false, IsAlwaysAsks: false, SharesMicrophone: false } &&
+                (call.IsBrowser || call.AppName is not ("Zoom" or "Slack"))
+            : mode == MeetingCallDetectionMode.AutoStart && call.AppName == "Microsoft Teams";
+        if (!needed)
+        {
+            return call;
+        }
+
+        TakeButtonAnswer();
+        var now = _timeProvider.GetUtcNow();
+        // A declined call cannot start, so it is not read.
+        if (!declined && _joinedCall != key && _buttonRead is null && _showsLeaveButton is not null &&
+            now >= _nextButtonReadUtc)
+        {
+            _buttonSought ??= (key, now);
+            _nextButtonReadUtc = now +
+                (now - _buttonSought.Value.Since >= ButtonSlowAfter ? SlowButtonReadInterval : ButtonReadInterval);
+            // Never waited for: a call app that does not answer holds up no poll, and no second read starts.
+            _buttonRead = (key, _showsLeaveButton(call, cancellationToken));
+            TakeButtonAnswer();
+        }
+
+        return _joinedCall == key ? call : call with { IsMicrophoneOnly = true };
+    }
+
+    private void ForgetLeaveButton()
+    {
+        _joinedCall = null;
+        _buttonRead = null;
+        _buttonSought = null;
+        _nextButtonReadUtc = default;
+    }
+
+    private void TakeButtonAnswer()
+    {
+        if (_buttonRead is { Answer.IsCompleted: true } read)
+        {
+            _buttonRead = null;
+            if (read.Answer.IsCompletedSuccessfully && read.Answer.Result)
+            {
+                _joinedCall = read.Call;
+            }
+        }
     }
 
     /// <summary>Evaluates an explicit signal through the policy gate, used by synthetic UI UAT hooks.</summary>
@@ -658,6 +752,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
             var isRecording = _isMeetingRecording();
             if (mode == MeetingCallDetectionMode.Off)
             {
+                ForgetLeaveButton();
                 CallDetectionDecision offDecision;
                 lock (_gate)
                 {
@@ -694,6 +789,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
             }
 
             var signal = await ProbeActiveCallAsync(cancellationToken).ConfigureAwait(false);
+            signal = RequireLeaveButton(signal, mode, isRecording, cancellationToken);
             var hasRecentAudio = (signal?.HasAudioSignal ?? false) || (_hasRecentMeetingAudio?.Invoke() ?? false);
             CallDetectionDecision decision;
             lock (_gate)
