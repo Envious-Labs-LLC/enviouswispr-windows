@@ -20,6 +20,7 @@ public sealed class StartWordCommandTests
     [InlineData("Diktiere mir das bitte", Parakeet, null, null, "Diktiere mir das bitte")]
     // "Place" is the French start word: an English take keeps its words.
     [InlineData("First place point guard", Parakeet, null, null, "First place point guard")]
+    [InlineData("Place point guard", Parakeet, null, null, "Place point guard")]
     // Surely another language.
     [InlineData("He asked me to say Diktiere Komma whenever the sentence is long.", Parakeet, null, null,
         "He asked me to say Diktiere Komma whenever the sentence is long.")]
@@ -36,7 +37,7 @@ public sealed class StartWordCommandTests
             DictationSessionId.Create(), said, engine, DetectedLanguage: engineLabel, RecognitionLanguage: chosen);
         var options = new DeterministicTextOptions(false, false, false, SpokenPunctuationEnabled: true);
 
-        var result = await new DeterministicTextPipeline().ProcessAsync(
+        var result = await PatientPipeline.Create().ProcessAsync(
             new DeterministicTextRequest(transcript, [], options));
 
         Assert.Equal(written, result.Output.Text);

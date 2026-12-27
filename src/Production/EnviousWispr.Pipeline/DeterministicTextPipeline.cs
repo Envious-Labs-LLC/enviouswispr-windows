@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Settings;
@@ -858,7 +859,12 @@ public sealed class DeterministicTextPipeline
             var read = LanguageIdentifier.Shared?.IdentifyHybrid(context.Text) ?? default;
             var sure = SpokenPunctuationRules.BaseCode(read.AcceptedLanguage);
             var alone = said.Length == 1 &&
-                (said[0].Language == "en" || SpokenPunctuationRules.BaseCode(read.TopHypothesis) != "en");
+                (said[0].Language == "en" || SpokenPunctuationRules.BaseCode(read.TopHypothesis) != "en") &&
+                // "place point" is English too ("place point guard"): unsure, it counts only where the take ends.
+                InverseTextNormalizer.HasStartWordCommand(
+                    Regex.Replace(context.Text, @"\bplace point\b(?![- ]virgule| d['\u2019])(?=\W*\w)", " ",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)),
+                    said[0].Language, said[0].StartWord, context.Options.EnglishPeriodWordEnabled);
             var chosen = Array.FindIndex(said, item => sure is null ? alone : item.Language == sure);
             return chosen < 0 ? null : said[chosen];
         }
