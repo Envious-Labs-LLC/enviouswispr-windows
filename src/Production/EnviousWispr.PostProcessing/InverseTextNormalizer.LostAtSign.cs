@@ -12,9 +12,13 @@ public static partial class InverseTextNormalizer
 {
     // Host names of a mail service's own machines and pages, never a mailbox there.
     private static readonly HashSet<string> ServiceHostWords = WordSet("""
-        www web webmail mail email mx smtp imap pop pop3 ftp api app login signin signup accounts auth
+        www web webmail mail email mx smtp imap pop pop3 ftp api app login signin signup account accounts auth
         sso autodiscover autoconfig caldav carddav protection cdn static
         """);
+
+    // Pages of a mail service, as a whole name only: "status.icloud.com" is a page, "jane.test" a mailbox.
+    private static readonly HashSet<string> ServicePageNames = WordSet(
+        "status account mobile outlook test staging dev-test");
 
     // The everyday mailbox names in the languages of the email cue, beside the English ones.
     private const string NeutralMailboxWordList = """
@@ -94,7 +98,8 @@ public static partial class InverseTextNormalizer
     /// <param name="english">The take is on the English route.</param>
     /// <param name="german">The take is on the German route, so "ü" in a mailbox is "ue".</param>
     /// <param name="words">The ordinary-word list. Without it a one-word name needs a cue or a first name.</param>
-    internal static string LostAtSignAddresses(string input, bool english, bool german, Lazy<HashSet<string>?> words)
+    internal static string LostAtSignAddresses(
+        string input, bool english, bool german, Lazy<HashSet<string>?> words, IReadOnlySet<string> saved)
     {
         // A lost sign needs a website of at least two parts after it: most dictations have none.
         if (!Compiled(@"[\p{L}\p{M}\p{N}_][.-][\p{L}\p{M}\p{N}_-]*\.\p{L}", ignoreCase: false).IsMatch(input))
@@ -103,10 +108,11 @@ public static partial class InverseTextNormalizer
         }
 
         return Compiled(LostAtPattern, ignoreCase: true).Replace(
-            input, match => ReadLostSign(input, match, english, german, words) ?? match.Value);
+            input, match => ReadLostSign(input, match, english, german, words, saved) ?? match.Value);
     }
 
-    private static string? ReadLostSign(string text, Match match, bool english, bool german, Lazy<HashSet<string>?> words)
+    private static string? ReadLostSign(
+        string text, Match match, bool english, bool german, Lazy<HashSet<string>?> words, IReadOnlySet<string> saved)
     {
         var token = match.Value.ToLowerInvariant();
         if (System.Text.Encoding.UTF8.GetByteCount(token) > LongestAddress)
@@ -130,6 +136,13 @@ public static partial class InverseTextNormalizer
 
         var isSurname = FollowsFirstName(text, start);
         var isCued = english ? AddressCueStands(text, start) : EmailCueStands(text, start, start + match.Length);
+        // Two saved addresses that both fit say nothing about which was meant, so the words stay.
+        var known = saved.Count > 0 ? SavedReadings(readings, saved, isSurname, isCued, german) : [];
+        if (known.Length > 0)
+        {
+            return known.Length == 1 ? known[0] : null;
+        }
+
         var (reading, service) = readings
             .Select(static candidate => (candidate, MailServiceOf(candidate.Host)))
             .FirstOrDefault(static pair => pair.Item2 != MailService.None);
@@ -142,6 +155,31 @@ public static partial class InverseTextNormalizer
         return found is { } address && !(isSurname && address.IsOneWord)
             ? PlainLetters(address.Name, german) + "@" + address.Host
             : null;
+    }
+
+    // A saved address at any host, unless its mailbox is an everyday word with no cue: `support.example.com` is a
+    // website too.
+    private static string[] SavedReadings(
+        LostAtReading[] readings, IReadOnlySet<string> saved, bool isSurname, bool isCued, bool german)
+    {
+        var fitting = new List<string>();
+        foreach (var reading in readings.Where(reading => !(isSurname && reading.IsOneWord)))
+        {
+            string[] spellings =
+            [
+                reading.Name + "@" + reading.Host,
+                PlainLetters(reading.Name, german) + "@" + reading.Host,
+                PlainLetters(reading.Name, german: false) + "@" + PlainLetters(reading.Host, german: false),
+            ];
+            var isEverydayWord = NeutralMailboxWords.Contains(reading.Name) || ServiceHostWords.Contains(reading.Name) ||
+                (ServicePageNames.Contains(reading.Name) && MailServiceOf(reading.Host) != MailService.None);
+            if (isCued || !isEverydayWord)
+            {
+                fitting.AddRange(spellings.Where(saved.Contains));
+            }
+        }
+
+        return fitting.Distinct(StringComparer.Ordinal).ToArray();
     }
 
     private static MailService MailServiceOf(string host)
@@ -164,6 +202,7 @@ public static partial class InverseTextNormalizer
     private static bool IsMailbox(LostAtReading reading, MailService service, bool isCued, Lazy<HashSet<string>?> words)
     {
         if (reading.Name.Split(['.', '-', '_'], StringSplitOptions.RemoveEmptyEntries).Any(ServiceHostWords.Contains) ||
+            ServicePageNames.Contains(reading.Name) ||
             IsFileOrVersionName(reading.Name))
         {
             return false;

@@ -70,7 +70,7 @@ public static partial class InverseTextNormalizer
 
     /// <param name="input">The text, on the English route.</param>
     /// <param name="words">The ordinary-word list. Without it the word before "at" counts as ordinary.</param>
-    internal static string JoinedAddresses(string input, Lazy<HashSet<string>?> words)
+    internal static string JoinedAddresses(string input, Lazy<HashSet<string>?> words, IReadOnlySet<string> saved)
     {
         // Most dictations name no website: a cheap search spares them the pattern below.
         if (!Compiled(@"\sat(?:\s+the\s+rate(?:\s+of)?)?\s*[a-z0-9-]+\.[a-z0-9]", ignoreCase: true).IsMatch(input))
@@ -83,7 +83,7 @@ public static partial class InverseTextNormalizer
         var previousJoinEnd = -1;
         foreach (Match match in Compiled(JoinedAddressPattern, ignoreCase: true).Matches(input))
         {
-            if (!Joins(input, match, previousJoinEnd, words))
+            if (!Joins(input, match, previousJoinEnd, words, saved))
             {
                 continue;
             }
@@ -112,7 +112,8 @@ public static partial class InverseTextNormalizer
                 .IsMatch(tail);
     }
 
-    private static bool Joins(string text, Match match, int previousJoinEnd, Lazy<HashSet<string>?> words)
+    private static bool Joins(
+        string text, Match match, int previousJoinEnd, Lazy<HashSet<string>?> words, IReadOnlySet<string> saved)
     {
         var start = match.Index;
         var end = start + match.Length;
@@ -130,8 +131,20 @@ public static partial class InverseTextNormalizer
         var previous = previousToken.ToLowerInvariant().Trim(PreviousWordTrim.ToCharArray());
         var secondLast = secondRange is var (second, secondLength) ? text.Substring(second, secondLength) : null;
 
-        // A host that is not a whole address, a comma after the name, or a function word where the host should be.
-        if (RefusesJoinedHost(host, tail) || match.Groups["comma"].Length > 0 || ProseHostWords.Contains(labels[0]))
+        // A host that is not a whole address.
+        if (RefusesJoinedHost(host, tail))
+        {
+            return false;
+        }
+
+        // A saved address, unless it is the end of a longer one ("john dash rose at", "12 rose at").
+        if (saved.Contains(lower + "@" + host))
+        {
+            return !IsPartOfAMailbox(previous);
+        }
+
+        // A comma after the name, or a function word where the host should be.
+        if (match.Groups["comma"].Length > 0 || ProseHostWords.Contains(labels[0]))
         {
             return false;
         }

@@ -130,7 +130,8 @@ public static partial class InverseTextNormalizer
     /// too. On the others a name must be on the list, because German writes every noun with a capital.</param>
     /// <param name="german">The take is on the German route, so "ü" in a mailbox is "ue".</param>
     internal static string FullNameAddresses(
-        string input, List<string> protectedSpans, Lazy<HashSet<string>?> words, bool english = true, bool german = false)
+        string input, List<string> protectedSpans, Lazy<HashSet<string>?> words, IReadOnlySet<string> saved,
+        bool english = true, bool german = false)
     {
         // Most dictations hold no at-word: a cheap search spares them the pattern below.
         if (!Compiled($@"\s(?:at|{NeutralAddressAtAlt})\s", ignoreCase: true).IsMatch(input))
@@ -146,7 +147,7 @@ public static partial class InverseTextNormalizer
 
             // Without the list no answer is safe, so the words stay as said.
             var (reading, address, start) = words.Value is { } list
-                ? ReadFullName(input, match, list, english, german)
+                ? ReadFullName(input, match, list, saved, english, german)
                 : (FullNameReading.Refused, string.Empty, match.Index);
             if (reading == FullNameReading.Refused)
             {
@@ -164,7 +165,7 @@ public static partial class InverseTextNormalizer
     }
 
     private static (FullNameReading, string Address, int Start) ReadFullName(
-        string text, Match match, HashSet<string> words, bool english, bool german)
+        string text, Match match, HashSet<string> words, IReadOnlySet<string> saved, bool english, bool german)
     {
         var notAName = (FullNameReading.NotAName, string.Empty, match.Index);
         var refused = (FullNameReading.Refused, string.Empty, match.Index);
@@ -290,6 +291,11 @@ public static partial class InverseTextNormalizer
 
         var mailbox = PlainLetters(string.Concat(names).ToLowerInvariant()
             .Replace("'", string.Empty, StringComparison.Ordinal).Replace("’", string.Empty, StringComparison.Ordinal), german);
+        if (SavedEmailAddresses.SameLetters(saved, mailbox, host) is { } known)
+        {
+            return (FullNameReading.Address, known, start);
+        }
+
         if (english && !isCued && !PersonalMailHosts.Contains(host))
         {
             // A company host: not the person's own website, a work or a brand.

@@ -452,14 +452,17 @@ public static partial class InverseTextNormalizer
     /// #3210 / #3226 / #3233: Language-neutral ITN subset safe for non-English or unknown takes
     /// without invoking English number/time rules.
     /// </summary>
-    public static string NormalizeLanguageNeutral(string text)
+    public static string NormalizeLanguageNeutral(string text) =>
+        NormalizeLanguageNeutral(text, SavedEmailAddresses.None);
+
+    public static string NormalizeLanguageNeutral(string text, IReadOnlySet<string>? savedAddresses)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return NeutralSubset(text, german: false);
+        return NeutralSubset(text, german: false, savedAddresses ?? SavedEmailAddresses.None);
     }
 
     // `german`: the take is on the German route, which reads "at" and "ät" its own way.
-    private static string NeutralSubset(string text, bool german)
+    private static string NeutralSubset(string text, bool german, IReadOnlySet<string> saved)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -468,11 +471,11 @@ public static partial class InverseTextNormalizer
 
         // First, or a rule below writes only the last word of a full name.
         var protectedSpans = new List<string>();
-        var t = FullNameAddresses(text, protectedSpans, OrdinaryEnglishWords.Shared, english: false, german);
-        t = NeutralAsciiEmails(t);
-        t = NeutralUnicodeEmails(t);
-        t = NeutralGluedAtWordEmails(t);
-        t = JoinedNeutralAddresses(t, german, OrdinaryEnglishWords.Shared);
+        var t = FullNameAddresses(text, protectedSpans, OrdinaryEnglishWords.Shared, saved, english: false, german);
+        t = NeutralAsciiEmails(t, saved);
+        t = NeutralUnicodeEmails(t, saved);
+        t = NeutralGluedAtWordEmails(t, saved);
+        t = JoinedNeutralAddresses(t, german, OrdinaryEnglishWords.Shared, saved);
         for (var index = 0; index < protectedSpans.Count; index++)
         {
             t = t.Replace(Placeholder(index), protectedSpans[index], StringComparison.Ordinal);
@@ -480,7 +483,7 @@ public static partial class InverseTextNormalizer
 
         t = NeutralUrlSchemes(t);
         // After the spoken links, which it would take the host from.
-        t = LostAtSignAddresses(t, english: false, german, OrdinaryEnglishWords.Shared);
+        t = LostAtSignAddresses(t, english: false, german, OrdinaryEnglishWords.Shared, saved);
         t = NeutralUrlPaths(t);
         t = NeutralWwwHosts(t);
         t = NeutralLocalhostPorts(t);
@@ -489,11 +492,14 @@ public static partial class InverseTextNormalizer
         return NeutralDashedDates(t);
     }
 
-    public static string Normalize(string text, LanguageRuleSet ruleSet)
+    public static string Normalize(string text, LanguageRuleSet ruleSet) =>
+        Normalize(text, ruleSet, SavedEmailAddresses.None);
+
+    public static string Normalize(string text, LanguageRuleSet ruleSet, IReadOnlySet<string>? savedAddresses)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(ruleSet);
-        return NeutralSubset(text, german: ruleSet.BaseCode == "de");
+        return NeutralSubset(text, german: ruleSet.BaseCode == "de", savedAddresses ?? SavedEmailAddresses.None);
     }
 
     private static string BuildPhraseAlternation(IEnumerable<string> phrases) => string.Join(
@@ -585,7 +591,7 @@ public static partial class InverseTextNormalizer
             !IsRefusedLanguageWord(atWord, previous) && !IsAddressWord(previous);
     }
 
-    private static string NeutralAsciiEmails(string t)
+    private static string NeutralAsciiEmails(string t, IReadOnlySet<string> saved)
     {
         if (!ContainsAnyIgnoreCase(t, NeutralAtWordList))
         {
@@ -624,6 +630,12 @@ public static partial class InverseTextNormalizer
 
             var nameLabels = NeutralAsciiSepRegex.Split(name);
             var domLabels = NeutralAsciiSepRegex.Split(dom);
+            var written = string.Join('.', nameLabels) + "@" + string.Join('.', domLabels.Append(WrittenTld(tld)));
+            if (JoinsSaved(saved, written, t, match.Index, match.Index + match.Length))
+            {
+                return written;
+            }
+
             if (IsRefusedNeutralName(nameLabels, atw, allDots))
             {
                 return match.Value;
@@ -667,11 +679,11 @@ public static partial class InverseTextNormalizer
                 return match.Value;
             }
 
-            return string.Join('.', nameLabels) + "@" + string.Join('.', domLabels.Append(WrittenTld(tld)));
+            return written;
         });
     }
 
-    private static string NeutralUnicodeEmails(string t)
+    private static string NeutralUnicodeEmails(string t, IReadOnlySet<string> saved)
     {
         if (!ContainsAnyIgnoreCase(t, NeutralAtWordList))
         {
@@ -684,8 +696,18 @@ public static partial class InverseTextNormalizer
         var pattern =
             $@"(?<![\p{{L}}\p{{M}}\p{{N}}_.@-])(?<name>{ULabel}(?:{sep}{ULabel}){{0,5}})\s+(?<atw>{NeutralAddressAtAlt})(?<comma>,)?\s+(?<dom>{ULabel}(?:{sep}{ULabel}){{0,5}}){sep}(?<tld>{NeutralDottedTldAlt})(?![\p{{L}}\p{{M}}\p{{N}}_-]|\.[\p{{L}}\p{{N}}])";
 
+        static string Rewrite(string raw) =>
+            NeutralUnicodeDotSepRegex.Replace(NeutralUnicodeDashRegex.Replace(raw, "-"), ".");
+
         return Replace(t, pattern, match =>
         {
+            var written = Rewrite(match.Groups["name"].Value) + "@" + Rewrite(match.Groups["dom"].Value) + "." +
+                WrittenTld(match.Groups["tld"].Value);
+            if (JoinsSaved(saved, written, t, match.Index, match.Index + match.Length))
+            {
+                return written;
+            }
+
             if (StartsAfterSpokenDot(t, match.Index) || StartsAfterSpokenDash(t, match.Index))
             {
                 return match.Value;
@@ -790,17 +812,11 @@ public static partial class InverseTextNormalizer
                 return match.Value;
             }
 
-            string Rewrite(string raw)
-            {
-                var rewritten = NeutralUnicodeDashRegex.Replace(raw, "-");
-                return NeutralUnicodeDotSepRegex.Replace(rewritten, ".");
-            }
-
-            return Rewrite(name) + "@" + Rewrite(dom) + "." + WrittenTld(tld);
+            return written;
         });
     }
 
-    private static string NeutralGluedAtWordEmails(string t)
+    private static string NeutralGluedAtWordEmails(string t, IReadOnlySet<string> saved)
     {
         if (!ContainsAnyIgnoreCase(t, NeutralGluedAtWordList))
         {
@@ -829,6 +845,12 @@ public static partial class InverseTextNormalizer
                     return match.Value;
                 }
 
+                var address = $"{name}@{domain}.{match.Groups["tld"].Value}";
+                if (JoinsSaved(saved, address, t, match.Index, match.Index + match.Length))
+                {
+                    return address;
+                }
+
                 if (!HasAddressCue(t, match.Index) ||
                     NeutralEmailFollowedBySlash(t, match.Index + match.Length) ||
                     StartsAfterSpokenDot(t, match.Index) ||
@@ -837,11 +859,12 @@ public static partial class InverseTextNormalizer
                     return match.Value;
                 }
 
-                return $"{name}@{domain}.{match.Groups["tld"].Value}";
+                return address;
             });
 
         outText = ReplaceGluedAtWord(
             outText,
+            saved,
             // The word names no website, so with one side glued no address word is needed.
             $@"{start}(?<name>[\p{{L}}\p{{N}}][\p{{L}}\p{{M}}\p{{N}}_.-]{{0,63}}?)(?<before>[ \t]|(?<![cC]))(?<atw>chiocciola)(?<after>\s?){dom}{end}",
             TalkWords["chiocciola"],
@@ -852,6 +875,7 @@ public static partial class InverseTextNormalizer
         // Czech, glued on one side or both. The separate form is the at-word rule's.
         outText = ReplaceGluedAtWord(
             outText,
+            saved,
             $@"{start}(?<name>[\p{{L}}\p{{N}}][\p{{L}}\p{{M}}\p{{N}}_.-]{{1,63}}?)(?:(?<atw>zavináč)[ \t]?|[ \t](?<atw>zavináč)){dom}\.(?<tld>{NeutralDottedTldAlt})(?![\p{{L}}\p{{M}}\p{{N}}_-]|\.[\p{{L}}\p{{N}}])",
             CzechTalkWords,
             pluralS: false,
@@ -861,6 +885,7 @@ public static partial class InverseTextNormalizer
 
         outText = ReplaceGluedAtWord(
             outText,
+            saved,
             $@"{start}(?<name>{dotted})\s+(?<atw>arroba){dom}{end}",
             PortugueseNameRefusedWords,
             pluralS: true,
@@ -869,6 +894,7 @@ public static partial class InverseTextNormalizer
 
         outText = ReplaceGluedAtWord(
             outText,
+            saved,
             $@"{start}(?<name>{dotted})\.(?<atw>собака)\.{dom}{end}",
             RussianNameRefusedWords,
             pluralS: false,
@@ -877,6 +903,7 @@ public static partial class InverseTextNormalizer
 
         outText = ReplaceGluedAtWord(
             outText,
+            saved,
             $@"{start}(?<name>[\p{{L}}\p{{N}}][\p{{L}}\p{{M}}\p{{N}}_.-]{{0,63}}?)(?<atw>małpa|malpa)(?:\.|[ \t]+){dom}{end}",
             [],
             pluralS: false,
@@ -885,6 +912,7 @@ public static partial class InverseTextNormalizer
 
         return ReplaceGluedAtWord(
             outText,
+            saved,
             $@"{start}(?<name>[\p{{L}}\p{{N}}][\p{{L}}\p{{M}}\p{{N}}_.-]{{0,63}}?)(?<atw>sobaka)(?:\.|[ \t]+){dom}{end}",
             RussianNameRefusedWords,
             pluralS: false,
@@ -894,6 +922,7 @@ public static partial class InverseTextNormalizer
 
     private static string ReplaceGluedAtWord(
         string t,
+        IReadOnlySet<string> saved,
         string pattern,
         HashSet<string> refused,
         bool pluralS,
@@ -906,6 +935,12 @@ public static partial class InverseTextNormalizer
             var name = match.Groups["name"].Value;
             var dom = match.Groups["dom"].Value;
             var tld = match.Groups["tld"].Value;
+            var address = name + "@" + dom + "." + WrittenTld(tld);
+            if (JoinsSaved(saved, address, t, match.Index, match.Index + match.Length))
+            {
+                return address;
+            }
+
             var end = match.Index + match.Length;
 
             // `before` and `after` are read for `chiocciola` only: one of them empty, not both.

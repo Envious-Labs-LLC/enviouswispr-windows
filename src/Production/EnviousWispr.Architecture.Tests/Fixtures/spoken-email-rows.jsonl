@@ -405,3 +405,9 @@
 {"route": "neutral-de", "said": "unter Anna Meier.Schmidt at gmail.com", "written": null}
 {"route": "neutral-de", "said": "Die Sendung findest du unter Hilfe at example.de.", "written": null}
 {"route": "neutral-de", "said": "Die Antwort findest du unter Kontakt at example.de.", "written": null}
+{"route": "en", "said": "The address is outlook.live.com and the port is 587.", "written": null}
+{"route": "neutral", "said": "My email server is status.icloud.com.", "written": null}
+{"route": "neutral", "said": "My email server is account.proton.me.", "written": null}
+{"route": "en", "said": "Set the server to dev-test.outlook.com.", "written": null}
+{"route": "neutral-de", "said": "My email server is mobile.web.de.", "written": null}
+{"route": "en", "said": "Send an email to jane.test.gmail.com", "written": "Send an email to jane.test@gmail.com"}

@@ -60,7 +60,8 @@ public static partial class InverseTextNormalizer
     /// <param name="input">The text, on a route that is not English.</param>
     /// <param name="german">The take is on the German route.</param>
     /// <param name="words">The ordinary-word list. Without it every name counts as ordinary.</param>
-    internal static string JoinedNeutralAddresses(string input, bool german, Lazy<HashSet<string>?> words)
+    internal static string JoinedNeutralAddresses(
+        string input, bool german, Lazy<HashSet<string>?> words, IReadOnlySet<string> saved)
     {
         // Most dictations name no website: a cheap search spares them the pattern below.
         if (!Compiled(@"\s(?:at|ät)\s+[\p{L}\p{M}\p{N}_-]+\.[\p{L}\p{N}]", ignoreCase: true).IsMatch(input))
@@ -83,9 +84,28 @@ public static partial class InverseTextNormalizer
             }
 
             var name = Replace(match.Groups["name"].Value, $@"\s+{NeutralAddressDotAlt}\s+", _ => ".").ToLowerInvariant();
-            return JoinsNeutral(input, match, name, host, german, words) ? name + "@" + host : match.Value;
+            var address = name + "@" + host;
+            return JoinsSaved(saved, address, input, match.Index, match.Index + match.Length) ||
+                JoinsNeutral(input, match, name, host, german, words) ? address : match.Value;
         });
     }
+
+    // The user saved exactly this address, which is proof before every check but two: the host refusals, and a match
+    // that is only part of what was said ("john dash rose at", "team-rose at", "12 rose at").
+    private static bool JoinsSaved(IReadOnlySet<string> saved, string address, string text, int start, int end) =>
+        saved.Count > 0 && saved.Contains(address.ToLowerInvariant()) && IsWholeAtBothEnds(text, start, end) &&
+        !RefusesNeutralHost(address[(address.IndexOf('@', StringComparison.Ordinal) + 1)..].ToLowerInvariant(), text, end) &&
+        !StartsAfterSpokenDot(text, start) && !StartsAfterSpokenDash(text, start) &&
+        !(WordBeforeStart(text, start) is { IsAfterPunctuation: false } before && IsPartOfAMailbox(before.Text.ToLowerInvariant()));
+
+    // A number or a spoken sign before the name is the start of the mailbox.
+    private static bool IsPartOfAMailbox(string previous) =>
+        SymbolWords.Contains(previous) || NumberWordsBeforeName.Contains(previous) ||
+        (previous.Length > 0 && previous.All(char.IsDigit));
+
+    private static bool IsWholeAtBothEnds(string text, int start, int end) =>
+        (start == 0 || !(char.IsLetterOrDigit(text[start - 1]) || "_.@+-'’".Contains(text[start - 1], StringComparison.Ordinal))) &&
+        (end >= text.Length || !(char.IsLetterOrDigit(text[end]) || text[end] is '_' or '@' or '-'));
 
     // The host refusals of an address on these routes: the English ones, and a slash or a further dot word of any
     // language after it.

@@ -772,7 +772,11 @@ public sealed class DeterministicTextPipeline
                 route,
                 spokenPunctuation: spokenPunctuation && !hasEnglishStartWord,
                 spokenSymbols: true,
-                englishPeriodWord: context.Options.EnglishPeriodWordEnabled);
+                englishPeriodWord: context.Options.EnglishPeriodWordEnabled,
+                // A saved address counts only while the Dictionary is on.
+                savedAddresses: context.Options.WordCorrectionEnabled
+                    ? SavedEmailAddresses.FromWords(context.CustomWords)
+                    : null);
             var text = execution.Text;
             var spokenFinalFullStop = execution.SpokenFinalFullStop;
 

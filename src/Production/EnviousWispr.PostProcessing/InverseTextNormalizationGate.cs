@@ -150,7 +150,8 @@ public static class InverseTextNormalizationGate
         bool spokenPunctuation,
         bool spokenSymbols = true,
         LanguageRuleRegistry? registry = null,
-        bool englishPeriodWord = true)
+        bool englishPeriodWord = true,
+        IReadOnlySet<string>? savedAddresses = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(route);
@@ -165,7 +166,8 @@ public static class InverseTextNormalizationGate
                     spokenPunctuation,
                     spokenSymbols,
                     englishPeriodWord,
-                    out var spokenFinalFullStop);
+                    out var spokenFinalFullStop,
+                    savedAddresses);
                 return new ItnExecutionResult(normalized, spokenFinalFullStop);
             }
 
@@ -174,16 +176,17 @@ public static class InverseTextNormalizationGate
                 var rules = activeRegistry.RuleSet(route.LanguageCode);
                 if (rules is null || !string.Equals(rules.BaseCode, route.LanguageCode, StringComparison.Ordinal))
                 {
-                    return new ItnExecutionResult(InverseTextNormalizer.NormalizeLanguageNeutral(text), false);
+                    return new ItnExecutionResult(InverseTextNormalizer.NormalizeLanguageNeutral(text, savedAddresses), false);
                 }
 
-                var normalized = InverseTextNormalizer.Normalize(text, rules);
+                var normalized = InverseTextNormalizer.Normalize(text, rules, savedAddresses);
                 return new ItnExecutionResult(normalized, false);
             }
 
             case ItnRouteKind.Neutral:
             default:
-                return new ItnExecutionResult(InverseTextNormalizer.NormalizeLanguageNeutral(text), false);
+                return new ItnExecutionResult(
+                    InverseTextNormalizer.NormalizeLanguageNeutral(text, savedAddresses), false);
         }
     }
 }
