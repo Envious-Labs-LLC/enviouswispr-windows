@@ -92,6 +92,18 @@ public sealed class OwnWindowDeliveryTests
             $"Dictated words were cut at the box's length limit ({window.Text.Length} of {Words.Length} characters).");
     }
 
+    /// <summary>A box without scrolling takes only as many added words as it can show.</summary>
+    [OwnWindowFact]
+    public async Task ABoxThatDoesNotScrollGetsAllTheDictatedWords()
+    {
+        using var window = OwnWindow.Open(new Field { DoesNotScroll = true, Width = 40 });
+
+        await window.DeliverAsync(Words);
+
+        Assert.True(window.Text.Contains(Words, StringComparison.Ordinal),
+            $"Dictated words were cut at the edge of a box that does not scroll ({window.Text.Length} of {Words.Length} characters).");
+    }
+
     /// <summary>An edit box that counts its pastes and can drop a value written straight into it.</summary>
     private sealed class Field : TextBox
     {
@@ -103,6 +115,23 @@ public sealed class OwnWindowDeliveryTests
         public bool IgnoresWrites { get; init; }
 
         public int Pastes { get; private set; }
+
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool DoesNotScroll { get; init; }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var parameters = base.CreateParams;
+                if (DoesNotScroll)
+                {
+                    parameters.Style &= ~0x0080; // ES_AUTOHSCROLL
+                }
+
+                return parameters;
+            }
+        }
 
         protected override void WndProc(ref Message m)
         {

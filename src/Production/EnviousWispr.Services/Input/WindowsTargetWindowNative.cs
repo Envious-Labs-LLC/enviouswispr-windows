@@ -26,6 +26,9 @@ internal static class WindowsTargetWindowNative
     private const uint EmEmptyUndoBuffer = 0x00CD;
     private const uint EmGetLimitText = 0x00D5;
     private const uint GaRoot = 2;
+    private const nint EsMultiline = 0x0004;
+    private const nint EsAutoVScroll = 0x0040;
+    private const nint EsAutoHScroll = 0x0080;
     // Long enough for a dialog that is briefly busy, and well under the five seconds at which Windows calls a
     // window hung. Ref: #758.
     private const uint ClassicEditTimeoutMilliseconds = 2000;
@@ -235,13 +238,15 @@ internal static class WindowsTargetWindowNative
 
     /// <summary>
     /// Puts a classic edit box's caret at its end, ready for <see cref="AppendKeepingUndo"/>. False means the caller
-    /// writes the old way: it is not such a box, the text would pass the box's length limit (replacing a selection
-    /// cuts it short without saying), or the box did not answer. No text has been written either way.
+    /// writes the old way: it is not such a box, the box does not scroll or the text would pass its length limit (in
+    /// both, replacing a selection cuts the text short without saying), or it did not answer. No text has been written
+    /// either way.
     /// </summary>
     internal static bool PrepareAppend(nint box, TargetWindowId target, int existingLength, int addedLength)
     {
         if (box == 0 || GetAncestor(box, GaRoot) != target.Value ||
             !WindowsTextDeliveryPolicy.IsClassicEditClass(WindowsWindowIdentity.TryGetClassName(box)) ||
+            !Scrolls(box) ||
             !AskBox(box, WmGetTextLength, 0, 0, out var length) || length != (nuint)existingLength ||
             !AskBox(box, EmGetLimitText, 0, 0, out var limit) || limit < (nuint)existingLength + (nuint)addedLength)
         {
@@ -252,6 +257,12 @@ internal static class WindowsTargetWindowNative
         // the dictation alone.
         return AskBox(box, EmSetSel, (nuint)existingLength, existingLength, out _) &&
             AskBox(box, EmEmptyUndoBuffer, 0, 0, out _);
+    }
+
+    private static bool Scrolls(nint box)
+    {
+        var style = GetWindowLongPtr(box, GwlStyle);
+        return (style & ((style & EsMultiline) != 0 ? EsAutoVScroll : EsAutoHScroll)) != 0;
     }
 
     /// <summary>Writes at the caret with Ctrl+Z kept. After this call the text may still arrive when it returns false.</summary>
