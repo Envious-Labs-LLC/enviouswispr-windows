@@ -15,33 +15,41 @@ public static partial class InverseTextNormalizer
     // MayFollow: words that may stand after a written time. OfWords count only before a time of day ("de la tarde").
     // Joining words ("y") count unless a number comes next.
     private sealed record TimeFollowers(
-        HashSet<string> MayFollow, string[] OfWords, string[] TimesOfDay, string[] Joining, string[] MeansOfTravel);
+        HashSet<string> MayFollow, string[] OfWords, string[] TimesOfDay, string[] Joining, string AdverbEnding,
+        string[] MeansOfTravel);
 
-    private static TimeFollowers Followers(string mayFollow, string ofWords, string timesOfDay, string joining, string travel = "") =>
+    private static TimeFollowers Followers(
+        string mayFollow, string ofWords, string timesOfDay, string joining, string adverbEnding, string travel = "") =>
         new(new(mayFollow.Split(' '), StringComparer.Ordinal), ofWords.Split(' '), timesOfDay.Split(' '),
-            joining.Split(' '), travel.Split(' '));
+            joining.Split(' '), adverbEnding, travel.Split(' '));
 
     private static readonly Dictionary<string, TimeFollowers> TimeFollowersByLanguage = new(StringComparer.Ordinal)
     {
         ["es"] = Followers(
             "en y e o u para pero con sin que hasta desde antes después hoy mañana ayer esta este el la los las no ya " +
-            "si porque nos os me te se le les lo como cuando donde por ante frente junto delante detrás",
-            "de", "tarde mañana noche madrugada hoy", "y e o u"),
+            "si porque nos os me te se le les lo como cuando donde por ante frente junto delante detrás lunes martes " +
+            "miércoles jueves viernes sábado domingo todos todas cada salvo excepto entre durante mientras pues " +
+            "aunque también siempre",
+            "de", "tarde mañana noche madrugada hoy", "y e o u", "mente"),
         ["fr"] = Followers(
             "et ou pour mais avec sans devant derrière chez dans au aux sur sous près demain hier aujourd'hui ce cet " +
             "cette le la les on nous vous je tu il elle ils elles si quand parce comme donc puis environ précises " +
-            "pile tapantes à en",
-            "de du", "l'après-midi matin matinée soir soirée nuit journée midi", "et ou",
+            "pile tapantes à en lundi mardi mercredi jeudi vendredi samedi dimanche tous toutes chaque sauf depuis " +
+            "après avant pendant puisque lorsque car s'il aussi alors sinon",
+            "de du", "l'après-midi matin matinée soir soirée nuit journée midi", "et ou", "ment",
             "pied vélo cheval moto voiture train avion bus métro bateau"),
         ["it"] = Followers(
             "e o in con per ma che a al alla da dal dalla sul sulla su domani ieri oggi stasera stamattina il lo la i " +
             "gli le noi voi io tu lui lei ci vi mi ti si non se perché quando come davanti dietro vicino presso circa " +
-            "precise puntuali dopo prima",
-            "di del della", "sera serata notte mattina mattino pomeriggio giorno", "e o"),
+            "precise puntuali dopo prima lunedì martedì mercoledì giovedì venerdì sabato domenica tutti tutte ogni " +
+            "tranne eccetto salvo durante mentre senza più questo questa nel nella nei anche sempre già",
+            "di del della", "sera serata notte mattina mattino pomeriggio giorno", "e o", "mente"),
         ["pt"] = Followers(
             "e ou em no na nos nas com sem para mas que por pelo pela amanhã hoje ontem este esta o a os as eu tu ele " +
-            "ela nós me te se não quando porque como perto junto frente atrás diante cerca aproximadamente",
-            "de da do", "manhã tarde noite madrugada hoje", "e ou"),
+            "ela nós me te se não quando porque como perto junto frente atrás diante cerca aproximadamente sábado " +
+            "domingo segunda-feira terça-feira quarta-feira quinta-feira sexta-feira todos todas cada exceto salvo " +
+            "durante enquanto já ainda também sempre mesmo antes depois ao à aos às desta deste nesta neste pois",
+            "de da do", "manhã tarde noite madrugada hoje", "e ou", "mente"),
     };
 
     private readonly record struct SpokenHour(int First, int Start, int Next, int Value, bool Noon, bool Midnight);
@@ -221,6 +229,9 @@ public static partial class InverseTextNormalizer
         edits.Add((start, word.End, $"{prefix}{written}{clock.Separator}{minutes:00}"));
     }
 
+    private static bool IsAdverb(TimeFollowers followers, string word) =>
+        word.Length >= 8 && word.EndsWith(followers.AdverbEnding, StringComparison.Ordinal);
+
     private static bool MayFollowTime(HourFirstClock clock, TimeFollowers followers, List<ClockWord> words, int at)
     {
         var next = words[at];
@@ -235,7 +246,7 @@ public static partial class InverseTextNormalizer
             return words.Skip(at + 1).Take(2).Any(word => followers.TimesOfDay.Contains(word.Folded));
         }
 
-        if (!followers.MayFollow.Contains(next.Folded))
+        if (!followers.MayFollow.Contains(next.Folded) && !IsAdverb(followers, next.Folded))
         {
             return false;
         }

@@ -26,7 +26,8 @@ public static partial class InverseTextNormalizer
         AfterMinutes: new(
             ("en of maar dus want omdat als dan dat die 's avonds morgens middags ochtends vanavond vanmiddag vanochtend " +
              "morgen vandaag bij in op aan naar met thuis precies ongeveer weer al nog ik we wij je jij hij zij ze u er " +
-             "het de een").Split(' '),
+             "het de een maandag dinsdag woensdag donderdag vrijdag zaterdag zondag vanaf vanwege tot voor deze dit " +
+             "elke iedere behalve tijdens na sinds recht weg nu").Split(' '),
             StringComparer.Ordinal));
 
     // A number from 0 to 99 written as one word: "zeven", "vijfentwintig".
