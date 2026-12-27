@@ -15,7 +15,11 @@ internal static partial class WindowsTextDeliveryPolicy
         string? previousLeft,
         string? previousValue = null)
     {
-        var normalizedExpected = ComparableArrivalText(insertedText).Trim();
+        // A take that is only pictures would compare as nothing, so it is compared as written.
+        Func<string, string> comparable = ComparableArrivalText(insertedText).Trim().Length > 0
+            ? ComparableArrivalText
+            : NormalizeArrivalText;
+        var normalizedExpected = comparable(insertedText).Trim();
         if (string.IsNullOrEmpty(normalizedExpected))
         {
             return PasteArrivalStatus.Unreadable;
@@ -33,10 +37,10 @@ internal static partial class WindowsTextDeliveryPolicy
                 return PasteArrivalStatus.Unreadable;
             }
 
-            var normalizedLeft = ComparableArrivalText(observedLeft).TrimEnd();
+            var normalizedLeft = comparable(observedLeft).TrimEnd();
             if (previousLeft is not null)
             {
-                var normalizedPreviousLeft = ComparableArrivalText(previousLeft).TrimEnd();
+                var normalizedPreviousLeft = comparable(previousLeft).TrimEnd();
                 var previousAlreadyEndedWithExpected = !string.IsNullOrEmpty(normalizedPreviousLeft) &&
                     normalizedPreviousLeft.EndsWith(normalizedExpected, StringComparison.Ordinal);
                 if (normalizedLeft.EndsWith(normalizedExpected, StringComparison.Ordinal) &&
@@ -48,7 +52,7 @@ internal static partial class WindowsTextDeliveryPolicy
             }
             else if (previousValue is not null)
             {
-                var normalizedPrevValue = ComparableArrivalText(previousValue).TrimEnd();
+                var normalizedPrevValue = comparable(previousValue).TrimEnd();
                 if (normalizedLeft.EndsWith(normalizedExpected, StringComparison.Ordinal) &&
                     CountOccurrences(normalizedLeft, normalizedExpected) > CountOccurrences(normalizedPrevValue, normalizedExpected))
                 {
@@ -66,8 +70,8 @@ internal static partial class WindowsTextDeliveryPolicy
             return PasteArrivalStatus.Unreadable;
         }
 
-        var normalizedValue = ComparableArrivalText(observedValue!).TrimEnd();
-        var normalizedPreviousValue = ComparableArrivalText(previousValue).TrimEnd();
+        var normalizedValue = comparable(observedValue!).TrimEnd();
+        var normalizedPreviousValue = comparable(previousValue).TrimEnd();
         return CountOccurrences(normalizedValue, normalizedExpected) > CountOccurrences(normalizedPreviousValue, normalizedExpected)
             ? PasteArrivalStatus.Confirmed
             : PasteArrivalStatus.NotObserved;

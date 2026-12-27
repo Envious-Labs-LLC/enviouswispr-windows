@@ -129,6 +129,8 @@ public sealed class MultiAppPasteReliabilityTests
     // A chat that redraws list marks as bullets and an emoji as a picture still has the words (#713).
     [InlineData("- send the report\n- call Sarah", "\u2022 send the report\n\u2022 call Sarah", null, "", null, PasteArrivalStatus.Confirmed)]
     [InlineData("Great work \U0001F44D see you", "Great work \n\uFFFC\n see you ", null, "", null, PasteArrivalStatus.Confirmed)]
+    // A take that is only an emoji is still compared, so one the field ignored is kept.
+    [InlineData("\U0001F44D", "Hello ", null, "Hello ", null, PasteArrivalStatus.NotObserved)]
     public void EvaluateArrivalClassifiesConfirmedNotObservedAndUnreadableCleanly(
         string insertedText,
         string? observedLeft,

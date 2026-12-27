@@ -188,6 +188,15 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
         var currentContext = current.Context;
 
+        // A first read that ran out of time has no text to hold the field to, so this read does from here on (#713).
+        if (request.ExpectedContext.TextUnread)
+        {
+            request = request with { ExpectedContext = currentContext };
+            verifyCaretText = WindowsTextDeliveryPolicy.ShouldCheckCaretTextUnchanged(
+                currentContext,
+                request.CandidateDeletesDictatedText);
+        }
+
         var commitRule = ResolveTargetPolicy(
             request.Target,
             elementClassName: focus?.ClassName ?? currentContext.ElementClassName,
