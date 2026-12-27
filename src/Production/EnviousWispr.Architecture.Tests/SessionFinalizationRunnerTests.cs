@@ -13,6 +13,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
+using EnviousWispr.Services.Input;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -100,6 +101,27 @@ public sealed class SessionFinalizationRunnerTests
         var request = Assert.Single(world.Delivery.Requests);
         Assert.False(request.SnippetExpanded);
         Assert.DoesNotContain("Kind regards", request.Text.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// WITH HISTORY OFF THE CLIPBOARD IS THE ONLY COPY LEFT: the take reads as sent, so its recovery copy is
+    /// cleared. A paste sent at a list entry that nothing took must keep the words there (#713).
+    /// </summary>
+    [Fact]
+    public async Task WithHistoryOffAPasteNothingTookLeavesTheWordsOnTheClipboard()
+    {
+        var world = await World.RecordingFinishedAsync(
+            "hello world",
+            history: HistoryPreferences.Default with { IsEnabled = false });
+        var delivery = new PasteNothingTakes();
+        world.Effects.DeliveryRoute = delivery;
+
+        await world.RunAsync();
+        Assert.True(await delivery.Tracker.DrainAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.Empty(world.History.Added);
+        Assert.False(world.Persistence.HasPendingRecovery);
+        Assert.Equal("hello world", delivery.Clipboard);
     }
 
     [Fact]
@@ -476,7 +498,8 @@ public sealed class SessionFinalizationRunnerTests
         public static async Task<World> RecordingFinishedAsync(
             string spoken,
             TextDeliveryOptions? deliveryOptions = null,
-            Func<TargetWindowId?>? nextTarget = null)
+            Func<TargetWindowId?>? nextTarget = null,
+            HistoryPreferences? history = null)
         {
             var capture = new FakeAudioCapture();
             var targetProvider = nextTarget is null
@@ -496,13 +519,13 @@ public sealed class SessionFinalizationRunnerTests
             var delivery = new FakeDelivery { Trace = effects.Trace };
             effects.Engine = engine;
             effects.DeliveryRoute = delivery;
-            var history = new FakeHistoryStore();
+            var historyStore = new FakeHistoryStore();
             var persistence = new SessionPersistence(
                 new FakeRecoveryStore(),
-                history,
+                historyStore,
                 new NullLogger(),
                 new FrozenClock(Now),
-                () => HistoryPreferences.Default,
+                () => history ?? HistoryPreferences.Default,
                 effects);
             effects.Persistence = persistence;
             var finalizer = new TranscriptFinalizer(
@@ -527,7 +550,7 @@ public sealed class SessionFinalizationRunnerTests
                 Effects = effects,
                 Engine = engine,
                 Delivery = delivery,
-                History = history,
+                History = historyStore,
                 Audio = released.Audio!,
                 SessionId = started.Session!.Id,
             };
@@ -752,6 +775,42 @@ public sealed class SessionFinalizationRunnerTests
             Requests.Add(request);
             Trace?.Add($"Deliver:{request.Text.Text}");
             return Task.FromResult(Answer(request.Text.SessionId, request));
+        }
+    }
+
+    /// <summary>The paste route's own cleanup and arrival rule, over a clipboard that is a string.</summary>
+    private sealed class PasteNothingTakes : ITextDelivery
+    {
+        public ClipboardCleanupTracker Tracker { get; } = new(new ClipboardBoardOwnership(), TimeProvider.System);
+
+        public string Clipboard { get; private set; } = "the old copy";
+
+        public Task<DeliveryResult> DeliverAsync(TextDeliveryRequest request, CancellationToken cancellationToken = default)
+        {
+            var text = Clipboard = request.Text.Text;
+            Tracker.SchedulePostPaste(new PendingPostPasteCleanup
+            {
+                Request = new TextCommitRequest(
+                    request.Text, request.Text, request.Target, ExpectedContext: null, TextTargetKind.StandardEdit, request.Options),
+                EligibleForCheckedMissRetention = true,
+                SnapshotPresent = true,
+                OwnedSequence = 1,
+                FallbackText = text,
+                SettleDelay = TimeSpan.Zero,
+                SettleFloor = TimeSpan.Zero,
+                ObserveArrivalAsync = _ => Task.FromResult((
+                    WindowsTextDeliveryPolicy.EvaluateArrivalFromNoText(text, stillTakesNoText: true, null, null), 0)),
+                IsSequenceStillOurs = () => true,
+                RestoreClipboardAsync = () =>
+                {
+                    Clipboard = "the old copy";
+                    return Task.FromResult((true, false));
+                },
+                RewriteUnmarkedFallbackAsync = () => Task.FromResult((true, true)),
+                OnCompleted = _ => { },
+            });
+            return Task.FromResult(new DeliveryResult(
+                request.Text.SessionId, Delivered: true, ClipboardFallback: false, TextDeliveryRoute.ClipboardPaste));
         }
     }
 

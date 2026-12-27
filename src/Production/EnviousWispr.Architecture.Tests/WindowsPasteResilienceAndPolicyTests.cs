@@ -1544,6 +1544,59 @@ public sealed class WindowsPasteResilienceAndPolicyTests
         Assert.True(WindowsTextDeliveryPolicy.ShouldCheckCaretTextUnchanged(expected, candidateDeletesDictatedText: true));
     }
 
+    // #713: a program slow to answer the first read gave no text, and the second read's text then read as a change.
+    [Fact]
+    public void AFirstReadThatRanOutOfTimeIsNotAChangeOfTarget()
+    {
+        var unread = new CaretContext(
+            new TargetWindowId(0x2001, 42, "notes"), "field", TextTargetKind.StandardEdit, "", "", "",
+            LeftReachedDocumentStart: false, RightReachedDocumentEnd: false, HasTextContext: false,
+            SupportsDirectValueWrite: false, DirectValueWriteAtEnd: false, TextUnread: true);
+        var read = unread with { Left = "Dear Sam, ", HasTextContext = true, TextUnread = false };
+
+        Assert.True(WindowsTextDeliveryPolicy.CaretUnchanged(unread, read, checkCaretTextUnchanged: true));
+        Assert.False(WindowsTextDeliveryPolicy.CaretUnchanged(unread, read with { FocusedElementId = "other" }, true));
+        Assert.False(WindowsTextDeliveryPolicy.CaretUnchanged(unread with { TextUnread = false }, read, true));
+    }
+
+    // #713: with no taskbar on its screen a maximized window covers the whole monitor, as a game does.
+    [Fact]
+    public void AMaximizedWindowWithATitleBarIsNotFullScreen()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var window = new System.Windows.Forms.Form();
+                var handle = window.Handle;
+                window.Bounds = System.Windows.Forms.Screen.FromHandle(handle).Bounds;
+
+                // Never shown, so the maximized state is set on the style rather than asked of the desktop.
+                var captioned = GetWindowLongPtr(handle, -16) | 0x00C00000 | 0x01000000;
+                _ = SetWindowLongPtr(handle, -16, captioned);
+                Assert.False(WindowsTargetWindowNative.IsFullscreen(handle));
+
+                _ = SetWindowLongPtr(handle, -16, captioned & ~(nint)0x00C00000);
+                Assert.True(WindowsTargetWindowNative.IsFullscreen(handle));
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLongPtr(nint window, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern nint SetWindowLongPtr(nint window, int index, nint value);
+
     [Fact]
     public void ShouldRetryColdChromiumFocusMatchesTransientTopLevelChromeWidgetOnly()
     {

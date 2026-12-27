@@ -21,6 +21,8 @@ internal static class WindowsTargetWindowNative
     private const uint AnswerTimeoutMilliseconds = 100;
     private static readonly nint ObjidClient = unchecked((nint)(-4));
     private static readonly nint UiaRootObjectId = unchecked((nint)(-25));
+    private const int GwlStyle = -16;
+    private const nint WsCaption = 0x00C00000;
     private const int VkShift = 0x10;
     private const int VkControl = 0x11;
     private const int VkMenu = 0x12;
@@ -93,6 +95,12 @@ internal static class WindowsTargetWindowNative
 
     internal static bool IsFullscreen(nint window)
     {
+        // A maximized window with a title bar is a window, not a full screen, even where no taskbar shows (#713).
+        if (IsZoomed(window) && (GetWindowLongPtr(window, GwlStyle) & WsCaption) == WsCaption)
+        {
+            return false;
+        }
+
         if (!GetWindowRect(window, out var windowRect))
         {
             return false;
@@ -196,6 +204,13 @@ internal static class WindowsTargetWindowNative
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int virtualKey);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsZoomed(nint window);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLongPtr(nint window, int index);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
