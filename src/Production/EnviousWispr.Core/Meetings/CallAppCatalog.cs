@@ -149,6 +149,14 @@ public static class CallAppCatalog
 
     public static IReadOnlyDictionary<string, string> CallingSiteHostsByDomain => CallingSiteHosts;
 
+    /// <summary>The name the app itself gives a meeting it started from a detected call.</summary>
+    public static string DetectedCallTitle(string appName) => $"{appName} call";
+
+    /// <summary>True when the title is exactly such a name, so nobody has to have chosen it.</summary>
+    public static bool IsDetectedCallTitle(string? title) =>
+        NativeCallProcessNames.Values.Concat(CallingSiteHosts.Values).Append("Google Meet")
+            .Any(app => string.Equals(title, DetectedCallTitle(app), StringComparison.Ordinal));
+
     public static CallAppRole ClassifyProcess(string? processName, out string? friendlyAppName)
     {
         friendlyAppName = null;

@@ -23,6 +23,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.History.Recovery.cs", "MainWindow.History.Repolish.cs", "MainWindow.History.Retranscribe.cs",
         "MainWindow.History.ViewModels.cs",
         "MainWindow.History.cs",
+        "MainWindow.History.MeetingTitle.cs",
     ];
 
     private static readonly string[] ExpectedModelDeliveryPartials =
@@ -52,6 +53,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.History.Recovery.cs", "MainWindow.History.Repolish.cs", "MainWindow.History.Retranscribe.cs",
         "MainWindow.History.ViewModels.cs",
         "MainWindow.History.cs",
+        "MainWindow.History.MeetingTitle.cs",
         "MainWindow.Keybinds.cs",
         "MainWindow.MeetingCalls.cs",
         "MainWindow.MeetingEngine.cs",

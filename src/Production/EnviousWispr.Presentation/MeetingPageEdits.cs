@@ -103,6 +103,9 @@ public sealed class MeetingPageEdits(Func<Guid, string, Task<bool>> saveTitle, F
         }
     }
 
+    /// <summary>The name was written elsewhere: a draft of it the page could not save is not written over it.</summary>
+    public void ForgetTitle(Guid id) => _title.Latest.Remove(id);
+
     /// <summary>The meeting is being deleted: nothing of it is written again.</summary>
     public void Forget(Guid id)
     {
