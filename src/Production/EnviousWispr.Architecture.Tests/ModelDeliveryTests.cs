@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using EnviousWispr.ModelDelivery;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -420,7 +422,7 @@ public sealed class ModelDeliveryTests
     [Theory]
     [InlineData(unchecked((int)0x80070070), ModelDeliveryFailure.InsufficientDisk)]
     [InlineData(unchecked((int)0x80070027), ModelDeliveryFailure.InsufficientDisk)]
-    [InlineData(unchecked((int)0x80070020), ModelDeliveryFailure.StorageUnavailable)]
+    [InlineData(unchecked((int)0x80070020), ModelDeliveryFailure.FilesInUse)]
     public async Task ADriveThatFillsUnderTheDownloadIsNotReportedAsAFolderThatCannotBeWritten(
         int fault,
         ModelDeliveryFailure reported)
@@ -435,6 +437,125 @@ public sealed class ModelDeliveryTests
 
         Assert.Equal(reported, result.Failure);
         Assert.Equal(reported == ModelDeliveryFailure.InsufficientDisk ? 3 : 0, result.AvailableBytes);
+    }
+
+    // A virus scanner opens a finished file and keeps it while the folder is renamed into place. #733.
+    [Theory]
+    [InlineData(true, ModelDeliveryFailure.None, 1)]
+    [InlineData(false, ModelDeliveryFailure.FilesInUse, 19)]
+    public async Task AHeldFileIsWaitedForAndSaidToBeInUseIfItStaysHeld(
+        bool letsGo,
+        ModelDeliveryFailure reported,
+        int waits)
+    {
+        using var fixture = new ModelFixture();
+        var root = fixture.CreateStoreDirectory();
+        var bytes = new byte[] { 1, 2, 3 };
+        using var handler = new RoutingHandler(_ => Ok(bytes));
+        using var scanner = new OnVerified(root, path => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+        var clock = new SteppingClock
+        {
+            Overrun = _ =>
+            {
+                if (letsGo)
+                {
+                    scanner.Dispose();
+                }
+
+                return TimeSpan.Zero;
+            },
+        };
+        var store = fixture.Store(root, handler, clock: clock, observer: scanner);
+
+        var result = await store.InstallAsync(fixture.Envelope("speech", "1.0.0", bytes));
+
+        Assert.Equal(reported, result.Failure);
+        Assert.Equal(waits, clock.Waits);
+    }
+
+    [Fact]
+    public async Task CancelWorksWhileAHeldFileIsWaitedFor()
+    {
+        using var fixture = new ModelFixture();
+        var root = fixture.CreateStoreDirectory();
+        var bytes = new byte[] { 1, 2, 3 };
+        using var handler = new RoutingHandler(_ => Ok(bytes));
+        using var scanner = new OnVerified(root, path => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read));
+        var clock = new SteppingClock { Held = true };
+        using var cancel = new CancellationTokenSource();
+        var store = fixture.Store(root, handler, clock: clock, observer: scanner);
+
+        var install = store.InstallAsync(fixture.Envelope("speech", "1.0.0", bytes), cancellationToken: cancel.Token);
+        await clock.Waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        cancel.Cancel();
+
+        Assert.Equal(ModelDeliveryFailure.Cancelled, (await install.WaitAsync(TimeSpan.FromSeconds(10))).Failure);
+    }
+
+    // The same "access denied" from Windows, with no file held: a right that is missing is said at once.
+    [Fact]
+    public async Task AMissingRightIsSaidAtOnce()
+    {
+        using var fixture = new ModelFixture();
+        var root = fixture.CreateStoreDirectory();
+        var bytes = new byte[] { 1, 2, 3 };
+        using var handler = new RoutingHandler(_ => Ok(bytes));
+        using var rights = new OnVerified(root, path => new DeniedRename(Path.GetDirectoryName(path)!));
+        var clock = new SteppingClock();
+        var store = fixture.Store(root, handler, clock: clock, observer: rights);
+
+        var envelope = fixture.Envelope("speech", "1.0.0", bytes);
+
+        // A build shell can hold the privilege that ignores folder rights; a person's app does not.
+        var result = await AppImportCopyTests.WithoutFilePrivileges(() => store.InstallAsync(envelope));
+
+        Assert.Equal(ModelDeliveryFailure.StorageUnavailable, result.Failure);
+        Assert.Equal(0, clock.Waits);
+    }
+
+    /// <summary>Does something to the downloaded file the moment it is verified, and undoes it when disposed.</summary>
+    private sealed class OnVerified(string root, Func<string, IDisposable> act) : IModelDeliveryObserver, IDisposable
+    {
+        private IDisposable? _done;
+
+        public void Observe(ModelDeliveryEvent deliveryEvent)
+        {
+            if (deliveryEvent.Code == ModelDeliveryEventCode.ArtifactVerified)
+            {
+                _done ??= act(Directory.GetFiles(root, "model.bin", SearchOption.AllDirectories)[0]);
+            }
+        }
+
+        public void Dispose() => _done?.Dispose();
+    }
+
+    /// <summary>Takes away the current user's right to rename the folder.</summary>
+    private sealed class DeniedRename : IDisposable
+    {
+        private readonly (DirectoryInfo Folder, FileSystemAccessRule Rule)[] _denied;
+
+        public DeniedRename(string folder)
+        {
+            var user = WindowsIdentity.GetCurrent().User!;
+            _denied =
+            [
+                (new DirectoryInfo(folder), new(user, FileSystemRights.Delete, AccessControlType.Deny)),
+                (new DirectoryInfo(folder).Parent!, new(user, FileSystemRights.DeleteSubdirectoriesAndFiles, AccessControlType.Deny)),
+            ];
+            Change((security, rule) => security.AddAccessRule(rule));
+        }
+
+        public void Dispose() => Change((security, rule) => security.RemoveAccessRule(rule));
+
+        private void Change(Action<DirectorySecurity, FileSystemAccessRule> change)
+        {
+            foreach (var (folder, rule) in _denied.Where(pair => Directory.Exists(pair.Folder.FullName)))
+            {
+                var security = folder.GetAccessControl();
+                change(security, rule);
+                folder.SetAccessControl(security);
+            }
+        }
     }
 
     /// <summary>Fails the way a write does, on the report the transport makes after its first one.</summary>
@@ -689,7 +810,7 @@ public sealed class ModelDeliveryTests
         Content = new ByteArrayContent(bytes),
     };
 
-    private sealed class ModelFixture : IDisposable
+    internal sealed class ModelFixture : IDisposable
     {
         private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         private readonly List<string> _directories = [];

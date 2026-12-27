@@ -1,0 +1,307 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using EnviousWispr.Core.Networking;
+using EnviousWispr.ModelDelivery;
+
+namespace EnviousWispr.Architecture.Tests;
+
+// Alone, because a proxy that stands in for the system's proxy can only be set for the whole process.
+[CollectionDefinition("ProxySignIn", DisableParallelization = true)]
+public sealed class ProxySignInAlone;
+
+[Collection("ProxySignIn")]
+public sealed class ProxySignInTests : IDisposable
+{
+    private const string Host = "models.proxy-733.invalid";
+
+    [Theory]
+    [InlineData("DESKTOP-1", "DESKTOP-1", false)] // a local or a Microsoft account
+    [InlineData("desktop-1", "DESKTOP-1", false)]
+    [InlineData("CONTOSO", "DESKTOP-1", true)] // a domain account
+    [InlineData("AzureAD", "DESKTOP-1", true)] // an Entra account
+    public void OnlyAWorkAccountsSignInIsOffered(string userDomain, string machine, bool offered) =>
+        Assert.Equal(offered ? CredentialCache.DefaultCredentials : null, SharedHttpClients.ProxySignIn(userDomain, machine));
+
+    [Fact]
+    public void EveryPoolSignsInToAProxyOnlyAndChangesNoDownloadRule() =>
+        Assert.All(Enum.GetValues<HttpClientProfile>(), profile =>
+        {
+            var pool = SharedHttpClients.GetHandler(profile);
+            Assert.Same(SharedHttpClients.ProxySignIn(Environment.UserDomainName, Environment.MachineName), pool.DefaultProxyCredentials);
+            Assert.Null(pool.Credentials);
+            Assert.Equal(DecompressionMethods.None, pool.AutomaticDecompression);
+            Assert.Equal(int.MaxValue, pool.MaxConnectionsPerServer);
+        });
+
+    [Fact]
+    public async Task AWorkSignInReachesTheProxyAndNoWebServerBehindItOrAfterARedirect()
+    {
+        using var rsa = RSA.Create(2048);
+        using var made = new CertificateRequest($"CN={Host}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        using var certificate = X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pfx), null);
+        using var web = new LoopbackServer(
+            async (stream, request) =>
+            {
+                var status = request.Line.Contains("/407", StringComparison.Ordinal) ? "407 Proxy Authentication Required" : "401 Unauthorized";
+                await LoopbackServer.SendAsync(stream, status, "WWW-Authenticate: NTLM\r\nProxy-Authenticate: NTLM\r\n");
+                return stream;
+            },
+            certificate);
+        var behindTunnel = new ConcurrentQueue<LoopbackServer.Request>();
+        using var proxy = new LoopbackServer(async (stream, request) =>
+        {
+            if (stream is SslStream)
+            {
+                behindTunnel.Enqueue(request);
+                await (request.Line.Contains("/moved", StringComparison.Ordinal)
+                    ? LoopbackServer.SendAsync(stream, "302 Found", $"Location: {web.Secure}moved\r\n")
+                    : LoopbackServer.SendAsync(stream, "401 Unauthorized", "WWW-Authenticate: NTLM\r\n"));
+                return stream;
+            }
+
+            if (!request.Has("Proxy-Authorization"))
+            {
+                await LoopbackServer.SendAsync(stream, "407 Proxy Authentication Required", "Proxy-Authenticate: NTLM\r\n");
+                return stream;
+            }
+
+            await stream.WriteAsync("HTTP/1.1 200 Connection established\r\n\r\n"u8.ToArray());
+            var tls = new SslStream(stream);
+            await tls.AuthenticateAsServerAsync(certificate);
+            return tls;
+        });
+        using var through = new ProxyFor(proxy.Address);
+        using var handler = new SocketsHttpHandler
+        {
+            DefaultProxyCredentials = SharedHttpClients.ProxySignIn("AzureAD", "DESKTOP-1"),
+            SslOptions = { RemoteCertificateValidationCallback = (_, shown, _, _) => shown?.GetCertHashString() == certificate.GetCertHashString() },
+        };
+        using var client = new HttpClient(handler);
+
+        using var redirected = await client.GetAsync(new Uri($"https://{Host}/moved"));
+        using var tunnel = await client.GetAsync(new Uri($"https://{Host}/asks"));
+        using var direct = await client.GetAsync(new Uri($"{web.Secure}407"));
+
+        Assert.Contains(proxy.Seen, request => request.Has("Proxy-Authorization"));
+        Assert.Equal(HttpStatusCode.Unauthorized, redirected.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, tunnel.StatusCode);
+        Assert.Equal(2, web.Seen.Count);
+        Assert.Equal(2, behindTunnel.Count);
+        Assert.DoesNotContain(web.Seen.Concat(behindTunnel), request => request.Has("Authorization") || request.Has("Proxy-Authorization"));
+    }
+
+    [Fact]
+    public async Task AHomeAccountSendsNothingAndTheDownloadSaysTheNetworkWantsASignIn()
+    {
+        using var proxy = new LoopbackServer(async (stream, _) =>
+        {
+            await LoopbackServer.SendAsync(stream, "407 Proxy Authentication Required", "Proxy-Authenticate: NTLM\r\n");
+            return stream;
+        });
+        using var through = new ProxyFor(proxy.Address);
+        using var handler = new SocketsHttpHandler { DefaultProxyCredentials = SharedHttpClients.ProxySignIn("DESKTOP-1", "DESKTOP-1") };
+        using var client = new HttpClient(handler);
+        using var models = new ModelDeliveryTests.ModelFixture();
+        var store = new ModelStore(models.CreateStoreDirectory(), client, models.Verifier, new Version(1, 0, 0));
+        var payload = ModelDeliveryTests.ModelFixture.Payload("speech", "1.0.0", [1]) with
+        {
+            Files = [ModelDeliveryTests.ModelFixture.Artifact([1], new Uri($"https://{Host}/model.bin"))],
+        };
+
+        var result = await store.InstallAsync(models.Envelope(payload));
+
+        Assert.Equal(ModelDeliveryFailure.ProxySignInRefused, result.Failure);
+        Assert.Single(proxy.Seen); // one refusal is the answer: no second try
+        Assert.DoesNotContain(proxy.Seen, request => request.Has("Proxy-Authorization"));
+    }
+
+    [Fact]
+    public async Task TheSharedClientFollowsARedirectAndResumesACutDownload()
+    {
+        var bytes = Enumerable.Range(0, 4096).Select(value => (byte)value).ToArray();
+        using var server = new LoopbackServer(async (stream, request) =>
+        {
+            if (request.Line.Contains("/model.bin", StringComparison.Ordinal))
+            {
+                await LoopbackServer.SendAsync(stream, "302 Found", "Location: /files/model\r\n");
+                return stream;
+            }
+
+            var from = request.Has("Range") ? 1024 : 0;
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                $"HTTP/1.1 {(from == 0 ? "200 OK" : "206 Partial Content")}\r\nETag: \"one\"\r\nContent-Length: {bytes.Length - from}\r\n" +
+                (from == 0 ? "\r\n" : $"Content-Range: bytes {from}-{bytes.Length - 1}/{bytes.Length}\r\n\r\n")));
+            await stream.WriteAsync(bytes.AsMemory(from, from == 0 ? 1024 : bytes.Length - from));
+            return from == 0 ? null : stream; // the first answer is cut short
+        });
+        using var client = SharedHttpClients.CreateClient(timeout: Timeout.InfiniteTimeSpan);
+
+        await DownloadsWholeAsync(client, new Uri($"{server.Address}model.bin"), bytes);
+
+        Assert.Contains(server.Seen, request => request.Has("Range") && request.Has("If-Range"));
+    }
+
+    [Fact]
+    public async Task AConnectLimitThatRunsOutIsATryThatIsRepeated()
+    {
+        byte[] bytes = [1, 2, 3];
+        using var server = new LoopbackServer(async (stream, _) =>
+        {
+            await LoopbackServer.SendAsync(stream, "200 OK", string.Empty, bytes);
+            return stream;
+        });
+        var connects = 0;
+        using var handler = new SocketsHttpHandler
+        {
+            UseProxy = false,
+            ConnectTimeout = TimeSpan.FromMilliseconds(100),
+            ConnectCallback = async (context, cancellationToken) =>
+            {
+                if (++connects == 1)
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+                await socket.ConnectAsync(context.DnsEndPoint, cancellationToken);
+                return new NetworkStream(socket, ownsSocket: true);
+            },
+        };
+        using var client = new HttpClient(handler);
+
+        await DownloadsWholeAsync(client, new Uri($"{server.Address}model.bin"), bytes);
+
+        Assert.Equal(2, connects);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_staging))
+        {
+            Directory.Delete(_staging, recursive: true);
+        }
+    }
+
+    private readonly string _staging = Directory.CreateTempSubdirectory("EnviousWispr.ProxySignIn.").FullName;
+
+    private async Task DownloadsWholeAsync(HttpClient client, Uri source, byte[] bytes)
+    {
+        var downloader = new ArtifactDownloader(
+            new ArtifactDownloadTransport(client, TimeSpan.FromSeconds(30)),
+            new ModelDeliveryOptions(MaximumAttemptsPerSource: 2, RetryDelay: _ => TimeSpan.Zero));
+        var artifact = ModelDeliveryTests.ModelFixture.Artifact(bytes, source);
+
+        var result = await downloader.DownloadArtifactAsync(_staging, artifact, 0, bytes.Length, CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.Failure.ToString());
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(_staging, "model.bin")));
+    }
+
+    /// <summary>Stands in as the system's proxy for the one made-up host, until disposed.</summary>
+    private sealed class ProxyFor : IWebProxy, IDisposable
+    {
+        private readonly IWebProxy _before = HttpClient.DefaultProxy;
+        private readonly Uri _proxy;
+
+        public ProxyFor(Uri proxy)
+        {
+            _proxy = proxy;
+            HttpClient.DefaultProxy = this;
+        }
+
+        public ICredentials? Credentials { get; set; }
+        public Uri GetProxy(Uri destination) => _proxy;
+        public bool IsBypassed(Uri host) => !string.Equals(host.Host, Host, StringComparison.OrdinalIgnoreCase);
+        public void Dispose() => HttpClient.DefaultProxy = _before;
+    }
+
+    /// <summary>A server on 127.0.0.1 that answers each request head as the test says; null closes the line.</summary>
+    private sealed class LoopbackServer : IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly Func<Stream, Request, Task<Stream?>> _answer;
+        private readonly X509Certificate2? _certificate;
+
+        public LoopbackServer(Func<Stream, Request, Task<Stream?>> answer, X509Certificate2? certificate = null)
+        {
+            _answer = answer;
+            _certificate = certificate;
+            _listener.Start();
+            Address = new Uri($"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/");
+            _ = AcceptAsync();
+        }
+
+        public Uri Address { get; }
+        public Uri Secure => new UriBuilder(Address) { Scheme = "https" }.Uri;
+        public ConcurrentQueue<Request> Seen { get; } = [];
+
+        public static async Task SendAsync(Stream stream, string status, string headers, byte[]? body = null)
+        {
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\n{headers}Content-Length: {body?.Length ?? 0}\r\n\r\n"));
+            await stream.WriteAsync(body ?? []);
+        }
+
+        public void Dispose() => _listener.Stop();
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    _ = ServeAsync(await _listener.AcceptTcpClientAsync());
+                }
+            }
+            catch (Exception error) when (error is SocketException or ObjectDisposedException or InvalidOperationException)
+            {
+                // Stopped.
+            }
+        }
+
+        private async Task ServeAsync(TcpClient connection)
+        {
+            using var owned = connection;
+            Stream? stream = connection.GetStream();
+            var head = new StringBuilder();
+            var one = new byte[1];
+            try
+            {
+                if (_certificate is not null)
+                {
+                    var tls = new SslStream(stream);
+                    await tls.AuthenticateAsServerAsync(_certificate);
+                    stream = tls;
+                }
+
+                while (stream is not null && await stream.ReadAsync(one) == 1)
+                {
+                    head.Append((char)one[0]);
+                    if (head.Length >= 4 && head.ToString(head.Length - 4, 4) == "\r\n\r\n")
+                    {
+                        var lines = head.ToString().Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+                        var request = new Request(lines[0], lines[1..]);
+                        head.Clear();
+                        Seen.Enqueue(request);
+                        stream = await _answer(stream, request);
+                    }
+                }
+            }
+            catch (IOException)
+            {
+                // The client hung up.
+            }
+        }
+
+        public sealed record Request(string Line, string[] Headers)
+        {
+            public bool Has(string name) =>
+                Headers.Any(header => header.StartsWith(name + ":", StringComparison.OrdinalIgnoreCase));
+        }
+    }
+}

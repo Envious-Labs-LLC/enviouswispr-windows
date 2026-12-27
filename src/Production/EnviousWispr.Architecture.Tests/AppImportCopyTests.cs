@@ -242,7 +242,15 @@ public sealed class AppImportCopyTests : IDisposable
         }
     }
 
-    private static void WithoutFilePrivileges(Action assertions)
+    private static void WithoutFilePrivileges(Action assertions) =>
+        WithoutFilePrivileges(() =>
+        {
+            assertions();
+            return true;
+        });
+
+    // Impersonation flows with the execution context, so an awaited call that is started here keeps it.
+    internal static T WithoutFilePrivileges<T>(Func<T> act)
     {
         // SSH can enable SeBackupPrivilege, making an explicit listing deny ineffective. Restrict a COPY,
         // not the shared process token: parallel tests retain their caller, and RunImpersonated restores this
@@ -267,7 +275,7 @@ public sealed class AppImportCopyTests : IDisposable
                 throw new InvalidOperationException("The permission-probe token was invalid.");
             }
 
-            WindowsIdentity.RunImpersonated(restricted, assertions);
+            return WindowsIdentity.RunImpersonated(restricted, act);
         }
     }
 

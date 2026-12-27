@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace EnviousWispr.ModelDelivery;
 
 /// <summary>Gets one artifact into the staging directory: which sources, how many times, what a failure means.</summary>
@@ -109,6 +111,7 @@ public sealed class ArtifactDownloader
 
         var integrityFailureObserved = false;
         var permanentSourceFailureObserved = false;
+        var proxyRefused = false;
 
         foreach (var source in artifact.Sources)
         {
@@ -171,7 +174,8 @@ public sealed class ArtifactDownloader
                             break;
                         }
 
-                        File.Move(partialPath, finalPath, overwrite: true);
+                        await DeliveryFiles.MoveAsync(partialPath, finalPath, _options.Clock, cancellationToken)
+                            .ConfigureAwait(false);
                         DeliveryFiles.DeleteIfExists(resumePath);
                         patience.Restored();
                         _observer.Observe(new(
@@ -197,6 +201,17 @@ public sealed class ArtifactDownloader
                 {
                     // The source stayed silent past its limit.
                     lineLost = true;
+                }
+                catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.ProxyAuthenticationRequired)
+                {
+                    // The proxy wants a sign-in it did not get. Asking again gets the same answer.
+                    _observer.Observe(new(
+                        DateTimeOffset.UtcNow,
+                        ModelDeliveryEventCode.SourceFailed,
+                        ModelDeliveryFailure.ProxySignInRefused));
+                    proxyRefused = true;
+                    refused = true;
+                    break;
                 }
                 catch (HttpRequestException)
                 {
@@ -251,9 +266,11 @@ public sealed class ArtifactDownloader
 
         return (Fail(integrityFailureObserved
             ? ModelDeliveryFailure.IntegrityMismatch
-            : permanentSourceFailureObserved
-                ? ModelDeliveryFailure.SourceRejected
-                : ModelDeliveryFailure.NetworkUnavailable), broughtNewBytes);
+            : proxyRefused
+                ? ModelDeliveryFailure.ProxySignInRefused
+                : permanentSourceFailureObserved
+                    ? ModelDeliveryFailure.SourceRejected
+                    : ModelDeliveryFailure.NetworkUnavailable), broughtNewBytes);
     }
 
     /// <summary>
@@ -330,7 +347,8 @@ public sealed class ArtifactDownloader
 
         if (await DeliveryFiles.MatchesAsync(partialPath, artifact, cancellationToken).ConfigureAwait(false))
         {
-            File.Move(partialPath, finalPath, overwrite: true);
+            await DeliveryFiles.MoveAsync(partialPath, finalPath, _options.Clock, cancellationToken)
+                .ConfigureAwait(false);
             foreach (var partPath in partPaths)
             {
                 DeliveryFiles.DeleteIfExists(partPath);

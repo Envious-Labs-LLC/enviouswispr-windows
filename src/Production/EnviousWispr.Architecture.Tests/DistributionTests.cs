@@ -355,6 +355,20 @@ public sealed class DistributionTests
         Assert.True(Version.Parse((string)runtime.Attribute("MinVersion")!) >= new Version(14, 0, 33728, 0));
     }
 
+    // Setup refuses a Windows older than the runtime it was packed for, and only if it was told one. Velopack
+    // reads "11" as build 22000, so its refusal names Windows 11. Ref: #733.
+    [Fact]
+    public void TheDirectInstallerRefusesAWindowsOlderThanTheProductRunsOn()
+    {
+        var root = FindRepositoryRoot();
+
+        Assert.Contains("--runtime 'win11-x64'", File.ReadAllText(Path.Combine(root, "scripts", "package-direct.ps1")), StringComparison.Ordinal);
+        Assert.Contains(
+            "<TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>",
+            File.ReadAllText(Path.Combine(root, "src", "Production", "Directory.Build.props")),
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public void EgOneRuntimeLocatorEnforcesBundledServerForStoreInstallAndPreservesUnpackagedFallback()
     {

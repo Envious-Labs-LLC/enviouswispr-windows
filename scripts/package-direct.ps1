@@ -121,6 +121,7 @@ try {
         throw 'The Velopack packaging tool could not be restored.'
     }
 
+    # win11: Setup refuses an older Windows (Velopack reads 11 as build 22000, the product's minimum).
     # vcredist144: speech recognition and EG-1 are native code that needs the Microsoft Visual C++ runtime,
     # which a new PC does not have. Setup downloads it from Microsoft when it is missing or older than 14.40;
     # vcredist143 would accept 14.30, which those libraries can crash on.
@@ -137,7 +138,7 @@ try {
         --framework 'vcredist144-x64' `
         --shortcuts 'StartMenuRoot' `
         --channel $channel `
-        --runtime 'win-x64' `
+        --runtime 'win11-x64' `
         --noPortable `
         --outputDir $packageDirectory
     if ($LASTEXITCODE -ne 0) {

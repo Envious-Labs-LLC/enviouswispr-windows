@@ -720,7 +720,8 @@ public sealed class ModelStore
         Directory.CreateDirectory(Path.GetDirectoryName(finalDirectory)!);
         if (!Directory.Exists(finalDirectory))
         {
-            Directory.Move(staging, finalDirectory);
+            await DeliveryFiles.MoveAsync(staging, finalDirectory, _options.Clock, cancellationToken)
+                .ConfigureAwait(false);
             if (CheckedMarker.Stamp(finalDirectory, manifest.Payload.Files) is { } stamps)
             {
                 await CheckedMarker.WriteAsync(
@@ -1058,6 +1059,11 @@ public sealed class ModelStore
     {
         const int DiskFull = unchecked((int)0x80070070);
         const int HandleDiskFull = unchecked((int)0x80070027);
+        if (failure.HResult == DeliveryFiles.SharingViolation)
+        {
+            return Fail(ModelDeliveryFailure.FilesInUse);
+        }
+
         if (failure.HResult is not (DiskFull or HandleDiskFull))
         {
             return Fail(ModelDeliveryFailure.StorageUnavailable);
