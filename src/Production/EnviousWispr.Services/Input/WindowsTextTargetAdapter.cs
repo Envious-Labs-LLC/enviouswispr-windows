@@ -284,7 +284,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         Stopwatch? dispatchedWatch = null;
 
         var dispatch = await WindowsClipboardPaste.PasteDeferredRestoreAsync(
-            request.Text.Text,
+            WindowsTextDeliveryPolicy.PasteText(request.Text.Text, focus?.ClassName ?? currentContext.ElementClassName),
             request.FallbackText.Text,
             restoreClipboard,
             keystroke,

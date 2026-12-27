@@ -50,6 +50,15 @@ public sealed class EdgeLineBreakTests
     }
 
     [Theory]
+    [InlineData("thanks\n", "WindowsForms10.RICHEDIT50W.app.0.1", "thanks\n\n")]
+    [InlineData("\n", "RichEdit20W", "\n\n")]
+    [InlineData("thanks\n", "RichEditD2DPT", "thanks\n")]
+    [InlineData("thanks\n", "RichEdit20WPT", "thanks\n")]
+    [InlineData("\nthanks ", "RICHEDIT50W", "\nthanks ")]
+    public void ARichBoxThatDropsTheLastPastedBreakGetsOneMore(string text, string boxClass, string pasted) =>
+        Assert.Equal(pasted, WindowsTextDeliveryPolicy.PasteText(text, boxClass));
+
+    [Theory]
     // Where a break would run a line, move a cell, not show, or lose the take: neither end.
     [InlineData(TextTargetKind.Terminal, "WindowsTerminal", "TermControl", "", "XAML", null, TextEdges.None)]
     [InlineData(TextTargetKind.Unknown, "code", "xterm-helper-textarea", "Terminal 1", "Chrome", null, TextEdges.None)]

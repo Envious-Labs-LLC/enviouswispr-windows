@@ -725,7 +725,9 @@ internal static partial class WindowsClipboardPaste
         // A COPY MADE WHILE THE PASTE WAITED FOR KEYS (#499) is put back if the paste is then refused.
         var theirCopy = noted != 0 && GetClipboardSequenceNumber() != noted;
         // A CLIPBOARD THAT CANNOT BE COPIED DOES NOT STOP THE WORDS (#646), but a copy made while the paste waited does.
-        if (BorrowClipboard(handle, text, writeText, restoreClipboard || theirCopy, !theirCopy, cancellationToken) is not var (snapshot, insertion))
+        // A bare line break goes only over a clipboard that can be given back (#770).
+        var bare = IsBare(fallbackText);
+        if (BorrowClipboard(handle, text, writeText, restoreClipboard || theirCopy || bare, !theirCopy && !bare, cancellationToken) is not var (snapshot, insertion))
         {
             return new DeferredPasteDispatch(
                 new TextCommitResult(
@@ -797,7 +799,6 @@ internal static partial class WindowsClipboardPaste
                 fallbackText);
         }
 
-        var bare = IsBare(fallbackText);
         if (refusal != TextDeliveryRefusalReason.None)
         {
             if (theirCopy || bare)

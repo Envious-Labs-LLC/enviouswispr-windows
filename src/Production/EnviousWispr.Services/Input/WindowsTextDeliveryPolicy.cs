@@ -317,6 +317,18 @@ internal static partial class WindowsTextDeliveryPolicy
         return focus.IsControlEdit && focus.FrameworkId is "WPF" or "XAML" ? TextEdges.End : TextEdges.Both;
     }
 
+    /// <summary>
+    /// The text as a paste carries it. The system's rich edit boxes drop one line break at the end of a paste, so one
+    /// more goes with it. Measured on hidden boxes; Notepad's own box keeps every break (#770).
+    /// </summary>
+    internal static string PasteText(string text, string? className) =>
+        text.EndsWith('\n') && className is not null &&
+        (className.Contains("RICHEDIT50W", StringComparison.OrdinalIgnoreCase) ||
+            className.Contains("RichEdit20W", StringComparison.OrdinalIgnoreCase) &&
+                !className.Contains("RichEdit20WPT", StringComparison.OrdinalIgnoreCase)) // the mail program's, unmeasured
+            ? text + "\n"
+            : text;
+
     /// <summary>The Win32 edit box itself or its Windows Forms form. Nothing else is assumed to answer its messages.</summary>
     internal static bool IsClassicEditClass(string? className) =>
         string.Equals(className, "Edit", StringComparison.OrdinalIgnoreCase) ||
