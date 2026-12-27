@@ -126,6 +126,7 @@ public sealed class SerialSettingsWriter : IDisposable
                         Preferences = next.Preferences with
                         {
                             Polish = next.Preferences.Polish.Remembering(_current.Preferences.Polish),
+                            Meetings = next.Preferences.Meetings?.Remembering(_current.Preferences.EffectiveMeetings),
                         },
                     };
                     await _store.SaveAsync(next, cancellationToken).ConfigureAwait(false);

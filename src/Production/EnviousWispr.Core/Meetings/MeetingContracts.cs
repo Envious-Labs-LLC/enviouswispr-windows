@@ -403,6 +403,7 @@ public enum MeetingSummaryFailureReason
     Cancelled = 10,
     Failed = 11,
     NotesUnreadable = 12,
+    OllamaTooOld = 13,
 }
 
 public sealed record MeetingSummaryOutcome(

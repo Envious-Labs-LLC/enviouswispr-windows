@@ -1,0 +1,71 @@
+namespace EnviousWispr.Presentation;
+
+/// <summary>
+/// Which meetings are having a summary written, and what went wrong with each one's last try (#700).
+/// </summary>
+/// <remarks>
+/// KEPT PER MEETING, NOT PER PAGE. The page shows one meeting at a time, so anything held on it was lost on
+/// leaving: a failure said nothing, and one slow summary greyed the button on every other meeting. Used from
+/// the window's thread only.
+/// </remarks>
+public sealed class MeetingSummaryActivity
+{
+    private readonly Dictionary<Guid, CancellationTokenSource> _writing = [];
+    private readonly Dictionary<Guid, string> _failures = [];
+
+    public bool IsWriting(Guid meetingId) => _writing.ContainsKey(meetingId);
+
+    public string? FailureFor(Guid meetingId) => _failures.GetValueOrDefault(meetingId);
+
+    /// <summary>The token to write under, or null while this meeting's summary is already being written.</summary>
+    public CancellationToken? Begin(Guid meetingId)
+    {
+        if (_writing.ContainsKey(meetingId))
+        {
+            return null;
+        }
+
+        var cancellation = new CancellationTokenSource();
+        _writing[meetingId] = cancellation;
+        _failures.Remove(meetingId);
+        return cancellation.Token;
+    }
+
+    /// <summary>Records how a try ended. False when it was forgotten meanwhile, so nothing is said about it.</summary>
+    public bool Finish(Guid meetingId, string? failure, CancellationToken token)
+    {
+        if (!_writing.TryGetValue(meetingId, out var cancellation) || cancellation.Token != token)
+        {
+            return false;
+        }
+
+        _writing.Remove(meetingId);
+        cancellation.Dispose();
+        if (failure is not null)
+        {
+            _failures[meetingId] = failure;
+        }
+
+        return true;
+    }
+
+    /// <summary>The meeting was deleted: stop writing about it and drop what was to be said.</summary>
+    public void Forget(Guid meetingId)
+    {
+        _failures.Remove(meetingId);
+        if (_writing.Remove(meetingId, out var cancellation))
+        {
+            cancellation.Cancel();
+            cancellation.Dispose();
+        }
+    }
+
+    /// <summary>The app is closing.</summary>
+    public void CancelAll()
+    {
+        foreach (var meetingId in _writing.Keys.ToArray())
+        {
+            Forget(meetingId);
+        }
+    }
+}

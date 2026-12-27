@@ -209,6 +209,39 @@ public sealed partial class OllamaApiClient : IModelCatalog, IAsyncDisposable
         }
     }
 
+    /// <summary>The running Ollama's version, or null when it does not say one within the readiness deadline.</summary>
+    public async Task<Version?> ReadVersionAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_endpoint is null)
+        {
+            return null;
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(_readinessTimeout);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_endpoint, "api/version"));
+            using var response = await _httpClient.SendAsync(request, timeout.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(
+                await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false));
+            var text = document.RootElement.TryGetProperty("version", out var value) ? value.GetString() : null;
+            return Version.TryParse(text?.Split('-', '+')[0], out var version) ? version : null;
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException or IOException or JsonException or InvalidOperationException ||
+            (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            return null;
+        }
+    }
+
     public async Task<OllamaModelReadinessResult> ProbeModelAsync(
         string? modelId,
         CancellationToken cancellationToken = default)

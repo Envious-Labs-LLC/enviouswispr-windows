@@ -397,6 +397,10 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
         }
     }
 
+    // The window a summary is run with, and the first Ollama that can be told not to cut what overflows it (#700).
+    private const int WholePromptContextTokens = 8_192;
+    private static readonly Version OldestVersionForWholePrompts = new(0, 12, 6);
+
     public async Task<PromptCompletionResult> CompletePromptAsync(
         string systemPrompt,
         string userMessage,
@@ -422,6 +426,15 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
                         CanRetry: true));
             }
 
+            // A version that cannot be read is refused too: an older Ollama cuts a long meeting and says nothing.
+            if (await _apiClient.ReadVersionAsync(cancellationToken).ConfigureAwait(false) is not { } version ||
+                version < OldestVersionForWholePrompts)
+            {
+                return new PromptCompletionResult(
+                    PromptCompletionStatus.Unavailable,
+                    Error: new AppError(AppErrorCode.PolishServerOutdated, AppErrorStage.MeetingSummary, CanRetry: true));
+            }
+
             using var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCancellation.CancelAfter(_requestTimeout);
 
@@ -434,7 +447,8 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
                         systemPrompt,
                         userMessage,
                         readiness.Model,
-                        timeoutCancellation.Token).ConfigureAwait(false);
+                        timeoutCancellation.Token,
+                        wholePrompt: true).ConfigureAwait(false);
                     var trimmed = reply.Trim();
                     if (string.IsNullOrWhiteSpace(trimmed))
                     {
@@ -628,7 +642,8 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
         string systemPrompt,
         string userMessage,
         OllamaModelInfo model,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool wholePrompt = false)
     {
         if (_options.StillChosen?.Invoke() == false)
         {
@@ -642,6 +657,11 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
         // An East Asian character costs about a token of its own; a third of one cut the reply off (#665).
         var eastAsian = transcript.Count(character => character >= '\u2E80');
         var maximumOutputTokens = Math.Max(eastAsian + (transcript.Length - eastAsian) / 3 + 100, floor);
+        var options = new Dictionary<string, object>
+        {
+            ["num_predict"] = maximumOutputTokens,
+            ["temperature"] = 0,
+        };
         var body = new Dictionary<string, object?>
         {
             ["model"] = model.Id,
@@ -652,12 +672,16 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
             },
             ["stream"] = false,
             ["keep_alive"] = "60m",
-            ["options"] = new
-            {
-                num_predict = maximumOutputTokens,
-                temperature = 0,
-            },
+            ["options"] = options,
         };
+        if (wholePrompt)
+        {
+            // Ollama's own window is as small as 4,096 tokens, and it drops the middle of a longer prompt.
+            options["num_ctx"] = WholePromptContextTokens;
+            body["truncate"] = false;
+            body["shift"] = false;
+        }
+
         if (model.SupportsThinking == true)
         {
             body["think"] = "low";
@@ -668,6 +692,13 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
             .ConfigureAwait(false);
         if (response.StatusCode != HttpStatusCode.OK)
         {
+            if (wholePrompt &&
+                response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge &&
+                SaysTooLong(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)))
+            {
+                throw new OllamaPolishException(AppErrorCode.PolishInputTooLarge, canRetry: false);
+            }
+
             throw Classify(response.StatusCode);
         }
 
@@ -697,6 +728,12 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
 
         return content.GetString()!;
     }
+
+    // Ollama's words for a prompt longer than the window, one for each of its runners.
+    private static bool SaysTooLong(string answer) =>
+        answer.Contains("exceeds the context length", StringComparison.OrdinalIgnoreCase) ||
+        answer.Contains("longer than the context length", StringComparison.OrdinalIgnoreCase) ||
+        answer.Contains("exceeds the available context", StringComparison.OrdinalIgnoreCase);
 
     private static OllamaPolishException Classify(HttpStatusCode statusCode) =>
         (int)statusCode switch

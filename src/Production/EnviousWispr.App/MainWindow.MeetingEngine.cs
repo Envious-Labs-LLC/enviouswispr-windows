@@ -113,6 +113,25 @@ public sealed partial class MainWindow
         ApplyMeetingSummarySettingsCard(applyFields(basePrefs));
     }
 
+    // Settings saved before each service kept its own model may hold one that another service's choice left (#700).
+    private async Task DropAnotherServicesSummaryModelAsync(IMeetingUiHost host)
+    {
+        var saved = host.GetRuntimeSnapshot().Preferences;
+        // An OpenAI fine-tune ("ft:...") carries colons like a name from this PC does, and is still OpenAI's.
+        if (saved.HasRememberedSummaryModel || saved.SummaryProvider == PolishProvider.None ||
+            saved.SummaryModelId is not { } model || _session.Provider.CanBeModelOf(saved.SummaryProvider, model) ||
+            (saved.SummaryProvider == PolishProvider.OpenAI && model.StartsWith("ft:", StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        await host.SaveMeetingPreferencesAsync(p => p with { SummaryModelId = null }).ConfigureAwait(true);
+        if (!_shuttingDownProductWindows)
+        {
+            RefreshMeetingsPage();
+        }
+    }
+
     private static Func<MeetingPreferences, MeetingPreferences> CaptureSummaryFieldsFromView(
         MeetingsPageView view)
     {
@@ -420,6 +439,7 @@ public sealed partial class MainWindow
             view.MeetingGenerateSummaryButton.IsEnabled = false;
             view.MeetingSummaryReadinessPanel.Visibility = Visibility.Collapsed;
             view.MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
+            ShowMeetingSummaryProgress(view, writing: false);
             return;
         }
 
@@ -460,7 +480,9 @@ public sealed partial class MainWindow
 
         _activeDetailSummarySettingsTarget = card.SettingsTarget;
         view.MeetingGenerateSummaryButton.Content = card.ButtonText;
-        view.MeetingGenerateSummaryButton.IsEnabled = !_isGeneratingMeetingSummary && card.CanWriteSummary;
+        var writing = _meetingSummaries.IsWriting(detail.Record.Id);
+        ShowMeetingSummaryProgress(view, writing);
+        view.MeetingGenerateSummaryButton.IsEnabled = !writing && card.CanWriteSummary;
         view.MeetingSummaryReadinessPanel.Visibility = card.ShowReadinessExplanation
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -478,6 +500,17 @@ public sealed partial class MainWindow
         {
             view.MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
         }
+        else if (_meetingSummaries.FailureFor(detail.Record.Id) is { } failure)
+        {
+            view.MeetingSummaryStatusText.Text = failure;
+            view.MeetingSummaryStatusText.Visibility = Visibility.Visible;
+        }
+    }
+
+    private static void ShowMeetingSummaryProgress(MeetingDetailView view, bool writing)
+    {
+        view.MeetingSummaryProgress.IsActive = writing;
+        view.MeetingSummaryProgress.Visibility = writing ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ScrollMeetingSummarySectionIntoView()

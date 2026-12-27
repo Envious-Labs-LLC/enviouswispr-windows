@@ -23,7 +23,7 @@ public sealed partial class MainWindow
     private string? _activeDetailMixWavPath;
     private bool _isUpdatingMeetingControls;
     private bool _isUpdatingMeetingSlider;
-    private bool _isGeneratingMeetingSummary;
+    private readonly MeetingSummaryActivity _meetingSummaries = new();
 
     public IMeetingUiHost? MeetingHost
     {
@@ -54,6 +54,7 @@ public sealed partial class MainWindow
                 value.StateChanged += OnMeetingHostStateChanged;
                 value.MeetingUpdated += OnMeetingHostItemUpdated;
                 value.LiveWordsUpdated += OnMeetingHostLiveWordsUpdated;
+                _ = DropAnotherServicesSummaryModelAsync(value);
             }
 
             UpdateHistoryMeetingToolbarState();
@@ -438,6 +439,11 @@ public sealed partial class MainWindow
         var provider = MeetingSummaryEngineCatalog.ProviderForIndex(
             _meetingsPageView.MeetingSummaryProviderComboBox.SelectedIndex);
         UpdateSummaryEngineFieldVisibility(provider);
+        // Each service keeps its own model name; one is never handed another's (#700).
+        var saved = _meetingHost.GetRuntimeSnapshot().Preferences;
+        _meetingsPageView.MeetingSummaryModelBox.Text =
+            (provider == saved.SummaryProvider ? saved.SummaryModelId : saved.RememberedSummaryModel(provider))
+            ?? string.Empty;
         await SaveMeetingSummaryFieldsAsync().ConfigureAwait(true);
     }
 
@@ -773,6 +779,7 @@ public sealed partial class MainWindow
 
         _meetingNotesSaveTimer?.Stop();
         _meetingEdits?.Forget(id);
+        _meetingSummaries.Forget(id);
         if (_activeDetailMeetingId == id)
         {
             _activeDetailMeetingId = null;
@@ -794,7 +801,8 @@ public sealed partial class MainWindow
 
     internal async void MeetingGenerateSummaryButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_isGeneratingMeetingSummary || _meetingHost is null || _meetingDetailView is null || _activeDetailMeetingId is not { } id)
+        if (_meetingHost is null || _meetingDetailView is null || _activeDetailMeetingId is not { } id ||
+            _meetingSummaries.IsWriting(id))
         {
             return;
         }
@@ -808,39 +816,44 @@ public sealed partial class MainWindow
             return;
         }
 
-        _isGeneratingMeetingSummary = true;
+        if (_meetingSummaries.Begin(id) is not { } token)
+        {
+            return;
+        }
+
+        var service = _meetingHost.GetRuntimeSnapshot().Preferences.SummaryProvider;
         _meetingDetailView.MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
-        _meetingDetailView.MeetingSummaryProgress.IsActive = true;
-        _meetingDetailView.MeetingSummaryProgress.Visibility = Visibility.Visible;
         RefreshActiveMeetingDetailSummaryCard();
 
+        string? failure = null;
+        var stillWanted = false;
         try
         {
-            var outcome = await _meetingHost.GenerateSummaryAsync(id).ConfigureAwait(true);
-            if (_shuttingDownProductWindows || _meetingDetailView is null || _activeDetailMeetingId != id)
-            {
-                return;
-            }
-
-            if (!outcome.Succeeded)
-            {
-                _meetingDetailView.MeetingSummaryStatusText.Text = MeetingSummaryCopy.FailureMessage(outcome);
-                _meetingDetailView.MeetingSummaryStatusText.Visibility = Visibility.Visible;
-                Speak(_meetingDetailView.MeetingSummaryStatusText, MeetingSummaryCopy.FailureMessage(outcome));
-            }
-
-            await LoadMeetingDetailAsync(id).ConfigureAwait(true);
+            var outcome = await _meetingHost.GenerateSummaryAsync(id, token).ConfigureAwait(true);
+            failure = outcome.Succeeded ? null : MeetingSummaryCopy.FailureMessage(outcome, service);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Deleted or closing: there is nobody to tell.
         }
         finally
         {
-            _isGeneratingMeetingSummary = false;
-            if (_meetingDetailView is not null)
-            {
-                _meetingDetailView.MeetingSummaryProgress.IsActive = false;
-                _meetingDetailView.MeetingSummaryProgress.Visibility = Visibility.Collapsed;
-                RefreshActiveMeetingDetailSummaryCard();
-            }
+            stillWanted = _meetingSummaries.Finish(id, failure, token);
         }
+
+        // A failure for a meeting that is not on screen is shown when the person comes back to it.
+        if (!stillWanted || _shuttingDownProductWindows || _meetingDetailView is null || _activeDetailMeetingId != id)
+        {
+            return;
+        }
+
+        RefreshActiveMeetingDetailSummaryCard();
+        if (failure is not null)
+        {
+            Speak(_meetingDetailView.MeetingSummaryStatusText, failure);
+        }
+
+        await LoadMeetingDetailAsync(id).ConfigureAwait(true);
     }
 
     internal async void MeetingCompareKeepNewButton_Click(object sender, RoutedEventArgs e)
@@ -874,6 +887,7 @@ public sealed partial class MainWindow
     private void ShutdownMeetingsUi()
     {
         StopMeetingElapsedTimer();
+        _meetingSummaries.CancelAll();
         _meetingNotesSaveTimer?.Stop();
         _meetingNotesSaveTimer = null;
         if (_meetingHost is not null)
