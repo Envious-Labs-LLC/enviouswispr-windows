@@ -476,7 +476,8 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         }
     }
 
-    // What LoadCore does before it reads, then only as much of the reading as the answer needs.
+    // What LoadCore does before it reads, then only as much of the reading as the answer needs. The keep-time pass
+    // runs only when the watermark says something is due, as for a page: it counts all of History.
     private DictationHistoryEntry? FindCore(
         int retentionDays,
         DateTimeOffset now,
@@ -492,7 +493,7 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         try
         {
             RecoverStagedDeletesIfNeeded(connection);
-            var pruned = EnsurePrunedAndRefreshWatermark(connection, retentionDays, now, forcePruneCheck: true);
+            var pruned = EnsurePrunedAndRefreshWatermark(connection, retentionDays, now);
             var found = FindEntryCore(connection, id, wanted);
             DrainPrunedCompanions(pruned);
             return found;

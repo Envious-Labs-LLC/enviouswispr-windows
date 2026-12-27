@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Services.History;
+using Microsoft.Data.Sqlite;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -336,6 +338,48 @@ public sealed class SqliteHistoryStoreTests
         {
             CultureInfo.CurrentCulture = before;
         }
+    }
+
+    // The speed comes from this choice and the results are the same either way, so it is read off SQLite's plan for
+    // the statement the store really ran.
+    [Fact]
+    public async Task AWordInManyEntriesIsNotLookedUpOneEntryAtATime()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            using var store = new SqliteHistoryStore(Path.Combine(directory, "history.db"));
+            for (var i = 0; i < 20; i++)
+            {
+                var text = i == 0 ? "A quetzal in the report" : $"Report {i}";
+                Assert.True((await store.AddAsync(DictationHistoryEntry.Create(Now, text, "parakeet", false, true), 0, Now)).Succeeded);
+            }
+
+            var connection = (SqliteConnection)typeof(SqliteHistoryStore)
+                .GetField("_connection", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(store)!;
+            var statements = new List<string>();
+            SQLitePCL.raw.sqlite3_trace(connection.Handle!, (SQLitePCL.strdelegate_trace)((_, sql) => statements.Add(sql)), null);
+
+            async Task<string> PlanAsync(string word)
+            {
+                statements.Clear();
+                _ = await store.QueryPageAsync(new HistoryPageQuery(0, Now, 5, word));
+                var search = statements.Single(sql => sql.StartsWith("SELECT e.created_at_utc_ticks", StringComparison.Ordinal));
+                using var explain = connection.CreateCommand();
+                explain.CommandText = "EXPLAIN QUERY PLAN " + search;
+                using var reader = explain.ExecuteReader();
+                var plan = new List<string>();
+                while (reader.Read())
+                {
+                    plan.Add(reader.GetString(3));
+                }
+
+                return string.Join('\n', plan);
+            }
+
+            Assert.Contains("(id=?)", await PlanAsync("quetzal"), StringComparison.Ordinal);
+            Assert.DoesNotContain("(id=?)", await PlanAsync("report"), StringComparison.Ordinal);
+        });
     }
 
     // Paste and Copy Last read one entry now, not all of History: it must be the one the whole list would give.
