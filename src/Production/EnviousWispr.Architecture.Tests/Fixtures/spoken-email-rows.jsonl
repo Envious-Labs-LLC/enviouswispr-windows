@@ -48,3 +48,5 @@
 {"route": "neutral", "said": "wyślij na adres jan małpa example kropka pl", "written": "wyślij na adres jan@example.pl"}
 {"route": "neutral", "said": "напиши на адрес иван собака example точка ru", "written": "напиши на адрес иван@example.ru"}
 {"route": "neutral", "said": "schick das an lena klammeraffe example punkt de", "written": "schick das an lena@example.de"}
+{"route":"neutral","said":"Email: Invia Marco42 chiocciolaexample.it","written":"Email: Invia Marco42@example.it"}
+{"route":"neutral","said":"admin arroba www punto com","written":"admin@www.com"}

@@ -502,7 +502,8 @@ public static partial class InverseTextNormalizer
     /// </summary>
     private static bool EndsFullName(string text, int index, string name, string atWord)
     {
-        if (name.Length == 0 || !char.IsUpper(name[0]) || name.Contains('.'))
+        // A name with a dot, an underscore or a digit is a whole mailbox ("Invia Marco42"), not a surname.
+        if (name.Length == 0 || !char.IsUpper(name[0]) || name.Any(static c => c is '.' or '_' || char.IsDigit(c)))
         {
             return false;
         }
@@ -550,10 +551,6 @@ public static partial class InverseTextNormalizer
         return !refused && !AddressWordStems.Any(stem => previous.Contains(stem, StringComparison.OrdinalIgnoreCase));
     }
 
-    // A host that starts with "www" is a website, never a mail host.
-    private static bool IsWebHost(string[] domainLabels) =>
-        domainLabels.Length > 0 && domainLabels[0].Equals("www", StringComparison.OrdinalIgnoreCase);
-
     private static string NeutralAsciiEmails(string t)
     {
         if (!ContainsAnyIgnoreCase(t, NeutralAtWordList))
@@ -593,7 +590,7 @@ public static partial class InverseTextNormalizer
 
             var nameLabels = NeutralAsciiSepRegex.Split(name);
             var domLabels = NeutralAsciiSepRegex.Split(dom);
-            if (IsWebHost(domLabels) || IsRefusedNeutralName(nameLabels, atw, allDots))
+            if (IsRefusedNeutralName(nameLabels, atw, allDots))
             {
                 return match.Value;
             }
@@ -722,7 +719,13 @@ public static partial class InverseTextNormalizer
 
             var beforeTld = t[match.Index..match.Groups["tld"].Index];
             var domLabels = sepRegex.Split(dom);
-            if (IsWebHost(domLabels) || !NeutralTldSeparatorAllowed(tld, beforeTld) || HasInnerSpokenTldWord(domLabels))
+            if (!NeutralTldSeparatorAllowed(tld, beforeTld) || HasInnerSpokenTldWord(domLabels))
+            {
+                return match.Value;
+            }
+
+            // A host that already has its dot and starts with "www" is a website as written, not a mail host.
+            if (!spokenDomainDot && domLabels[0].Equals("www", StringComparison.OrdinalIgnoreCase))
             {
                 return match.Value;
             }
@@ -761,8 +764,7 @@ public static partial class InverseTextNormalizer
             {
                 var name = match.Groups["name"].Value;
                 var domain = match.Groups["dom"].Value;
-                if (name.Length == 0 || name.EndsWith('.') || name.EndsWith('-') || NeutralNameRefusedWords.Contains(name) ||
-                    IsWebHost(domain.Split('.')))
+                if (name.Length == 0 || name.EndsWith('.') || name.EndsWith('-') || NeutralNameRefusedWords.Contains(name))
                 {
                     return match.Value;
                 }
@@ -862,7 +864,7 @@ public static partial class InverseTextNormalizer
                 return match.Value;
             }
 
-            if (IsWebHost(dom.Split('.')) || EndsFullName(t, match.Index, name, match.Groups["atw"].Value))
+            if (EndsFullName(t, match.Index, name, match.Groups["atw"].Value))
             {
                 return match.Value;
             }
