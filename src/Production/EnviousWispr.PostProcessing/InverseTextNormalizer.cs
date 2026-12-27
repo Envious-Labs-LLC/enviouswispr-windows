@@ -1370,7 +1370,7 @@ public static partial class InverseTextNormalizer
             result = Replace(
                 result,
                 @"(?<![ \t])[ \t]*(?:\bnew (?<kind>paragraph|line)\b" +
-                    @"(?:[ \t]*(?:[.,]+|[;:!?]+(?=[ \t]*new (?:line|paragraph)\b))(?![\p{L}\p{N}]))?[ \t]*)+",
+                    @"(?:[ \t]*(?:[.,;:!?]+(?=[ \t]*new (?:line|paragraph)\b)|[.,]+)(?![\p{L}\p{N}]))?[ \t]*)+",
                 match => string.Concat(match.Groups["kind"].Captures.Select(
                     kind => kind.Value.Equals("line", StringComparison.OrdinalIgnoreCase) ? "\n" : "\n\n")));
             var replacements = new List<(string Pattern, string Value)>(7)

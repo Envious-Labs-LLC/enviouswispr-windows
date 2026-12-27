@@ -57,6 +57,7 @@ public sealed class RecognizerMarksTests
     [InlineData("step 5 new line. new line. .5 kilos", "step 5\n\n.5 kilos")]
     [InlineData("room 5 new line -3 degrees", "room 5\n-3 degrees")]
     [InlineData("thanks new line; new line. See you", "thanks\n\nSee you")]
+    [InlineData("thanks new line,? new line. See you", "thanks\n\nSee you")]
     public void BreaksSaidInARowAreWrittenInTheNumberSaid(string said, string written) =>
         Assert.Equal(written, InverseTextNormalizer.Normalize(said, spokenPunctuation: true));
 
