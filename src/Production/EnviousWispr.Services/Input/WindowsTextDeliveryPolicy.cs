@@ -293,29 +293,61 @@ internal static partial class WindowsTextDeliveryPolicy
     /// <summary>
     /// The ends of a take where a line break may be written into the focused box (#770). Not where it would run a
     /// command: a terminal, one inside another program's window (known by its box), or a program that shows no sign
-    /// of its terminal. Not in a spreadsheet, where it moves cells. Not in a classic edit box, which shows no lone
-    /// break (and a one-line one can drop the take), nor in a one-line rich box. A WPF or WinUI text box does not
-    /// say whether it takes lines: a one-line one drops the whole take for a break at the start, and only that one.
+    /// of its terminal. Not in a spreadsheet, where it moves cells. Not in a classic or rich edit box that holds one
+    /// line or whose style was not read. A WPF or WinUI text box does not say whether it takes lines: a one-line one
+    /// drops the whole take for a break at the start, and only that one.
     /// </summary>
     internal static TextEdges KeptEdgeBreaks(
         TextTargetKind targetKind,
         string? processName,
         WindowsTextTargetAdapter.FocusedElementFacts focus,
-        bool? multilineBox)
+        bool? multilineBox,
+        string? systemClassName = null)
     {
         ArgumentNullException.ThrowIfNull(focus);
-        if (targetKind is TextTargetKind.Terminal or TextTargetKind.Game ||
+        if (IsTerminal(targetKind, focus) ||
             WindowsPastePolicy.TakesNoEdgeBreak(processName) ||
-            focus.ClassName.Contains("xterm-helper-textarea", StringComparison.Ordinal) ||
-            string.Equals(focus.Name, "Terminal input", StringComparison.Ordinal) ||
-            IsClassicEditClass(focus.ClassName) ||
-            focus.ClassName.Contains("RichEdit", StringComparison.OrdinalIgnoreCase) && multilineBox != true)
+            (IsClassicEditClass(focus.ClassName) || IsClassicEditClass(systemClassName) || IsRichEditClass(focus.ClassName)) &&
+            multilineBox != true)
         {
             return TextEdges.None;
         }
 
         return focus.IsControlEdit && focus.FrameworkId is "WPF" or "XAML" ? TextEdges.End : TextEdges.Both;
     }
+
+    /// <summary>
+    /// How the focused box takes a line break (#786). Only a box whose own style was read is told apart: a classic edit
+    /// box of several lines shows a break only as carriage return plus line feed, and a classic or rich one of one line
+    /// can lose the words after it. Every other box, and a terminal or a game, gets the take as it is.
+    /// </summary>
+    internal static LineBreakForm BreakForm(
+        TextTargetKind targetKind,
+        WindowsTextTargetAdapter.FocusedElementFacts focus,
+        bool? multilineBox,
+        string? systemClassName)
+    {
+        ArgumentNullException.ThrowIfNull(focus);
+        var classic = IsClassicEditClass(systemClassName);
+        if (IsTerminal(targetKind, focus) || multilineBox is not { } severalLines ||
+            !classic && !IsRichEditClass(focus.ClassName))
+        {
+            return LineBreakForm.AsWritten;
+        }
+
+        return !severalLines ? LineBreakForm.Space
+            : classic ? LineBreakForm.CarriageReturnLineFeed
+            : LineBreakForm.AsWritten;
+    }
+
+    /// <summary>A terminal or a game, a terminal inside another program's window included (known by its box).</summary>
+    private static bool IsTerminal(TextTargetKind targetKind, WindowsTextTargetAdapter.FocusedElementFacts focus) =>
+        targetKind is TextTargetKind.Terminal or TextTargetKind.Game ||
+        focus.ClassName.Contains("xterm-helper-textarea", StringComparison.Ordinal) ||
+        string.Equals(focus.Name, "Terminal input", StringComparison.Ordinal);
+
+    private static bool IsRichEditClass(string className) =>
+        className.Contains("RichEdit", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// For a box with no text pattern. One that was asked for its value, gave none and is no edit box shows us no
@@ -341,12 +373,15 @@ internal static partial class WindowsTextDeliveryPolicy
         string.Equals(className, "Edit", StringComparison.OrdinalIgnoreCase) ||
         (className?.StartsWith("WindowsForms10.Edit.", StringComparison.OrdinalIgnoreCase) ?? false);
 
+    // NEVER A RICH BOX (#792): its value ends with its own paragraph mark, so "value + take" starts the take on a new
+    // line, a one-line box gets nothing, and the read back never matches. It takes the paste route.
     internal static bool CanUseDirectValueWrite(
         CaretContext context,
         TextCommitRequest request,
         WindowsPasteRule rule) =>
         !rule.SkipDirectValueWrite &&
         context.TargetKind == TextTargetKind.StandardEdit &&
+        !IsRichEditClass(context.ElementClassName ?? string.Empty) &&
         context.SupportsDirectValueWrite &&
         context.DirectValueWriteAtEnd &&
         context.Selection.Length == 0 &&

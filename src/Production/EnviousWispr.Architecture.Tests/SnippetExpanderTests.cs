@@ -32,6 +32,21 @@ public sealed class SnippetExpanderTests
         return new SnippetExpander(() => values[Math.Min(index++, values.Length - 1)]);
     }
 
+    /// <summary>
+    /// The app's editor saves a break as a lone CR; it goes on as a line feed. A saved CR+LF and the copied text a
+    /// fill-in brings are left as they are (#786).
+    /// </summary>
+    [Fact]
+    public void ASavedBreakFromTheEditorGoesOnAsALineFeed()
+    {
+        var outcome = Fixed("EWSNIPAAAA").Expand(
+            "backslash sign off",
+            Vocabulary(("sign off", "Kind regards,\rSam\r\nLab\r\r{{clipboard}}")),
+            FillIns(clipboard: "a\rb"));
+
+        Assert.Equal("Kind regards,\nSam\r\nLab\n\na\rb", outcome.Records.Single().Expansion);
+    }
+
     // The keyword rule.
 
     [Fact]

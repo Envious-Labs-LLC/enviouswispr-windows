@@ -267,13 +267,19 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                 repair.CandidateDeletesDictatedText);
         }
 
+        // THE BOX'S OWN FORM OF A BREAK is written, and it is what correction learning then watches (#786).
+        // The clipboard copy of a refused take keeps the breaks as they were said.
+        var insertion = repair.Insertion with
+        {
+            Text = LineBreakForms.Apply(repair.Insertion.Text, capture.Context?.LineBreaks ?? LineBreakForm.AsWritten),
+        };
         var targetKind = capture.Context?.TargetKind ?? TextTargetKind.Unknown;
         TextCommitResult commit;
         try
         {
             commit = await _targetAdapter.CommitAsync(
                 new TextCommitRequest(
-                    repair.Insertion,
+                    insertion,
                     repair.Fallback,
                     request.Target,
                     capture.Status == TargetContextStatus.Available ? capture.Context : null,
@@ -318,7 +324,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
             ClipboardUncertain: commit.ClipboardUncertain,
             ArrivalStatus: commit.ArrivalStatus,
             ArrivalElapsedMilliseconds: commit.ArrivalElapsedMilliseconds,
-            DeliveredText: commit.Delivered ? repair.Insertion.Text : null,
+            DeliveredText: commit.Delivered ? insertion.Text : null,
             LowercasedFirst: repair.LowercasedFirst,
             CaseDecision: repair.CaseDecision,
             CandidateDeletesDictatedText: repair.CandidateDeletesDictatedText,

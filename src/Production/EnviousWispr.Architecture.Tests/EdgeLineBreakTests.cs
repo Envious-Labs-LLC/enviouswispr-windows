@@ -75,13 +75,15 @@ public sealed class EdgeLineBreakTests
     [InlineData(TextTargetKind.Unknown, "idea64", "", "", "Win32", null, TextEdges.None)]
     [InlineData(TextTargetKind.Unknown, "devenv", "", "", "WPF", null, TextEdges.None)]
     [InlineData(TextTargetKind.Office, "EXCEL.EXE", "", "", "Win32", null, TextEdges.None)]
-    [InlineData(TextTargetKind.StandardEdit, "app", "Edit", "", "Win32", true, TextEdges.None)]
+    [InlineData(TextTargetKind.StandardEdit, "app", "Edit", "", "Win32", false, TextEdges.None)]
+    [InlineData(TextTargetKind.StandardEdit, "app", "Edit", "", "Win32", null, TextEdges.None)]
     [InlineData(TextTargetKind.Office, "outlook", "RichEdit20WPT", "Subject", "Win32", false, TextEdges.None)]
     [InlineData(TextTargetKind.Unknown, "app", "RICHEDIT50W", "", "Win32", null, TextEdges.None)]
     // A box that does not say whether it takes lines: only the break at the start can lose the take.
     [InlineData(TextTargetKind.StandardEdit, "app", "TextBox", "", "WPF", null, TextEdges.End)]
     [InlineData(TextTargetKind.StandardEdit, "app", "TextBox", "", "XAML", null, TextEdges.End)]
-    // Several lines: a rich box, Notepad's, a web box, a chat, Word.
+    // Several lines: a classic box, a rich box, Notepad's, a web box, a chat, Word.
+    [InlineData(TextTargetKind.StandardEdit, "app", "Edit", "", "Win32", true, TextEdges.Both)]
     [InlineData(TextTargetKind.Unknown, "app", "RICHEDIT50W", "", "Win32", true, TextEdges.Both)]
     [InlineData(TextTargetKind.Unknown, "notepad", "RichEditD2DPT", "", "Win32", true, TextEdges.Both)]
     [InlineData(TextTargetKind.Browser, "chrome", "", "", "Chrome", null, TextEdges.Both)]
@@ -101,4 +103,40 @@ public sealed class EdgeLineBreakTests
 
         Assert.Equal(kept, WindowsTextDeliveryPolicy.KeptEdgeBreaks(kind, process, focus, multiline));
     }
+
+    [Theory]
+    // A classic box by the system class it is built on, whatever a toolkit names it (#786).
+    [InlineData(TextTargetKind.StandardEdit, "Edit", "Edit", true, LineBreakForm.CarriageReturnLineFeed)]
+    [InlineData(TextTargetKind.Unknown, "TMemo", "Edit", true, LineBreakForm.CarriageReturnLineFeed)]
+    [InlineData(TextTargetKind.Unknown, "TEdit", "Edit", false, LineBreakForm.Space)]
+    [InlineData(TextTargetKind.Unknown, "RICHEDIT50W", "RICHEDIT50W", false, LineBreakForm.Space)]
+    [InlineData(TextTargetKind.Unknown, "RICHEDIT50W", "RICHEDIT50W", true, LineBreakForm.AsWritten)]
+    // A style that was not read is never taken for one line, or for several.
+    [InlineData(TextTargetKind.StandardEdit, "Edit", "Edit", null, LineBreakForm.AsWritten)]
+    [InlineData(TextTargetKind.Unknown, "RICHEDIT50W", "RICHEDIT50W", null, LineBreakForm.AsWritten)]
+    // No edit window at all, and a terminal whatever its box.
+    [InlineData(TextTargetKind.StandardEdit, "TextBox", null, true, LineBreakForm.AsWritten)]
+    [InlineData(TextTargetKind.Browser, "", "Chrome_RenderWidgetHostHWND", false, LineBreakForm.AsWritten)]
+    [InlineData(TextTargetKind.Terminal, "Edit", "Edit", false, LineBreakForm.AsWritten)]
+    [InlineData(TextTargetKind.Game, "Edit", "Edit", true, LineBreakForm.AsWritten)]
+    [InlineData(TextTargetKind.Unknown, "xterm-helper-textarea", "Edit", true, LineBreakForm.AsWritten)]
+    internal void ABoxIsToldHowItTakesABreak(
+        TextTargetKind kind, string boxClass, string? systemClass, bool? multiline, LineBreakForm form)
+    {
+        var focus = new WindowsTextTargetAdapter.FocusedElementFacts(
+            1, "box", true, false, true, true, IsControlEdit: true, boxClass);
+
+        Assert.Equal(form, WindowsTextDeliveryPolicy.BreakForm(kind, focus, multiline, systemClass));
+    }
+
+    [Theory]
+    // Carriage return and line feed for every kind of break, never two for one.
+    [InlineData(LineBreakForm.CarriageReturnLineFeed, "a\nb\rc\r\nd\n\ne", "a\r\nb\r\nc\r\nd\r\n\r\ne")]
+    // One line: one space for a run of breaks, none before a mark that closes, one before a word that opens with a dot.
+    [InlineData(LineBreakForm.Space, "one \n\n two ", "one two ")]
+    [InlineData(LineBreakForm.Space, "one,\r\ntwo\n.", "one, two.")]
+    [InlineData(LineBreakForm.Space, "see\n.env now", "see .env now")]
+    [InlineData(LineBreakForm.AsWritten, "one\rtwo\n", "one\rtwo\n")]
+    public void TheBreaksAreWrittenInTheFormAsked(LineBreakForm form, string take, string written) =>
+        Assert.Equal(written, LineBreakForms.Apply(take, form));
 }

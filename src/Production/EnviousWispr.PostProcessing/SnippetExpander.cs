@@ -129,7 +129,10 @@ public sealed class SnippetExpander
 
             // THE FILL-INS BECOME TEXT HERE, ONCE, and everything downstream carries the result: the
             // ending decision reads the DELIVERED text, and the record holds it verbatim.
-            var resolved = SnippetPlaceholders.Resolve(match.Snippet.Body, values);
+            // THE APP'S OWN FIELD SAVES A BREAK AS A LONE CARRIAGE RETURN, which classic boxes do not show and every
+            // later step would have to know: it goes on as a line feed. Only the saved text: what a fill-in brings
+            // (the last copy) is left as it was (#786).
+            var resolved = SnippetPlaceholders.Resolve(WithLineFeeds(match.Snippet.Body), values);
             used.UnionWith(SnippetPlaceholders.Used(match.Snippet.Body));
             var (restored, suppressed) = TrailingToRestore(
                 lastToken,
@@ -152,6 +155,9 @@ public sealed class SnippetExpander
 
         return new SnippetExpansionOutcome(output.ToString(), records, used);
     }
+
+    private static string WithLineFeeds(string saved) =>
+        string.Join("\r\n", saved.Split("\r\n").Select(part => part.Replace('\r', '\n')));
 
     /// <summary>The trailing punctuation to re-attach after the expansion, and whether the snippet owns its ending.</summary>
     /// <remarks>

@@ -476,6 +476,10 @@ public sealed class WindowsPasteResilienceAndPolicyTests
             DirectValueWriteAtEnd: true);
         var standardRequest = new TextCommitRequest(text, text, standardTarget, standardContext, TextTargetKind.StandardEdit, options);
         Assert.True(WindowsTextTargetAdapter.CanUseDirectValueWrite(standardContext, standardRequest, standardRule));
+        Assert.True(WindowsTextTargetAdapter.CanUseDirectValueWrite(
+            standardContext with { ElementClassName = "Edit" }, standardRequest, standardRule));
+        Assert.False(WindowsTextTargetAdapter.CanUseDirectValueWrite(
+            standardContext with { ElementClassName = "WindowsForms10.RICHEDIT50W.app.0.1" }, standardRequest, standardRule));
 
         var antigravityRule = WindowsPastePolicy.Resolve("Antigravity", "Chrome_WidgetWin_1", "Chrome_RenderWidgetHostHWND", isControlEdit: true);
         var antigravityContext = standardContext with { Target = standardTarget with { ProcessName = "Antigravity" } };
