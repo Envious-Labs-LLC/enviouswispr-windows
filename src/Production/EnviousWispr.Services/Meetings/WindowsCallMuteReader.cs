@@ -39,6 +39,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private readonly TimeProvider _timeProvider;
     private readonly Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>> _visibleWindows;
     private readonly Func<IntPtr, bool, CallSelfMuteState>? _inspectWindow;
+    private readonly TimeSpan _readBudget;
     private int _staReadInFlight;
 
     public WindowsCallMuteReader(
@@ -54,13 +55,15 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         ICaptureSessionMuteProbe? captureMuteProbe,
         TimeProvider? timeProvider,
         Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>>? visibleWindows,
-        Func<IntPtr, bool, CallSelfMuteState>? inspectWindow)
+        Func<IntPtr, bool, CallSelfMuteState>? inspectWindow,
+        TimeSpan? readBudget = null)
     {
         _captureSource = captureSource ?? throw new ArgumentNullException(nameof(captureSource));
         _captureMuteProbe = captureMuteProbe;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _visibleWindows = visibleWindows ?? WindowsVisibleWindowSource.EnumerateNativeVisibleWindows;
         _inspectWindow = inspectWindow;
+        _readBudget = readBudget ?? LiveReadBudget;
     }
 
     public async Task<CallSelfMuteReading> ReadSelfMuteAsync(
@@ -373,7 +376,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
 
         var tcs = new TaskCompletionSource<CallSelfMuteState>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        budgetCts.CancelAfter(LiveReadBudget);
+        budgetCts.CancelAfter(_readBudget);
         var budgetToken = budgetCts.Token;
 
         var thread = new Thread(() =>
@@ -414,7 +417,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
 
         try
         {
-            return await tcs.Task.WaitAsync(LiveReadBudget + TimeSpan.FromMilliseconds(40), cancellationToken)
+            return await tcs.Task.WaitAsync(_readBudget + TimeSpan.FromMilliseconds(40), cancellationToken)
                 .ConfigureAwait(false);
         }
         catch
@@ -435,7 +438,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
 
         var observed = CallSelfMuteState.Unknown;
         var deadlineTicks = Stopwatch.GetTimestamp() +
-            (long)(LiveReadBudget.TotalSeconds * Stopwatch.Frequency);
+            (long)(_readBudget.TotalSeconds * Stopwatch.Frequency);
 
         foreach (var hwnd in candidates)
         {
