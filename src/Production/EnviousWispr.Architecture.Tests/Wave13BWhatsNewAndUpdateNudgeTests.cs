@@ -42,7 +42,6 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
         "EG-1",
         "Spoken Punctuation",
         "Single drop",
-        "File Explorer",
         "Cleaned",
         "Original",
         "SRT",

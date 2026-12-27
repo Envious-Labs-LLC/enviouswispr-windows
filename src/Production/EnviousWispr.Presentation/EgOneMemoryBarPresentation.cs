@@ -49,7 +49,8 @@ public static class EgOneMemoryBarPresentation
         ulong? systemUsedBytes,
         EgOneServerActivity activity,
         bool isLightest,
-        CultureInfo? culture = null) =>
+        CultureInfo? culture = null,
+        string? loadedModelId = null) =>
         Describe(
             EgOneMemoryFacts.PeakMemoryBytes(modelId),
             modelTitle,
@@ -57,7 +58,8 @@ public static class EgOneMemoryBarPresentation
             systemUsedBytes,
             activity,
             isLightest,
-            culture);
+            culture,
+            loadedModelId is null ? 0L : EgOneMemoryFacts.PeakMemoryBytes(loadedModelId));
 
     public static EgOneMemoryPresentation Describe(
         long peakMemoryBytes,
@@ -66,7 +68,8 @@ public static class EgOneMemoryBarPresentation
         ulong? systemUsedBytes,
         EgOneServerActivity activity,
         bool isLightest,
-        CultureInfo? culture = null)
+        CultureInfo? culture = null,
+        long replacedPeakBytes = 0)
     {
         var effectiveCulture = culture ?? CultureInfo.InvariantCulture;
         var safeTotal = totalPhysicalBytes ?? 0UL;
@@ -75,7 +78,13 @@ public static class EgOneMemoryBarPresentation
             ? Math.Min(rawUsed, safeTotal)
             : null;
 
-        var usedFraction = clampedUsed is { } used && safeTotal > 0
+        // One size is loaded at a time, so picking another unloads it first: a size that is not running is
+        // counted without the loaded one (#756).
+        ulong? usedBeside = clampedUsed is { } now && activity == EgOneServerActivity.Inactive
+            ? now - Math.Min(now, (ulong)Math.Max(0L, replacedPeakBytes))
+            : clampedUsed;
+
+        var usedFraction = usedBeside is { } used && safeTotal > 0
             ? ShareOf(used, safeTotal)
             : 0d;
 
@@ -94,7 +103,7 @@ public static class EgOneMemoryBarPresentation
                 : 0d;
 
         int? projectedPercent = null;
-        if (clampedUsed is { } liveUsed && safeTotal > 0)
+        if (usedBeside is { } liveUsed && safeTotal > 0)
         {
             UInt128 projectedBytes = activity == EgOneServerActivity.Inactive
                 ? (UInt128)liveUsed + safePeak
@@ -102,7 +111,7 @@ public static class EgOneMemoryBarPresentation
             projectedPercent = (int)Math.Round((double)projectedBytes / safeTotal * 100d, MidpointRounding.AwayFromZero);
         }
 
-        var warning = ComputeWarning(safePeak, safeTotal, clampedUsed, activity);
+        var warning = ComputeWarning(safePeak, safeTotal, usedBeside, activity);
         var needText = FormatGiB(safePeak, effectiveCulture);
         var totalWholeGb = safeTotal > 0
             ? Math.Max(1, (int)Math.Round(safeTotal / (double)EgOneMemoryFacts.BytesPerGiB, MidpointRounding.AwayFromZero))

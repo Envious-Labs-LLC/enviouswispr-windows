@@ -113,7 +113,7 @@ public sealed partial class MainWindow
     // and the second instance would otherwise be a defect nobody wrote.
     private readonly SelectableChoiceOption[] PolishProviderChoices =
     [
-        new("None", "Leaves the deterministic transcript unchanged."),
+        new("None", "Basic cleanup only."),
         new("EG-1", "Polishes on this PC with our own Envious Grammar model.", "Recommended"),
         new("Ollama", "Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers."),
         new("OpenAI", "Sends transcript text directly to your OpenAI account."),
@@ -745,6 +745,7 @@ public sealed partial class MainWindow
         var recommendation = WindowsSetupRecommender.Recommend(BuildSetupHardwareSnapshot());
         var recommendedModelId = EnginePolishPresentation.NormalizeEgOneModelId(recommendation.Polish.PrimaryModelId);
         var serverActivities = GetEgOneServerActivities?.Invoke();
+        var loadedModelId = serverActivities?.FirstOrDefault(pair => pair.Value == EgOneServerActivity.Ready).Key;
 
         var rawModelId = _selectedEgOneModelId;
         if (string.IsNullOrWhiteSpace(rawModelId) &&
@@ -859,7 +860,8 @@ public sealed partial class MainWindow
                 _egOneServerExecutableExists,
                 totalPhysicalBytes,
                 liveReading?.UsedBytes,
-                activity);
+                activity,
+                loadedModelId: loadedModelId);
             // A lost line is said on the card, as the speech rows say it.
             if (state is { DeliveryStage: SpeechModelDelivery.Downloading, StatusDetail: ModelDownloadWords.ConnectionLost })
             {

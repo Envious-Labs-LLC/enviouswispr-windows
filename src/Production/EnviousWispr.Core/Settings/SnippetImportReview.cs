@@ -248,6 +248,12 @@ public static class SnippetImportCopy
 
     public const string NothingApproved = "You skipped everything, so nothing was changed.";
 
+    public const string AlreadyHaveAll = "You already have a snippet for each of these triggers, so nothing was changed.";
+
+    /// <summary>Why a review added nothing: the person skipped what could be added, or no row could be (#756).</summary>
+    public static string NothingAdded(IReadOnlyList<SnippetImportReviewRow> rows) =>
+        rows.Any(row => row.IsAddable) ? NothingApproved : AlreadyHaveAll;
+
     public static string ConfirmTitle(int approved) => approved switch
     {
         0 => "Add nothing",

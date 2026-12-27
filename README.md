@@ -59,7 +59,7 @@ EnviousWispr brings fast, private voice-to-text natively to Windows 11 (.NET 10 
 - **EnviousMeet (in development):** Dual-track call and microphone capture without bots joining your call, automatic call detection across desktop apps and 22 browser calling sites, **Follow call mute** for Zoom, Microsoft Teams, and Google Meet, Live Words, and structured local or cloud AI summaries.
 - **Self-Learning Dictionary & Snippets:** Learn corrections and look-alike spellings from your edits, configure Hard Swap vs. Self-Learning rules, import/export custom vocabulary, and trigger spoken shortcuts.
 - **Live Preview:** See preliminary text in the overlay while you speak. Live Preview supports Parakeet and multilingual Whisper, and stays separate from the final transcript.
-- **Transcribe a File & Subtitles:** Drop an audio or video file (or launch from File Explorer), switch between Cleaned and Original transcripts, and export SRT or WebVTT subtitles.
+- **Transcribe a File & Subtitles:** Drop or choose an audio or video file, switch between Cleaned and Original transcripts, and export SRT or WebVTT subtitles.
 - **Searchable History & Re-transcription:** Browse past dictations and meetings with audio playback, edit history, export, and undoable re-transcription using a different speech model.
 - **Ranked Settings Search (`Ctrl+F`):** Jump straight to any setting across pages and tabs using everyday terms.
 - **Onboarding, Tray & Diagnostics:** Guided first-run setup with model recommendations, system tray controls, privacy-safe local diagnostics, accessibility support, and localization foundations.

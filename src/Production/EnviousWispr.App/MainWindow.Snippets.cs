@@ -597,7 +597,7 @@ public sealed partial class MainWindow
                     ShowMessage("Import complete", SnippetImportCopy.Completed(outcome.Added), InfoBarSeverity.Success);
                     return;
                 case SnippetImportCommitKind.NothingApproved:
-                    ShowMessage("Nothing added", SnippetImportCopy.NothingApproved, InfoBarSeverity.Informational);
+                    ShowMessage("Nothing added", SnippetImportCopy.NothingAdded(rows), InfoBarSeverity.Informational);
                     return;
                 case SnippetImportCommitKind.Stale:
                     baseline = outcome.Current;

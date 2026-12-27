@@ -163,6 +163,8 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("mute spotify while recording", "Other audio during dictation", "settings-dictation", "microphone", "OtherAudioRow");
         Assert.Equal("dictation.mic.other-audio", SettingsSearchCatalog.Search("mute spotify while recording")[0].Entry.Id);
         AssertTopHit("chatgpt", "ChatGPT sign-in", "settings-ai-polish", null, "ChatGptPrimaryTitleText");
+        Assert.Contains("ai-polish.eg1", SettingsSearchCatalog.Search("mini").Select(hit => hit.Entry.Id));
+        Assert.Contains("ai-polish.eg1", SettingsSearchCatalog.Search("micro").Select(hit => hit.Entry.Id));
         AssertTopHit("api key", "API key", "settings-ai-polish", null, "ApiKeyPasswordBoxRow");
         AssertTopHit("polish", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle");
         AssertTopHit("polish model", "Polish model", "settings-ai-polish", null, "PolishModelPickerRow");

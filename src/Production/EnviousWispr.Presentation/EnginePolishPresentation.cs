@@ -719,7 +719,8 @@ public static class EnginePolishPresentation
         ulong? totalPhysicalMemoryBytes = null,
         ulong? systemUsedMemoryBytes = null,
         EgOneServerActivity serverActivity = EgOneServerActivity.Inactive,
-        bool? isLightestOverride = null)
+        bool? isLightestOverride = null,
+        string? loadedModelId = null)
     {
         ArgumentNullException.ThrowIfNull(state);
 
@@ -779,7 +780,8 @@ public static class EnginePolishPresentation
             totalPhysicalMemoryBytes,
             systemUsedMemoryBytes,
             serverActivity,
-            isLightest);
+            isLightest,
+            loadedModelId: loadedModelId);
         var automationName = isRecommended
             ? $"{facts.Title}. Best for this PC. {facts.Tagline}. {facts.Description} {memory.AccessibilityValue}"
             : $"{facts.Title}. {facts.Tagline}. {facts.Description} {memory.AccessibilityValue}";
