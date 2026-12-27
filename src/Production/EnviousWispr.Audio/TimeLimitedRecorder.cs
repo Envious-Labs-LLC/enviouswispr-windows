@@ -129,15 +129,26 @@ internal sealed class TimeLimitedRecorderFactory(
         // out at a time, one that does not answer is waited for once, and it condemns nothing.
         public bool IsEndpointMuted()
         {
-            if (_muteQuestion is { IsCompleted: false })
+            if (_muteQuestion is { } outstanding)
             {
+                // Still out, or an answer that came late: it counts, and the next call asks again.
+                if (outstanding.IsCompleted)
+                {
+                    _muteQuestion = null;
+                    _muted = outstanding.IsCompletedSuccessfully ? outstanding.Result : _muted;
+                }
+
                 return _muted;
             }
 
-            var asking = _muteQuestion = Task.Run(_inner.IsEndpointMuted);
+            var asking = Task.Run(_inner.IsEndpointMuted);
             if (Task.WaitAny([asking], MuteAnswerWait) == 0)
             {
                 _muted = asking.GetAwaiter().GetResult();
+            }
+            else
+            {
+                _muteQuestion = asking;
             }
 
             return _muted;
