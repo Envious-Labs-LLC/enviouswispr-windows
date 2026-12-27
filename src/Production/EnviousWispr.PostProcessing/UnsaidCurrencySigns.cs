@@ -45,8 +45,9 @@ public static partial class UnsaidCurrencySigns
     ];
 
     private const string Mark =
-        @"(?<mark>(?:US|CA|AU|NZ|HK|SG|MX|R|A|C)?\$|[€£¥₹₽₩₺₪₫฿₴₦₱¢]|zł|Kč|kr|грн|" +
-        "(?:USD|CAD|AUD|NZD|HKD|SGD|MXN|EUR|GBP|JPY|CNY|INR|SEK|NOK|DKK|CZK|PLN|CHF|UAH|RUB|KRW|ILS|BRL|RON|HUF|HRK)(?![A-Z]))";
+        @"(?<mark>(?:US|CA|AU|NZ|HK|SG|MX|R|A|C|USD|CAD|AUD|NZD|HKD|SGD|MXN)?\$|[€£¥₹₽₩₺₪₫฿₴₦₱¢]|zł|Kč|kr|грн|" +
+        // Not CAD, SGD, CNY or ILS standing alone: each is also an everyday short form ("2 CAD drawings").
+        "(?:USD|AUD|NZD|HKD|MXN|EUR|GBP|JPY|INR|SEK|NOK|DKK|CZK|PLN|CHF|UAH|RUB|KRW|BRL|RON|HUF|HRK)(?![A-Z]))";
 
     // A mark touching a number, on either side: "$18", "$ -5", "USD 4,500", "18 €", "5m zł".
     [GeneratedRegex(
@@ -82,23 +83,27 @@ public static partial class UnsaidCurrencySigns
                 return polished;
             }
 
+            // Whatever this would take out of the polish counts as said when the text before already has it, so a
+            // path or a name carried over unchanged is never cut.
             var spoken = Currencies
                 .Where(currency => currency.Said.IsMatch(said))
                 .SelectMany(currency => currency.Marks)
+                .Concat(MarkedAmountRegex().Matches(said).Select(Sign))
                 .ToHashSet(StringComparer.Ordinal);
-            return MarkedAmountRegex().Replace(polished, match =>
-            {
-                var mark = match.Groups["mark"].Value;
-                // "US$" is a dollar; "R$" is its own.
-                var sign = mark.EndsWith('$') && mark != "R$" ? "$" : mark;
-                return spoken.Contains(sign) ? match.Value : string.Empty;
-            });
+            return MarkedAmountRegex().Replace(polished, match => spoken.Contains(Sign(match)) ? match.Value : string.Empty);
         }
         catch (RegexMatchTimeoutException)
         {
             // Could not be judged, so the polish is left as it is.
             return polished;
         }
+    }
+
+    // "US$" is a dollar; "R$" is its own.
+    private static string Sign(Match match)
+    {
+        var mark = match.Groups["mark"].Value;
+        return mark.EndsWith('$') && mark != "R$" ? "$" : mark;
     }
 
     // Said by one of its words, or by a sign or code already in the text ("kr" alone, not inside "Ukraine").
