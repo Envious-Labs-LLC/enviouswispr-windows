@@ -1223,11 +1223,11 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                         var from = offsetSamples + part.From;
                         long At(int inPiece) => segment.StartMs + (long)Math.Round((offsetSamples + inPiece) * 1000.0 / MeetingAudioFormat.SampleRate);
 
-                        // Speech found later than the audio starts is part of the name, so a piece kept from
-                        // before pieces were cut, stamped at its start, is not taken for it.
-                        var key = part.SpeechStart == part.From
+                        // Where the speech is not all of the audio, its place is part of the name, so a piece kept
+                        // from before pieces were cut, stamped with the whole piece's time, is not taken for it.
+                        var key = part.SpeechStart == part.From && part.SpeechEnd == part.From + part.Length
                             ? $"{segment.FileName}:{from}:{part.Length}"
-                            : $"{segment.FileName}:{from}:{part.Length}:{part.SpeechStart}";
+                            : $"{segment.FileName}:{from}:{part.Length}:{part.SpeechStart}-{part.SpeechEnd}";
                         if (!pass.Pieces.TryGetValue(key, out var heard))
                         {
                             var transcript = await TranscribePieceYieldingToDictationAsync(
