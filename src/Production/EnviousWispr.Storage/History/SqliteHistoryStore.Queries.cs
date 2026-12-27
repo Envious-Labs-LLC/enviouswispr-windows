@@ -333,9 +333,14 @@ public sealed partial class SqliteHistoryStore
         var trimmed = (query.SearchQuery ?? string.Empty).Trim();
         if (trimmed.Length > 0)
         {
-            if (trimmed.Length >= 3 && Ascii.IsValid(trimmed))
+            // The index does not know that a Turkish PC's "i" is also "İ" and its "I" also "ı", so there it is asked
+            // only for the longest stretch without one. ew_contains below still compares the whole query.
+            var indexed = CultureInfo.CurrentCulture.TwoLetterISOLanguageName is "tr" or "az"
+                ? trimmed.Split('i', 'I').MaxBy(part => part.Length)!
+                : trimmed;
+            if (indexed.Length >= 3 && Ascii.IsValid(indexed))
             {
-                var escapedFtsPhrase = "\"" + trimmed.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+                var escapedFtsPhrase = "\"" + indexed.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
                 clauses.Add("e.id IN (SELECT entry_id FROM history_fts WHERE history_fts MATCH $ftsQuery)");
                 parameters.Add(("$ftsQuery", escapedFtsPhrase));
             }
