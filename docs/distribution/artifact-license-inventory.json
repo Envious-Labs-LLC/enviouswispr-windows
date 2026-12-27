@@ -185,6 +185,21 @@
       ]
     },
     {
+      "id": "german-number-words",
+      "artifactClass": "data",
+      "plannedPayload": "German number word table (InverseTextNormalizer.GermanNumberWords.cs) compiled into EnviousWispr.PostProcessing, with cldr-LICENSE.txt and nemo-text-processing-LICENSE.txt beside the app",
+      "upstreamIdentity": "Unicode CLDR 48.2 common/rbnf/de.xml and NVIDIA NeMo-text-processing 1.2.0 German number lists, by way of the macOS repository's scripts/itn generator",
+      "observedLicense": "Unicode-3.0 AND Apache-2.0",
+      "sourceUrl": "https://github.com/NVIDIA/NeMo-text-processing",
+      "sourceRevision": "unicode-org/cldr release-48-2 commit 11299982335beb974c1c63c45265184e759c0f41; NVIDIA/NeMo-text-processing r1.2.0 commit 7efa127d968c081793ebf11fa94dfb4257302d48; macOS repository commit 1fc8519adf9229d1f10bcd7a1645f9fd43250cb1",
+      "shipDisposition": "pending-review",
+      "approvedBy": null,
+      "approvedAt": null,
+      "openRequirements": [
+        "Founder approval of the word lists and their notices before a Store upload."
+      ]
+    },
+    {
       "id": "seam-casing-hunspell-dictionaries",
       "artifactClass": "data",
       "plannedPayload": "12 Brotli-compressed Hunspell .dic.br/.aff.br dictionaries embedded in EnviousWispr.PostProcessing.dll (en, de, fr, it, es, pt, nl, da, sv, fi, ru, tr) plus verbatim notice files copied to licenses/casing/",

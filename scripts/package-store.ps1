@@ -263,6 +263,8 @@ try {
         'licenses/whisper.cpp-MIT.txt',
         'licenses/varcon-LICENSE.txt',
         'licenses/scowl-LICENSE.txt',
+        'licenses/cldr-LICENSE.txt',
+        'licenses/nemo-text-processing-LICENSE.txt',
         'runtime/llama-server.exe',
         'runtime/llama-server-impl.dll',
         'runtime/llama-common.dll',

@@ -499,7 +499,10 @@ public static partial class InverseTextNormalizer
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(ruleSet);
-        return NeutralSubset(text, german: ruleSet.BaseCode == "de", savedAddresses ?? SavedEmailAddresses.None);
+        var german = ruleSet.BaseCode == "de";
+        var written = NeutralSubset(text, german, savedAddresses ?? SavedEmailAddresses.None);
+        // German times, percent and postcodes, after the address rules.
+        return german ? GermanNumberPasses(written) : written;
     }
 
     private static string BuildPhraseAlternation(IEnumerable<string> phrases) => string.Join(
