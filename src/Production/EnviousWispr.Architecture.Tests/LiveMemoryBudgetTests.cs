@@ -374,6 +374,8 @@ public sealed class LiveMemoryBudgetTests
         Assert.Contains("UpdateEgOneMemoryTimer(", navigationCode, StringComparison.Ordinal);
         Assert.Contains("QueryEgOneServerActivities", appPolishCode, StringComparison.Ordinal);
         Assert.Contains("loadedModelId: loadedModelId", aiPolishCode, StringComparison.Ordinal);
+        // A server that is still starting has not taken its memory yet, so nothing is taken out for it.
+        Assert.Contains("pair.Value == EgOneServerActivity.Ready).Key", aiPolishCode, StringComparison.Ordinal);
     }
 
     // #756: the loaded size leaves before the next one loads. 16 GiB PC; "other" is what everything else holds.
@@ -436,6 +438,12 @@ public sealed class LiveMemoryBudgetTests
             EgOneServerActivity.Inactive,
             isLightest: false);
         Assert.Equal(EgOneMemoryWarning.None, cleared.Warning);
+
+        // #756: Full beside a loaded Mini crosses at 12.6 GB, inside the same tenth.
+        current = new(total, (ulong)Math.Round(12.57 * gib));
+        Assert.True(sampler.Tick());
+        current = new(total, (ulong)Math.Round(12.63 * gib));
+        Assert.True(sampler.Tick());
     }
 
     [Fact]

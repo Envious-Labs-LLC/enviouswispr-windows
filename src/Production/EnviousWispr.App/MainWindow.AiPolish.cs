@@ -745,7 +745,7 @@ public sealed partial class MainWindow
         var recommendation = WindowsSetupRecommender.Recommend(BuildSetupHardwareSnapshot());
         var recommendedModelId = EnginePolishPresentation.NormalizeEgOneModelId(recommendation.Polish.PrimaryModelId);
         var serverActivities = GetEgOneServerActivities?.Invoke();
-        var loadedModelId = serverActivities?.FirstOrDefault(pair => pair.Value != EgOneServerActivity.Inactive).Key;
+        var loadedModelId = serverActivities?.FirstOrDefault(pair => pair.Value == EgOneServerActivity.Ready).Key;
 
         var rawModelId = _selectedEgOneModelId;
         if (string.IsNullOrWhiteSpace(rawModelId) &&

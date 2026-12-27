@@ -68,15 +68,20 @@ public sealed class SystemMemorySampler
     {
         var mask = 0;
         var bit = 1;
-        foreach (var modelId in EgOneModelCatalog.AllIds)
+        // A card counts a size beside nothing, or without the loaded size it would replace (#756).
+        foreach (var replaced in EgOneModelCatalog.AllIds.Select(id => EgOneMemoryFacts.PeakMemoryBytes(id)).Prepend(0L))
         {
-            var peak = (ulong)Math.Max(0L, EgOneMemoryFacts.PeakMemoryBytes(modelId));
-            if (((UInt128)reading.UsedBytes + peak) * 10 > (UInt128)reading.TotalPhysicalBytes * 9)
+            var used = reading.UsedBytes - Math.Min(reading.UsedBytes, (ulong)replaced);
+            foreach (var modelId in EgOneModelCatalog.AllIds)
             {
-                mask |= bit;
-            }
+                var peak = (ulong)Math.Max(0L, EgOneMemoryFacts.PeakMemoryBytes(modelId));
+                if (((UInt128)used + peak) * 10 > (UInt128)reading.TotalPhysicalBytes * 9)
+                {
+                    mask |= bit;
+                }
 
-            bit <<= 1;
+                bit <<= 1;
+            }
         }
 
         return mask;
