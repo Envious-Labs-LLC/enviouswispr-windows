@@ -278,7 +278,8 @@ public sealed partial class MainWindow
             MaxHeight = 320,
             IsTabStop = true,
             UseSystemFocusVisuals = true,
-            Padding = new Thickness(0, 0, 12, 0),
+            // Room for the focus outline, which is drawn inside and would cover the first letter of each line.
+            Padding = new Thickness(8, 4, 12, 4),
         };
         AutomationProperties.SetName(scroller, heading);
         var pane = new StackPanel { Spacing = 8 };
