@@ -36,7 +36,7 @@ public sealed class OwnWindowDeliveryTests
         var result = await window.DeliverAsync(Words);
 
         Assert.True(result.RefusalReason == TextDeliveryRefusalReason.ProtectedField && window.Text.Length == 0,
-            $"Dictated words can land in a password box ({result.RefusalReason}).");
+            $"A password box is no longer refused as one ({result.RefusalReason}, {window.Text.Length} characters typed).");
     }
 
     [OwnWindowFact]
