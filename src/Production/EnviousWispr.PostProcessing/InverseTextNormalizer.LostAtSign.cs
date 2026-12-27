@@ -121,7 +121,7 @@ public static partial class InverseTextNormalizer
             .Where(static reading => reading.Host.Contains('.') && !reading.Host.Contains('_'))
             .ToArray();
         var start = match.Index;
-        if (readings.Length == 0 || RefusesNeutralHost(token, text, start + match.Length) ||
+        if (readings.Length == 0 || RefusesAroundHost(token, text, start + match.Length) ||
             StartsAfterSpokenDot(text, start) || StartsAfterSpokenDash(text, start) || StartsInsideSpokenLink(text, start) ||
             FollowsLongAtWord(text, start) || LongAtWords.Any(word => token.Contains(word, StringComparison.Ordinal)))
         {

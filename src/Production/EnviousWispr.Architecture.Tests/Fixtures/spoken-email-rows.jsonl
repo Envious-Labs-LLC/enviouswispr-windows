@@ -400,3 +400,8 @@
 {"route": "neutral-de", "said": "Die Anleitung findest du unter Hilfe at example.de.", "written": null}
 {"route": "neutral-de", "said": "Ich denke an Urlaub at booking.com.", "written": null}
 {"route": "neutral-de", "said": "Klick an Angebote at example.de.", "written": null}
+{"route": "en", "said": "john_doe.gmail.com", "written": "john_doe@gmail.com"}
+{"route": "neutral", "said": "john_doe.gmail.com", "written": "john_doe@gmail.com"}
+{"route": "neutral-de", "said": "unter Anna Meier.Schmidt at gmail.com", "written": null}
+{"route": "neutral-de", "said": "Die Sendung findest du unter Hilfe at example.de.", "written": null}
+{"route": "neutral-de", "said": "Die Antwort findest du unter Kontakt at example.de.", "written": null}

@@ -28,9 +28,13 @@ public static partial class InverseTextNormalizer
 
     private const string GermanCuePattern =
         // "an" and "unter" also lead to a part of a website, so a verb of writing or reaching must stand before them.
-        @"(?<![\p{L}\p{N}])(?:(?:schreib|schick|send|mail|e-?mail|erreich|kontaktier|antwort|meld|wend|leit)\p{L}*" +
-        @"(?:\s+[^\s.!?;:]+){0,4}?\s+(?:an|unter)" +
+        @"(?<![\p{L}\p{N}])(?:(?:(?:(?:zu|weiter)?(?:schreib|schick|send|leit)|mail|e-?mail|erreich|kontaktier|meld|wend)" +
+        @"(?:e|st|t|en|et)?|antworte(?:st|t|n)?)(?![\p{L}-])(?:\s+[^\s.!?;:]+){0,4}?\s+(?:an|unter)" +
         @"|(?:(?:e-?mail|mail)(?:-?adresse)?|adresse)(?:\s+(?:ist|lautet))?)\s*[:(]?\s*\z";
+
+    // What may stand before a whole name. Wider than the cue, because here it only refuses.
+    private const string GermanNameLeadPattern =
+        @"(?<![\p{L}\p{N}])(?:an|unter|(?:(?:e-?mail|mail)(?:-?adresse)?|adresse)(?:\s+(?:ist|lautet))?)\s*:?\s*\z";
 
     // Built on first use: the refused words of the other languages are fields of another file.
     private static HashSet<string>? neutralFunctionWords;
@@ -86,7 +90,10 @@ public static partial class InverseTextNormalizer
     // The host refusals of an address on these routes: the English ones, and a slash or a further dot word of any
     // language after it.
     private static bool RefusesNeutralHost(string host, string text, int end) =>
-        host.Contains('_') || RefusesJoinedHost(host, text.Substring(end, Math.Min(30, text.Length - end))) ||
+        host.Contains('_') || RefusesAroundHost(host, text, end);
+
+    private static bool RefusesAroundHost(string written, string text, int end) =>
+        RefusesJoinedHost(written, text.Substring(end, Math.Min(30, text.Length - end))) ||
         NeutralEmailFollowedBySlash(text, end) || HasFurtherSpokenLabel(text, end);
 
     private static bool JoinsNeutral(
@@ -165,7 +172,7 @@ public static partial class InverseTextNormalizer
         }
 
         return EndsGermanFullName(text, match) ||
-            (!functionWords.Contains(previous) && previous != "lautet" && GermanCueStands(text, before.Start));
+            (!functionWords.Contains(previous) && previous != "lautet" && LeadsAName(text, before.Start));
     }
 
     // Two capitalised words before "at", in a row or around a surname's particles: a full name of which only the
@@ -180,6 +187,12 @@ public static partial class InverseTextNormalizer
 
         return char.IsUpper(previous[0]) && char.IsLetter(previous[^1]) && !GermanWordsBeforeName.Contains(previous) &&
             !NeutralNameRefusedWords.Contains(previous) && !IsAddressWord(previous);
+    }
+
+    private static bool LeadsAName(string text, int end)
+    {
+        var lead = Math.Min(end, 40);
+        return Compiled(GermanNameLeadPattern, ignoreCase: true).IsMatch(text.AsSpan(end - lead, lead));
     }
 
     private static bool GermanCueStands(string text, int end)
