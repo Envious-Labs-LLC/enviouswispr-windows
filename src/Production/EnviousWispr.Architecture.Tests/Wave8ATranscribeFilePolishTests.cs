@@ -416,7 +416,7 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
             progress: null,
             cancel.Token);
 
-        Assert.Equal(FileTranscriptionOutcome.Cancelled, cancelledResult.Outcome);
+        Assert.Equal(FileTranscriptionOutcome.Completed, cancelledResult.Outcome);
         Assert.Equal("hello windows team.", cancelledResult.Text);
         Assert.Equal("hello windows team.", cancelledResult.UnpolishedText);
         Assert.False(cancelledResult.WasPolished);

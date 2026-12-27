@@ -244,7 +244,6 @@ public static class FileTranscriptionJob
                 progress?.Report(new FileTranscriptionProgress(pieces, Seconds(samplesDone), audio.Duration));
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
             if (words.IsEmpty || first is null)
             {
                 return Ended(FileTranscriptionOutcome.Empty);
@@ -257,7 +256,21 @@ public static class FileTranscriptionJob
                 first.EngineId,
                 DetectedLanguage: first.DetectedLanguage,
                 RecognitionLanguage: first.RecognitionLanguage));
-            var finished = await environment.Finish(joined, cancellationToken).ConfigureAwait(false);
+
+            // EVERY WORD HAS BEEN READ, so a Stop from here on ends a finished run that says what it lacks: the run is
+            // saved like any other, where a cancelled one would leave History without the file. Ref: #732.
+            string finished;
+            string? stopped = null;
+            try
+            {
+                finished = await environment.Finish(joined, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                finished = rawJoinedText;
+                stopped = "Stopped before the words were cleaned up, so your original transcript was kept.";
+            }
+
             var rawSidecar = BuildRawSidecar(rawJoinedText);
             var finalSidecar = rawSidecar is not null
                 ? SubtitleExporter.ProjectSidecarToCleanedText(
@@ -268,7 +281,7 @@ public static class FileTranscriptionJob
                 : null;
 
             FileTranscriptionPolishOutcome? polishOutcome = null;
-            if (environment.Polish is { } polish && !string.IsNullOrWhiteSpace(finished))
+            if (stopped is null && environment.Polish is { } polish && !string.IsNullOrWhiteSpace(finished))
             {
                 progress?.Report(new FileTranscriptionProgress(pieces, Seconds(samplesDone), audio.Duration, IsPolishing: true));
                 try
@@ -280,16 +293,7 @@ public static class FileTranscriptionJob
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    return new FileTranscriptionResult(
-                        FileTranscriptionOutcome.Cancelled,
-                        finished,
-                        pieces,
-                        Seconds(samplesDone),
-                        EngineId: joined.EngineId,
-                        DetectedLanguage: joined.DetectedLanguage,
-                        RawText: rawJoinedText,
-                        TimingSidecar: finalSidecar,
-                        UnpolishedText: finished);
+                    stopped = "AI Polish was stopped, so your original transcript was kept.";
                 }
                 catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
                 {
@@ -312,10 +316,12 @@ public static class FileTranscriptionJob
                 TimingSidecar: finalSidecar,
                 UnpolishedText: finished,
                 WasPolished: polishOutcome?.WasPolished ?? false,
-                PolishFallbackReason: polishOutcome?.FallbackReason,
+                PolishFallbackReason: stopped ?? polishOutcome?.FallbackReason,
                 PolishProviderId: polishOutcome?.ProviderId,
                 PolishModelId: polishOutcome?.ModelId,
-                PolishUsedCloud: polishOutcome?.UsedCloud ?? false);
+                PolishUsedCloud: polishOutcome?.UsedCloud ?? false,
+                // Content-free: the log tells a stopped run from a finished one by this code.
+                Error: stopped is null ? null : new AppError(AppErrorCode.Cancelled, AppErrorStage.Session, CanRetry: false));
         }
         // EVERY WAY OUT KEEPS THE WORDS SO FAR. A Stop during the clean-up, or a file that stops
         // reading part way (a damaged recording, a drive unplugged), used to escape this method and

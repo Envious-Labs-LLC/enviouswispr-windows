@@ -458,6 +458,13 @@ public partial class App
 
     private async Task ExecuteStoreUpdateInstallAsync(bool isAutomatic)
     {
+        // AN UPDATE THE PERSON DID NOT PRESS WAITS, without asking, while a file's words would be lost. History is
+        // read again first, so a row deleted since counts; the checks below then see the app as it is now. Ref: #732.
+        if (isAutomatic && _window is { } page && await page.FileWordsAtRiskAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         if (_exitRequested || _disposed || Volatile.Read(ref _autoUpdateInstallInFlight))
         {
             return;
@@ -514,6 +521,13 @@ public partial class App
         var status = UpdateOperationStatus.Failed;
         try
         {
+            // The update restarts the app, so a pressed one asks what Quit asks before the Store is asked.
+            if (!isAutomatic && _window is { } window &&
+                (!await window.MayLeaveFileWordsAsync().ConfigureAwait(true) || _exitRequested || _disposed))
+            {
+                return;
+            }
+
             _window?.SetUpdateInstallInProgress();
             status = await _updateService.RequestInstallAsync(silentOnly: isAutomatic).ConfigureAwait(true);
         }
@@ -649,7 +663,7 @@ public partial class App
         _trayIcon.SetShowUpdateAlert(_settings.Preferences.ShowTrayUpdateAlert);
         _trayIcon.SetUpdateAvailability(_storeUpdateAvailable, _storeUpdateVersion);
         _trayIcon.ShowWindowRequested += () => ShowMainWindow(openSettings: false);
-        _trayIcon.ExitRequested += ExitFromTray;
+        _trayIcon.ExitRequested += QuitFromTray;
         // THE WINDOW BEFORE THE TRAY CLICK. Clicking the notification area makes the taskbar the
         // foreground, so "Paste last dictation" pastes into the last window that was really in use.
         _foregroundHistory = new WindowsForegroundHistory();
@@ -1034,6 +1048,25 @@ public partial class App
             // pending result is kept for whenever History is actually opened.
             _window.AnnouncePendingHistoryState();
         });
+    }
+
+    /// <summary>
+    /// The person's own Quit asks first when a file's words would be lost. <see cref="ExitFromTray"/> never asks, and
+    /// neither does a Windows session ending. Ref: #732.
+    /// </summary>
+    private void QuitFromTray()
+    {
+        _window?.DispatcherQueue.TryEnqueue(() => _ = QuitAfterAskingAsync());
+    }
+
+    private async Task QuitAfterAskingAsync()
+    {
+        if (_window is { } window && !_exitRequested && !await window.MayLeaveFileWordsAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        await ExitFromTrayAsync().ConfigureAwait(true);
     }
 
     private void ExitFromTray()

@@ -201,7 +201,7 @@ public sealed class FileTranscriptionTests
         Assert.Equal("piece 1", result.Text);
     }
 
-    /// <summary>A Stop that lands during the clean-up keeps every piece's words, uncleaned, rather than none.</summary>
+    /// <summary>A Stop that lands during the clean-up keeps every piece's words, uncleaned, in a finished run.</summary>
     [Fact]
     public async Task AStopDuringTheCleanUpKeepsTheWords()
     {
@@ -221,8 +221,39 @@ public sealed class FileTranscriptionTests
             progress: null,
             cancel.Token);
 
-        Assert.Equal(FileTranscriptionOutcome.Cancelled, result.Outcome);
+        Assert.Equal(FileTranscriptionOutcome.Completed, result.Outcome);
         Assert.Equal("piece 1 piece 2", result.Text);
+        Assert.Equal("Stopped before the words were cleaned up, so your original transcript was kept.", result.PolishFallbackReason);
+    }
+
+    /// <summary>Every word was read before the Stop, so the run is finished; only the polish is missing.</summary>
+    [Fact]
+    public async Task AStopDuringAiPolishLeavesAFinishedFileThatSaysThePolishIsMissing()
+    {
+        using var cancel = new CancellationTokenSource();
+        var engine = new FakeEngine();
+
+        var result = await FileTranscriptionJob.RunAsync(
+            new ArraySource(Concat(Tone(55), Silence(0.5), Tone(40))),
+            new FileTranscriptionEnvironment(
+                engine.TranscribeAsync,
+                (transcript, _) => Task.FromResult(transcript.Text),
+                (_, _, token) =>
+                {
+                    cancel.Cancel();
+                    token.ThrowIfCancellationRequested();
+                    return Task.FromResult(new FileTranscriptionPolishOutcome("unreachable", "unreachable", false));
+                }),
+            progress: null,
+            cancel.Token);
+
+        // The app saves a run to History only when it completed.
+        Assert.Equal(FileTranscriptionOutcome.Completed, result.Outcome);
+        Assert.Equal("piece 1 piece 2", result.Text);
+        Assert.False(result.WasPolished);
+        Assert.Equal("AI Polish was stopped, so your original transcript was kept.", result.PolishFallbackReason);
+        // What the log line carries to tell this run from a finished one.
+        Assert.Equal(AppErrorCode.Cancelled, result.Error?.Code);
     }
 
     [Fact]

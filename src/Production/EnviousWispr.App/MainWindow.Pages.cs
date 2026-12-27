@@ -647,26 +647,70 @@ public sealed partial class MainWindow
                 return false;
             }
 
-            var dialog = new ContentDialog
-            {
-                XamlRoot = xamlRoot,
-                RequestedTheme = WindowRoot.ActualTheme,
-                Title = FileTranscriptionSaveGuard.DiscardDialogTitle,
-                Content = new TextBlock
-                {
-                    Text = _transcribeFileSaveGuard.DiscardWarning,
-                    TextWrapping = TextWrapping.Wrap,
-                },
-                PrimaryButtonText = FileTranscriptionSaveGuard.DiscardDialogConfirmLabel,
-                PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-                CloseButtonText = FileTranscriptionSaveGuard.DiscardDialogCancelLabel,
-                DefaultButton = ContentDialogButton.Close,
-            };
+            var dialog = BuildLosingWordsDialog(
+                xamlRoot,
+                FileTranscriptionSaveGuard.DiscardDialogTitle,
+                _transcribeFileSaveGuard.DiscardWarning,
+                FileTranscriptionSaveGuard.DiscardDialogConfirmLabel);
             return await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary;
         }
         finally
         {
             _isConfirmingDiscardTranscribe = false;
         }
+    }
+
+    private ContentDialog BuildLosingWordsDialog(XamlRoot xamlRoot, string title, string warning, string confirmLabel) => new()
+    {
+        XamlRoot = xamlRoot,
+        RequestedTheme = WindowRoot.ActualTheme,
+        Title = title,
+        Content = new TextBlock { Text = warning, TextWrapping = TextWrapping.Wrap },
+        PrimaryButtonText = confirmLabel,
+        PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
+        CloseButtonText = FileTranscriptionSaveGuard.DiscardDialogCancelLabel,
+        // Enter and Escape keep the words.
+        DefaultButton = ContentDialogButton.Close,
+    };
+
+    private readonly QuitQuestion _quitQuestion = new();
+
+    /// <summary>Whether leaving now would lose a file's words, with History read again.</summary>
+    internal async Task<bool> FileWordsAtRiskAsync()
+    {
+        await RefreshAndApplyTranscribeFileHistoryNoticeAsync().ConfigureAwait(true);
+        return FileWordsLostByLeaving() is not null;
+    }
+
+    private string? FileWordsLostByLeaving() => QuitQuestion.WouldLose(
+        _transcribeFileSaveGuard,
+        running: _transcribeFileRun is not null,
+        polishing: _transcribeFilePolishing,
+        historyOn: _settings.Preferences.History.IsEnabled);
+
+    /// <summary>Whether the app may leave now: at once when nothing would be lost, else when the person says so.</summary>
+    internal Task<bool> MayLeaveFileWordsAsync() => _quitQuestion.MayQuitAsync(
+        RefreshAndApplyTranscribeFileHistoryNoticeAsync,
+        Task.Delay(TimeSpan.FromSeconds(2)),
+        FileWordsLostByLeaving,
+        AskToQuitAsync);
+
+    private async Task<bool?> AskToQuitAsync(string warning)
+    {
+        BringToFront();
+        if ((WindowRoot.XamlRoot ?? Content?.XamlRoot) is not { } xamlRoot)
+        {
+            return null;
+        }
+
+        var answer = await TryShowContentDialogAsync(
+            BuildLosingWordsDialog(xamlRoot, QuitQuestion.Title, warning, QuitQuestion.ConfirmLabel)).ConfigureAwait(true);
+        if (answer == ContentDialogResult.None)
+        {
+            // Staying: the words are on that page.
+            OpenPage("settings-transcribe-file");
+        }
+
+        return answer is null ? null : answer == ContentDialogResult.Primary;
     }
 }
