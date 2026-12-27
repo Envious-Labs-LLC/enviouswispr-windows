@@ -196,7 +196,17 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             var found = false;
             try
             {
-                found = FindMatchingCallWindowHandles(call).Any(window => HasLeaveButton(window, call.AppName));
+                // A Teams page can be a call by its address alone, and its button's id is its own, so every
+                // window of that browser is asked. Other browser calls are matched by the window title.
+                var windows = call is { IsBrowser: true, AppName: "Microsoft Teams" }
+                    ? _visibleWindows()
+                        .Where(window => string.Equals(
+                            CallAppCatalog.NormalizeProcessName(window.ProcessName),
+                            call.ProcessName,
+                            StringComparison.OrdinalIgnoreCase))
+                        .Select(window => window.Hwnd)
+                    : FindMatchingCallWindowHandles(call);
+                found = windows.Any(window => HasLeaveButton(window, call.AppName));
             }
             catch
             {

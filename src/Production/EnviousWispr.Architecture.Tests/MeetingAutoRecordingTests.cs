@@ -251,6 +251,24 @@ public sealed class MeetingAutoRecordingTests
         Assert.Equal(CallDetectionActionKind.ShowAskPrompt, await rig.PollAsync("ms-teams", "Microsoft Teams"));
     }
 
+    [Fact]
+    public async Task ASeenButtonCountsOnlyUntilAnotherCallOrOff()
+    {
+        var rig = new Rig();
+        await rig.PollAsync("ms-teams", "Microsoft Teams");
+        rig.Button = Task.FromResult(true);
+        await rig.PollAsync("ms-teams", "Microsoft Teams");
+        await rig.PollAsync("discord", "general - Discord");
+        await rig.PollAsync("ms-teams", "Microsoft Teams");
+        Assert.Equal(3, rig.ButtonReads);
+
+        rig.Mode = MeetingCallDetectionMode.Off;
+        await rig.PollAsync("ms-teams", "Microsoft Teams");
+        rig.Mode = MeetingCallDetectionMode.AutoStart;
+        await rig.PollAsync("ms-teams", "Microsoft Teams");
+        Assert.Equal(4, rig.ButtonReads);
+    }
+
     [Theory]
     [InlineData(MeetingCallDetectionMode.Ask)]
     [InlineData(MeetingCallDetectionMode.Off)]
@@ -336,6 +354,21 @@ public sealed class MeetingAutoRecordingTests
     }
 
     [Fact]
+    public void KeepRecordingIsNotRearmedByAnotherRoomOfTheSameService()
+    {
+        var call = new CallTimeline(null);
+        var room = new DetectedCallSignal("Google Meet", "chrome", true, 7, CallingRoomKey: "abc");
+        call.At(1, room);
+        call.At(20, null);
+        call.At(22, null);
+        call.Policy.NotifyKeepRecording();
+
+        call.At(30, room with { CallingRoomKey = "xyz" });
+        call.At(40, null);
+        Assert.Equal(CallDetectionActionKind.None, call.At(42, null));
+    }
+
+    [Fact]
     public void KeepOnTheQuietCardFollowsTheCallAtOnce()
     {
         var call = new CallTimeline("zoom");
@@ -416,8 +449,9 @@ public sealed class MeetingAutoRecordingTests
 
         public Rig(MeetingCallDetectionMode mode = MeetingCallDetectionMode.AutoStart)
         {
+            Mode = mode;
             Detector = new WindowsCallDetector(
-                this, this, () => mode, () => Recording, () => false, _clock,
+                this, this, () => Mode, () => Recording, () => false, _clock,
                 showsLeaveButton: (_, _) =>
                 {
                     ButtonReads++;
@@ -427,6 +461,8 @@ public sealed class MeetingAutoRecordingTests
         }
 
         public WindowsCallDetector Detector { get; }
+
+        public MeetingCallDetectionMode Mode { get; set; }
 
         public bool Recording { get; set; }
 

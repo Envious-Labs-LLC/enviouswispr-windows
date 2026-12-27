@@ -572,11 +572,15 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     {
         if (call is null)
         {
-            // An answer still on its way belongs to a call that is over.
-            _joinedCall = null;
-            _buttonRead = null;
-            _nextButtonReadUtc = default;
+            ForgetLeaveButton();
             return null;
+        }
+
+        // A button seen, or still being read, counts for this call only: another one in between ends it.
+        var key = $"{call.ProcessId}:{call.AppName}:{call.CallingRoomKey}";
+        if ((_joinedCall ?? _buttonRead?.Call) is { } seen && seen != key)
+        {
+            ForgetLeaveButton();
         }
 
         bool awaited;
@@ -595,7 +599,6 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
             return call;
         }
 
-        var key = $"{call.ProcessId}:{call.AppName}:{call.CallingRoomKey}";
         TakeButtonAnswer();
         var now = _timeProvider.GetUtcNow();
         if (_joinedCall != key && _buttonRead is null && _showsLeaveButton is not null && now >= _nextButtonReadUtc)
@@ -607,6 +610,13 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         }
 
         return _joinedCall == key ? call : call with { IsMicrophoneOnly = true };
+    }
+
+    private void ForgetLeaveButton()
+    {
+        _joinedCall = null;
+        _buttonRead = null;
+        _nextButtonReadUtc = default;
     }
 
     private void TakeButtonAnswer()
@@ -730,6 +740,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
             var isRecording = _isMeetingRecording();
             if (mode == MeetingCallDetectionMode.Off)
             {
+                ForgetLeaveButton();
                 CallDetectionDecision offDecision;
                 lock (_gate)
                 {

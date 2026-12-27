@@ -46,7 +46,7 @@ public sealed class CallDetectionPolicy
 
     private bool _detectorOwnedRecording;
     private DateTimeOffset? _handStartedAtUtc; // Started by hand with no call, and none taken up yet.
-    private string? _keptAppName; // Kept with the microphone free: no count until this call is on it again.
+    private DetectedCallSignal? _keptCall; // Kept with the microphone free: no count until it is on it again.
     private DateTimeOffset? _recordingStartedAtUtc;
     private DateTimeOffset? _pendingStartUntilUtc;
     private string? _trackedAppName;
@@ -99,7 +99,7 @@ public sealed class CallDetectionPolicy
     {
         _detectorOwnedRecording = true;
         _handStartedAtUtc = null;
-        _keptAppName = null;
+        _keptCall = null;
         _recordingStartedAtUtc = nowUtc;
         _pendingStartUntilUtc = nowUtc + StartupGraceWindow;
         _trackedAppName = NormalizeAppName(appName, _trackedAppName);
@@ -173,9 +173,7 @@ public sealed class CallDetectionPolicy
     {
         // The call is still followed. With the microphone already free, nothing counts until this call takes it
         // again; with the call still on it (the quiet card), the next hang-up counts.
-        _keptAppName = string.Equals(_lastObservedCall?.AppName, _trackedAppName, StringComparison.Ordinal)
-            ? null
-            : _trackedAppName;
+        _keptCall = IsSameRoom(_lastObservedCall, _trackedCall) ? null : _trackedCall;
         _countdownStartedAtUtc = null;
         _countdownDisplayed = false;
         _countdownStartedByMicRelease = false;
@@ -198,7 +196,7 @@ public sealed class CallDetectionPolicy
         _quietStartedAtUtc = null;
         _lastCountdownSeconds = -1;
         _handStartedAtUtc = null;
-        _keptAppName = null;
+        _keptCall = null;
 
         if (mode != MeetingCallDetectionMode.Off && activeCall is not null)
         {
@@ -236,7 +234,7 @@ public sealed class CallDetectionPolicy
 
         _detectorOwnedRecording = false;
         _handStartedAtUtc = null;
-        _keptAppName = null;
+        _keptCall = null;
         _recordingStartedAtUtc = null;
         _pendingStartUntilUtc = null;
         _trackedAppName = null;
@@ -386,7 +384,7 @@ public sealed class CallDetectionPolicy
         _offeredCallKey = null;
         _detectorOwnedRecording = true;
         _handStartedAtUtc = null;
-        _keptAppName = null;
+        _keptCall = null;
         _recordingStartedAtUtc = nowUtc;
         _pendingStartUntilUtc = nowUtc + StartupGraceWindow;
         _micReleasedAtUtc = _releasedAtUtc = null;
@@ -448,9 +446,9 @@ public sealed class CallDetectionPolicy
             _trackedCall = effectiveCall;
             _activeCallKey = BuildCallKey(effectiveCall);
             _micReleasedAtUtc = _releasedAtUtc = null;
-            if (string.Equals(effectiveCall.AppName, _keptAppName, StringComparison.Ordinal))
+            if (IsSameRoom(effectiveCall, _keptCall))
             {
-                _keptAppName = null;
+                _keptCall = null;
             }
         }
 
@@ -518,7 +516,7 @@ public sealed class CallDetectionPolicy
 
         var shouldTriggerEnd = false;
         var triggeredByMicRelease = false;
-        if (effectiveCall is null && _keptAppName is null)
+        if (effectiveCall is null && _keptCall is null)
         {
             _micReleasedAtUtc ??= nowUtc;
             if (!callSoundHolds && nowUtc - _micReleasedAtUtc.Value >= ReleaseDebounce)
@@ -566,7 +564,7 @@ public sealed class CallDetectionPolicy
     {
         _detectorOwnedRecording = false;
         _handStartedAtUtc = null;
-        _keptAppName = null;
+        _keptCall = null;
         _recordingStartedAtUtc = null;
         _pendingStartUntilUtc = null;
         _trackedAppName = null;
@@ -594,6 +592,13 @@ public sealed class CallDetectionPolicy
 
         return CallDetectionDecision.None;
     }
+
+    // A browser call is told from another of the same service by its room, where one is known.
+    private static bool IsSameRoom(DetectedCallSignal? call, DetectedCallSignal? other) =>
+        call is not null && other is not null &&
+        string.Equals(call.AppName, other.AppName, StringComparison.Ordinal) &&
+        (call.CallingRoomKey is null || other.CallingRoomKey is null ||
+            string.Equals(call.CallingRoomKey, other.CallingRoomKey, StringComparison.OrdinalIgnoreCase));
 
     private static string BuildCallKey(DetectedCallSignal signal) =>
         string.IsNullOrWhiteSpace(signal.CallingRoomKey)
