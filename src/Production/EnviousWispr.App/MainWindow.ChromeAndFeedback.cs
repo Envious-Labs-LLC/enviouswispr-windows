@@ -675,7 +675,7 @@ public sealed partial class MainWindow
     /// gap is too wide, and a window that is minimised while it starts keeps the small value Windows reports then,
     /// which puts Dictate over Minimize. This writes the number the control should have, once it has loaded and on
     /// every change of its XamlRoot, which restoring the window raises. A WinUI that repairs this writes the same
-    /// number (microsoft-ui-xaml pull request 13419), and then there is nothing left to do here.
+    /// number (microsoft-ui-xaml pull request 13419), so writing it here as well changes nothing.
     /// </remarks>
     private void KeepTitleBarClearOfCaptionButtons() =>
         AppTitleBar.Loaded += (_, _) =>
@@ -696,15 +696,15 @@ public sealed partial class MainWindow
         var scale = AppTitleBar.XamlRoot?.RasterizationScale ?? 0;
         if (inset <= 0 || scale <= 0 || VisualTreeHelper.GetChildrenCount(AppTitleBar) == 0 ||
             VisualTreeHelper.GetChild(AppTitleBar, 0) is not FrameworkElement template ||
-            template.FindName("RightPaddingColumn") is not ColumnDefinition column ||
-            column.Width.Value == inset / scale)
+            template.FindName("RightPaddingColumn") is not ColumnDefinition column)
         {
             return;
         }
 
         column.Width = new GridLength(inset / scale);
 
-        // The clickable holes under the buttons are measured in screen pixels, so they have to move with them.
+        // The clickable holes under the buttons are in screen pixels: a new scale moves them even when the
+        // width stays the same number, and WinUI measures them again only when the title bar changes size.
         AppTitleBar.RecomputeDragRegions();
     }
 
