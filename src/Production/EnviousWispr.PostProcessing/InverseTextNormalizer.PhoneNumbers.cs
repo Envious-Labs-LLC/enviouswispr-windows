@@ -31,6 +31,13 @@ public static partial class InverseTextNormalizer
             "telefona telefone-me whatsapp fax contacto contato"),
     };
 
+    // A number before one of these is a quantity, whatever the unit lists say.
+    private static readonly HashSet<string> PhoneScaleWords = Calling("million millions milliard milliards mille " +
+        "millón millon millones mil milione milioni miliardo miliardi mila milhão milhao milhões milhoes " +
+        "bilhão bilhões tysiąc tysiące tysięcy milion miliony milionów miliard miliardy miliardów " +
+        "miljon miljoner miljard miljarder tusen мільйон мільйони мільйонів мільярд мільярди мільярдів " +
+        "тисяча тисячі тисяч");
+
     private const int CallingWordReach = 6;
 
     private static HashSet<string> Calling(string words) => new(words.Split(' '), StringComparer.Ordinal);
@@ -47,7 +54,7 @@ public static partial class InverseTextNormalizer
     private sealed class LibraryNumberingPlan : INumberingPlan
     {
         public bool IsCallingCode(string code) =>
-            int.TryParse(code, CultureInfo.InvariantCulture, out var number) &&
+            !code.StartsWith('0') && int.TryParse(code, CultureInfo.InvariantCulture, out var number) &&
             PhoneNumberUtil.GetInstance().GetSupportedCallingCodes().Contains(number);
 
         public (string CallingCode, string Written)? Read(string digits)
@@ -98,7 +105,7 @@ public static partial class InverseTextNormalizer
         for (var index = 0; index < words.Count; index++)
         {
             var word = words[index];
-            if (word.ChunkStart >= done && PhoneEditAt(text, language, plusWords, plan, words, index) is { } edit)
+            if (word.ChunkStart >= done && PhoneEditAt(text, language, plusWords, plan, words, index, done) is { } edit)
             {
                 edits.Add(edit);
                 done = edit.Item2;
@@ -109,7 +116,8 @@ public static partial class InverseTextNormalizer
     }
 
     private static (int, int, string)? PhoneEditAt(
-        string text, string language, string[] plusWords, INumberingPlan plan, List<ClockWord> words, int index)
+        string text, string language, string[] plusWords, INumberingPlan plan, List<ClockWord> words, int index,
+        int done)
     {
         var word = words[index];
         var chunkEnd = word.ChunkStart + word.Chunk.Length;
@@ -138,8 +146,9 @@ public static partial class InverseTextNormalizer
         }
 
         if ((spoken && runStart == markerEnd) || runStart >= text.Length || !char.IsAsciiDigit(text[runStart]) ||
-            NumberStandsBefore(language, words, index) || (!written && !NamesACall(language, words, index)) ||
-            ReadDigitRun(text, runStart, spoken ? plan : null) is not { } run)
+            (NumberStandsBefore(language, words, index) && !FollowsARewrittenNumber(words, index, done)) ||
+            ReadDigitRun(text, runStart, spoken ? plan : null) is not { } run ||
+            (!written && !(index == 0 && IsTheWholeTake(text, run)) && !NamesACall(language, words, index)))
         {
             return null;
         }
@@ -183,11 +192,18 @@ public static partial class InverseTextNormalizer
         return (sign, runStart, "+");
     }
 
-    // One of the calling words stands shortly before, in the same sentence, or the plus word opens the take
-    // (a number dictated alone into a field).
+    // Nothing but punctuation follows: a number dictated alone into a field needs no calling word.
+    private static bool IsTheWholeTake(string text, DigitRun run) =>
+        !text.AsSpan(run.End).ToString().Any(char.IsLetterOrDigit);
+
+    // "plus 49 ..., plus 43 ...": the digits before are a number already written, not a sum.
+    private static bool FollowsARewrittenNumber(List<ClockWord> words, int index, int done) =>
+        words[index - 1].ChunkStart < done && words[index - 1].Chunk[^1] is ',' or ';';
+
+    // One of the calling words stands shortly before, in the same sentence: "appelez-moi", "m'appeler".
     private static bool NamesACall(string language, List<ClockWord> words, int index)
     {
-        if (!CallingWords.TryGetValue(language, out var calling) || index == 0)
+        if (!CallingWords.TryGetValue(language, out var calling))
         {
             return true;
         }
@@ -199,7 +215,9 @@ public static partial class InverseTextNormalizer
                 return false;
             }
 
-            if (calling.Contains(words[at].Folded))
+            var said = words[at].Folded;
+            said = said[(said.LastIndexOfAny(['\'', '’']) + 1)..];
+            if (calling.Contains(said) || calling.Contains(said.Split('-')[0]))
             {
                 return true;
             }
@@ -260,7 +278,8 @@ public static partial class InverseTextNormalizer
         }
 
         var next = words.FindIndex(last, candidate => candidate.ChunkStart == at);
-        return next >= 0 && (PhoneHeatUnits.Contains(words[next].Folded) || PhoneOtherUnits.Contains(words[next].Folded));
+        return next >= 0 && words[next].Folded is var unit && (PhoneHeatUnits.Contains(unit) ||
+            PhoneOtherUnits.Contains(unit) || ClockUnitWords.Contains(unit) || PhoneScaleWords.Contains(unit));
     }
 
     private static bool IsShapedLikeADate(DigitRun run) =>
@@ -368,9 +387,10 @@ public static partial class InverseTextNormalizer
                 continue;
             }
 
-            if (spaced && Glued(text[next]) is { } apart && apart != PhoneGap.Dot && DigitAt(SkipSpaces(next + 1)))
+            // A spaced hyphen may be a minus, so only a spaced slash joins groups. Stricter than macOS.
+            if (spaced && text[next] == '/' && DigitAt(SkipSpaces(next + 1)))
             {
-                gaps.Add(apart);
+                gaps.Add(PhoneGap.Slash);
                 position = SkipSpaces(next + 1);
                 continue;
             }

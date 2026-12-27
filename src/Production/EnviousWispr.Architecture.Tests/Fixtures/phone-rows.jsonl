@@ -205,3 +205,9 @@
 {"language": "sv", "said": "Mitt nummer är plus 46\n70 123 45 67.", "written": null}
 {"language": "es", "said": "Más 34 612 34 56 78.", "written": "+34 612 34 56 78."}
 {"language": "es", "said": "Más 20 30 40 50 sillas.", "written": null}
+{"language": "de", "said": "Das Ergebnis ist +49 - 176 - 9087654.", "written": null}
+{"language": "de", "said": "Es sind plus 49.301.234.567 Millionen Euro.", "written": null}
+{"language": "fr", "said": "Plus 33 612 345 678 actions seront émises.", "written": null}
+{"language": "fr", "said": "Appelez-moi au plus 33 6 12 34 56 78.", "written": "Appelez-moi au +33 6 12 34 56 78."}
+{"language": "de", "said": "Telefon: plus 49 176 9087654, plus 43 1 7894321.", "written": "Telefon: +49 176 9087654, +43 1 7894321."}
+{"language": "de", "said": "Ruf plus 044 20 7316 0850 an.", "written": null}
