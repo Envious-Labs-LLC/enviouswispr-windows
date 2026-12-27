@@ -19,6 +19,16 @@ internal static class WindowsTargetWindowNative
     private const uint SmtoAbortIfHung = 0x0002;
     private const uint WakeTimeoutMilliseconds = 50;
     private const uint AnswerTimeoutMilliseconds = 100;
+    private const uint SmtoErrorOnExit = 0x0020;
+    private const uint WmGetTextLength = 0x000E;
+    private const uint EmSetSel = 0x00B1;
+    private const uint EmReplaceSel = 0x00C2;
+    private const uint EmEmptyUndoBuffer = 0x00CD;
+    private const uint EmGetLimitText = 0x00D5;
+    private const uint GaRoot = 2;
+    // Long enough for a dialog that is briefly busy, and well under the five seconds at which Windows calls a
+    // window hung. Ref: #758.
+    private const uint ClassicEditTimeoutMilliseconds = 2000;
     private static readonly nint ObjidClient = unchecked((nint)(-4));
     private static readonly nint UiaRootObjectId = unchecked((nint)(-25));
     private const int GwlStyle = -16;
@@ -222,6 +232,47 @@ internal static class WindowsTargetWindowNative
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+
+    /// <summary>
+    /// Puts a classic edit box's caret at its end, ready for <see cref="AppendKeepingUndo"/>. False means the caller
+    /// writes the old way: it is not such a box, the text would pass the box's length limit (replacing a selection
+    /// cuts it short without saying), or the box did not answer. No text has been written either way.
+    /// </summary>
+    internal static bool PrepareAppend(nint box, TargetWindowId target, int existingLength, int addedLength)
+    {
+        if (box == 0 || GetAncestor(box, GaRoot) != target.Value ||
+            !WindowsTextDeliveryPolicy.IsClassicEditClass(WindowsWindowIdentity.TryGetClassName(box)) ||
+            !AskBox(box, WmGetTextLength, 0, 0, out var length) || length != (nuint)existingLength ||
+            !AskBox(box, EmGetLimitText, 0, 0, out var limit) || limit < (nuint)existingLength + (nuint)addedLength)
+        {
+            return false;
+        }
+
+        // Undo holds one step. Emptying it first stops this text joining the step before it, so Ctrl+Z takes back
+        // the dictation alone.
+        return AskBox(box, EmSetSel, (nuint)existingLength, existingLength, out _) &&
+            AskBox(box, EmEmptyUndoBuffer, 0, 0, out _);
+    }
+
+    /// <summary>Writes at the caret with Ctrl+Z kept. After this call the text may still arrive when it returns false.</summary>
+    internal static bool AppendKeepingUndo(nint box, string text) =>
+        SendTextTimeout(box, EmReplaceSel, 1 /* can undo */, text, SmtoAbortIfHung | SmtoErrorOnExit,
+            ClassicEditTimeoutMilliseconds, out _) != 0;
+
+    private static bool AskBox(nint box, uint message, nuint wParam, nint lParam, out nuint result) =>
+        SendWideTimeout(box, message, wParam, lParam, SmtoAbortIfHung | SmtoErrorOnExit,
+            ClassicEditTimeoutMilliseconds, out result) != 0;
+
+    [DllImport("user32.dll")]
+    private static extern nint GetAncestor(nint window, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+    private static extern nint SendWideTimeout(
+        nint window, uint message, nuint wParam, nint lParam, uint flags, uint timeoutMilliseconds, out nuint result);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern nint SendTextTimeout(
+        nint window, uint message, nuint wParam, string text, uint flags, uint timeoutMilliseconds, out nuint result);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern nint SendMessageTimeout(
