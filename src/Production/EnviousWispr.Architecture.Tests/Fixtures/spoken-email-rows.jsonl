@@ -410,3 +410,4 @@
 {"route": "neutral", "said": "My email server is account.proton.me.", "written": null}
 {"route": "en", "said": "Set the server to dev-test.outlook.com.", "written": null}
 {"route": "neutral-de", "said": "My email server is mobile.web.de.", "written": null}
+{"route": "en", "said": "Send an email to jane.test.gmail.com", "written": "Send an email to jane.test@gmail.com"}

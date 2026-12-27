@@ -125,6 +125,9 @@ public sealed class SpokenEmailRowTests
         new CustomWordEntry("y rose", "rose at example.com"),
         new CustomWordEntry("escribe", "escribe@example.com"),
         new CustomWordEntry("digita", "digita@example.com"),
+        // Two addresses that fit one dictation.
+        new CustomWordEntry("alex one", "alex@sales.example.com"),
+        new CustomWordEntry("alex two", "alex.sales@example.com"),
         new CustomWordEntry(["mail"], "mail lena@example.com"),
         new CustomWordEntry(["pack"], "pack@example.com", origin: CustomWordOrigin.Pack),
     ]);
@@ -132,7 +135,7 @@ public sealed class SpokenEmailRowTests
     [Fact]
     public void ASavedAddressIsWrittenWhereItWasSaid()
     {
-        Assert.Equal(9, Saved.Count);
+        Assert.Equal(11, Saved.Count);
         var english = new[]
         {
             ("Ask lucia.example.com", "Ask lucia@example.com"),
@@ -143,6 +146,8 @@ public sealed class SpokenEmailRowTests
             ("and walnut at example.com", "and walnut@example.com"),
             // The end of a longer mailbox.
             ("john dash walnut at example.com", "john dash walnut at example.com"),
+            ("My email is 12 walnut at example.com", "My email is 12 walnut at example.com"),
+            ("Write to alex.sales.example.com", "Write to alex.sales.example.com"),
         };
         var others = new[]
         {
@@ -157,6 +162,9 @@ public sealed class SpokenEmailRowTests
 
         Assert.All(english, row => Assert.Equal(row.Item2, InverseTextNormalizer.Normalize(row.Item1, false, false, true, out _, Saved)));
         Assert.All(others, row => Assert.Equal(row.Item2, InverseTextNormalizer.NormalizeLanguageNeutral(row.Item1, Saved)));
+        // Only part of what was said.
+        Assert.DoesNotContain("team-escribe@", InverseTextNormalizer.NormalizeLanguageNeutral("team-escribe arroba example punto com", Saved), StringComparison.Ordinal);
+        Assert.DoesNotContain("@example.com-test", InverseTextNormalizer.NormalizeLanguageNeutral("escribe arroba example punto com-test", Saved), StringComparison.Ordinal);
         Assert.Equal("Frag muller@example.com", InverseTextNormalizer.Normalize("Frag m\u00fcller.example.com", german, Saved));
         // Without the saved words the same text stays.
         Assert.All(others, row => Assert.Equal(row.Item1, InverseTextNormalizer.NormalizeLanguageNeutral(row.Item1)));

@@ -90,12 +90,22 @@ public static partial class InverseTextNormalizer
         });
     }
 
-    // The user saved exactly this address, which is proof before every check but two: the host refusals, and the
-    // end of a longer mailbox ("john dash rose at").
+    // The user saved exactly this address, which is proof before every check but two: the host refusals, and a match
+    // that is only part of what was said ("john dash rose at", "team-rose at", "12 rose at").
     private static bool JoinsSaved(IReadOnlySet<string> saved, string address, string text, int start, int end) =>
-        saved.Count > 0 && saved.Contains(address.ToLowerInvariant()) &&
+        saved.Count > 0 && saved.Contains(address.ToLowerInvariant()) && IsWholeAtBothEnds(text, start, end) &&
         !RefusesNeutralHost(address[(address.IndexOf('@', StringComparison.Ordinal) + 1)..].ToLowerInvariant(), text, end) &&
-        !StartsAfterSpokenDot(text, start) && !StartsAfterSpokenDash(text, start);
+        !StartsAfterSpokenDot(text, start) && !StartsAfterSpokenDash(text, start) &&
+        !(WordBeforeStart(text, start) is { IsAfterPunctuation: false } before && IsPartOfAMailbox(before.Text.ToLowerInvariant()));
+
+    // A number or a spoken sign before the name is the start of the mailbox.
+    private static bool IsPartOfAMailbox(string previous) =>
+        SymbolWords.Contains(previous) || NumberWordsBeforeName.Contains(previous) ||
+        (previous.Length > 0 && previous.All(char.IsDigit));
+
+    private static bool IsWholeAtBothEnds(string text, int start, int end) =>
+        (start == 0 || !(char.IsLetterOrDigit(text[start - 1]) || "_.@+-'’".Contains(text[start - 1], StringComparison.Ordinal))) &&
+        (end >= text.Length || !(char.IsLetterOrDigit(text[end]) || text[end] is '_' or '@' or '-'));
 
     // The host refusals of an address on these routes: the English ones, and a slash or a further dot word of any
     // language after it.

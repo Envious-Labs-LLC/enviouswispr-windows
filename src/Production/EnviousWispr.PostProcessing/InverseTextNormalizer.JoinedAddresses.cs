@@ -137,10 +137,10 @@ public static partial class InverseTextNormalizer
             return false;
         }
 
-        // A saved address, unless it is the end of a longer one ("john dash rose at").
+        // A saved address, unless it is the end of a longer one ("john dash rose at", "12 rose at").
         if (saved.Contains(lower + "@" + host))
         {
-            return !SymbolWords.Contains(previous);
+            return !IsPartOfAMailbox(previous);
         }
 
         // A comma after the name, or a function word where the host should be.
