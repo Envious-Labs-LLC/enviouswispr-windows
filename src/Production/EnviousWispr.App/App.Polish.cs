@@ -1117,6 +1117,15 @@ public partial class App
         }
 
         NotifyOverlayStatusChangedForCallPrompt(status);
+
+        // A card Windows would not leave out of captures is shown anyway; the number says why. No card text.
+        if (_window?.TakeOverlayCaptureRefusal() is { } refusal)
+        {
+            _logger.Write(new AppLogEntry(
+                DateTimeOffset.UtcNow,
+                AppEventCode.OverlayCaptureExclusionRefused,
+                SystemError: refusal));
+        }
     }
 
     private async void OnDismissRemoteDesktopDiscoveryPermanently()

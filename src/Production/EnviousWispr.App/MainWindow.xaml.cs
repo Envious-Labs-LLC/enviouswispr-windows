@@ -806,6 +806,8 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnOverlayActiveStatusChanged(DictationStatus? status) => OverlayStatusChanged?.Invoke(status);
 
+    public int? TakeOverlayCaptureRefusal() => _overlayWindow.TakeCaptureRefusal();
+
     public bool TryShowPolishSetupCard(string title, string buttonLabel)
     {
         if (_overlayWindow.IsActiveNonPreview || _overlayWindow.IsPreviewVisible)

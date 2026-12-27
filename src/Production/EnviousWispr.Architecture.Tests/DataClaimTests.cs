@@ -77,7 +77,7 @@ public sealed class DataClaimTests
             ["Fault"] = "where a paste failed", ["DictationId"] = "a random number for each dictation",
             ["RecognitionLanguage"] = "language", ["SnippetImport"] = "counts from imports", ["WordImport"] = "counts from imports",
             ["CaseRepairDecision"] = "capital letter", ["TakeOutcome"] = "how a dictation ended",
-            ["PasteKeys"] = "Windows error number", ["SpeechCheck"] = "speech check",
+            ["PasteKeys"] = "Windows error number", ["SpeechCheck"] = "speech check", ["SystemError"] = "Windows error number",
         };
         var page = Source("Pages/Settings/DiagnosticsSectionView.xaml");
 

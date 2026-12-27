@@ -109,6 +109,15 @@ public static class OverlayPillCatalog
         return new OverlaySeverityLook(icon, edge, wash);
     }
 
+    /// <summary>
+    /// Whether screen sharing, recordings and screenshots are asked to leave this content out. The call cards and
+    /// nothing else, as the Mac leaves out its call pop-up; the pill and its live words stay visible. Ref: #707.
+    /// </summary>
+    public static bool IsHiddenFromCapture(DictationOverlayState state) =>
+        state is DictationOverlayState.MeetingCallAsk
+            or DictationOverlayState.MeetingCallEndCountdown
+            or DictationOverlayState.MeetingCallNote;
+
     public static string ResolveFrameEdgeStyle(DictationOverlayState state, RecordingPillDesign activeDesign) =>
         state switch
         {

@@ -42,9 +42,14 @@ internal sealed class OverlayWin32Host : IDisposable
     private const uint WsPopup = 0x80000000;
     private const int BlackBrush = 4;
     private const uint SwpFrameChanged = 0x0020;
+    private const uint WdaNone = 0x00;
+    private const uint WdaExcludeFromCapture = 0x11;
 
     // A frame the compositor never reports must not leave the pill stuck in or out of sight.
     private static readonly TimeSpan FrameWaitLimit = TimeSpan.FromMilliseconds(100);
+
+    // Longer before a card is let back into captures: being late only keeps the next content out a moment more.
+    private static readonly TimeSpan CardGoneWaitLimit = TimeSpan.FromSeconds(1);
 
     private delegate nint SubclassProc(
         nint hWnd, uint uMsg, nint wParam, nint lParam, nuint uIdSubclass, nuint dwRefData);
@@ -74,6 +79,10 @@ internal sealed class OverlayWin32Host : IDisposable
     private bool _cloaked;
     private int _visibilityGeneration;
     private int _shapeGeneration;
+    private int _captureGeneration;
+    private bool _hiddenFromCapture;
+    private bool _captureRefused;
+    private int? _captureRefusal;
 
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
@@ -327,9 +336,11 @@ internal sealed class OverlayWin32Host : IDisposable
     public void PreWarm() => EnsureShown();
 
     /// <summary>Reveals the pill, never taking focus. Call after its content has been set.</summary>
-    public void ShowUnactivated()
+    /// <param name="hiddenFromCapture">Whether screen sharing, recordings and screenshots leave this content out.</param>
+    public void ShowUnactivated(bool hiddenFromCapture)
     {
         EnsureShown();
+        SetCaptureVisibility(hiddenFromCapture);
         _surface.Opacity = 1;
 
         // Other topmost windows may have arrived since the last dictation.
@@ -342,6 +353,64 @@ internal sealed class OverlayWin32Host : IDisposable
 
         _wanted = true;
         _ = CloakAfterCommitAsync(cloaked: false, ++_visibilityGeneration);
+    }
+
+    /// <summary>The Windows error number when a card could not be left out of captures; reported once a run.</summary>
+    public int? TakeCaptureRefusal()
+    {
+        var refusal = _captureRefusal;
+        _captureRefusal = null;
+        return refusal;
+    }
+
+    // ON BEFORE A CARD'S FIRST FRAME, OFF ONLY ONCE ITS LAST ONE IS GONE (#707). Both happen in the same turn as the
+    // content change, ahead of the frame that draws it. Hiding the pill leaves the setting as it was.
+    private void SetCaptureVisibility(bool hidden)
+    {
+        var generation = ++_captureGeneration;
+        if (hidden)
+        {
+            SetDisplayAffinity(hidden: true);
+        }
+        else if (_hiddenFromCapture)
+        {
+            _ = AllowCaptureAfterCommitAsync(generation);
+        }
+    }
+
+    private async Task AllowCaptureAfterCommitAsync(int generation)
+    {
+        // NOT CONFIRMED MEANS THE CARD MAY STILL BE THE LAST FRAME: the setting stays on until a later show.
+        if (!await WindowCloak.FrameCommittedAsync(CardGoneWaitLimit).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        // Committed is handed to the compositor; this waits for it to have put that frame on the screen.
+        _ = DwmFlush();
+        if (generation == _captureGeneration && !_disposed)
+        {
+            SetDisplayAffinity(hidden: false);
+        }
+    }
+
+    // A refusal leaves the window as it was and the next show tries again. Only a refusal to hide a card is noted.
+    private void SetDisplayAffinity(bool hidden)
+    {
+        if (hidden == _hiddenFromCapture)
+        {
+            return;
+        }
+
+        if (SetWindowDisplayAffinity(_windowHandle, hidden ? WdaExcludeFromCapture : WdaNone))
+        {
+            _hiddenFromCapture = hidden;
+        }
+        else if (hidden && !_captureRefused)
+        {
+            _captureRefused = true;
+            _captureRefusal = Marshal.GetLastWin32Error();
+        }
     }
 
     public void Hide()
@@ -396,7 +465,7 @@ internal sealed class OverlayWin32Host : IDisposable
         return applied;
     }
 
-    private static Task FrameCommittedAsync() => WindowCloak.FrameCommittedAsync(FrameWaitLimit);
+    private static Task<bool> FrameCommittedAsync() => WindowCloak.FrameCommittedAsync(FrameWaitLimit);
 
     public void BeginDrag(uint pointerId)
     {
@@ -531,6 +600,13 @@ internal sealed class OverlayWin32Host : IDisposable
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, ref bool pvParam, uint fWinIni);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowDisplayAffinity(nint windowHandle, uint affinity);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(

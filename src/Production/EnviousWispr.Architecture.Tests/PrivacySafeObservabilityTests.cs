@@ -355,13 +355,14 @@ public sealed class PrivacySafeObservabilityTests
             CaseRepairDecision: CaseRepairDecision.LowercasedFirst,
             TakeOutcome: DictationTakeOutcome.NoSound,
             PasteKeys: new PasteKeyDiagnostic(PasteSendFailure.KeyUpFailed, 1, 5, PasteDesktopKind.Other, 2),
-            SpeechCheck: new SpeechCheckDiagnostic(AudioMilliseconds: 1_200, HighestScorePercent: 4));
+            SpeechCheck: new SpeechCheckDiagnostic(AudioMilliseconds: 1_200, HighestScorePercent: 4),
+            SystemError: 8);
 
         var populated = typeof(PrivacySafeDiagnosticRecord)
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(property => property.Name != "EqualityContract")
             .ToArray();
-        Assert.Equal(21, populated.Length);
+        Assert.Equal(22, populated.Length);
 
         var line = LocalDiagnosticLine.From(record, Guid.NewGuid());
         foreach (var property in populated)

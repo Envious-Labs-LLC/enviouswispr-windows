@@ -21,16 +21,17 @@ internal static class WindowCloak
     /// <summary>
     /// Completes once XAML has drawn the current content AND the compositor has committed it, or once each
     /// of those has had <paramref name="limit"/> and not reported. Call it on the window thread, before the
-    /// change whose frame is wanted can be drawn.
+    /// change whose frame is wanted can be drawn. True when both reported in time.
     /// </summary>
-    public static async Task FrameCommittedAsync(TimeSpan limit)
+    public static async Task<bool> FrameCommittedAsync(TimeSpan limit)
     {
         var rendered = new TaskCompletionSource();
         EventHandler<RenderedEventArgs> onRendered = (_, _) => rendered.TrySetResult();
         CompositionTarget.Rendered += onRendered;
+        bool renderedInTime;
         try
         {
-            await WithinAsync(rendered.Task, limit).ConfigureAwait(true);
+            renderedInTime = await WithinAsync(rendered.Task, limit).ConfigureAwait(true);
         }
         finally
         {
@@ -38,13 +39,19 @@ internal static class WindowCloak
         }
 
         var commit = CompositionTarget.GetCompositorForCurrentThread().RequestCommitAsync().AsTask();
-        await WithinAsync(commit, limit).ConfigureAwait(true);
+        var committedInTime = await WithinAsync(commit, limit).ConfigureAwait(true);
+        return renderedInTime && committedInTime;
     }
 
     // Returns when the work ends or the limit passes, on the window thread, and throws for neither.
-    private static async Task WithinAsync(Task work, TimeSpan limit) =>
-        await work.WaitAsync(limit).ConfigureAwait(
+    // Asked of the bounded wait, not of the work: work that finished after the limit did not finish in time.
+    private static async Task<bool> WithinAsync(Task work, TimeSpan limit)
+    {
+        var wait = work.WaitAsync(limit);
+        await wait.ConfigureAwait(
             ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+        return wait.IsCompletedSuccessfully;
+    }
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(

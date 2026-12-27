@@ -25,4 +25,5 @@ public sealed record AppLogEntry(
     CaseRepairDecision? CaseRepairDecision = null,
     DictationTakeOutcome? TakeOutcome = null,
     PasteKeyDiagnostic? PasteKeys = null,
-    SpeechCheckDiagnostic? SpeechCheck = null);
+    SpeechCheckDiagnostic? SpeechCheck = null,
+    int? SystemError = null);
