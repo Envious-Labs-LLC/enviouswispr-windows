@@ -1,5 +1,4 @@
-using System.ComponentModel;
-using System.Diagnostics;
+using EnviousWispr.Services.Shell;
 using System.Net.Sockets;
 using System.Security;
 using EnviousWispr.Core.Credentials;
@@ -274,7 +273,9 @@ public partial class App
 
             SetChatGptSignInPhase(new ChatGptSignInUiPhase(ChatGptSignInPhaseKind.Waiting));
 
-            if (!TryLaunchExternalUri(authorizeUri))
+            // Only a refusal ends the sign-in: with no answer yet the page may still appear, and the card
+            // that waits for it offers to open it again.
+            if (await DesktopWebLink.OpenAsync(authorizeUri).ConfigureAwait(true) == WebLinkResult.NotOpened)
             {
                 SetChatGptSignInPhase(new ChatGptSignInUiPhase(
                     ChatGptSignInPhaseKind.DidNotFinish,
@@ -368,7 +369,7 @@ public partial class App
         if (_chatGptSignInPhase.Kind == ChatGptSignInPhaseKind.Waiting &&
             _chatGptLastAuthorizeUri is { } uri)
         {
-            _ = TryLaunchExternalUri(uri);
+            _ = DesktopWebLink.OpenAsync(uri);
         }
     }
 
@@ -479,23 +480,6 @@ public partial class App
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
         {
             return null;
-        }
-    }
-
-    private static bool TryLaunchExternalUri(Uri uri)
-    {
-        try
-        {
-            var started = Process.Start(new ProcessStartInfo(uri.AbsoluteUri)
-            {
-                UseShellExecute = true,
-            });
-            started?.Dispose();
-            return true;
-        }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
-        {
-            return false;
         }
     }
 

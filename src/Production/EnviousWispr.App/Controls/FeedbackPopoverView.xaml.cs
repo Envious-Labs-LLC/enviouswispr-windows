@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Feedback;
+using EnviousWispr.Services.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -480,17 +481,8 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         cts.Dispose();
     }
 
-    private async void GitHubIssuesLink_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            await Windows.System.Launcher.LaunchUriAsync(new Uri(GitHubIssuesUrl));
-        }
-        catch
-        {
-            // Launcher best-effort.
-        }
-    }
+    private void GitHubIssuesLink_Click(object sender, RoutedEventArgs e) =>
+        _ = DesktopWebLink.OpenAsync(new Uri(GitHubIssuesUrl));
 
     private Style? ResolveStyle(string key) =>
         ResolveThemeResource<Style>(key);

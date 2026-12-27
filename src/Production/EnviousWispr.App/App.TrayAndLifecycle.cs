@@ -1,3 +1,4 @@
+using EnviousWispr.Services.Shell;
 using System.Diagnostics;
 using System.Reflection;
 using EnviousWispr.App.Composition;
@@ -658,7 +659,7 @@ public partial class App
         _trayIcon.TranscribeFileRequested += () => ShowWindowOnPage("settings-transcribe-file");
         _trayIcon.AddToDictionaryRequested += () => _ = QuickAddFromTrayAsync();
         _trayIcon.CheckForUpdatesRequested += () => ShowWindowOnPage("settings-app", "updates-licenses");
-        _trayIcon.HelpCenterRequested += () => _ = OpenHelpCenterFromTrayAsync();
+        _trayIcon.HelpCenterRequested += () => _ = DesktopWebLink.OpenAsync(new Uri(TrayMenuFormatting.HelpCenterUrl));
         _trayIcon.OverlayCardActionRequested += kind =>
             PostToLiveWindow(window => window.InvokeOverlayCardActionFromTray(kind));
         _trayIcon.LastDictationPreviewRequested += RefreshLastDictationPreview;
@@ -807,28 +808,6 @@ public partial class App
                 DateTimeOffset.UtcNow,
                 AppEventCode.UnhandledFailure,
                 Failure: AppFailureCategory.Unknown));
-        }
-    }
-
-    private static async Task OpenHelpCenterFromTrayAsync()
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(TrayMenuFormatting.HelpCenterUrl)
-            {
-                UseShellExecute = true,
-            });
-        }
-        catch
-        {
-            try
-            {
-                _ = await Windows.System.Launcher.LaunchUriAsync(new Uri(TrayMenuFormatting.HelpCenterUrl));
-            }
-            catch
-            {
-                // Best-effort external browser launch.
-            }
         }
     }
 

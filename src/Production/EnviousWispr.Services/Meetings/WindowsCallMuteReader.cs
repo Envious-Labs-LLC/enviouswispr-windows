@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
@@ -18,16 +17,50 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private const int MaxUiaDepth = 9;
     private static readonly TimeSpan LiveReadBudget = TimeSpan.FromMilliseconds(220);
 
+    // Zoom's own words for the user's "mute my audio" and "unmute my audio" buttons, from the translation files
+    // of its Mac app (7.2.5). Chinese is left out because its unmute word is the bare "unmute" that other rows'
+    // buttons carry too, and Dutch because its unmute word reads "turn audio on": unknown words record.
+    private static readonly string[] ZoomTranslatedUnmuteMyAudio =
+    [
+        "Stummschaltung für Audio aufheben", "Reactivar mi audio", "Rétablir mon audio", "Bunyikan audio saya",
+        "Attiva il mio audio", "自分のオーディオをミュート解除する", "내 오디오 음소거 해제", "Wyłącz wyciszenie mojego dźwięku",
+        "Ative meu áudio", "Включить мой звук", "Aktivera mitt ljud", "Sesimi aç", "Bỏ tắt tiếng âm thanh của tôi",
+    ];
+
+    private static readonly string[] ZoomTranslatedMuteMyAudio =
+    [
+        "Mein Audio stummschalten", "Silenciar mi audio", "Couper mon audio", "Bisukan audio saya",
+        "Disattiva il mio audio", "自分のオーディオをミュートする", "내 오디오 음소거", "Wycisz mój dźwięk",
+        "Desative meu áudio", "Выключить мой звук", "Inaktivera mitt ljud", "Sesimi kapat", "Tắt tiếng âm thanh của tôi",
+    ];
+
+    private readonly ICaptureSessionSource _captureSource;
     private readonly ICaptureSessionMuteProbe? _captureMuteProbe;
     private readonly TimeProvider _timeProvider;
+    private readonly Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>> _visibleWindows;
+    private readonly Func<IntPtr, bool, CallSelfMuteState>? _inspectWindow;
     private int _staReadInFlight;
 
     public WindowsCallMuteReader(
+        ICaptureSessionSource captureSource,
         ICaptureSessionMuteProbe? captureMuteProbe = null,
         TimeProvider? timeProvider = null)
+        : this(captureSource, captureMuteProbe, timeProvider, visibleWindows: null, inspectWindow: null)
     {
+    }
+
+    internal WindowsCallMuteReader(
+        ICaptureSessionSource captureSource,
+        ICaptureSessionMuteProbe? captureMuteProbe,
+        TimeProvider? timeProvider,
+        Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>>? visibleWindows,
+        Func<IntPtr, bool, CallSelfMuteState>? inspectWindow)
+    {
+        _captureSource = captureSource ?? throw new ArgumentNullException(nameof(captureSource));
         _captureMuteProbe = captureMuteProbe;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _visibleWindows = visibleWindows ?? WindowsVisibleWindowSource.EnumerateNativeVisibleWindows;
+        _inspectWindow = inspectWindow;
     }
 
     public async Task<CallSelfMuteReading> ReadSelfMuteAsync(
@@ -45,32 +78,87 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             return CallSelfMuteReading.Unavailable(activeCall?.AppName, nowUtc);
         }
 
-        if (activeCall.IsBrowser && activeCall.HasCrossWindowAmbiguity)
+        IReadOnlyList<ActiveCaptureProcess> onMicrophone;
+        try
         {
-            return CallSelfMuteReading.Unavailable(activeCall.AppName, nowUtc);
+            onMicrophone = await _captureSource.GetActiveCaptureProcessesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            return CallSelfMuteReading.Unavailable(activeCall.AppName, _timeProvider.GetUtcNow());
         }
 
-        var uiaState = await ReadViaUiAutomationAsync(activeCall, cancellationToken).ConfigureAwait(false);
+        var state = await ReadProgramAsync(activeCall, onMicrophone, cancellationToken).ConfigureAwait(false);
+        if (state == CallSelfMuteState.Muted)
+        {
+            // Muted in one call says nothing about another: every call program and browser holding the
+            // microphone has to show it, or the voice is recorded.
+            foreach (var other in OtherProgramsOnMicrophone(activeCall, onMicrophone))
+            {
+                state = await ReadProgramAsync(other, onMicrophone, cancellationToken).ConfigureAwait(false);
+                if (state != CallSelfMuteState.Muted)
+                {
+                    break;
+                }
+            }
+        }
+
+        return state == CallSelfMuteState.Unknown
+            ? CallSelfMuteReading.Unavailable(activeCall.AppName, _timeProvider.GetUtcNow())
+            : new CallSelfMuteReading(state, activeCall.AppName, _timeProvider.GetUtcNow(), CanSeeMuteState: true);
+    }
+
+    private static IEnumerable<DetectedCallSignal> OtherProgramsOnMicrophone(
+        DetectedCallSignal active,
+        IReadOnlyList<ActiveCaptureProcess> onMicrophone) =>
+        onMicrophone
+            .Select(capture => (capture, role: CallAppCatalog.ClassifyProcess(capture.ProcessName, out var app), app))
+            .Where(entry => entry.role != CallAppRole.Ignore)
+            .Select(entry => new DetectedCallSignal(
+                entry.app ?? string.Empty,
+                CallAppCatalog.NormalizeProcessName(entry.capture.ProcessName),
+                IsBrowser: entry.role == CallAppRole.Browser,
+                entry.capture.ProcessId))
+            .Where(program => !IsSameProgram(program, active))
+            .DistinctBy(program => (program.IsBrowser ? program.ProcessName : program.AppName).ToUpperInvariant());
+
+    private static bool IsSameProgram(DetectedCallSignal first, DetectedCallSignal second) =>
+        first.IsBrowser == second.IsBrowser &&
+        (first.IsBrowser
+            ? string.Equals(first.ProcessName, second.ProcessName, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(first.AppName, second.AppName, StringComparison.Ordinal));
+
+    private async Task<CallSelfMuteState> ReadProgramAsync(
+        DetectedCallSignal program,
+        IReadOnlyList<ActiveCaptureProcess> onMicrophone,
+        CancellationToken cancellationToken)
+    {
+        // A browser holding the microphone twice has two users of it, and one call window cannot speak for both.
+        if (program.IsBrowser && onMicrophone.Count(capture => string.Equals(
+                CallAppCatalog.NormalizeProcessName(capture.ProcessName),
+                program.ProcessName,
+                StringComparison.OrdinalIgnoreCase)) != 1)
+        {
+            return CallSelfMuteState.Unknown;
+        }
+
+        var uiaState = await ReadViaUiAutomationAsync(program, cancellationToken).ConfigureAwait(false);
         if (uiaState != CallSelfMuteState.Unknown)
         {
-            return new CallSelfMuteReading(uiaState, activeCall.AppName, _timeProvider.GetUtcNow(), CanSeeMuteState: true);
+            return uiaState;
         }
 
         // Only treat per-app WASAPI capture mute == true as Muted (unmuted WASAPI cannot distinguish internal DSP mute).
-        if (!activeCall.IsBrowser && _captureMuteProbe is not null)
+        if (!program.IsBrowser && _captureMuteProbe is not null)
         {
             try
             {
                 var sessionMuted = await _captureMuteProbe
-                    .TryReadProcessCaptureMuteAsync(activeCall.ProcessId, cancellationToken)
+                    .TryReadProcessCaptureMuteAsync(program.ProcessId, cancellationToken)
                     .ConfigureAwait(false);
                 if (sessionMuted == true)
                 {
-                    return new CallSelfMuteReading(
-                        CallSelfMuteState.Muted,
-                        activeCall.AppName,
-                        _timeProvider.GetUtcNow(),
-                        CanSeeMuteState: true);
+                    return CallSelfMuteState.Muted;
                 }
             }
             catch (OperationCanceledException)
@@ -81,7 +169,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             }
         }
 
-        return CallSelfMuteReading.Unavailable(activeCall.AppName, _timeProvider.GetUtcNow());
+        return CallSelfMuteState.Unknown;
     }
 
     public static bool TryReadUatOverride(
@@ -134,6 +222,17 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         if (string.IsNullOrEmpty(normalized))
         {
             return CallSelfMuteState.Unknown;
+        }
+
+        // Whole words of Zoom's own go first: "Rétablir" carries "tab".
+        if (ZoomTranslatedUnmuteMyAudio.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+        {
+            return CallSelfMuteState.Muted;
+        }
+
+        if (ZoomTranslatedMuteMyAudio.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+        {
+            return CallSelfMuteState.Unmuted;
         }
 
         if (ContainsIgnoreCase(normalized, "everyone") ||
@@ -284,17 +383,19 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
 
         var thread = new Thread(() =>
         {
+            var result = CallSelfMuteState.Unknown;
             try
             {
-                tcs.TrySetResult(InspectCallWindowsOnSta(activeCall, budgetToken));
+                result = InspectCallWindowsOnSta(activeCall, budgetToken);
             }
             catch
             {
-                tcs.TrySetResult(CallSelfMuteState.Unknown);
             }
             finally
             {
+                // Free before the answer is out: the next program's read may follow at once.
                 Interlocked.Exchange(ref _staReadInFlight, 0);
+                tcs.TrySetResult(result);
             }
         })
         {
@@ -327,7 +428,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         }
     }
 
-    private static CallSelfMuteState InspectCallWindowsOnSta(
+    private CallSelfMuteState InspectCallWindowsOnSta(
         DetectedCallSignal activeCall,
         CancellationToken cancellationToken)
     {
@@ -338,7 +439,6 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         }
 
         var observed = CallSelfMuteState.Unknown;
-        var verifiedWindowCount = 0;
         var deadlineTicks = Stopwatch.GetTimestamp() +
             (long)(LiveReadBudget.TotalSeconds * Stopwatch.Frequency);
 
@@ -349,17 +449,12 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
                 return CallSelfMuteState.Unknown;
             }
 
-            var windowState = InspectSingleWindowBfs(hwnd, activeCall.IsBrowser, deadlineTicks, cancellationToken);
+            var windowState = _inspectWindow is not null
+                ? _inspectWindow(hwnd, activeCall.IsBrowser)
+                : InspectSingleWindowBfs(hwnd, activeCall.IsBrowser, deadlineTicks, cancellationToken);
             if (windowState == CallSelfMuteState.Unknown)
             {
                 continue;
-            }
-
-            verifiedWindowCount++;
-            if (activeCall.IsBrowser && verifiedWindowCount > 1)
-            {
-                // Ambiguous multiple live browser call windows: fail open rather than guessing.
-                return CallSelfMuteState.Unknown;
             }
 
             if (observed == CallSelfMuteState.Unknown)
@@ -443,99 +538,44 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         return EvaluateWindowControls(isBrowserWindow, controls);
     }
 
-    private static List<IntPtr> FindMatchingCallWindowHandles(DetectedCallSignal activeCall)
+    private List<IntPtr> FindMatchingCallWindowHandles(DetectedCallSignal activeCall)
     {
+        var windows = _visibleWindows();
+        if (activeCall.IsBrowser)
+        {
+            // Other windows of the browser do not matter; a second window that looks like a call does.
+            var calls = windows
+                .Where(window => string.Equals(
+                    CallAppCatalog.NormalizeProcessName(window.ProcessName),
+                    activeCall.ProcessName,
+                    StringComparison.OrdinalIgnoreCase))
+                .Select(window => (window.Hwnd, app: CallAppCatalog.ClassifyBrowserWindowTitle(window.Title)))
+                .Where(window => window.app is not null)
+                .ToList();
+            return calls.Count == 1 &&
+                   (activeCall.AppName.Length == 0 || string.Equals(calls[0].app, activeCall.AppName, StringComparison.Ordinal))
+                ? [calls[0].Hwnd]
+                : [];
+        }
+
         var exactPidResults = new List<IntPtr>();
         var fallbackResults = new List<IntPtr>();
-        var processNames = new Dictionary<int, string>();
-        var currentPid = Environment.ProcessId;
-
-        _ = NativeMethods.EnumWindows((hwnd, lParam) =>
+        foreach (var window in windows)
         {
-            _ = lParam;
-            if (!NativeMethods.IsWindowVisible(hwnd))
+            var processName = CallAppCatalog.NormalizeProcessName(window.ProcessName);
+            if (activeCall.ProcessId > 0 && window.Pid == activeCall.ProcessId)
             {
-                return true;
-            }
-
-            var length = NativeMethods.GetWindowTextLengthW(hwnd);
-            if (length <= 0)
-            {
-                return true;
-            }
-
-            if (NativeMethods.GetWindowThreadProcessId(hwnd, out var rawPid) == 0 ||
-                rawPid == 0 ||
-                rawPid == (uint)currentPid)
-            {
-                return true;
-            }
-
-            var buffer = new char[length + 1];
-            var copied = NativeMethods.GetWindowTextW(hwnd, buffer, buffer.Length);
-            if (copied <= 0)
-            {
-                return true;
-            }
-
-            var title = new string(buffer, 0, copied).Trim();
-            var pid = unchecked((int)rawPid);
-            var processName = CallAppCatalog.NormalizeProcessName(ResolveProcessName(pid, processNames));
-
-            if (activeCall.IsBrowser)
-            {
-                if (string.Equals(processName, activeCall.ProcessName, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(CallAppCatalog.ClassifyBrowserWindowTitle(title), activeCall.AppName, StringComparison.Ordinal))
-                {
-                    if (activeCall.ProcessId > 0 && pid == activeCall.ProcessId)
-                    {
-                        exactPidResults.Add(hwnd);
-                    }
-                    else
-                    {
-                        fallbackResults.Add(hwnd);
-                    }
-                }
-
-                return true;
-            }
-
-            if (activeCall.ProcessId > 0 && pid == activeCall.ProcessId)
-            {
-                exactPidResults.Add(hwnd);
+                exactPidResults.Add(window.Hwnd);
             }
             else if (string.Equals(processName, activeCall.ProcessName, StringComparison.OrdinalIgnoreCase) ||
                      (CallAppCatalog.ClassifyProcess(processName, out var friendlyName) == CallAppRole.CallApp &&
                       string.Equals(friendlyName, activeCall.AppName, StringComparison.Ordinal)))
             {
-                fallbackResults.Add(hwnd);
+                fallbackResults.Add(window.Hwnd);
             }
-
-            return true;
-        }, IntPtr.Zero);
+        }
 
         return exactPidResults.Count > 0 ? exactPidResults : fallbackResults;
-    }
-
-    private static string ResolveProcessName(int processId, Dictionary<int, string> cache)
-    {
-        if (cache.TryGetValue(processId, out var existing))
-        {
-            return existing;
-        }
-
-        try
-        {
-            using var process = Process.GetProcessById(processId);
-            var name = process.ProcessName ?? string.Empty;
-            cache[processId] = name;
-            return name;
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
-        {
-            cache[processId] = string.Empty;
-            return string.Empty;
-        }
     }
 
     private static string StripTrailingShortcutHint(string input)
@@ -575,31 +615,4 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
 
     private static bool ContainsIgnoreCase(string haystack, string needle) =>
         haystack.Contains(needle, StringComparison.OrdinalIgnoreCase);
-
-    private static class NativeMethods
-    {
-        public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
-
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
-
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool IsWindowVisible(IntPtr hwnd);
-
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [DllImport("user32.dll")]
-        public static extern int GetWindowTextLengthW(IntPtr hwnd);
-
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        public static extern int GetWindowTextW(IntPtr hwnd, [Out] char[] lpString, int nMaxCount);
-
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [DllImport("user32.dll")]
-        public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint lpdwProcessId);
-    }
 }

@@ -14,7 +14,7 @@ using EnviousWispr.Services.Settings;
 
 namespace EnviousWispr.Architecture.Tests;
 
-public sealed class Wave7BEnviousMeetMuteAndClarityTests
+public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
 {
     private const string UatMuteEnvVar = "ENVIOUSWISPR_UAT_MEETING_MUTE";
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -327,23 +327,10 @@ public sealed class Wave7BEnviousMeetMuteAndClarityTests
         try
         {
             Environment.SetEnvironmentVariable(UatMuteEnvVar, null);
-            var reader = new WindowsCallMuteReader();
+            var reader = new WindowsCallMuteReader(new Microphone([]));
             var noCall = await reader.ReadSelfMuteAsync(null);
             Assert.Equal(CallSelfMuteState.Unknown, noCall.State);
             Assert.False(noCall.CanSeeMuteState);
-
-            var ambiguousBrowser = new DetectedCallSignal(
-                "Google Meet",
-                "chrome",
-                IsBrowser: true,
-                ProcessId: 9001,
-                HasAudioSignal: true,
-                IsExactProcessMatch: false,
-                HasCrossWindowAmbiguity: true);
-            var ambiguousResult = await reader.ReadSelfMuteAsync(ambiguousBrowser);
-            Assert.Equal(CallSelfMuteState.Unknown, ambiguousResult.State);
-            Assert.False(ambiguousResult.CanSeeMuteState);
-            Assert.Equal("Google Meet", ambiguousResult.AppName);
 
             Environment.SetEnvironmentVariable(UatMuteEnvVar, "muted");
             Assert.True(WindowsCallMuteReader.TryReadUatOverride("Microsoft Teams", DateTimeOffset.UtcNow, out var uatMuted));
@@ -448,7 +435,7 @@ public sealed class Wave7BEnviousMeetMuteAndClarityTests
             var clock = new MutableTestClock(new DateTimeOffset(2026, 12, 19, 14, 0, 0, TimeSpan.Zero));
             var muteGate = new MeetingMuteGate();
             var signalSource = new FakeCallSignalSource { NextSignal = null };
-            var uatReader = new WindowsCallMuteReader(timeProvider: clock);
+            var uatReader = new WindowsCallMuteReader(new Microphone([]), timeProvider: clock);
 
             await using var coordinator = new MeetingMuteFollowCoordinator(
                 uatReader,
@@ -556,7 +543,7 @@ public sealed class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Equal("Mic muted via call", MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Muted));
         Assert.Equal("Following call mute", MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Unmuted));
         Assert.Equal("Following call mute", MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Checking));
-        Assert.Equal("Call mute unavailable (recording mic)", MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.CannotSee));
+        Assert.Equal("EnviousMeet can't see your mute button, so your voice is being recorded.", MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.CannotSee));
         Assert.Null(MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Unbound));
         Assert.Null(MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Disabled));
 

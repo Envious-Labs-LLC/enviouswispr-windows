@@ -1,3 +1,4 @@
+using EnviousWispr.Services.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -19,6 +20,9 @@ public sealed partial class AppUpdatesLicensesSectionView : UserControl
     private void ApplyUpdateButton_Click(object sender, RoutedEventArgs e) => Host.ApplyUpdateButton_Click(sender, e);
 
     private void CheckForUpdatesButton_Click(object sender, RoutedEventArgs e) => Host.CheckForUpdatesButton_Click(sender, e);
+
+    private void SourceLink_Click(object sender, RoutedEventArgs e) =>
+        _ = DesktopWebLink.OpenAsync(new Uri("https://github.com/Envious-Labs-LLC/enviouswispr-windows"));
 
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) => Host.SettingRow_Tapped(sender, e);
 

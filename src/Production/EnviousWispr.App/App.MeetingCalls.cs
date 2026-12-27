@@ -59,7 +59,7 @@ public partial class App
         _callDetector.DecisionRaised += OnCallDetectorDecisionRaised;
         _callDetector.Start();
 
-        _callMuteReader = new WindowsCallMuteReader(captureWatcher);
+        _callMuteReader = new WindowsCallMuteReader(captureWatcher, captureWatcher);
         _meetingMuteFollowerCoordinator = new MeetingMuteFollowCoordinator(
             muteReader: _callMuteReader,
             callSignalSource: _callDetector,
