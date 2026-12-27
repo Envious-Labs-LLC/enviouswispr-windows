@@ -59,6 +59,25 @@ public sealed class SnippetChainPlacementTests
     }
 
     [Fact]
+    public async Task BlankLinesSaidAndASnippetsOwnSurvivePolish()
+    {
+        const string Block = "Kind regards,\n\n\nSam";
+        var provider = new RecordingPolish(input => input.Replace("thank", "Thank", StringComparison.Ordinal));
+        var world = new World();
+
+        var finalized = await world.Finalizer.FinalizeAsync(
+            Spoken("Dear Anna, new line, new line, thank you for the call, new paragraph, backslash my sign off"),
+            [],
+            AllOn,
+            new SnippetVocabulary([new SnippetEntry("my sign off", Block)], "backslash"),
+            Polishing(provider),
+            CancellationToken.None);
+
+        Assert.StartsWith("Dear Anna,\n\nthank you for the call,\n\nEWSNIP", Assert.Single(provider.Inputs), StringComparison.Ordinal);
+        Assert.Equal("Dear Anna,\n\nThank you for the call,\n\n" + Block, finalized.Processed.Output.Text);
+    }
+
+    [Fact]
     public async Task TheSnippetStageIsTheFirstReceiptAndSaysOnlyThatASnippetFired()
     {
         var world = new World();

@@ -46,6 +46,33 @@ public sealed class RecognizerMarksTests
         Assert.Equal(expected, result);
     }
 
+    // Breaks said in a row are all written, and the engine's marks after them go. Ref: #788.
+    [Theory]
+    [InlineData("thanks new line. See you", "thanks\nSee you")]
+    [InlineData("Dear Anna, new line new line, thank you", "Dear Anna,\n\nthank you")]
+    [InlineData("Is that ok? New line. New line. Yes.", "Is that ok?\n\nYes.")]
+    [InlineData("New line, new line, new paragraph. Thanks, new paragraph, new line.", "\n\n\n\nThanks,\n\n\n")]
+    [InlineData("apples new line. 5 pears new line .5 kilos new line .env", "apples\n5 pears\n.5 kilos\n.env")]
+    public void BreaksSaidInARowAreWrittenInTheNumberSaid(string said, string written) =>
+        Assert.Equal(written, InverseTextNormalizer.Normalize(said, spokenPunctuation: true));
+
+    [Theory]
+    [InlineData("de", "Diktiere", "Danke, Diktiere neue Zeile, Diktiere neue Zeile, bis morgen", "Danke,\n\nBis morgen")]
+    [InlineData("fr", "Place", "Merci, Place à la ligne, Place à la ligne, salut", "Merci,\n\nSalut")]
+    [InlineData("es", "Añade", "Gracias, Añade nueva línea, Añade nueva línea, adiós", "Gracias,\n\nAdiós")]
+    [InlineData("it", "Metti", "Grazie, Metti nuova riga, Metti nuova riga, ciao", "Grazie,\n\nCiao")]
+    public void BreaksSaidWithAStartWordAreNotMergedEither(string language, string startWord, string said, string written) =>
+        Assert.Equal(written, InverseTextNormalizer.ApplyStartWordPunctuation(said, language, startWord).Text);
+
+    [Fact]
+    public void AFullStopSaidBeforeTwoBreaksStillCountsAsSaid()
+    {
+        var written = InverseTextNormalizer.Normalize("see you period new line, new line,", spokenPunctuation: true, out var said);
+
+        Assert.Equal("see you.\n\n", written);
+        Assert.True(said);
+    }
+
     [Fact]
     public void Step4LiveParakeetTakeWithModelPunctuationNormalizesToSingleFullStop()
     {
@@ -203,7 +230,7 @@ public sealed class RecognizerMarksTests
             var reconciled = InverseTextNormalizer.ReconcileEnglishRecognizerMarks(
                 " Mr. comma J. comma U.S. comma hello. comma, comma period. period new line. wait, new paragraph. ");
             Assert.Equal(
-                " Mr. comma J. comma U.S. comma hello comma period new line wait, new paragraph ",
+                " Mr. comma J. comma U.S. comma hello comma period new line. wait, new paragraph. ",
                 reconciled);
             var absorbed = InverseTextNormalizer.AbsorbRecognizerMarks(
                 " Sounds good. See you tomorrow, period.. ");
