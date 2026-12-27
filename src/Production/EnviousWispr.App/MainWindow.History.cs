@@ -930,6 +930,7 @@ public sealed partial class MainWindow
                 || _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime
                 || !string.IsNullOrWhiteSpace(_historyAppFilter);
             ResetHistoryFiltersBarButton.Visibility = hasAnyFilter ? Visibility.Visible : Visibility.Collapsed;
+            (ResetHistoryFiltersBarButton.Parent as UIElement)?.InvalidateMeasure(); // Else it is not drawn (#798).
         }
 
         UpdateHistoryListVisibility(query, renderedCards.Count);
