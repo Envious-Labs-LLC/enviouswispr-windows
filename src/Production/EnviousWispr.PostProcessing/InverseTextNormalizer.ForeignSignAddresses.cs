@@ -52,12 +52,15 @@ public static partial class InverseTextNormalizer
         @"(?<name>[\p{L}\p{M}\p{N}_-]+)\s+(?<sign>arroba|arobase|chiocciola|apenstaartje|apestaartje)\s+" +
         @"[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+[.!?]?\s*$";
 
-    // The dot said in the website ("arroba colegio-sol punto es") or in the name ("elena punto vega arroba").
+    // The dot said in the website ("arroba colegio-sol punto es") or in the name ("elena punto vega arroba"). A
+    // sign never takes the dot word of what follows it: not past another sign, nor past "gmail.com." and its stop.
     private static bool SaysItsDot(string text, Match sign, Dictionary<string, string> signs)
     {
         const string word = @"[^\s,;:!?]+";
+        const string hostWord = @"(?!(?:arroba|arobase|chiocciola|apenstaartje|apestaartje|at)\s)" +
+            @"(?!\S*\.\p{L}+[.!?]\s)" + word;
         return signs.TryGetValue(sign.Value, out var dot) &&
-            (Compiled($@"\G\p{{L}}+\s+(?:{word}\s+){{1,4}}?(?:{dot})\s+\p{{L}}{{2,}}", ignoreCase: true)
+            (Compiled($@"\G\p{{L}}+\s+(?:{hostWord}\s+){{1,4}}?(?:{dot})\s+\p{{L}}{{2,}}", ignoreCase: true)
                 .IsMatch(text, sign.Index) ||
              Compiled($@"\b(?:{dot})\s+{word}\s+$", ignoreCase: true).IsMatch(Before(text, sign.Index)));
     }

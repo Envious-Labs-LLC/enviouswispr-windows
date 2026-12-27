@@ -31,6 +31,8 @@ public sealed class ForeignSignAddressTests
     [InlineData("info arroba gmail.com", null, "info@gmail.com")]
     // One address does not open the rest of the take.
     [InlineData("geral arroba padaria ponto pt. Type arroba gmail.com.", "en", "geral@padaria.pt. Type arroba gmail.com.")]
+    [InlineData("Type arroba gmail.com. geral arroba padaria ponto pt", "en", "Type arroba gmail.com. geral@padaria.pt")]
+    [InlineData("Type arroba gmail.com. Punto final.", "en", "Type arroba gmail.com. Punto final.")]
     // Written by the engine and then said: what was said is written whole.
     [InlineData("a@web24.es then info2 arroba web24 punto es", null, "a@web24.es then info2@web24.es")]
     // English: a written website after an English word, and "at" without "punkt".
