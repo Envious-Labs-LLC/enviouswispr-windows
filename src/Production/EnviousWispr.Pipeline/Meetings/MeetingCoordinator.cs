@@ -1221,10 +1221,13 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                     foreach (var part in PartsToSend(piece, pass.Resolution!.EffectiveEngine))
                     {
                         var from = offsetSamples + part.From;
-                        var startMs = segment.StartMs + (long)Math.Round((offsetSamples + part.SpeechStart) * 1000.0 / MeetingAudioFormat.SampleRate);
-                        var endMs = segment.StartMs + (long)Math.Round((offsetSamples + part.SpeechEnd) * 1000.0 / MeetingAudioFormat.SampleRate);
+                        long At(int inPiece) => segment.StartMs + (long)Math.Round((offsetSamples + inPiece) * 1000.0 / MeetingAudioFormat.SampleRate);
 
-                        var key = $"{segment.FileName}:{from}:{part.Length}";
+                        // Speech found later than the audio starts is part of the name, so a piece kept from
+                        // before pieces were cut, stamped at its start, is not taken for it.
+                        var key = part.SpeechStart == part.From
+                            ? $"{segment.FileName}:{from}:{part.Length}"
+                            : $"{segment.FileName}:{from}:{part.Length}:{part.SpeechStart}";
                         if (!pass.Pieces.TryGetValue(key, out var heard))
                         {
                             var transcript = await TranscribePieceYieldingToDictationAsync(
@@ -1232,14 +1235,11 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                                 pass,
                                 reportEngineId,
                                 cancellationToken).ConfigureAwait(false);
-                            heard = string.IsNullOrWhiteSpace(transcript.Text)
+                            var text = transcript.Text.Trim();
+                            var (startMs, endMs) = TimeFor(text, At(part.SpeechStart), At(part.SpeechEnd), At(part.From), At(part.From + part.Length));
+                            heard = text.Length == 0
                                 ? []
-                                : MeetingTextUtilities.SplitAtPauses(
-                                    track,
-                                    transcript.Text.Trim(),
-                                    transcript.TokenTimings,
-                                    startMs,
-                                    endMs);
+                                : MeetingTextUtilities.SplitAtPauses(track, text, transcript.TokenTimings, startMs, endMs);
                             pass.Pieces[key] = heard;
                             await KeepFinishedPiecesAsync(pass).ConfigureAwait(false);
                         }
@@ -1254,33 +1254,49 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     }
 
     /// <summary>
-    /// What one piece sends to the engine, in samples, and where the speech in it starts and ends. Cohere gives
-    /// no word times, so it is sent each stretch of speech between pauses on its own, with 200 ms kept around it,
-    /// and the stretch's time is its turn's. The other engines get the piece whole. Ref: #661.
+    /// What one piece sends to the engine, in samples, and where the speech in it starts and ends. Cohere Small
+    /// gives no word times, so its piece is cut in the middle of each pause and every part is sent, quiet and all:
+    /// a stretch judged quiet is still heard. The time of the speech in a part is its turn's. The other engines
+    /// get the piece whole; Cohere Large got more German words wrong when cut. Ref: #661.
     /// </summary>
     private static List<(int From, int Length, int SpeechStart, int SpeechEnd)> PartsToSend(
         ReadOnlySpan<float> piece,
         FinalAsrEngine engine)
     {
-        if (engine is not (FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall))
+        var pause = TimeSpan.FromMilliseconds(MeetingTextUtilities.TurnSplitPauseMs);
+        var speech = engine == FinalAsrEngine.CohereSmall
+            ? new SpeechSegmenter(MeetingAudioFormat.SampleRate, pause).Segment(piece).Where(stretch => stretch.IsSpeech).ToList()
+            : [];
+        if (speech.Count == 0)
         {
             return [(0, piece.Length, 0, piece.Length)];
         }
 
-        const int Padding = MeetingAudioFormat.SampleRate / 5;
-        var pause = TimeSpan.FromMilliseconds(MeetingTextUtilities.TurnSplitPauseMs);
-        var parts = new List<(int, int, int, int)>();
-        foreach (var stretch in new SpeechSegmenter(MeetingAudioFormat.SampleRate, pause).Segment(piece))
+        var parts = new List<(int, int, int, int)>(speech.Count);
+        for (int i = 0, from = 0; i < speech.Count; i++)
         {
-            if (stretch.IsSpeech)
-            {
-                var from = Math.Max(0, stretch.StartSample - Padding);
-                var to = Math.Min(piece.Length, stretch.EndSample + Padding);
-                parts.Add((from, to - from, stretch.StartSample, stretch.EndSample));
-            }
+            var to = i == speech.Count - 1 ? piece.Length : (speech[i].EndSample + speech[i + 1].StartSample) / 2;
+            parts.Add((from, to - from, speech[i].StartSample, speech[i].EndSample));
+            from = to;
         }
 
         return parts;
+    }
+
+    /// <summary>
+    /// The time a part's text is shown at: its speech's. Speech too short to have held the words (under 200 ms
+    /// each) was not where they were, so they get that much time inside the part, or their subtitle lines flash by.
+    /// </summary>
+    private static (long StartMs, long EndMs) TimeFor(string text, long speechStartMs, long speechEndMs, long partStartMs, long partEndMs)
+    {
+        var needed = 200L * text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        if (speechEndMs - speechStartMs >= needed)
+        {
+            return (speechStartMs, speechEndMs);
+        }
+
+        var end = Math.Max(speechEndMs, Math.Min(partEndMs, speechStartMs + needed));
+        return (Math.Min(speechStartMs, Math.Max(partStartMs, end - needed)), end);
     }
 
     private async Task<Transcript> TranscribePieceYieldingToDictationAsync(

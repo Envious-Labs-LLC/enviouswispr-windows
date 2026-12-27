@@ -33,11 +33,15 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
             () => [], MeetingWaveMixer.ReadMono16KhzWav, () => false, () => _arbiter.CurrentBackgroundToken, () => 30));
     }
 
-    [Fact]
-    public async Task ACohereCallIsSentOneStretchOfSpeechAtATimeSoItReadsInTheOrderSpoken()
+    [Theory]
+    // Small gets each side cut in the middle of its pauses, every second of it. Large, worse when cut, gets it whole.
+    [InlineData(FinalAsrEngine.CohereSmall, "10,6,6,6",
+        "[00:00] Call audio: First question?|[00:04] You: First answer.|[00:08] Call audio: Second question?|[00:12] You: Second answer.")]
+    [InlineData(FinalAsrEngine.CohereLarge, "16,12", null)]
+    public async Task ACohereCallLosesNoSoundToItsCuts(FinalAsrEngine kind, string sent, string? transcript)
     {
-        var engine = new StretchEngine();
-        (_engine, _kind) = (engine, FinalAsrEngine.CohereSmall);
+        var engine = new StretchEngine { Model = kind == FinalAsrEngine.CohereSmall ? CohereModelIds.Small : CohereModelIds.Large };
+        (_engine, _kind) = (engine, kind);
         var start = await _coordinator.StartMeetingAsync("Call");
         // Four seconds each, taking turns: the call, then the microphone, and again.
         foreach (var (mic, system) in new[] { (0f, 0.1f), (0.4f, 0f), (0f, 0.15f), (0.45f, 0f) })
@@ -49,13 +53,36 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
         await _coordinator.StopMeetingAsync();
         await _coordinator.WaitForIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        Assert.Equal(
-            string.Join(Environment.NewLine, "[00:00] Call audio: First question?", "[00:04] You: First answer.",
-                "[00:08] Call audio: Second question?", "[00:12] You: Second answer."),
-            (await _store.TryGetAsync(start.Record!.Id))!.TranscriptText);
-        // The quiet around each stretch is not sent: four seconds of speech and 200 ms either side of it.
-        Assert.Equal(4, engine.Seconds.Count);
-        Assert.All(engine.Seconds, seconds => Assert.InRange(seconds, 4.0, 4.5));
+        Assert.Equal(sent, string.Join(',', engine.Seconds));
+        if (transcript is not null)
+        {
+            Assert.Equal(
+                transcript.Replace("|", Environment.NewLine, StringComparison.Ordinal),
+                (await _store.TryGetAsync(start.Record!.Id))!.TranscriptText);
+        }
+    }
+
+    [Fact]
+    public async Task ManyWordsOnAShortSoundStayInTheirOwnPartWithoutOverlap()
+    {
+        // A second of sound, four quiet, and the same again. Forty words need eight seconds, more than a part has.
+        (_engine, _kind) = (new StretchEngine { Always = string.Join(' ', Enumerable.Repeat("word", 40)) }, FinalAsrEngine.CohereSmall);
+        var start = await _coordinator.StartMeetingAsync("Call");
+        foreach (var level in new[] { 0.4f, 0f, 0.4f, 0f })
+        {
+            _captures.Mic!.Emit(level > 0 ? 1 : 4, level);
+        }
+
+        await _coordinator.StopMeetingAsync();
+        await _coordinator.WaitForIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var turns = (await _store.TryGetAsync(start.Record!.Id))!.Turns;
+        Assert.Equal(2, turns.Count);
+        // Each is widened to its part's edges, the cut in the middle of the pause between them, and no further.
+        // Times are counted from the first sound, which the recorder stamps a few milliseconds in.
+        Assert.Equal(10_000L, turns[1].EndMs - turns[0].StartMs);
+        Assert.InRange(turns[0].EndMs - turns[0].StartMs, 2_900, 3_100);
+        Assert.Equal(turns[0].EndMs, turns[1].StartMs);
     }
 
     [Fact]
@@ -176,12 +203,16 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
     {
         public List<double> Seconds { get; } = [];
 
-        public string EngineId => $"{CohereModelIds.Small}:cpu:in-process";
+        public string Model { get; init; } = CohereModelIds.Small;
+
+        public string? Always { get; init; }
+
+        public string EngineId => $"{Model}:cpu:in-process";
 
         public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default)
         {
             Seconds.Add(audio.Samples.Length / 16_000.0);
-            var text = (int)Math.Round(audio.Samples.Span.ToArray().Max() * 20) switch
+            var text = Always ?? (int)Math.Round(audio.Samples.Span.ToArray().Max() * 20) switch
             {
                 2 => "First question?",
                 3 => "Second question?",
