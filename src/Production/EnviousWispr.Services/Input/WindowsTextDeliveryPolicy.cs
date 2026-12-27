@@ -373,12 +373,15 @@ internal static partial class WindowsTextDeliveryPolicy
         string.Equals(className, "Edit", StringComparison.OrdinalIgnoreCase) ||
         (className?.StartsWith("WindowsForms10.Edit.", StringComparison.OrdinalIgnoreCase) ?? false);
 
+    // NEVER A RICH BOX (#792): its value ends with its own paragraph mark, so "value + take" starts the take on a new
+    // line, a one-line box gets nothing, and the read back never matches. It takes the paste route.
     internal static bool CanUseDirectValueWrite(
         CaretContext context,
         TextCommitRequest request,
         WindowsPasteRule rule) =>
         !rule.SkipDirectValueWrite &&
         context.TargetKind == TextTargetKind.StandardEdit &&
+        !IsRichEditClass(context.ElementClassName ?? string.Empty) &&
         context.SupportsDirectValueWrite &&
         context.DirectValueWriteAtEnd &&
         context.Selection.Length == 0 &&
