@@ -53,6 +53,8 @@
       cannot.
     -->
     <Compile Include="..\EnviousWispr.App\Composition\*.cs" Link="Composition\%(Filename)%(Extension)" />
+    <!-- The speech program's request step, so a test drives it with a stand-in engine behind it. #759. -->
+    <Compile Include="..\EnviousWispr.RuntimeWorker\TranscribeRequest.cs" Link="RuntimeWorker\TranscribeRequest.cs" />
     <Compile Include="..\..\..\tools\preview-model-bench\PreviewModelBenchEvaluation.cs" Link="PreviewModelBench\PreviewModelBenchEvaluation.cs" />
   </ItemGroup>
 
