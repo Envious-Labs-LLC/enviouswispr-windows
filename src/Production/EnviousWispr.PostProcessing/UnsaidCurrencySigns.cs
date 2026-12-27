@@ -19,7 +19,8 @@ public static partial class UnsaidCurrencySigns
     // Each currency: the signs and codes the polish may write for it, and the words that say it.
     private static readonly (string[] Marks, Regex Said)[] Currencies =
     [
-        Currency("$ ¢ USD CAD AUD NZD HKD SGD MXN", @"dollar\w*|d[oó]lar\w*|долар\w*|доллар\w*|bucks?|pesos?|reais|reales|cents?|centavos?|центи?|центів|penny|pennies|nickels?|dimes?"),
+        Currency("$ ¢ USD CAD AUD NZD HKD SGD MXN", @"dollar\w*|d[oó]lar\w*|долар\w*|доллар\w*|bucks?|pesos?|reais|reales|cents?|centavos?|центи?|центів|penny|pennies|nickels?|dimes?",
+            @"(?<=\d(?:[kKmM]|bn))(?:USD|CAD|AUD|NZD|HKD|SGD|MXN)(?![\p{L}\d])"),
         Currency("€ ¢ EUR", "euros?|euri|euroa|euron|eurot|eurów|euroa?mi|euroach|eurach|eur|євро|евро|cents?|c[eé]ntimos?|centimes?|centesim[oi]|centów"),
         // "50p" is pence; "5 p.m." is not.
         Currency("£ GBP", @"pounds?|quid|pence|penny|pennies|sterling|pfund|livres?|libras?|sterlin[ae]|pond|ponden|pund|funt\w{0,3}|фунт\w*", @"\d ?p\b(?!\.m)"),

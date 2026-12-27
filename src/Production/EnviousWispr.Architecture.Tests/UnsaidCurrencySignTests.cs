@@ -20,6 +20,7 @@ public sealed class UnsaidCurrencySignTests
     [InlineData("220 euros, then another 60.", "€220, then another $60.", "en", "€220, then another 60.")]
     [InlineData("Lunch was 12 each.", "Lunch was $12 each.", null, "Lunch was 12 each.")]
     [InlineData("The fee is 18 each.", "The fee is CAD$18 each.", "en", "The fee is 18 each.")]
+    [InlineData("Room 5 costs 18.", "Room 5 CAD$18.", "en", "Room 5 18.")]
     public async Task ASignNobodySaidDoesNotReachThePerson(string said, string wrote, string? language, string delivered) =>
         Assert.Equal(delivered, await PolishedAsync(said, wrote, language));
 
@@ -41,6 +42,7 @@ public sealed class UnsaidCurrencySignTests
     [InlineData("That's twenty percent off 50.", "That's 20% off 50.")]
     [InlineData("Back up /exports/5mEUR tonight.", "Please back up /exports/5mEUR tonight.")]
     [InlineData("Create 2 computer-aided design drawings.", "Create 2 CAD drawings.")]
+    [InlineData("Budget 5mUSD.", "Budget 5mUSD$.")]
     public async Task ASignForMoneyThatWasSaidStays(string said, string wrote) =>
         Assert.Equal(wrote, await PolishedAsync(said, wrote, "en"));
 
