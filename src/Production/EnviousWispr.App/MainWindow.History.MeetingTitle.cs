@@ -81,21 +81,24 @@ public sealed partial class MainWindow
         }
 
         e.Handled = true;
-        var editor = box.Parent as FrameworkElement;
-        if (e.Key == VirtualKey.Escape)
-        {
-            CancelMeetingTitleEdit();
-        }
-        else
-        {
-            await CommitMeetingTitleAsync().ConfigureAwait(true);
-        }
+        var meetingId = card.MeetingId;
+        await (e.Key == VirtualKey.Escape ? CancelMeetingTitleEditAsync() : CommitMeetingTitleAsync()).ConfigureAwait(true);
 
         // By keyboard the field opened from the name, so the keyboard goes back to it.
-        if (!card.IsRenaming && editor?.Parent is Panel panel)
+        if (!_titleEdit.IsOpenFor(meetingId))
         {
-            DispatcherQueue.TryEnqueue(() => panel.Children.OfType<Button>()
-                .FirstOrDefault(button => button.Visibility == Visibility.Visible)?.Focus(FocusState.Keyboard));
+            DispatcherQueue.TryEnqueue(() => FocusMeetingTitle(meetingId));
+        }
+    }
+
+    // Closing the field reloads the list, which can draw the card again: it is looked up by its meeting.
+    private void FocusMeetingTitle(Guid meetingId)
+    {
+        HistoryList.UpdateLayout();
+        if (_renderedHistoryItems.FirstOrDefault(card => card.MeetingId == meetingId) is { } card
+            && HistoryList.ContainerFromItem(card) is { } container)
+        {
+            FindDescendantByName<Button>(container, "MeetingTitleButton")?.Focus(FocusState.Keyboard);
         }
     }
 
@@ -112,7 +115,7 @@ public sealed partial class MainWindow
 
     private void CardMeetingTitleRetry_Click(object sender, RoutedEventArgs e) => _ = CommitMeetingTitleAsync();
 
-    private void CardMeetingTitleCancel_Click(object sender, RoutedEventArgs e) => CancelMeetingTitleEdit();
+    private void CardMeetingTitleCancel_Click(object sender, RoutedEventArgs e) => _ = CancelMeetingTitleEditAsync();
 
     private void CardMeetingTitle_PointerEntered(object sender, PointerRoutedEventArgs e) => ShowPencil(sender, true);
 
@@ -160,11 +163,11 @@ public sealed partial class MainWindow
         return save is null ? ReloadAfterRenameAsync() : SaveMeetingTitleAsync(save);
     }
 
-    private void CancelMeetingTitleEdit()
+    private Task CancelMeetingTitleEditAsync()
     {
         _titleEdit.Cancel();
         NotifyTitleCards();
-        _ = ReloadAfterRenameAsync();
+        return ReloadAfterRenameAsync();
     }
 
     private async Task SaveMeetingTitleAsync(MeetingTitleSave? save)
