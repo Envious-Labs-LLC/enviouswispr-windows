@@ -85,7 +85,7 @@ public sealed class WrongNumberTests
     [InlineData("May third two thousand and five", "May 3, 2005")]
     [InlineData("zero point five", "0.5")]
     [InlineData("two point five million", "2.5 million")]
-    [InlineData("version two point one point three", "version 2.1 point three")]
+    [InlineData("version two point one point three", "version 2.1.3")]
     [InlineData("one hundred and five", "105")]
     [InlineData("two thousand and five", "2005")]
     [InlineData("one thousand two hundred dollars and five cents", "$1,200.05")]
