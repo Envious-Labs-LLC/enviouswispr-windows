@@ -55,7 +55,7 @@ public sealed record LastDictationReuseResult(
     DeliveryResult? Delivery = null);
 
 /// <summary>Everything the reuse touches, handed in so a test drives it without a desktop.</summary>
-/// <param name="LoadHistory">The store's current entries, newest first.</param>
+/// <param name="LoadHistory">The entries to choose from: the one with the given id, or else the newest reusable one.</param>
 /// <param name="IsDictationActive">True while a take is recording, finalising or being delivered.</param>
 /// <param name="IsOwnWindow">Whether a target is one of EnviousWispr's own windows.</param>
 /// <param name="Delivery">
@@ -69,7 +69,7 @@ public sealed record LastDictationReuseResult(
 /// completed here rather than the check being loosened.
 /// </param>
 public sealed record LastDictationEnvironment(
-    Func<CancellationToken, Task<IReadOnlyList<DictationHistoryEntry>>> LoadHistory,
+    Func<Guid?, CancellationToken, Task<IReadOnlyList<DictationHistoryEntry>>> LoadHistory,
     Func<DateTimeOffset> Now,
     Func<bool> IsDictationActive,
     Func<TargetWindowId, bool> IsOwnWindow,
@@ -111,7 +111,7 @@ public sealed class LastDictationReuse
     /// <summary>The entry the menu should name right now, or null. Same rule as the action.</summary>
     public async Task<DictationHistoryEntry?> PeekAsync(CancellationToken cancellationToken = default)
     {
-        var entries = await _environment.LoadHistory(cancellationToken).ConfigureAwait(false);
+        var entries = await _environment.LoadHistory(null, cancellationToken).ConfigureAwait(false);
         return LastDictation.Pick(entries, _environment.Now());
     }
 
@@ -169,7 +169,7 @@ public sealed class LastDictationReuse
                 }
             }
 
-            var entries = await _environment.LoadHistory(cancellationToken).ConfigureAwait(false);
+            var entries = await _environment.LoadHistory(entryId, cancellationToken).ConfigureAwait(false);
             var entry = entryId is { } shown
                 ? LastDictation.Find(entries, shown, _environment.Now())
                 : LastDictation.Pick(entries, _environment.Now());

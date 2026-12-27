@@ -11,6 +11,12 @@ namespace EnviousWispr.Services.History;
 
 public sealed partial class SqliteHistoryStore
 {
+    // In the order ReadEntry reads them.
+    private const string EntryColumns =
+        "id, created_at_iso, text, engine_id, was_polished, was_delivered, expires_at_iso, original_text, " +
+        "language_code, polish_provider_id, polish_model_id, audio_file_name, audio_duration_ms, target_app_name, " +
+        "source_file_path, meeting_id, search_keywords, snippet_mask, microphone_removed, spoken_language";
+
     private HistoryPageResult QueryPageCore(
         HistoryPageQuery query,
         CancellationToken cancellationToken)
@@ -43,76 +49,42 @@ public sealed partial class SqliteHistoryStore
             var pruned = EnsurePrunedAndRefreshWatermark(connection, query.RetentionDays, query.Now);
             DrainPrunedCompanions(pruned);
 
-            var whereSql = BuildFilterWhereClause(query, out var parameters);
             var limit = Math.Max(0, query.Limit);
-            var matchingTicks = new List<long>();
-            var entries = new List<DictationHistoryEntry>(limit);
+            var matches = new List<(long Ticks, long Row)>();
+            List<DictationHistoryEntry> entries;
+            int totalStoredCount;
 
-            // Single-pass query: evaluate WHERE + FTS/ew_contains UDF once across matched rows,
-            // collecting every matching timestamp for DayCounts while materializing full entry
-            // columns only for the leading LIMIT rows.
-            using (var pageCmd = connection.CreateCommand())
+            // One read transaction, so the matches, the day counts and the page are of the same moment.
+            using (var tx = connection.BeginTransaction(deferred: true))
             {
-                pageCmd.CommandText =
-                    $"""
-                    WITH matched AS (
-                        SELECT e.rowid AS rid,
-                               e.created_at_utc_ticks AS ticks,
-                               row_number() OVER (ORDER BY e.created_at_utc_ticks DESC, e.rowid DESC) AS rn
-                        FROM history_entries e
-                        {whereSql}
-                    )
-                    SELECT m.ticks,
-                           CASE WHEN m.rn <= $limit THEN e.id ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.created_at_iso ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.text ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.engine_id ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.was_polished ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.was_delivered ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.expires_at_iso ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.original_text ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.language_code ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.polish_provider_id ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.polish_model_id ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.audio_file_name ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.audio_duration_ms ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.target_app_name ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.source_file_path ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.meeting_id ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.search_keywords ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.snippet_mask ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.microphone_removed ELSE NULL END,
-                           CASE WHEN m.rn <= $limit THEN e.spoken_language ELSE NULL END
-                    FROM matched m
-                    LEFT JOIN history_entries e ON m.rn <= $limit AND e.rowid = m.rid
-                    ORDER BY m.rn;
-                    """;
-                AddParameters(pageCmd, parameters);
-                pageCmd.Parameters.AddWithValue("$limit", limit);
-                using var reader = pageCmd.ExecuteReader();
-                while (reader.Read())
+                var whereSql = BuildFilterWhereClause(connection, tx, query, out var parameters);
+                using (var matchCmd = connection.CreateCommand())
                 {
-                    matchingTicks.Add(reader.GetInt64(0));
-                    if (!reader.IsDBNull(1))
+                    matchCmd.Transaction = tx;
+                    matchCmd.CommandText = $"SELECT e.created_at_utc_ticks, e.rowid FROM history_entries e {whereSql};";
+                    AddParameters(matchCmd, parameters);
+                    using var reader = matchCmd.ExecuteReader();
+                    while (reader.Read())
                     {
-                        entries.Add(ReadEntry(reader, offset: 1));
+                        matches.Add((reader.GetInt64(0), reader.GetInt64(1)));
                     }
                 }
+
+                // Newest first, and of two from the same instant the one saved later. Sorted here: having SQLite number
+                // every match and join the first ones back took longer.
+                matches.Sort(static (a, b) => a.Ticks != b.Ticks ? b.Ticks.CompareTo(a.Ticks) : b.Row.CompareTo(a.Row));
+                entries = ReadRowsCore(connection, tx, matches.Take(limit).Select(match => match.Row));
+                totalStoredCount = string.IsNullOrEmpty(whereSql) ? matches.Count : EntryCount(connection, tx);
+                tx.Commit();
             }
 
-            var totalMatchingCount = matchingTicks.Count;
-            var totalStoredCount = string.IsNullOrEmpty(whereSql)
-                ? totalMatchingCount
-                : _pruneWatermarkValid
-                    ? _knownEntryCount
-                    : ScalarInt(connection, "SELECT COUNT(*) FROM history_entries");
-            var dayCounts = CountDaysFromUtcTicks(matchingTicks, query.LocalTimeZone ?? TimeZoneInfo.Local);
+            var dayCounts = CountDaysFromUtcTicks(matches.Select(match => match.Ticks), query.LocalTimeZone ?? TimeZoneInfo.Local);
 
             return new HistoryPageResult(
                 entries,
                 HistoryLoadStatus.Loaded,
                 totalStoredCount,
-                totalMatchingCount,
+                matches.Count,
                 dayCounts,
                 RepairNotice: ReadRepairNotice(connection));
         }
@@ -122,6 +94,68 @@ public sealed partial class SqliteHistoryStore
             var mapped = MapLoadException(exception);
             return new HistoryPageResult([], mapped.Status, 0, 0, EmptyDayCounts, mapped.Error);
         }
+    }
+
+    /// <summary>The entries of these rows, newest first.</summary>
+    private static List<DictationHistoryEntry> ReadRowsCore(
+        SqliteConnection connection,
+        SqliteTransaction tx,
+        IEnumerable<long> rows)
+    {
+        var entries = new List<DictationHistoryEntry>();
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        // The plus keeps SQLite from walking the date index to the end to find these few rows in it.
+        cmd.CommandText =
+            $"""
+            SELECT {EntryColumns}
+            FROM history_entries
+            WHERE rowid IN (SELECT value FROM json_each($rows))
+            ORDER BY +created_at_utc_ticks DESC, rowid DESC;
+            """;
+        cmd.Parameters.AddWithValue("$rows", "[" + string.Join(',', rows) + "]");
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            entries.Add(ReadEntry(reader));
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    /// The first entry, newest first, that <paramref name="wanted"/> accepts; with <paramref name="id"/>, only
+    /// that entry is looked at. Read only that far, so it does not grow with History. The caller has pruned.
+    /// </summary>
+    private static DictationHistoryEntry? FindEntryCore(
+        SqliteConnection connection,
+        Guid? id,
+        Func<DictationHistoryEntry, bool> wanted)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            $"""
+            SELECT {EntryColumns}
+            FROM history_entries
+            {(id is null ? string.Empty : "WHERE id = $id")}
+            ORDER BY created_at_utc_ticks DESC, rowid DESC;
+            """;
+        if (id is { } only)
+        {
+            cmd.Parameters.AddWithValue("$id", only.ToString("D"));
+        }
+
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var entry = ReadEntry(reader);
+            if (wanted(entry))
+            {
+                return entry;
+            }
+        }
+
+        return null;
     }
 
     private List<Guid> QueryMatchingIdsCore(
@@ -139,9 +173,11 @@ public sealed partial class SqliteHistoryStore
             EnsureQueryStagedRecoveryOnce(connection);
             var pruned = EnsurePrunedAndRefreshWatermark(connection, query.RetentionDays, query.Now);
             DrainPrunedCompanions(pruned);
-            var whereSql = BuildFilterWhereClause(query, out var parameters);
+            using var tx = connection.BeginTransaction(deferred: true);
+            var whereSql = BuildFilterWhereClause(connection, tx, query, out var parameters);
             var ids = new List<Guid>();
             using var cmd = connection.CreateCommand();
+            cmd.Transaction = tx;
             cmd.CommandText =
                 $"""
                 SELECT e.id
@@ -238,11 +274,8 @@ public sealed partial class SqliteHistoryStore
         {
             using var cmd = connection.CreateCommand();
             cmd.CommandText =
-                """
-                SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
-                       expires_at_iso, original_text, language_code, polish_provider_id,
-                       polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
-                       source_file_path, meeting_id, search_keywords, snippet_mask, microphone_removed, spoken_language
+                $"""
+                SELECT {EntryColumns}
                 FROM history_entries
                 WHERE id = $id
                 LIMIT 1;
@@ -274,11 +307,8 @@ public sealed partial class SqliteHistoryStore
         var entries = new List<DictationHistoryEntry>();
         using var cmd = connection.CreateCommand();
         cmd.CommandText =
-            """
-            SELECT id, created_at_iso, text, engine_id, was_polished, was_delivered,
-                   expires_at_iso, original_text, language_code, polish_provider_id,
-                   polish_model_id, audio_file_name, audio_duration_ms, target_app_name,
-                   source_file_path, meeting_id, search_keywords, snippet_mask, microphone_removed, spoken_language
+            $"""
+            SELECT {EntryColumns}
             FROM history_entries
             ORDER BY created_at_utc_ticks DESC, rowid DESC;
             """;
@@ -291,7 +321,9 @@ public sealed partial class SqliteHistoryStore
         return entries;
     }
 
-    private static string BuildFilterWhereClause(
+    private string BuildFilterWhereClause(
+        SqliteConnection connection,
+        SqliteTransaction tx,
         HistoryPageQuery query,
         out List<(string Name, object Value)> parameters)
     {
@@ -341,7 +373,10 @@ public sealed partial class SqliteHistoryStore
             if (indexed.Length >= 3 && Ascii.IsValid(trimmed))
             {
                 var escapedFtsPhrase = "\"" + indexed.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
-                clauses.Add("e.id IN (SELECT entry_id FROM history_fts WHERE history_fts MATCH $ftsQuery)");
+                // SQLite fetches the index's hits one by one by their id. For words that are in many entries that
+                // reads the table in random order, so the plus makes it walk the table once instead. Same rows.
+                var walkTheTable = IndexHitsReach(connection, tx, escapedFtsPhrase, Math.Max(1, EntryCount(connection, tx) / 10));
+                clauses.Add($"{(walkTheTable ? "+" : string.Empty)}e.id IN (SELECT entry_id FROM history_fts WHERE history_fts MATCH $ftsQuery)");
                 parameters.Add(("$ftsQuery", escapedFtsPhrase));
             }
 
@@ -355,6 +390,20 @@ public sealed partial class SqliteHistoryStore
             : "WHERE " + string.Join(" AND ", clauses);
     }
 
+    /// <summary>Whether the search index has at least <paramref name="count"/> hits; it stops counting there.</summary>
+    private static bool IndexHitsReach(SqliteConnection connection, SqliteTransaction tx, string ftsQuery, int count)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT COUNT(*) FROM (SELECT 1 FROM history_fts WHERE history_fts MATCH $ftsQuery LIMIT $count);";
+        cmd.Parameters.AddWithValue("$ftsQuery", ftsQuery);
+        cmd.Parameters.AddWithValue("$count", count);
+        return Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) >= count;
+    }
+
+    private int EntryCount(SqliteConnection connection, SqliteTransaction tx) =>
+        _pruneWatermarkValid ? _knownEntryCount : ScalarInt(connection, "SELECT COUNT(*) FROM history_entries", tx);
+
     private static void AddParameters(
         SqliteCommand cmd,
         List<(string Name, object Value)> parameters)
@@ -366,7 +415,7 @@ public sealed partial class SqliteHistoryStore
     }
 
     private static Dictionary<DateOnly, int> CountDaysFromUtcTicks(
-        List<long> utcTicks,
+        IEnumerable<long> utcTicks,
         TimeZoneInfo zone)
     {
         var counts = new Dictionary<DateOnly, int>();

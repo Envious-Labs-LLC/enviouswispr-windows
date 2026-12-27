@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security;
+using System.Text.Json;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using Microsoft.Data.Sqlite;
@@ -55,6 +56,7 @@ public sealed partial class SqliteHistoryStore
 
             InsertEntryCore(connection, tx, entry);
             tx.Commit();
+            InvalidatePruneWatermark();
 
             if (timingSidecar is not null)
             {
@@ -171,6 +173,8 @@ public sealed partial class SqliteHistoryStore
 
             InsertFtsCore(connection, tx, replacement);
             tx.Commit();
+            // The entry may now be older, or expire sooner, than any the watermark knows.
+            InvalidatePruneWatermark();
             return HistoryRepolishUpdateResult.Updated(replacement);
         }
         catch (Exception exception)
@@ -331,19 +335,7 @@ public sealed partial class SqliteHistoryStore
             try
             {
                 using var tx = connection.BeginTransaction();
-                foreach (var idText in targetIdStrings)
-                {
-                    using var cmd = connection.CreateCommand();
-                    cmd.Transaction = tx;
-                    cmd.CommandText =
-                        """
-                        DELETE FROM history_fts WHERE entry_id = $id;
-                        DELETE FROM history_entries WHERE id = $id;
-                        """;
-                    cmd.Parameters.AddWithValue("$id", idText);
-                    cmd.ExecuteNonQuery();
-                }
-
+                DeleteEntriesCore(connection, tx, targetIdStrings);
                 tx.Commit();
             }
             catch
@@ -546,9 +538,8 @@ public sealed partial class SqliteHistoryStore
     }
 
     /// <summary>
-    /// Every removal History makes on its own: past the keep time, expired, or over
-    /// <see cref="MaximumEntries"/>. A meeting's entry is never a candidate and does not count towards the
-    /// limit: a meeting goes only when the person deletes it.
+    /// Every removal History makes on its own: past the keep time or expired. A meeting's entry is never a
+    /// candidate: a meeting goes only when the person deletes it.
     /// </summary>
     private (List<string> RemovedAudio, List<Guid> RemovedEntryIds) PruneExpiredAndOverflowCore(
         SqliteConnection connection,
@@ -569,18 +560,13 @@ public sealed partial class SqliteHistoryStore
         var needsPrune = false;
         using (var checkCmd = connection.CreateCommand())
         {
-            checkCmd.CommandText =
-                $"""
-                SELECT EXISTS(SELECT 1 FROM history_entries WHERE {removableExpired})
-                    OR {CountedEntriesSql} > $maxEntries;
-                """;
+            checkCmd.CommandText = $"SELECT EXISTS(SELECT 1 FROM history_entries WHERE {removableExpired});";
             checkCmd.Parameters.AddWithValue("$nowTicks", nowTicks);
             if (hasCutoff)
             {
                 checkCmd.Parameters.AddWithValue("$cutoffTicks", cutoffTicks);
             }
 
-            checkCmd.Parameters.AddWithValue("$maxEntries", MaximumEntries);
             needsPrune = Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture) != 0;
         }
 
@@ -614,62 +600,7 @@ public sealed partial class SqliteHistoryStore
             }
         }
 
-        foreach (var idText in doomedIds)
-        {
-            using var delCmd = connection.CreateCommand();
-            delCmd.Transaction = tx;
-            delCmd.CommandText =
-                """
-                DELETE FROM history_fts WHERE entry_id = $id;
-                DELETE FROM history_entries WHERE id = $id;
-                """;
-            delCmd.Parameters.AddWithValue("$id", idText);
-            delCmd.ExecuteNonQuery();
-        }
-
-        var countAfterExpiry = ScalarInt(connection, $"SELECT {CountedEntriesSql};", tx);
-        if (countAfterExpiry > MaximumEntries)
-        {
-            var excess = countAfterExpiry - MaximumEntries;
-            var overflowIds = new List<string>(excess);
-            using (var overflowCmd = connection.CreateCommand())
-            {
-                overflowCmd.Transaction = tx;
-                overflowCmd.CommandText =
-                    """
-                    SELECT id, audio_file_name FROM history_entries
-                    WHERE +meeting_id IS NULL
-                    ORDER BY created_at_utc_ticks ASC, rowid ASC
-                    LIMIT $excess;
-                    """;
-                overflowCmd.Parameters.AddWithValue("$excess", excess);
-                using var reader = overflowCmd.ExecuteReader();
-                while (reader.Read())
-                {
-                    overflowIds.Add(reader.GetString(0));
-                    if (!reader.IsDBNull(1))
-                    {
-                        candidateAudio.Add(reader.GetString(1));
-                    }
-                }
-            }
-
-            foreach (var idText in overflowIds)
-            {
-                using var delCmd = connection.CreateCommand();
-                delCmd.Transaction = tx;
-                delCmd.CommandText =
-                    """
-                    DELETE FROM history_fts WHERE entry_id = $id;
-                    DELETE FROM history_entries WHERE id = $id;
-                    """;
-                delCmd.Parameters.AddWithValue("$id", idText);
-                delCmd.ExecuteNonQuery();
-            }
-
-            doomedIds.AddRange(overflowIds);
-        }
-
+        DeleteEntriesCore(connection, tx, doomedIds);
         tx.Commit();
         TryEmptyWriteAheadFile(connection);
 
@@ -693,6 +624,21 @@ public sealed partial class SqliteHistoryStore
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         return (removedAudioFiles, removedEntryIds);
+    }
+
+    // ONE STATEMENT FOR ALL OF THEM: the search index has no index on the entry id, so each statement reads all
+    // of it. One per entry made deleting a few thousand take minutes. One value too, so no parameter limit.
+    private static void DeleteEntriesCore(SqliteConnection connection, SqliteTransaction tx, IReadOnlyCollection<string> ids)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            """
+            DELETE FROM history_fts WHERE entry_id IN (SELECT value FROM json_each($ids));
+            DELETE FROM history_entries WHERE id IN (SELECT value FROM json_each($ids));
+            """;
+        cmd.Parameters.AddWithValue("$ids", JsonSerializer.Serialize(ids));
+        cmd.ExecuteNonQuery();
     }
 
     private static void InsertEntryCore(

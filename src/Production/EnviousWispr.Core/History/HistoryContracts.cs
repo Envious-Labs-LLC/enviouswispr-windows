@@ -397,6 +397,22 @@ public interface IHistoryStore
         CancellationToken cancellationToken = default) =>
         Task.FromResult<DictationHistoryEntry?>(null);
 
+    /// <summary>
+    /// Of what <see cref="LoadAsync"/> would list, the newest entry <paramref name="wanted"/> accepts; with
+    /// <paramref name="id"/>, only that entry is looked at. Null when there is none. For an action that needs one
+    /// entry and must not wait for all of History.
+    /// </summary>
+    async Task<DictationHistoryEntry?> FindAsync(
+        int retentionDays,
+        DateTimeOffset now,
+        Guid? id,
+        Func<DictationHistoryEntry, bool> wanted,
+        CancellationToken cancellationToken = default)
+    {
+        var loaded = await LoadAsync(retentionDays, now, cancellationToken).ConfigureAwait(false);
+        return loaded.Entries.Where(entry => (id is null || entry.Id == id) && wanted(entry)).MaxBy(entry => entry.CreatedAt);
+    }
+
     Task<HistoryOperationResult> AddAsync(
         DictationHistoryEntry entry,
         int retentionDays,

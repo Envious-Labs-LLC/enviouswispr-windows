@@ -456,7 +456,7 @@ public sealed class SavedDictationPasteTests
                 () => HistoryPreferences.Default,
                 Effects);
             Paste = new SavedDictationPaste(new SavedDictationPasteEnvironment(
-                cancellation => Task.FromResult<IReadOnlyList<DictationHistoryEntry>>([.. History.Entries]),
+                (id, _) => Task.FromResult(History.Entries.Find(entry => entry.Id == id)),
                 () => Clock,
                 () => DictationActive,
                 delivery ?? Delivery,
@@ -536,7 +536,7 @@ public sealed class SavedDictationPasteTests
             () => HistoryPreferences.Default,
             new FakeEffects());
         var paste = new SavedDictationPaste(new SavedDictationPasteEnvironment(
-            _ => Task.FromResult<IReadOnlyList<DictationHistoryEntry>>([savedEntry]),
+            (_, _) => Task.FromResult<DictationHistoryEntry?>(savedEntry),
             () => Now,
             () => false,
             delivery,

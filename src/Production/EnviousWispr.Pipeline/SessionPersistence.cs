@@ -298,12 +298,13 @@ public sealed class SessionPersistence : ISessionRecoveryState
     private sealed record LastSpoken(DictationHistoryEntry Entry, bool OutsideHistory);
 
     /// <summary>What "Paste last dictation" and "Copy last dictation" choose from, after every queued save.</summary>
+    /// <param name="entryId">The entry the person was shown, when there is one: only it is read from History.</param>
     /// <remarks>
     /// WITH HISTORY ON the saved entries are the truth, with their edits and deletes, joined by a dictation said
     /// while it was off. WITH HISTORY OFF they are older than what was last said, so only the dictation held in
     /// memory counts (#653).
     /// </remarks>
-    public async Task<IReadOnlyList<DictationHistoryEntry>> LoadReusableAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<DictationHistoryEntry>> LoadReusableAsync(Guid? entryId, CancellationToken cancellationToken)
     {
         await WaitForPendingHistoryAsync(cancellationToken).ConfigureAwait(false);
         var preferences = _historyPreferences();
@@ -313,9 +314,17 @@ public sealed class SessionPersistence : ISessionRecoveryState
             return last is null ? [] : [last.Entry];
         }
 
-        var saved = (await _history.LoadAsync(preferences.RetentionDays, _clock.GetUtcNow(), cancellationToken)
-            .ConfigureAwait(false)).Entries;
-        return last is { OutsideHistory: true } ? [.. saved, last.Entry] : saved;
+        // ONE ENTRY, NOT ALL OF HISTORY: History has no limit, and the menu waits for this.
+        var now = _clock.GetUtcNow();
+        var saved = await _history.FindAsync(
+                preferences.RetentionDays,
+                now,
+                entryId,
+                entry => entryId is not null || LastDictation.IsReusable(entry, now),
+                cancellationToken)
+            .ConfigureAwait(false);
+        IReadOnlyList<DictationHistoryEntry> found = saved is null ? [] : [saved];
+        return last is { OutsideHistory: true } ? [.. found, last.Entry] : found;
     }
 
     /// <summary>Takes the Undo, once: a second caller, or one after the copy moved on, gets null.</summary>
