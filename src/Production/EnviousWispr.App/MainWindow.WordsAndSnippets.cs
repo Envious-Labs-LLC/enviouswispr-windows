@@ -969,6 +969,12 @@ public sealed partial class MainWindow
             }
 
             list.UpdateLayout();
+            if (beside is not null)
+            {
+                list.ScrollIntoView(beside); // A neighbour out of view may have no container yet.
+                list.UpdateLayout();
+            }
+
             var row = beside is null ? null : list.ContainerFromItem(beside) as Control;
             if (row?.Focus(FocusState.Programmatic) != true)
             {

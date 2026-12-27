@@ -484,8 +484,7 @@ public sealed partial class MainWindow
         OnboardingView?.UpdateLayout();
         switch (step)
         {
-            // These three are opened by a press that leaves with the old screen (#798). While getting ready has
-            // nothing of its own to press, the focus stays where Windows puts it.
+            // These three are opened by a press that leaves with the old screen (#798).
             case OnboardingStep.SpeechCompare:
                 FocusFirstControlIn(OnboardingSpeechComparePanel);
                 break;
@@ -494,7 +493,9 @@ public sealed partial class MainWindow
                     .Focus(FocusState.Programmatic);
                 break;
             case OnboardingStep.GettingReady:
-                FocusFirstControlIn(OnboardingGettingReadyPanel);
+                // With nothing of its own to press, the footer button keeps the focus, and while polish downloads it
+                // reads "Skip ahead": the second half of a double press must not reach it.
+                IgnoreOneMorePress(FocusFirstControlIn(OnboardingGettingReadyPanel) ?? FinishOnboardingButton);
                 break;
             case OnboardingStep.Practice:
                 OnboardingPracticeBox.Focus(FocusState.Programmatic);
