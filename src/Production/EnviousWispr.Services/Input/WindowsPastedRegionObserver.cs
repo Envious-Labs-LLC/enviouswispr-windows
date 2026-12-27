@@ -189,6 +189,8 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
 
             PastedRegionTarget? captured = null;
             int[]? capturedRuntimeId = null;
+            AutomationElement? capturedBox = null;
+            string? capturedTitle = null;
             PastedRegionEndReason? endReason = null;
             string? skipReason = null;
             var captureDeadline = Environment.TickCount64 + PastedRegionTiming.CaptureGraceMs;
@@ -200,6 +202,8 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                 {
                     captured = attempt.Captured;
                     capturedRuntimeId = attempt.RuntimeId;
+                    capturedBox = attempt.Box;
+                    capturedTitle = WindowTitle(target);
                     break;
                 }
 
@@ -249,6 +253,7 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                 _tracker = tracker;
             }
 
+            int[]? emptyBox = null;
             while (IsCurrent(gen, token) && !tracker.HasEnded)
             {
                 await Task.Delay(PastedRegionTiming.PollMs, token).ConfigureAwait(false);
@@ -257,7 +262,7 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                     return;
                 }
 
-                var snapshot = ReadLiveSnapshot(target, capturedRuntimeId);
+                var snapshot = ReadLiveSnapshot(target, capturedRuntimeId, capturedBox, capturedTitle, ref emptyBox);
                 IReadOnlyList<PastedRegionEvent> events;
                 lock (_sync)
                 {
@@ -320,7 +325,8 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
         string? FatalSkipReason,
         PastedRegionEndReason? EndReason,
         string? RetryableSkipReason = null,
-        int[]? RuntimeId = null);
+        int[]? RuntimeId = null,
+        AutomationElement? Box = null);
 
     private static CaptureAttempt TryCaptureOnce(
         PasteCompletedEvent paste,
@@ -394,14 +400,22 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                 out var captured,
                 out var endReason))
         {
-            return new CaptureAttempt(captured, null, null, RuntimeId: runtimeId);
+            return new CaptureAttempt(captured, null, null, RuntimeId: runtimeId, Box: focused);
         }
 
         return new CaptureAttempt(null, null, endReason);
     }
 
-    private static PastedRegionTracker.ReadSnapshot ReadLiveSnapshot(TargetWindowId target, int[]? capturedRuntimeId)
+    private static PastedRegionTracker.ReadSnapshot ReadLiveSnapshot(
+        TargetWindowId target,
+        int[]? capturedRuntimeId,
+        AutomationElement? capturedBox,
+        string? capturedTitle,
+        ref int[]? emptyBox)
     {
+        // Kept for one look only: a look that ends early in any way forgets it, so the two looks stay consecutive.
+        var previousEmptyBox = emptyBox;
+        emptyBox = null;
         if (!IsWindow(target.Value))
         {
             return new PastedRegionTracker.ReadSnapshot(false, null, null, false, false, ElementAlive: false);
@@ -454,8 +468,33 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                 var focusedRuntimeId = TryGetRuntimeId(focused);
                 if (focusedRuntimeId is null || !capturedRuntimeId.AsSpan().SequenceEqual(focusedRuntimeId))
                 {
+                    // A sent chat message often leaves a new, empty box and no old one: the watched box is destroyed,
+                    // not merely left, so a correction typed just before counts in full (#758).
+                    // Asked at two looks, one poll apart: opening another chat swaps the box a moment before the window's
+                    // title changes, so one look can take it for a send. The box has to be empty at the first look only,
+                    // because the next message may be started before the second.
+                    var seenBefore = previousEmptyBox is not null && focusedRuntimeId is not null &&
+                        previousEmptyBox.AsSpan().SequenceEqual(focusedRuntimeId);
+                    var isTextBox = isSameElementFocus && current.ControlType == ControlType.Edit;
+                    var gone = isTextBox && IsGone(capturedBox);
+                    var title = gone ? WindowTitle(target) : null;
+                    // Another box's text is read only when it can be the watched one rebuilt; a move to another field is
+                    // answered without it.
+                    var boxText = !gone || string.IsNullOrEmpty(title) ||
+                        !string.Equals(capturedTitle, title, StringComparison.Ordinal)
+                            ? null
+                            : seenBefore ? string.Empty : ReadTextAndCaret(focused).Text;
+                    var replaced = PastedRegionTracker.IsReplacedByEmptyBox(
+                        gone,
+                        capturedTitle,
+                        title,
+                        boxText,
+                        current.Name,
+                        current.HelpText);
+                    emptyBox = replaced ? focusedRuntimeId : null;
                     return new PastedRegionTracker.ReadSnapshot(
-                        false, null, null, SameApplicationFocus: true, SameElementFocus: false, ElementAlive: true);
+                        false, null, null, SameApplicationFocus: true, SameElementFocus: false,
+                        ElementAlive: !(replaced && seenBefore));
                 }
             }
         }
@@ -473,6 +512,29 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
             SameElementFocus: isSameElementFocus && read.Readable,
             ElementAlive: true,
             TooLong: read.TooLong);
+    }
+
+    private static bool IsGone(AutomationElement? box)
+    {
+        try
+        {
+            _ = box?.Current.ControlType;
+            return false;
+        }
+        catch (ElementNotAvailableException)
+        {
+            return true;
+        }
+        catch (Exception exception) when (IsExpectedUiaException(exception))
+        {
+            return false;
+        }
+    }
+
+    private static string WindowTitle(TargetWindowId target)
+    {
+        var buffer = new char[512];
+        return new string(buffer, 0, GetWindowText(target.Value, buffer, buffer.Length));
     }
 
     private static int[]? TryGetRuntimeId(AutomationElement element)
@@ -555,6 +617,9 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
 
     private static bool IsExpectedUiaException(Exception exception) =>
         exception is ElementNotAvailableException or InvalidOperationException or COMException or NotSupportedException or UnauthorizedAccessException or Win32Exception;
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(nint hWnd, [Out] char[] text, int count);
 
     [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
