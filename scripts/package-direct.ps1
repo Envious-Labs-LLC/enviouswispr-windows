@@ -76,6 +76,8 @@ try {
         'WindowsBase.dll',
         'licenses\LICENSE-GPLv3.txt',
         'licenses\THIRD-PARTY-NOTICES.md',
+        'PhoneNumbers.dll',
+        'licenses\libphonenumber-LICENSE.txt',
         'runtime\llama-server.exe',
         'runtime\llama.dll',
         'runtime\ggml.dll',
