@@ -290,6 +290,11 @@ internal static partial class WindowsTextDeliveryPolicy
         _ => TextDeliveryRefusalReason.None,
     };
 
+    /// <summary>The Win32 edit box itself or its Windows Forms form. Nothing else is assumed to answer its messages.</summary>
+    internal static bool IsClassicEditClass(string? className) =>
+        string.Equals(className, "Edit", StringComparison.OrdinalIgnoreCase) ||
+        (className?.StartsWith("WindowsForms10.Edit.", StringComparison.OrdinalIgnoreCase) ?? false);
+
     internal static bool CanUseDirectValueWrite(
         CaretContext context,
         TextCommitRequest request,

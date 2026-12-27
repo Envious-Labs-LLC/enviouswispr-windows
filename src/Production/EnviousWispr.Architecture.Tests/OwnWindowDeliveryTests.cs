@@ -65,16 +65,73 @@ public sealed class OwnWindowDeliveryTests
             $"Words can be inserted twice: a paste followed a direct write ({result.Route}, {result.RefusalReason}).");
     }
 
+    /// <summary>Writing the whole value emptied the box's Undo, so Ctrl+Z did nothing after a dictation (#758).</summary>
+    [OwnWindowFact]
+    public async Task CtrlZTakesOutTheLastDictationAlone()
+    {
+        using var window = OwnWindow.Open(new Field());
+        await window.DeliverAsync("first ");
+        var kept = window.Text;
+        await window.DeliverAsync(Words);
+
+        window.Undo();
+
+        Assert.True(kept.Length > 0 && window.Text == kept,
+            $"Ctrl+Z no longer takes out the last dictation alone ({window.Text.Length} characters left, {kept.Length} expected).");
+    }
+
+    /// <summary>Adding at the caret obeys the box's length limit, which would cut the words without saying.</summary>
+    [OwnWindowFact]
+    public async Task ABoxLengthLimitDoesNotCutTheDictatedWords()
+    {
+        using var window = OwnWindow.Open(new Field { MaxLength = 5 });
+
+        await window.DeliverAsync(Words);
+
+        Assert.True(window.Text.Contains(Words, StringComparison.Ordinal),
+            $"Dictated words were cut at the box's length limit ({window.Text.Length} of {Words.Length} characters).");
+    }
+
+    /// <summary>A box without scrolling takes only as many added words as it can show.</summary>
+    [OwnWindowFact]
+    public async Task ABoxThatDoesNotScrollGetsAllTheDictatedWords()
+    {
+        using var window = OwnWindow.Open(new Field { DoesNotScroll = true, Width = 40 });
+
+        await window.DeliverAsync(Words);
+
+        Assert.True(window.Text.Contains(Words, StringComparison.Ordinal),
+            $"Dictated words were cut at the edge of a box that does not scroll ({window.Text.Length} of {Words.Length} characters).");
+    }
+
     /// <summary>An edit box that counts its pastes and can drop a value written straight into it.</summary>
     private sealed class Field : TextBox
     {
         private const int WmSetText = 0x000C;
         private const int WmPaste = 0x0302;
+        private const int EmReplaceSel = 0x00C2;
 
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool IgnoresWrites { get; init; }
 
         public int Pastes { get; private set; }
+
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool DoesNotScroll { get; init; }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var parameters = base.CreateParams;
+                if (DoesNotScroll)
+                {
+                    parameters.Style &= ~0x0080; // ES_AUTOHSCROLL
+                }
+
+                return parameters;
+            }
+        }
 
         protected override void WndProc(ref Message m)
         {
@@ -83,7 +140,7 @@ public sealed class OwnWindowDeliveryTests
                 Pastes++;
             }
 
-            if (m.Msg == WmSetText && IgnoresWrites && Visible)
+            if (m.Msg is WmSetText or EmReplaceSel && IgnoresWrites && Visible)
             {
                 m.Result = 1;
                 return;
@@ -108,6 +165,8 @@ public sealed class OwnWindowDeliveryTests
         public string Text => (string)_form.Invoke(() => _field.Text);
 
         public int Pastes => (int)_form.Invoke(() => _field.Pastes);
+
+        public void Undo() => _form.Invoke(_field.Undo);
 
         public static OwnWindow Open(Field field)
         {
