@@ -62,6 +62,7 @@
     <None Include="Fixtures\macos-itn-parity-holdout.jsonl" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures\ordinary-sentences.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures\spoken-email-rows.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures\german-time-rows.jsonl" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="CopyRuntimeWorkerForTests" AfterTargets="Build">

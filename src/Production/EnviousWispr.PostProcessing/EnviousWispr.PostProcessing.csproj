@@ -22,6 +22,8 @@
       <LogicalName>EnviousWispr.PostProcessing.Resources.Casing.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
     <None Include="Resources\varcon-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\varcon-LICENSE.txt" />
+    <None Include="Resources\cldr-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\cldr-LICENSE.txt" />
+    <None Include="Resources\nemo-text-processing-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\nemo-text-processing-LICENSE.txt" />
     <None Include="Resources\Casing\Licenses\*.license" CopyToOutputDirectory="PreserveNewest" Link="licenses\casing\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
