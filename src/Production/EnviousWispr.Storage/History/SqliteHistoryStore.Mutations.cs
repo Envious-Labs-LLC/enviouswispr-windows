@@ -629,17 +629,16 @@ public sealed partial class SqliteHistoryStore
     // ONE STATEMENT FOR ALL OF THEM: the search index has no index on the entry id, so each statement reads all
     // of it. One per entry made deleting a few thousand take minutes. One value too, so no parameter limit.
     //
-    // MANY AT ONCE BUILD THE INDEX AGAIN FROM WHAT IS LEFT (#807): erasing an entry's words out of it costs a few
-    // milliseconds each, building it again costs about 30 ms per 1,000 entries kept. Measured, erasing against
-    // building again: 27,000 entries, 200 gone 0.85 and 0.87 s, 1,000 gone 3.3 and 0.9 s, all gone 61 and 1.4 s;
-    // 5,000 entries, 50 gone 0.19 and 0.13 s, all gone 7.5 and 0.23 s. So from one entry in 150 on, and never for
-    // a few. What the old index held is freed, and freed pages are wiped. Saves can leave an older copy of a row
-    // in the unused part of a page, which a delete does not reach: the idle cleaning is asked for again, and takes
-    // those out too.
+    // MANY AT ONCE BUILD THE INDEX AGAIN FROM WHAT IS LEFT (#807). Erasing costs a few milliseconds for each
+    // entry that goes; building again costs by the text that stays. Measured, erasing against building again, in
+    // seconds: 27,000 short entries, 200 gone 0.85 and 0.87, 1,000 gone 3.3 and 0.9, all gone 61 and 1.4; 5,000,
+    // 50 gone 0.19 and 0.13, all gone 7.5 and 0.23. See CostsLessToRebuild. What the old index held is freed, and
+    // freed pages are wiped. Saves can leave an older copy of a row in the unused part of a page, which a delete
+    // does not reach: the idle cleaning is asked for again, and takes those out too.
     private static void DeleteEntriesCore(SqliteConnection connection, SqliteTransaction tx, IReadOnlyCollection<string> ids)
     {
-        var rebuild = ids.Count >= 20 &&
-            ids.Count * 150L >= ScalarInt(connection, "SELECT COUNT(*) FROM history_entries", tx);
+        var json = JsonSerializer.Serialize(ids);
+        var rebuild = CostsLessToRebuild(connection, tx, ids.Count, json);
         const string delete =
             """
             DELETE FROM history_fts WHERE entry_id IN (SELECT value FROM json_each($ids));
@@ -658,8 +657,29 @@ public sealed partial class SqliteHistoryStore
               DELETE FROM history_meta WHERE key = '{DeletedTextRemovedKey}';
               """
             : delete;
-        cmd.Parameters.AddWithValue("$ids", JsonSerializer.Serialize(ids));
+        cmd.Parameters.AddWithValue("$ids", json);
         cmd.ExecuteNonQuery();
+    }
+
+    // One entry erased costs about what 75,000 bytes of kept text cost to index again, a row itself counting as
+    // 300. Long transcripts that stay make building again the slower way, however many short ones go. Under 20
+    // entries it is never worth looking.
+    private static bool CostsLessToRebuild(SqliteConnection connection, SqliteTransaction tx, int going, string ids)
+    {
+        if (going < 20)
+        {
+            return false;
+        }
+
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            """
+            SELECT IFNULL(SUM(octet_length(text) + IFNULL(octet_length(original_text), 0) + 300), 0)
+            FROM history_entries WHERE id NOT IN (SELECT value FROM json_each($ids));
+            """;
+        cmd.Parameters.AddWithValue("$ids", ids);
+        return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) <= going * 75_000L;
     }
 
     private static void InsertEntryCore(

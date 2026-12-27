@@ -307,6 +307,44 @@ public sealed class HistoryDeletedTextTests
         });
     }
 
+    // Building the index again costs by the text that stays: two long transcripts left behind cost more than
+    // erasing twenty short takes, so the index is not built again and the cleaning is not asked for.
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(900_000, true)]
+    public async Task LongTextsThatStayKeepASelectionOnTheErasingPath(int keptLength, bool erases)
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var path = Path.Combine(directory, "history.db");
+            using var store = new SqliteHistoryStore(path);
+            var kept = string.Concat(Enumerable.Repeat("word ", keptLength / 5));
+            Assert.True((await store.AddAsync(Entry(kept, Now), 0, Now)).Succeeded);
+            Assert.True((await store.AddAsync(Entry(kept, Now), 0, Now)).Succeeded);
+            var doomed = new List<Guid>();
+            for (var i = 0; i < 20; i++)
+            {
+                var entry = Entry($"the {Secret} word {i}", Now.AddMinutes(-i));
+                Assert.True((await store.AddAsync(entry, 0, Now)).Succeeded);
+                doomed.Add(entry.Id);
+            }
+
+            Assert.True((await store.DeleteManyAsync(doomed)).Succeeded);
+
+            // A rebuild takes the "file is clean" mark away, to ask for the cleaning.
+            Assert.Equal(erases ? 1 : 0, CleanedMarks(path));
+            Assert.Equal(2, (await store.LoadAsync(0, Now)).Entries.Count);
+        });
+    }
+
+    private static long CleanedMarks(string path)
+    {
+        using var connection = Open(path);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM history_meta WHERE key = 'deleted_text_removed';";
+        return (long)command.ExecuteScalar()!;
+    }
+
     private static async Task<(List<Guid> Kept, List<Guid> Doomed)> AddManyAsync(SqliteHistoryStore store)
     {
         var kept = new List<Guid>();
