@@ -151,7 +151,8 @@ public static class InverseTextNormalizationGate
         bool spokenSymbols = true,
         LanguageRuleRegistry? registry = null,
         bool englishPeriodWord = true,
-        IReadOnlySet<string>? savedAddresses = null)
+        IReadOnlySet<string>? savedAddresses = null,
+        ForeignAddressReading foreignAddresses = ForeignAddressReading.Off)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(route);
@@ -161,14 +162,17 @@ public static class InverseTextNormalizationGate
         {
             case ItnRouteKind.English:
             {
+                var held = new List<string>();
                 var normalized = InverseTextNormalizer.Normalize(
-                    text,
+                    InverseTextNormalizer.HoldForeignAddresses(
+                        text, foreignAddresses, savedAddresses ?? SavedEmailAddresses.None, held),
                     spokenPunctuation,
                     spokenSymbols,
                     englishPeriodWord,
                     out var spokenFinalFullStop,
                     savedAddresses);
-                return new ItnExecutionResult(normalized, spokenFinalFullStop);
+                return new ItnExecutionResult(
+                    InverseTextNormalizer.RestoreForeignAddresses(normalized, held), spokenFinalFullStop);
             }
 
             case ItnRouteKind.Language:

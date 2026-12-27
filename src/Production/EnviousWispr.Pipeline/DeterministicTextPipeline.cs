@@ -779,7 +779,8 @@ public sealed class DeterministicTextPipeline
                     ? SavedEmailAddresses.FromWords(context.Options.FixLearnedWordsEnabled
                         ? context.CustomWords
                         : context.CustomWords.Where(static word => !word.IsPureAutoLearned))
-                    : null);
+                    : null,
+                foreignAddresses: ForeignAddressesFor(context));
             var text = execution.Text;
             var spokenFinalFullStop = execution.SpokenFinalFullStop;
 
@@ -831,6 +832,25 @@ public sealed class DeterministicTextPipeline
                 Text = text,
                 SpokenFinalFullStop = spokenFinalFullStop,
             };
+        }
+
+        // A short address on automatic is too little of any language to be placed, so the English rules that such a
+        // take gets also read another language's sign (#782). A chosen language stays as chosen.
+        private static ForeignAddressReading ForeignAddressesFor(DeterministicTextContext context)
+        {
+            if (DeliveryLanguagePolicy.LockedLanguageFor(context.Transcript) is not null)
+            {
+                return ForeignAddressReading.Off;
+            }
+
+            if (context.CleanupLanguage is null)
+            {
+                return context.EnglishVeto ? ForeignAddressReading.Off : ForeignAddressReading.NoLanguage;
+            }
+
+            return DeliveryLanguagePolicy.For(context.Transcript) == "en"
+                ? ForeignAddressReading.HeardEnglish
+                : ForeignAddressReading.Off;
         }
 
         // A COMMAND SAID IN FULL IS RUN EVEN WHEN THE TAKE WAS NOT PLACED IN ITS LANGUAGE (#757). On automatic a
