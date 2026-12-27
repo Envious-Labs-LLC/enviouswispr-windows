@@ -440,6 +440,20 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
+        // A DOWNLOAD SUMMARY OR A PROVIDER CHECK NEVER COVERS A MESSAGE (#699). The tray and setup still get
+        // it, except that the tray keeps showing a dictation that is running. "Ready" gives way to it.
+        if (status.LeavesThePill && _overlayWindow.IsActiveNonPreview &&
+            _overlayWindow.ShownStatus?.State != DictationOverlayState.EngineReady)
+        {
+            if (_overlayWindow.ShownStatus?.State is not (DictationOverlayState.Recording or DictationOverlayState.Processing))
+            {
+                SessionStatusChanged?.Invoke(status);
+            }
+
+            ObserveStatusForOnboarding(status);
+            return;
+        }
+
         var sentence = status.Text;
         var overlayState = status.State;
         if (!PillPreviewCatalog.ShouldSuppressStatusForPreview(_overlayWindow.IsPreviewVisible, overlayState))
@@ -479,6 +493,15 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         ObserveStatusForOnboarding(status);
+    }
+
+    /// <summary>A note that goes over a working pill and leaves it to come back. Ref: #699.</summary>
+    internal void ShowPassingNote(DictationStatus note)
+    {
+        if (!PillPreviewCatalog.ShouldSuppressStatusForPreview(_overlayWindow.IsPreviewVisible, note.State))
+        {
+            _overlayWindow.ShowPassingNote(note);
+        }
     }
 
     internal void SetDictationReady(bool isReady)

@@ -77,6 +77,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
     private bool _handsFree;
     private bool _autoCapNoticeShown;
+    private readonly PillUnderPassingNote _underNote = new();
     private bool _pointerIsOver;
     private bool _isPreviewSession;
     private bool _previewHoldOpen;
@@ -300,11 +301,17 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     /// <summary>Puts one live dictation status on screen.</summary>
     public void ShowState(DictationStatus status)
     {
+        // A SAMPLE'S WARNING IS NOT CARRIED INTO A LIVE TAKE (#699).
+        _recordingNotice = _isPreviewSession ? RecordingNoticeKind.None : _recordingNotice;
+        _autoCapNoticeShown &= !_isPreviewSession;
         _isPreviewSession = false;
         _previewHoldOpen = false;
         _previewDesignOverride = null;
         ShowStateInternal(status, isPreview: false);
     }
+
+    /// <summary>Puts a short note over the pill; a working pill under it comes back when it ends. Ref: #699.</summary>
+    public void ShowPassingNote(DictationStatus note) => _underNote.Cover(ShownStatus, () => ShowState(note));
 
     public void SetPreview(string? text)
     {
@@ -491,14 +498,13 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 _autoCapNoticeShown = true;
                 _recordingNotice = RecordingNoticeKind.ApproachingCap;
             }
-            else if (previousState == DictationOverlayState.Recording && !isPreview && _autoCapNoticeShown)
-            {
-                // ApproachingCap stays pinned until recording ends so transient advisories never displace it.
-                _recordingNotice = RecordingNoticeKind.ApproachingCap;
-            }
             else
             {
-                _recordingNotice = status.RecordingNotice;
+                _recordingNotice = OverlayPillCatalog.NoticeAfterRedraw(
+                    previousState == DictationOverlayState.Recording && !isPreview
+                        ? _recordingNotice
+                        : RecordingNoticeKind.None,
+                    status.RecordingNotice);
             }
             _activeDesign = _previewDesignOverride ?? RecordingPillCatalog.Resolve(
                 _livePreviewEnabled,
@@ -705,6 +711,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
     private void DeactivateSurfaces()
     {
+        // ANYTHING ELSE ON THE PILL, OR NOTHING, ENDS THE WAIT: a take that finished or failed under a note
+        // keeps its real end.
+        _underNote.Forget();
         ContentPanel.Visibility = Visibility.Collapsed;
         DeferredSurfaceHost.Visibility = Visibility.Collapsed;
         if (_learnedPillView is not null)
@@ -1890,6 +1899,12 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         if (_state == DictationOverlayState.CorrectionLearned
             && _learnedModel?.Phase == LearnedCorrectionPillPhase.UndoPending)
         {
+            return;
+        }
+
+        if (_underNote.Take() is { } working)
+        {
+            ShowState(working);
             return;
         }
 

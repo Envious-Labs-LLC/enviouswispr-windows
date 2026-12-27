@@ -429,7 +429,7 @@ public partial class App
 
         if (!IsSpeechEngineBusy && snapshot.BackgroundPillSummary is { } pillSummary)
         {
-            window.SetSessionStatus(DictationStatus.Quiet(pillSummary));
+            window.SetSessionStatus(DictationStatus.Quiet(pillSummary).BehindWhatIsOnThePill());
         }
     }
 

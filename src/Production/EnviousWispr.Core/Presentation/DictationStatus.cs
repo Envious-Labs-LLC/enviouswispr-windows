@@ -174,7 +174,8 @@ public readonly record struct DictationStatus(
     RichErrorVariant ErrorVariant = RichErrorVariant.None,
     double? DwellSeconds = null,
     PillAction? SecondaryAction = null,
-    bool OnlyOntoEmptyPill = false)
+    bool OnlyOntoEmptyPill = false,
+    bool LeavesThePill = false)
 {
     /// <summary>A dictation History did not keep, in the Mac's words. Ref: #627.</summary>
     /// <remarks>
@@ -194,6 +195,9 @@ public readonly record struct DictationStatus(
 
     /// <summary>The same status, drawn only when the pill is empty if <paramref name="only"/>. Ref: #650.</summary>
     public DictationStatus KeepingWhatIsOnThePill(bool only) => this with { OnlyOntoEmptyPill = only };
+
+    /// <summary>A status from background work, which never covers or takes down a message. Ref: #699.</summary>
+    public DictationStatus BehindWhatIsOnThePill() => this with { LeavesThePill = true };
 
     /// <summary>Marks a status as one the Transcription card should show.</summary>
     public DictationStatus AboutTheTranscriptionEngine() =>
@@ -273,6 +277,10 @@ public readonly record struct DictationStatus(
     /// <summary>The text is safe, but it did not arrive the way the user asked.</summary>
     public static DictationStatus Warning(string text) =>
         new(text, DictationOverlayState.Warning, DwellSeconds: 2.5);
+
+    /// <summary>The words are on the clipboard and did not go in: long enough to act on. Ref: #699.</summary>
+    public static DictationStatus CopiedOnly(string text) =>
+        new(text, DictationOverlayState.Warning, DwellSeconds: 4.5);
 
     /// <summary>Something was lost: a warning that stays long enough to read. Ref: #620, #621.</summary>
     /// <remarks>

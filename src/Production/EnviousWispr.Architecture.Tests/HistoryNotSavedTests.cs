@@ -52,6 +52,7 @@ public sealed class HistoryNotSavedTests
             TextDeliveryRoute.ClipboardOnly, TextDeliveryRefusalReason.ElevatedTarget);
         await Take(world, PushToTalkSignal.Released);
         Assert.DoesNotContain(world.View.Statuses, status => status.OnlyOntoEmptyPill);
+        var ownPill = Assert.Single(world.View.Deliveries).Delivered.Status();
 
         if (newerTake)
         {
@@ -59,8 +60,9 @@ public sealed class HistoryNotSavedTests
             await Take(world, PushToTalkSignal.Released);
         }
 
-        // Off the test's context, so the waiting sentence runs on this call before it returns.
-        await Task.Run(() => clock.Advance(TimeSpan.FromSeconds(4)));
+        // Past the take's own pill, however long that one stays. Off the test's context, so the waiting
+        // sentence runs on this call before it returns.
+        await Task.Run(() => clock.Advance(TimeSpan.FromSeconds(ownPill.DwellSeconds!.Value + 1)));
 
         Assert.Equal(said, world.View.Statuses.Count(status => status.OnlyOntoEmptyPill));
     }

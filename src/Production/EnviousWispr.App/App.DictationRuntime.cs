@@ -1153,7 +1153,7 @@ public partial class App
         {
             if (_sessionController?.CurrentSession?.State != EnviousWispr.Core.Sessions.DictationSessionState.Recording)
             {
-                window.SetSessionStatus(DictationStatus.Warning(
+                window.ShowPassingNote(DictationStatus.Warning(
                     "EnviousWispr is busy with a dictation. Try again in a moment"));
             }
         });

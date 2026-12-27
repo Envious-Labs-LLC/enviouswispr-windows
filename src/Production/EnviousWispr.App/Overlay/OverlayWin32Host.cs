@@ -27,6 +27,10 @@ internal sealed class OverlayWin32Host : IDisposable
     private const uint WmSettingChange = 0x001A;
     private const uint WmNcDestroy = 0x0082;
     private const uint WmEraseBkgnd = 0x0014;
+    private const uint WmMouseActivate = 0x0021;
+    private const nint MaNoActivate = 3;
+    private const int GwlExStyle = -20;
+    private const nint WsExNoActivate = 0x08000000;
     private const nuint OverlaySubclassId = 0x45573335;
 
     private const uint SpiGetClientAreaAnimation = 0x1042;
@@ -122,6 +126,10 @@ internal sealed class OverlayWin32Host : IDisposable
 
         // A plain popup has no frame, so the client area is the window and Windows draws nothing around it.
         _ = SetWindowLongPtr(_windowHandle, GwlStyle, unchecked((nint)WsPopup));
+
+        // A CLICK ON THE PILL MUST NOT TAKE THE KEYBOARD (#699): the person's words are going into the program
+        // in front. Its buttons still answer the mouse and a screen reader.
+        _ = SetWindowLongPtr(_windowHandle, GwlExStyle, GetWindowLongPtr(_windowHandle, GwlExStyle) | WsExNoActivate);
         var off = 1u;
         _ = DwmSetWindowAttribute(_windowHandle, DwmwaNcRenderingPolicy, ref off, sizeof(uint));
         _ = DwmSetWindowAttribute(_windowHandle, DwmwaWindowCornerPreference, ref off, sizeof(uint));
@@ -501,6 +509,11 @@ internal sealed class OverlayWin32Host : IDisposable
             return result;
         }
 
+        if (uMsg == WmMouseActivate)
+        {
+            return MaNoActivate;
+        }
+
         if (uMsg == WmSettingChange)
         {
             _animationsEnabledCache = null;
@@ -531,6 +544,9 @@ internal sealed class OverlayWin32Host : IDisposable
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static extern nint SetWindowLongPtr(nint windowHandle, int index, nint value);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLongPtr(nint windowHandle, int index);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
