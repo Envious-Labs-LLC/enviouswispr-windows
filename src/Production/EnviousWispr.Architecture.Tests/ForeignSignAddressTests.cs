@@ -26,6 +26,13 @@ public sealed class ForeignSignAddressTests
     // Spoken punctuation, and a command of #757 after the address, which runs once.
     [InlineData("bewerbung at nordwerk punkt com period", null, "bewerbung@nordwerk.com.")]
     [InlineData("bewerbung at nordwerk punkt com Diktiere Punkt", null, "bewerbung@nordwerk.com.")]
+    [InlineData("bewerbung at nordwerk punkt com. question mark", null, "bewerbung@nordwerk.com?")]
+    // A mailbox often called by an English word.
+    [InlineData("info arroba gmail.com", null, "info@gmail.com")]
+    // One address does not open the rest of the take.
+    [InlineData("geral arroba padaria ponto pt. Type arroba gmail.com.", "en", "geral@padaria.pt. Type arroba gmail.com.")]
+    // Written by the engine and then said: what was said is written whole.
+    [InlineData("a@web24.es then info2 arroba web24 punto es", null, "a@web24.es then info2@web24.es")]
     // English: a written website after an English word, and "at" without "punkt".
     [InlineData("Type arroba gmail.com.", null, "Type arroba gmail.com.")]
     [InlineData("Stop shouting at the punkt", null, "Stop shouting at the punkt")]

@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace EnviousWispr.PostProcessing;
 
 /// <summary>Whether a take on the English route may still hold an address said with another language's sign.</summary>
@@ -21,100 +23,134 @@ public enum ForeignAddressReading
 public static partial class InverseTextNormalizer
 {
     // A sign that is not English and the dot word said with it. "at" is English, so only "punkt" makes it German.
-    private static readonly (string Sign, string Dot)[] ForeignSignPairs =
-    [
-        ("arroba", "punto|ponto"), ("arobase", "point"), ("chiocciola", "punto"),
-        ("apenstaartje", "punt"), ("apestaartje", "punt"), ("at", "punkt"),
-    ];
+    private static readonly Dictionary<string, string> NoLanguageSigns = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["arroba"] = "punto|ponto", ["arobase"] = "point", ["chiocciola"] = "punto",
+        ["apenstaartje"] = "punt", ["apestaartje"] = "punt", ["at"] = "punkt",
+    };
 
     // Under an English label: no "at", which is English, and no "point".
-    private static readonly string[] HeardEnglishSigns = ["arroba", "chiocciola", "apenstaartje", "apestaartje"];
+    private static readonly Dictionary<string, string> HeardEnglishSigns = NoLanguageSigns
+        .Where(static pair => pair.Key is not ("at" or "arobase"))
+        .ToDictionary(StringComparer.OrdinalIgnoreCase);
 
     // The plain look first: nearly every take holds none of these.
     private static readonly string[] ForeignSignNeedles =
         ["arroba", "arobase", "chiocciola", "apenstaartje", "apestaartje", "punkt"];
 
+    private const string ForeignSign = @"\b(?:arroba|arobase|chiocciola|apenstaartje|apestaartje|at)\b";
+    private const string WrittenAddress = @"[\p{L}\p{M}\p{N}_.+'’-]+@[\p{L}\p{M}\p{N}.-]*[\p{L}\p{M}\p{N}]";
     private const char HeldAddress = '\uE100';
+    private const char SetAside = '\uE200';
 
-    // The dot said in the website ("arroba colegio-sol punto es") or in the name ("elena punto vega arroba").
-    private static string SpokenForeignDot(IEnumerable<(string Sign, string Dot)> pairs)
-    {
-        const string word = @"[^\s,;:!?]+";
-        return @"\b(?:" + string.Join('|', pairs.Select(pair =>
-            $@"{pair.Sign}\s+(?:{word}\s+){{1,4}}?(?:{pair.Dot})\s+\p{{L}}{{2,}}|" +
-            $@"(?:{pair.Dot})\s+{word}\s+{pair.Sign}\b")) + ")";
-    }
-
-    private static readonly string NoLanguageSpokenDot = SpokenForeignDot(ForeignSignPairs);
-
-    private static readonly string HeardEnglishSpokenDot =
-        SpokenForeignDot(ForeignSignPairs.Where(pair => HeardEnglishSigns.Contains(pair.Sign)));
+    // The end mark of the English placeholders: its punctuation rules take what ends with it for a word, so
+    // "geral@padaria.pt. question mark" still ends in one "?".
+    private const char PlaceholderEnd = '\uE001';
 
     // "Mi correo: carmen arroba telefonica.net.": the website has its dot and ends the take.
     private const string WrittenForeignHost =
-        @"(?<name>[\p{L}\p{M}\p{N}_-]+)\s+(?:arroba|arobase|chiocciola|apenstaartje|apestaartje)\s+" +
+        @"(?<name>[\p{L}\p{M}\p{N}_-]+)\s+(?<sign>arroba|arobase|chiocciola|apenstaartje|apestaartje)\s+" +
         @"[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+[.!?]?\s*$";
 
-    private static bool HoldsForeignAddress(string text, ForeignAddressReading reading)
+    // The dot said in the website ("arroba colegio-sol punto es") or in the name ("elena punto vega arroba").
+    private static bool SaysItsDot(string text, Match sign, Dictionary<string, string> signs)
     {
-        if (reading == ForeignAddressReading.Off || !ContainsAnyIgnoreCase(text, ForeignSignNeedles))
-        {
-            return false;
-        }
+        const string word = @"[^\s,;:!?]+";
+        return signs.TryGetValue(sign.Value, out var dot) &&
+            (Compiled($@"\G\p{{L}}+\s+(?:{word}\s+){{1,4}}?(?:{dot})\s+\p{{L}}{{2,}}", ignoreCase: true)
+                .IsMatch(text, sign.Index) ||
+             Compiled($@"\b(?:{dot})\s+{word}\s+$", ignoreCase: true).IsMatch(Before(text, sign.Index)));
+    }
 
-        if (reading == ForeignAddressReading.HeardEnglish)
-        {
-            return Compiled(HeardEnglishSpokenDot, ignoreCase: true).IsMatch(text);
-        }
+    // "Type arroba gmail.com" is English: the name before a website already written is not an English word, except
+    // one a mailbox is often called ("info", "contact").
+    private static bool NamesAWrittenHost(string text, int sign)
+    {
+        var name = Compiled(@"[\p{L}\p{M}\p{N}_-]+(?=\s+$)", ignoreCase: false).Match(Before(text, sign)).Value;
+        return name.Length > 0 &&
+            (MailboxNames.Contains(name) ||
+             (OrdinaryEnglishWords.Shared.Value is { } words && !OrdinaryEnglishWords.Contains(words, name)));
+    }
 
-        if (Compiled(NoLanguageSpokenDot, ignoreCase: true).IsMatch(text))
-        {
-            return true;
-        }
+    // The few words before a sign, never the whole of a long take.
+    private static string Before(string text, int index) => text[Math.Max(0, index - 80)..index];
 
-        // "Type arroba gmail.com" is English: at most two words stand before the name, and it is not an English word.
+    // The take is such an address and at most two words before it.
+    private static bool IsBarelyMoreThanAWrittenAddress(string text)
+    {
         var written = Compiled(WrittenForeignHost, ignoreCase: true).Match(text);
         return written.Success &&
             Compiled(@"[\p{L}\p{M}\p{N}_-]+", ignoreCase: false).Count(text.AsSpan(0, written.Index)) <= 2 &&
-            OrdinaryEnglishWords.Shared.Value is { } words &&
-            !OrdinaryEnglishWords.Contains(words, written.Groups["name"].Value);
+            NamesAWrittenHost(text, written.Groups["sign"].Index);
     }
 
     /// <summary>
     /// The text with the addresses of <paramref name="reading"/> written, each held in <paramref name="held"/> and
-    /// stood in for by one opaque character, so that no English rule reads inside it.
+    /// stood in for by an opaque mark, so that no English rule reads inside it.
     /// </summary>
     internal static string HoldForeignAddresses(
         string text, ForeignAddressReading reading, IReadOnlySet<string> saved, List<string> held)
     {
-        if (!HoldsForeignAddress(text, reading))
+        if (reading == ForeignAddressReading.Off || !ContainsAnyIgnoreCase(text, ForeignSignNeedles))
         {
             return text;
         }
 
-        return Replace(
-            NeutralAtWordAddresses(text, german: false, saved),
-            @"[\p{L}\p{M}\p{N}_.+'’-]+@[\p{L}\p{M}\p{N}.-]*[\p{L}\p{M}\p{N}]",
-            match =>
-            {
-                // One the engine wrote itself is left to the English rules, as before.
-                if (text.Contains(match.Value, StringComparison.Ordinal))
-                {
-                    return match.Value;
-                }
+        var noLanguage = reading == ForeignAddressReading.NoLanguage;
+        var signs = noLanguage ? NoLanguageSigns : HeardEnglishSigns;
+        var said = Compiled(ForeignSign, ignoreCase: true).Matches(text)
+            .Where(sign => SaysItsDot(text, sign, signs))
+            .Select(static sign => sign.Index)
+            .ToHashSet();
+        if (said.Count == 0 && !(noLanguage && IsBarelyMoreThanAWrittenAddress(text)))
+        {
+            return text;
+        }
 
-                held.Add(match.Value);
-                return ((char)(HeldAddress + held.Count - 1)).ToString();
-            });
+        // Each sign is judged on its own, so one address does not open the rest of the take to the sign rules. An
+        // address the engine wrote itself stays out of them too, and goes to the English rules as before.
+        var aside = new List<string>();
+        var judged = Replace(text, WrittenAddress + "|" + ForeignSign, match =>
+        {
+            var isSign = !match.Value.Contains('@', StringComparison.Ordinal);
+            if (isSign && (said.Contains(match.Index) || (noLanguage &&
+                !match.Value.Equals("at", StringComparison.OrdinalIgnoreCase) && NamesAWrittenHost(text, match.Index))))
+            {
+                return match.Value;
+            }
+
+            if (!aside.Contains(match.Value))
+            {
+                aside.Add(match.Value);
+            }
+
+            return ((char)(SetAside + aside.IndexOf(match.Value))).ToString();
+        });
+
+        var read = Replace(NeutralAtWordAddresses(judged, german: false, saved), WrittenAddress, match =>
+        {
+            held.Add(match.Value);
+            return HeldMark(held.Count - 1);
+        });
+
+        for (var index = 0; index < aside.Count; index++)
+        {
+            read = read.Replace(((char)(SetAside + index)).ToString(), aside[index], StringComparison.Ordinal);
+        }
+
+        // Nothing written: the take goes on exactly as it came.
+        return held.Count == 0 ? text : read;
     }
 
     internal static string RestoreForeignAddresses(string text, List<string> held)
     {
         for (var index = 0; index < held.Count; index++)
         {
-            text = text.Replace(((char)(HeldAddress + index)).ToString(), held[index], StringComparison.Ordinal);
+            text = text.Replace(HeldMark(index), held[index], StringComparison.Ordinal);
         }
 
         return text;
     }
+
+    private static string HeldMark(int index) => $"{(char)(HeldAddress + index)}{PlaceholderEnd}";
 }
