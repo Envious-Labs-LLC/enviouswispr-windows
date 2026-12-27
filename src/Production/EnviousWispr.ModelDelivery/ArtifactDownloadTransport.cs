@@ -73,17 +73,24 @@ public sealed class ArtifactDownloadTransport
     private readonly HttpClient _httpClient;
     private readonly IModelDeliveryObserver _observer;
     private readonly TimeSpan _requestTimeout;
+    private readonly TimeProvider _clock;
 
     /// <param name="requestTimeout">
     /// The longest any single wait on the source may take: the headers, then each read. Any value the
     /// cancellation timer accepts is accepted here, as it was when the store armed the timer itself.
     /// </param>
-    public ArtifactDownloadTransport(HttpClient httpClient, TimeSpan requestTimeout, IModelDeliveryObserver? observer = null)
+    /// <param name="clock">What those waits are measured on. The app passes none, which is the computer's own.</param>
+    public ArtifactDownloadTransport(
+        HttpClient httpClient,
+        TimeSpan requestTimeout,
+        IModelDeliveryObserver? observer = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         _httpClient = httpClient;
         _requestTimeout = requestTimeout;
         _observer = observer ?? NullModelDeliveryObserver.Instance;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>Fetches what the partial file does not yet hold, from one source, once.</summary>
@@ -195,8 +202,8 @@ public sealed class ArtifactDownloadTransport
                 TotalBytes: totalBytes));
         }
 
-        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        requestTimeout.CancelAfter(_requestTimeout);
+        using var headerSilence = new CancellationTokenSource(_requestTimeout, _clock);
+        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, headerSilence.Token);
         using var response = await _httpClient.SendAsync(
             request,
             HttpCompletionOption.ResponseHeadersRead,
@@ -256,8 +263,8 @@ public sealed class ArtifactDownloadTransport
             long written = offset;
             while (true)
             {
-                using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                readTimeout.CancelAfter(_requestTimeout);
+                using var readSilence = new CancellationTokenSource(_requestTimeout, _clock);
+                using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, readSilence.Token);
                 int read;
                 try
                 {

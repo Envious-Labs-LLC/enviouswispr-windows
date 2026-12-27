@@ -414,29 +414,36 @@ public sealed class Wave1BHeartHardeningTests
     public async Task B3OllamaPolishProviderEnforcesSingleSharedDeadlineAcrossAllChunks()
     {
         var input350 = string.Join(' ', Enumerable.Range(0, 350).Select(i => $"chunk{i}."));
-        var handler = new AsyncScriptedHttpHandler(async (req, ct) =>
+        var clock = new Deterministic.ManualClock();
+        var answers = 0;
+        var handler = new AsyncScriptedHttpHandler((req, ct) =>
         {
             if (req.Method == HttpMethod.Get)
             {
-                return JsonReply("""{"models":[{"name":"llama3.2","capabilities":["completion"]}]}""");
+                return Task.FromResult(JsonReply("""{"models":[{"name":"llama3.2","capabilities":["completion"]}]}"""));
             }
 
-            await Task.Delay(TimeSpan.FromMilliseconds(90), ct);
+            // Each answer takes 90 ms of the provider's clock. One the limit has passed never arrives.
+            answers++;
+            clock.Advance(TimeSpan.FromMilliseconds(90));
+            ct.ThrowIfCancellationRequested();
             using var doc = JsonDocument.Parse(req.Body);
             var userText = doc.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
             const string marker = "Transcript to clean:\n\n";
             var segment = userText.StartsWith(marker, StringComparison.OrdinalIgnoreCase)
                 ? userText[marker.Length..]
                 : userText;
-            return JsonReply(JsonSerializer.Serialize(new { message = new { content = segment }, done_reason = "stop" }));
+            return Task.FromResult(JsonReply(JsonSerializer.Serialize(new { message = new { content = segment }, done_reason = "stop" })));
         });
 
         // 2 chunks * 90 ms = 180 ms exceeds a single 130 ms shared timeout even though each chunk < 130 ms.
         await using var provider = new OllamaPolishProvider(
             new OllamaPolishOptions(null, "llama3.2", RequestTimeout: TimeSpan.FromMilliseconds(130)),
-            handler);
+            handler,
+            clock: clock);
         var result = await provider.TryPolishAsync(new PolishRequest(new ProcessedText(DictationSessionId.Create(), input350), "en"));
         Assert.Equal(PolishAttemptStatus.TimedOut, result.Status);
+        Assert.Equal(2, answers);
         Assert.Equal(input350, result.Output.Text);
     }
 

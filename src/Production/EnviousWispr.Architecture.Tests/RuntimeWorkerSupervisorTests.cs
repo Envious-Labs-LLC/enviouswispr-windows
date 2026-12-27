@@ -14,21 +14,42 @@ public sealed class RuntimeWorkerSupervisorTests
     public async Task WorkerHandshakeCrashRecoveryAndTeardownAreIsolated()
     {
         var workerPath = WorkerPath();
-        var supervisor = new RuntimeWorkerSupervisor(workerPath, maximumRestarts: 1);
+        // The 2 s a start or a reply is given are on a clock nothing moves: what is tested is the handshake, the recovery
+        // and the teardown, not how soon this machine can start a process. The limit itself is the next test's.
+        var supervisor = new RuntimeWorkerSupervisor(workerPath, maximumRestarts: 1, clock: new Deterministic.ManualClock());
 
-        var started = await supervisor.StartAsync(TimeSpan.FromSeconds(2));
-        var firstProcessId = supervisor.WorkerProcessId;
-        var health = await supervisor.CheckHealthAsync(TimeSpan.FromSeconds(2));
-        Assert.NotNull(firstProcessId);
-        using (var worker = Process.GetProcessById(firstProcessId.Value))
+        RuntimeWorkerResult started;
+        RuntimeWorkerResult health;
+        RuntimeWorkerResult recovered;
+        int? firstProcessId;
+        int? secondProcessId;
+        var answered = false;
+        try
         {
-            worker.Kill(entireProcessTree: true);
-            await worker.WaitForExitAsync();
-        }
+            started = await supervisor.StartAsync(TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(30));
+            firstProcessId = supervisor.WorkerProcessId;
+            health = await supervisor.CheckHealthAsync(TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.NotNull(firstProcessId);
+            using (var worker = Process.GetProcessById(firstProcessId.Value))
+            {
+                worker.Kill(entireProcessTree: true);
+                await worker.WaitForExitAsync();
+            }
 
-        var recovered = await supervisor.EnsureHealthyAsync(TimeSpan.FromSeconds(2));
-        var secondProcessId = supervisor.WorkerProcessId;
-        await supervisor.DisposeAsync();
+            recovered = await supervisor.EnsureHealthyAsync(TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(30));
+            secondProcessId = supervisor.WorkerProcessId;
+            answered = true;
+        }
+        finally
+        {
+            // A request still waited for on that clock ends only with its worker, and disposal would wait behind it.
+            if (!answered)
+            {
+                await supervisor.AbortAsync(TimeSpan.FromSeconds(10));
+            }
+
+            await supervisor.DisposeAsync();
+        }
 
         Assert.True(started.Succeeded);
         Assert.True(health.Succeeded);

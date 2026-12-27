@@ -21,7 +21,7 @@ public sealed class Wave2ShellTrayHistoryTests
     public void TrayMenuMatchesMacHierarchyHidesEmptyPreviewCachesFiveFpsIconsAndAvoidsBlockingMicReads()
     {
         var previousContext = SynchronizationContext.Current;
-        using var formsContext = new WindowsFormsSynchronizationContext();
+        var formsContext = new PostedWork();
         SynchronizationContext.SetSynchronizationContext(formsContext);
         try
         {
