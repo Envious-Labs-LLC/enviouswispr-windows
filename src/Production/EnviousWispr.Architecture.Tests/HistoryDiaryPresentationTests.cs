@@ -305,7 +305,7 @@ public sealed class HistoryDiaryPresentationTests
 
     private sealed class NoopRepolishService : IHistoryRepolishService
     {
-        public Task<HistoryRepolishResult> PrepareAsync(Guid entryId, CancellationToken cancellationToken = default) =>
+        public Task<HistoryRepolishResult> PrepareAsync(Guid entryId, HistoryRepolishRun? run = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(HistoryRepolishResult.NoProvider());
 
         public Task<HistoryRepolishResult> KeepAsync(HistoryRepolishProposal proposal, CancellationToken cancellationToken = default) =>

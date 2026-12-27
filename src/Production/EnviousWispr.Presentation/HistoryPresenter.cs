@@ -562,7 +562,10 @@ public sealed class HistoryPresenter
         ApplyMutationOnlyAsync(token => _history.ClearAsync(token), cancellationToken, () => EntriesDeleted?.Invoke(null));
 
     /// <summary>Writes a new version of an entry's text with the active polish provider. Nothing is saved.</summary>
-    public async Task<HistoryRepolishResult> PrepareRepolishAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<HistoryRepolishResult> PrepareRepolishAsync(
+        Guid id,
+        HistoryRepolishRun? run = null,
+        CancellationToken cancellationToken = default)
     {
         if (!_admission.TryEnter(out var lease))
         {
@@ -576,11 +579,15 @@ public sealed class HistoryPresenter
                 using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
                 return _repolishService is null
                     ? HistoryRepolishResult.NoProvider()
-                    : await _repolishService.PrepareAsync(id, stop.Token).ConfigureAwait(false);
+                    : await _repolishService.PrepareAsync(id, run, stop.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (lease.Closing.IsCancellationRequested)
             {
                 return HistoryRepolishResult.ClosingResult();
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return HistoryRepolishResult.Stopped();
             }
         }
     }
