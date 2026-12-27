@@ -184,7 +184,7 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("ollama endpoint", "Ollama endpoint", "settings-ai-polish", null, "OllamaEndpointTextBoxRow");
         AssertTopHit("ollama models", "Ollama models", "settings-ai-polish", null, "OllamaModelsRow");
         AssertTopHit("blocked words", "Blocked words", "dictionary", "learn-from", "ManageBlockedWordsButton");
-        AssertTopHit("manage storage", "Audio storage", "meetings", "general", "ManageMeetingStorageButton");
+        AssertTopHit("manage storage", "Audio storage", "meetings", "general", "MeetingStorageSummaryText");
         AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "updates-licenses", "InstallUpdatesAutomaticallyToggle");
         AssertTopHit("input channel", "Microphone input channel", "settings-dictation", "microphone", "MicrophoneInputChannelRow");
         AssertTopHit("closing film", "Closing film & Guided setup", "settings-diagnostics", null, "RunSetupAgainButton");

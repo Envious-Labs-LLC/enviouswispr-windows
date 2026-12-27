@@ -873,17 +873,13 @@ public static class EnginePolishPresentation
             ? "Ready on this PC"
             : "Not installed yet (local model files required)";
 
-    public static DictationOutputLanguagePresentation DescribeDictationOutputLanguage(PolishProvider provider) =>
-        provider switch
-        {
-            PolishProvider.None => new DictationOutputLanguagePresentation(
-                IsVisible: false,
-                StatusText: string.Empty),
-            PolishProvider.Anthropic => new DictationOutputLanguagePresentation(
+    /// <param name="canTranslate">Whether Record and translate works with the saved polish model.</param>
+    public static DictationOutputLanguagePresentation DescribeDictationOutputLanguage(PolishProvider provider, bool canTranslate) =>
+        provider == PolishProvider.None
+            ? new DictationOutputLanguagePresentation(IsVisible: false, StatusText: string.Empty)
+            : new DictationOutputLanguagePresentation(
                 IsVisible: true,
-                StatusText: "Claude is selected. Translation output options will appear here in a future update."),
-            _ => new DictationOutputLanguagePresentation(
-                IsVisible: true,
-                StatusText: "Switch AI Polish to Claude (Anthropic) to use dictation translation when available."),
-        };
+                StatusText: canTranslate
+                    ? "To translate a dictation, set a key for Record and translate on the Keybinds page."
+                    : "To turn this on, choose a cloud model here, then set a key for Record and translate on the Keybinds page.");
 }

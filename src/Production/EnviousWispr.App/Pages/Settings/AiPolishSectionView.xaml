@@ -593,7 +593,7 @@
                 </Border>
                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                     <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Dictation output language" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Dictation output language" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Translates or outputs polished text in a target language when using a supported cloud provider." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
-                    <TextBlock x:Name="DictationOutputLanguageStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Switch AI Polish to Claude (Anthropic) to use dictation translation when available." TextWrapping="Wrap" />
+                    <TextBlock x:Name="DictationOutputLanguageStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="To turn this on, choose a cloud model here, then set a key for Record and translate on the Keybinds page." TextWrapping="Wrap" />
                 </StackPanel>
             </Grid>
         </Border>

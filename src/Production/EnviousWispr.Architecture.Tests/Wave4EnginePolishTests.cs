@@ -187,22 +187,18 @@ public sealed class Wave4EnginePolishTests
     }
 
     [Fact]
-    public void DictationOutputLanguageCollapsesWhenOffAndDifferentiatesClaude()
+    public void DictationOutputLanguageCollapsesWhenOffAndFollowsWhetherTheModelCanTranslate()
     {
-        var off = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.None);
+        var off = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.None, canTranslate: false);
         Assert.False(off.IsVisible);
         Assert.Equal(string.Empty, off.StatusText);
 
-        var claude = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.Anthropic);
-        Assert.True(claude.IsVisible);
-        Assert.Contains("Claude is selected", claude.StatusText, StringComparison.Ordinal);
+        var able = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.Gemini, canTranslate: true);
+        Assert.True(able.IsVisible);
+        Assert.StartsWith("To translate a dictation", able.StatusText, StringComparison.Ordinal);
 
-        foreach (var other in new[] { PolishProvider.EgOne, PolishProvider.Ollama, PolishProvider.OpenAI, PolishProvider.Gemini })
-        {
-            var presentation = EnginePolishPresentation.DescribeDictationOutputLanguage(other);
-            Assert.True(presentation.IsVisible);
-            Assert.Contains("Switch AI Polish to Claude (Anthropic)", presentation.StatusText, StringComparison.Ordinal);
-        }
+        var unable = EnginePolishPresentation.DescribeDictationOutputLanguage(PolishProvider.EgOne, canTranslate: false);
+        Assert.StartsWith("To turn this on, choose a cloud model", unable.StatusText, StringComparison.Ordinal);
     }
 
     [Fact]

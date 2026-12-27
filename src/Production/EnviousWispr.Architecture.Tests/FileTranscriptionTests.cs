@@ -201,6 +201,24 @@ public sealed class FileTranscriptionTests
         Assert.Equal("piece 1", result.Text);
     }
 
+    /// <summary>The page blames the file only when the file is what failed: the same engine words otherwise.</summary>
+    [Fact]
+    public async Task AFileThatCannotBeReadIsNotBlamedOnTheSpeechEngine()
+    {
+        var environment = new FileTranscriptionEnvironment(
+            (_, _) => throw new InvalidOperationException("The engine failed."),
+            (transcript, _) => Task.FromResult(transcript.Text));
+
+        var unreadable = await FileTranscriptionJob.RunAsync(
+            new FailingAfter(new ArraySource(Tone(20)), samples: 0), environment, progress: null, CancellationToken.None);
+        var engineFailed = await FileTranscriptionJob.RunAsync(
+            new ArraySource(Tone(20)), environment, progress: null, CancellationToken.None);
+
+        Assert.True(unreadable.FileUnreadable);
+        Assert.Equal(FileTranscriptionOutcome.Failed, engineFailed.Outcome);
+        Assert.False(engineFailed.FileUnreadable);
+    }
+
     /// <summary>A Stop that lands during the clean-up keeps every piece's words, uncleaned, in a finished run.</summary>
     [Fact]
     public async Task AStopDuringTheCleanUpKeepsTheWords()

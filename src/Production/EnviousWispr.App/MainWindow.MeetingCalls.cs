@@ -260,16 +260,6 @@ public sealed partial class MainWindow
         NotifyMeetingMuteFollowPreferencesChanged?.Invoke();
     }
 
-    internal void ManageMeetingStorageButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_shuttingDownProductWindows)
-        {
-            return;
-        }
-
-        OpenPage("settings-app", "recordings");
-    }
-
     internal async void LiveWordsDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (_isUpdatingMeetingControls || _meetingHost is null)
