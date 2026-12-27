@@ -149,7 +149,11 @@ public static partial class InverseTextNormalizer
     private static string? neutralDottedTldAlt;
 
     private static string NeutralDottedTldAlt => neutralDottedTldAlt ??= Alternation(
-        NeutralBaseEmailTlds!.Concat(NeutralExtraTlds).Concat(SpokenTldWords.Keys).Concat(JoinedAddressEndings));
+        NeutralBaseEmailTlds!.Concat(NeutralExtraTlds).Concat(SpokenTldWords.Keys).Concat(JoinedAddressEndings)) + NorwegianEnding;
+
+    // "no" is also the English word, so as a said ending it counts only after a Norwegian dot word (#795).
+    private const string NorwegianEnding = @"|(?<=\b(?:punktum|prikk)\s+)no";
+    private const string SaidNorwegianEndingPattern = @"\b(?:punktum|prikk)\s+no$";
 
     private static bool IsEmailTld(string tld) =>
         NeutralBaseEmailTlds!.Contains(tld, StringComparer.OrdinalIgnoreCase) ||
@@ -257,7 +261,7 @@ public static partial class InverseTextNormalizer
     ];
 
     private static readonly string EmailTldAlt = Alternation(NeutralBaseEmailTlds);
-    private static readonly string NeutralEmailTldAlt = Alternation(NeutralBaseEmailTlds.Concat(NeutralExtraTlds).Concat(SpokenTldWords.Keys));
+    private static readonly string NeutralEmailTldAlt = Alternation(NeutralBaseEmailTlds.Concat(NeutralExtraTlds).Concat(SpokenTldWords.Keys)) + NorwegianEnding;
     private static readonly string NeutralHostTldAlt = Alternation(
         new[] { "com", "org", "io", "co", "dev", "me", "net", "edu", "gov", "ai", "app", "xyz" }
             .Concat(NeutralCountryCodeTlds)
@@ -758,7 +762,8 @@ public static partial class InverseTextNormalizer
                 !RefusesNeutralHost((dom + "." + WrittenTld(tld)).ToLowerInvariant(), t, match.Index + match.Length);
 
             // The wider endings are read only on that shape.
-            if (!joinsUnlessRefused && !IsEmailTld(tld))
+            if (!joinsUnlessRefused && !IsEmailTld(tld) &&
+                !Compiled(SaidNorwegianEndingPattern, ignoreCase: true).IsMatch(match.Value))
             {
                 return match.Value;
             }
