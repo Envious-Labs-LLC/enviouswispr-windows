@@ -476,11 +476,19 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                     var seenBefore = previousEmptyBox is not null && focusedRuntimeId is not null &&
                         previousEmptyBox.AsSpan().SequenceEqual(focusedRuntimeId);
                     var isTextBox = isSameElementFocus && current.ControlType == ControlType.Edit;
-                    var replaced = isTextBox && PastedRegionTracker.IsReplacedByEmptyBox(
-                        IsGone(capturedBox),
+                    var gone = isTextBox && IsGone(capturedBox);
+                    var title = gone ? WindowTitle(target) : null;
+                    // Another box's text is read only when it can be the watched one rebuilt; a move to another field is
+                    // answered without it.
+                    var boxText = !gone || string.IsNullOrEmpty(title) ||
+                        !string.Equals(capturedTitle, title, StringComparison.Ordinal)
+                            ? null
+                            : seenBefore ? string.Empty : ReadTextAndCaret(focused).Text;
+                    var replaced = PastedRegionTracker.IsReplacedByEmptyBox(
+                        gone,
                         capturedTitle,
-                        WindowTitle(target),
-                        seenBefore ? string.Empty : ReadTextAndCaret(focused).Text,
+                        title,
+                        boxText,
                         current.Name,
                         current.HelpText);
                     emptyBox = replaced ? focusedRuntimeId : null;
