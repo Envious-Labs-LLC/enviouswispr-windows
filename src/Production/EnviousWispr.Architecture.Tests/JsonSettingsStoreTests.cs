@@ -112,6 +112,23 @@ public sealed class JsonSettingsStoreTests
         });
     }
 
+    /// <summary>History deletes nothing by age until a time is chosen, and a time already saved stays (#727).</summary>
+    [Fact]
+    public async Task ANewProfileKeepsHistoryUntilDeletedAndASavedTimeStays()
+    {
+        await WithTestDirectoryAsync(async directory =>
+        {
+            var store = new JsonSettingsStore(Path.Combine(directory, "settings.json"));
+            var fresh = (await store.LoadAsync()).Settings;
+            Assert.Equal(0, fresh.Preferences.History.RetentionDays);
+
+            var month = fresh.Preferences.History with { RetentionDays = 30 };
+            await store.SaveAsync(fresh with { Preferences = fresh.Preferences with { History = month } });
+
+            Assert.Equal(30, (await store.LoadAsync()).Settings.Preferences.History.RetentionDays);
+        });
+    }
+
     [Fact]
     public async Task LoadMigratesPhaseTwoSettingsAndAddsMacParityDefaults()
     {

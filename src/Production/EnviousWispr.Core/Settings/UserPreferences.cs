@@ -539,7 +539,8 @@ public sealed record PolishPreferences(
 
 public sealed record HistoryPreferences(bool IsEnabled, int RetentionDays)
 {
-    public static HistoryPreferences Default { get; } = new(IsEnabled: true, RetentionDays: 30);
+    // Zero keeps every entry until the person deletes it, and it is what History starts with (#727).
+    public static HistoryPreferences Default { get; } = new(IsEnabled: true, RetentionDays: 0);
 }
 
 public sealed record ObservabilityPreferences(
