@@ -391,11 +391,26 @@ public sealed class HistoryPresenterTests
         public override DateTimeOffset GetUtcNow() => utcNow;
     }
 
+    [Fact]
+    public async Task AStoppedRepolishComesBackAsStoppedNotAsAnError()
+    {
+        using var cancel = new CancellationTokenSource();
+        var (presenter, _, _, _) = Build(new FakeRepolishService(_ =>
+        {
+            cancel.Cancel();
+            throw new OperationCanceledException();
+        }));
+
+        var result = await presenter.PrepareRepolishAsync(Guid.NewGuid(), cancellationToken: cancel.Token);
+
+        Assert.Equal(HistoryRepolishStatus.Stopped, result.Status);
+    }
+
     private sealed class FakeRepolishService(
         Func<Guid, HistoryRepolishResult> write,
         Func<HistoryRepolishProposal, HistoryRepolishResult>? keep = null) : IHistoryRepolishService
     {
-        public Task<HistoryRepolishResult> PrepareAsync(Guid entryId, CancellationToken cancellationToken = default) =>
+        public Task<HistoryRepolishResult> PrepareAsync(Guid entryId, HistoryRepolishRun? run = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(write(entryId));
 
         public Task<HistoryRepolishResult> KeepAsync(HistoryRepolishProposal proposal, CancellationToken cancellationToken = default) =>

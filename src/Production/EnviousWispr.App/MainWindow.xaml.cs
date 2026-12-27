@@ -387,6 +387,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _windowInFront = args.WindowActivationState != WindowActivationState.Deactivated;
         if (!_windowInFront)
         {
+            LeaveMeetingTitleEdit();
             CancelKeybindCapture();
             CancelOnboardingKeyCapture();
             OnWindowActivationChangedForOllama(active: false);
@@ -879,6 +880,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         _shuttingDownProductWindows = true;
         StartMeetingPageExitSave(); // before the pages are torn down: it reads their boxes
+        MeetingPageExitSave = Task.WhenAll(MeetingPageExitSave, SaveMeetingTitleAsync(_titleEdit.Commit()), _titleWrite);
         // Tear down loaded pages and detach any queued timers or CTS instances before shutdown.
         _pageRegistry.ShutdownLoadedPages();
         ShutdownMeetingsUi();

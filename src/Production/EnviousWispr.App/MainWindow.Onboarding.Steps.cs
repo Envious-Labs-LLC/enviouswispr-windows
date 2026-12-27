@@ -8,6 +8,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.ModelDelivery;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Input;
+using EnviousWispr.Services.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -313,7 +314,7 @@ public sealed partial class MainWindow
         RenderOnboarding();
     }
 
-    internal async void OnboardingCloudGetKeyLink_Click(object sender, RoutedEventArgs e)
+    internal void OnboardingCloudGetKeyLink_Click(object sender, RoutedEventArgs e)
     {
         var url = _onboardingCloudProvider switch
         {
@@ -321,13 +322,7 @@ public sealed partial class MainWindow
             PolishProvider.Anthropic => "https://console.anthropic.com/settings/keys",
             _ => "https://platform.openai.com/api-keys",
         };
-        try
-        {
-            await Launcher.LaunchUriAsync(new Uri(url));
-        }
-        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
-        {
-        }
+        _ = DesktopWebLink.OpenAsync(new Uri(url));
     }
 
     private void SelectOnboardingCloudProvider(PolishProvider provider)

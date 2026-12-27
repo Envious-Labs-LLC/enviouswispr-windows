@@ -531,7 +531,10 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         CancellationToken cancellationToken = default) =>
         SetTitleAsync(meetingId, newTitle, typedByPerson: true, cancellationToken);
 
-    /// <summary>The title the summary suggests. Taken only where the meeting has none, so a typed title stays.</summary>
+    /// <summary>
+    /// The title the summary suggests. Taken only where the meeting has none, or only the app's own name for a
+    /// detected call, so a typed title stays.
+    /// </summary>
     public Task<bool> ApplySuggestedTitleAsync(
         Guid meetingId,
         string suggestedTitle,
@@ -558,7 +561,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 return false;
             }
 
-            if (!typedByPerson && !string.IsNullOrWhiteSpace(record.Title))
+            if (!typedByPerson && !string.IsNullOrWhiteSpace(record.Title)
+                && (record.HasCustomTitle || !CallAppCatalog.IsDetectedCallTitle(record.Title)))
             {
                 return false;
             }
@@ -1568,9 +1572,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         var fullDisplayText = record.State switch
         {
             MeetingLifecycleState.Queued or MeetingLifecycleState.Processing or MeetingLifecycleState.Recording or MeetingLifecycleState.Stopping =>
-                string.IsNullOrWhiteSpace(record.Title)
-                    ? PendingTranscriptPlaceholder
-                    : $"{record.Title}\n\n{PendingTranscriptPlaceholder}",
+                PendingTranscriptPlaceholder,
             _ when !string.IsNullOrWhiteSpace(record.TranscriptText) =>
                 record.TranscriptText,
             MeetingLifecycleState.Failed => record.FailedTranscriptText,
@@ -1587,7 +1589,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         }
 
         var targetAppName = TruncateForHistory(
-            string.IsNullOrWhiteSpace(record.Title) ? "Untitled meeting" : record.Title.Trim(),
+            string.IsNullOrWhiteSpace(record.Title) ? MeetingRecord.UntitledHistoryName : record.Title.Trim(),
             256);
         var searchKeywords = MeetingCallerFormatter.BuildHistorySearchKeywords(record.CallParties);
 

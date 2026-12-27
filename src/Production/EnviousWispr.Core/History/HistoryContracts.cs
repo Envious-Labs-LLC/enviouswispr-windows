@@ -215,7 +215,26 @@ public enum HistoryRepolishStatus
 
     /// <summary>A new version is written and waits for the person to keep it or not. Nothing is saved.</summary>
     Written,
+
+    /// <summary>The run is long and its text leaves this PC: nothing is sent until the person says yes. Ref: #703.</summary>
+    AsksFirst,
+
+    /// <summary>The person stopped it. Nothing is saved.</summary>
+    Stopped,
 }
+
+/// <summary>What a long run would send, and to which service.</summary>
+public sealed record HistoryRepolishQuestion(string ProviderId, int Requests);
+
+/// <summary>The part being polished now, counted from 1, and who is polishing it.</summary>
+public sealed record HistoryRepolishProgress(int Part, int Parts, string ProviderId, string? ModelId);
+
+/// <summary>What one re-polish may do and whom it tells.</summary>
+/// <param name="Approved">The question the person said yes to.</param>
+/// <param name="OnPart">Told before each part is sent, on any thread.</param>
+public sealed record HistoryRepolishRun(
+    HistoryRepolishQuestion? Approved = null,
+    Action<HistoryRepolishProgress>? OnPart = null);
 
 /// <summary>A new version of an entry's text, not saved. Nothing changes until it is kept.</summary>
 /// <param name="Entry">The entry as it was read when the new version was written.</param>
@@ -225,6 +244,9 @@ public sealed record HistoryRepolishProposal(
     string ProviderId,
     string? ModelId)
 {
+    /// <summary>Said beside the new text when some of its parts could not be polished.</summary>
+    public string? Note { get; init; }
+
     /// <summary>The new text is in the language spoken, where the saved one is a translation.</summary>
     public bool LeavesTranslation => Entry.SpokenLanguageCode is not null && Entry.OriginalText is not null;
 }
@@ -232,7 +254,8 @@ public sealed record HistoryRepolishProposal(
 public sealed record HistoryRepolishResult(
     HistoryRepolishStatus Status,
     DictationHistoryEntry? Entry = null,
-    HistoryRepolishProposal? Proposal = null)
+    HistoryRepolishProposal? Proposal = null,
+    HistoryRepolishQuestion? Question = null)
 {
     public bool Succeeded => Status == HistoryRepolishStatus.Succeeded;
 
@@ -241,6 +264,12 @@ public sealed record HistoryRepolishResult(
 
     public static HistoryRepolishResult Written(HistoryRepolishProposal proposal) =>
         new(HistoryRepolishStatus.Written, proposal.Entry, proposal);
+
+    public static HistoryRepolishResult AsksFirst(HistoryRepolishQuestion question) =>
+        new(HistoryRepolishStatus.AsksFirst, Question: question);
+
+    public static HistoryRepolishResult Stopped() =>
+        new(HistoryRepolishStatus.Stopped);
 
     public static HistoryRepolishResult NoProvider() =>
         new(HistoryRepolishStatus.NoProviderConfigured);
@@ -276,7 +305,10 @@ public sealed record HistoryRepolishResult(
 public interface IHistoryRepolishService
 {
     /// <summary>Writes a new version of an entry's text. Nothing is saved.</summary>
-    Task<HistoryRepolishResult> PrepareAsync(Guid entryId, CancellationToken cancellationToken = default);
+    Task<HistoryRepolishResult> PrepareAsync(
+        Guid entryId,
+        HistoryRepolishRun? run = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Saves a new version over the entry, unless its text changed since it was written.</summary>
     Task<HistoryRepolishResult> KeepAsync(HistoryRepolishProposal proposal, CancellationToken cancellationToken = default);

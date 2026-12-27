@@ -499,6 +499,28 @@
                                                                     </StackPanel>
                                                                 </Grid>
 
+                                                                <!-- A meeting's name. One button renames it; the field takes the button's place. -->
+                                                                <Button x:Name="MeetingTitleButton" Visibility="{Binding MeetingTitleButtonVisibility}" IsHitTestVisible="{Binding CanRename}" IsTabStop="{Binding CanRename}" Click="CardRenameMeetingButton_Click" PointerEntered="CardMeetingTitle_PointerEntered" PointerExited="CardMeetingTitle_PointerExited" GotFocus="CardMeetingTitle_GotFocus" LostFocus="CardMeetingTitle_LostFocus" FocusVisualPrimaryBrush="{ThemeResource BrandAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandCardBgBrush}" Background="{ThemeResource SubtleFillColorTransparentBrush}" BorderThickness="0" Padding="4,2" Margin="-4,0,0,0" HorizontalAlignment="Left" HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding RenameMeetingName}" ToolTipService.ToolTip="{Binding MeetingTitle}">
+                                                                    <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="*" />
+                                                                            <ColumnDefinition Width="Auto" />
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{Binding MeetingTitle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                        <Border x:Name="MeetingTitlePencil" Grid.Column="1" Opacity="0" Width="22" Height="22" CornerRadius="6" Background="{ThemeResource BrandCardBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                                            <FontIcon Glyph="&#xE70F;" FontSize="12" Foreground="{ThemeResource BrandAccentBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                                                        </Border>
+                                                                    </Grid>
+                                                                </Button>
+                                                                <StackPanel Visibility="{Binding MeetingTitleEditorVisibility}" Spacing="{StaticResource BrandSpacingXs}">
+                                                                    <TextBox x:Name="MeetingTitleBox" Text="{Binding TitleDraft}" PlaceholderText="{Binding MeetingTitle}" IsReadOnly="{Binding IsSavingTitle}" TextChanged="CardMeetingTitleBox_TextChanged" KeyDown="CardMeetingTitleBox_KeyDown" LostFocus="CardMeetingTitleBox_LostFocus" AutomationProperties.Name="Rename meeting" />
+                                                                    <StackPanel Visibility="{Binding RenameFailedVisibility}" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandErrorBrush}" Text="The new name couldn't be saved." TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                                        <Button Content="Try again" Click="CardMeetingTitleRetry_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" />
+                                                                        <Button Content="Cancel" Click="CardMeetingTitleCancel_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" />
+                                                                    </StackPanel>
+                                                                </StackPanel>
+
                                                                 <!-- 3-way AI Polish View Switcher (shown when Show edits is active) -->
                                                                 <Grid Visibility="{Binding ShowEditsPanelVisibility}" ColumnSpacing="{StaticResource BrandSpacingS}">
                                                                     <Grid.RowDefinitions>
@@ -591,7 +613,7 @@
                                                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{Binding ProvenanceText}" TextWrapping="Wrap" />
                                                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center" HorizontalAlignment="Right">
                                                                         <ProgressRing Width="16" Height="16" IsActive="{Binding IsRepolishing}" Visibility="{Binding RepolishingVisibility}" VerticalAlignment="Center" />
-                                                                        <Button Content="Open meeting" Click="CardOpenMeetingButton_Click" IsEnabled="{Binding CanRunCardActions}" Visibility="{Binding MeetingOpenButtonVisibility}" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="10,4" AutomationProperties.Name="Open meeting details" />
+                                                                        <Button Content="Open meeting" Click="CardOpenMeetingButton_Click" IsEnabled="{Binding CanRunCardActions}" Visibility="{Binding MeetingOpenButtonVisibility}" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="10,4" AutomationProperties.Name="{Binding OpenMeetingName}" />
                                                                         <Button Click="CardCopyButton_Click" IsEnabled="{Binding CanCopy}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" AutomationProperties.Name="{Binding CopyButtonName}">
                                                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                                                                 <FontIcon FontSize="14" Glyph="{Binding CopyButtonGlyph}" />

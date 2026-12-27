@@ -270,7 +270,11 @@ public sealed record CaretContext(
     bool IsUrlBarField = false,
     string? BaselineValue = null,
     string? ElementClassName = null,
-    bool? IsControlEdit = null);
+    bool? IsControlEdit = null,
+    // The focus is on a list entry, a button or the like, with no text and no value: nothing to paste into (#713).
+    bool TakesNoText = false,
+    // There is a text field, but its read ran out of time, so only the window and field can be compared (#713).
+    bool TextUnread = false);
 
 public sealed record TargetContextResult(
     TargetContextStatus Status,
@@ -355,8 +359,10 @@ public interface ITextTargetAdapter
     /// and stop the copy that was the whole point, and the repaired text is not the text that was
     /// said.
     /// </remarks>
+    /// <param name="keepOutOfHistory">Marks the copy so Windows' clipboard history and cloud clipboard skip it.</param>
     Task<TextCommitResult> CopyOnlyAsync(
         ProcessedText text,
+        bool keepOutOfHistory,
         CancellationToken cancellationToken = default);
 }
 

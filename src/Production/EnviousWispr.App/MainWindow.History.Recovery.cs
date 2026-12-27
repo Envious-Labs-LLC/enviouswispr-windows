@@ -143,7 +143,8 @@ public sealed partial class MainWindow
         SavedDictationPasteOutcome? outcome,
         SessionHoldAttempt? refusal,
         bool undoStanding,
-        bool clipboardNotRestored)
+        bool clipboardNotRestored,
+        string? copiedBecause)
     {
         var undo = action == SavedDictationPasteAction.Undo;
         if (RecoveryCard.Visibility == Visibility.Visible && UndoRecoveryButton.Visibility == Visibility.Visible)
@@ -195,9 +196,8 @@ public sealed partial class MainWindow
                 SurfacePasteNotice(
                     action,
                     "Dictation placed on clipboard",
-                    undo
-                        ? "Could not return to the previous app, so your words are on the clipboard instead."
-                        : "That app refused the paste, so your words are on the clipboard. Paste where you want them.",
+                    // THE LIVE DICTATION'S SENTENCE FOR THE SAME REASON (#715). With none it is Undo's copy: no field to return to.
+                    copiedBecause ?? "Could not return to the previous app, so your words are on the clipboard instead.",
                     HistoryPasteNoticeTone.Warning);
                 break;
             case SavedDictationPasteOutcome.MayHavePasted:

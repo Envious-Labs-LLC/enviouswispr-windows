@@ -201,11 +201,14 @@ public sealed class LastDictationReuse
                 }
             }
 
-            var options = _environment.DeliveryOptions() with
+            var current = _environment.DeliveryOptions();
+            var options = current with
             {
                 // The person asked for exactly one of the two; the dictation's own copy-instead setting
                 // does not turn a paste they chose into a copy, or the reverse.
                 CopyInsteadOfPaste = action == LastDictationAction.Copy,
+                // A copy somebody asked for stays in clipboard history, like every Copy button (#715).
+                ExcludeFromClipboardHistory = action != LastDictationAction.Copy && current.ExcludeFromClipboardHistory,
             };
             var result = await _environment.Delivery.DeliverAsync(
                 new TextDeliveryRequest(

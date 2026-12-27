@@ -8,7 +8,7 @@ using EnviousWispr.Pipeline;
 
 namespace EnviousWispr.Architecture.Tests;
 
-public sealed class HistoryRepolishTests
+public sealed partial class HistoryRepolishTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 20, 12, 0, 0, TimeSpan.Zero);
 

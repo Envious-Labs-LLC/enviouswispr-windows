@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
 
 namespace EnviousWispr.Services.Input;
 
-internal static class WindowsTextDeliveryPolicy
+internal static partial class WindowsTextDeliveryPolicy
 {
     internal static PasteArrivalStatus EvaluateArrival(
         string insertedText,
@@ -14,7 +15,16 @@ internal static class WindowsTextDeliveryPolicy
         string? previousLeft,
         string? previousValue = null)
     {
-        var normalizedExpected = NormalizeArrivalText(insertedText).Trim();
+        // A take that is only pictures would compare as nothing, so it is compared as written. Drawn as a picture it
+        // cannot be matched at all, which is "can't tell" rather than "not there".
+        var picturesOnly = ComparableArrivalText(insertedText).Trim().Length == 0;
+        if (picturesOnly && (observedLeft ?? observedValue)?.Contains('\uFFFC') == true)
+        {
+            return PasteArrivalStatus.Unreadable;
+        }
+
+        Func<string, string> comparable = picturesOnly ? NormalizeArrivalText : ComparableArrivalText;
+        var normalizedExpected = comparable(insertedText).Trim();
         if (string.IsNullOrEmpty(normalizedExpected))
         {
             return PasteArrivalStatus.Unreadable;
@@ -32,10 +42,10 @@ internal static class WindowsTextDeliveryPolicy
                 return PasteArrivalStatus.Unreadable;
             }
 
-            var normalizedLeft = NormalizeArrivalText(observedLeft).TrimEnd();
+            var normalizedLeft = comparable(observedLeft).TrimEnd();
             if (previousLeft is not null)
             {
-                var normalizedPreviousLeft = NormalizeArrivalText(previousLeft).TrimEnd();
+                var normalizedPreviousLeft = comparable(previousLeft).TrimEnd();
                 var previousAlreadyEndedWithExpected = !string.IsNullOrEmpty(normalizedPreviousLeft) &&
                     normalizedPreviousLeft.EndsWith(normalizedExpected, StringComparison.Ordinal);
                 if (normalizedLeft.EndsWith(normalizedExpected, StringComparison.Ordinal) &&
@@ -47,7 +57,7 @@ internal static class WindowsTextDeliveryPolicy
             }
             else if (previousValue is not null)
             {
-                var normalizedPrevValue = NormalizeArrivalText(previousValue).TrimEnd();
+                var normalizedPrevValue = comparable(previousValue).TrimEnd();
                 if (normalizedLeft.EndsWith(normalizedExpected, StringComparison.Ordinal) &&
                     CountOccurrences(normalizedLeft, normalizedExpected) > CountOccurrences(normalizedPrevValue, normalizedExpected))
                 {
@@ -65,12 +75,68 @@ internal static class WindowsTextDeliveryPolicy
             return PasteArrivalStatus.Unreadable;
         }
 
-        var normalizedValue = NormalizeArrivalText(observedValue!).TrimEnd();
-        var normalizedPreviousValue = NormalizeArrivalText(previousValue).TrimEnd();
+        var normalizedValue = comparable(observedValue!).TrimEnd();
+        var normalizedPreviousValue = comparable(previousValue).TrimEnd();
         return CountOccurrences(normalizedValue, normalizedExpected) > CountOccurrences(normalizedPreviousValue, normalizedExpected)
             ? PasteArrivalStatus.Confirmed
             : PasteArrivalStatus.NotObserved;
     }
+
+    /// <summary>The read after a paste whose target took no text (a list entry, a button), so there is no "before".</summary>
+    /// <remarks>
+    /// Still on such a thing: nothing can have arrived, and the words are kept. Moved to a field: some programs send
+    /// that Ctrl+V on to their own message box. Ref: #713.
+    /// </remarks>
+    internal static PasteArrivalStatus EvaluateArrivalFromNoText(
+        string insertedText,
+        bool stillTakesNoText,
+        string? observedLeft,
+        string? observedValue)
+    {
+        if (stillTakesNoText)
+        {
+            return PasteArrivalStatus.NotObserved;
+        }
+
+        var expected = ComparableArrivalText(insertedText).Trim();
+        var observed = observedLeft ?? observedValue;
+        return expected.Length > 0 && observed is not null &&
+            ComparableArrivalText(observed).TrimEnd().EndsWith(expected, StringComparison.Ordinal)
+                ? PasteArrivalStatus.Confirmed
+                : PasteArrivalStatus.Unreadable;
+    }
+
+    // WHAT A PROGRAM REDRAWS IS NOT A DIFFERENCE (#713): a chat turns "- " into a bullet and an emoji into a
+    // picture, and breaks the line around it. Both sides of the arrival compare are read this way.
+    private static string ComparableArrivalText(string value)
+    {
+        var unmarked = ListMark().Replace(NormalizeArrivalText(value), string.Empty);
+        var builder = new StringBuilder(unmarked.Length);
+        foreach (var rune in unmarked.EnumerateRunes())
+        {
+            if (Rune.IsWhiteSpace(rune))
+            {
+                if (builder.Length == 0 || builder[^1] != ' ')
+                {
+                    builder.Append(' ');
+                }
+            }
+            else if (!IsPicture(rune))
+            {
+                builder.Append(rune.ToString());
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    // Emoji and the placeholder for a picture, with the marks that only dress them up.
+    private static bool IsPicture(Rune rune) =>
+        Rune.GetUnicodeCategory(rune) == UnicodeCategory.OtherSymbol ||
+        rune.Value is (>= 0x1F3FB and <= 0x1F3FF) or 0xFE0F or 0x20E3;
+
+    [GeneratedRegex(@"^[ \t]*(?:[-*\u2022\u25E6\u25AA\u2023]|\d{1,3}[.)])[ \t]+", RegexOptions.Multiline, matchTimeoutMilliseconds: 100)]
+    private static partial Regex ListMark();
 
     private static int CountOccurrences(string haystack, string needle)
     {
@@ -180,15 +246,17 @@ internal static class WindowsTextDeliveryPolicy
         expected.Target == actual.Target &&
         string.Equals(expected.FocusedElementId, actual.FocusedElementId, StringComparison.Ordinal) &&
         expected.TargetKind == actual.TargetKind &&
-        expected.HasTextContext == actual.HasTextContext &&
-        expected.IsScreenDerived == actual.IsScreenDerived &&
-        expected.IsUrlBarField == actual.IsUrlBarField &&
-        string.Equals(expected.Left, actual.Left, StringComparison.Ordinal) &&
-        string.Equals(expected.Selection, actual.Selection, StringComparison.Ordinal) &&
-        (!checkCaretTextUnchanged || (
-            expected.LeftReachedDocumentStart == actual.LeftReachedDocumentStart &&
-            expected.RightReachedDocumentEnd == actual.RightReachedDocumentEnd &&
-            string.Equals(expected.Right, actual.Right, StringComparison.Ordinal)));
+        // A first read that ran out of time saw no text, so its empty text is no witness of a change (#713).
+        (expected.TextUnread || (
+            expected.HasTextContext == actual.HasTextContext &&
+            expected.IsScreenDerived == actual.IsScreenDerived &&
+            expected.IsUrlBarField == actual.IsUrlBarField &&
+            string.Equals(expected.Left, actual.Left, StringComparison.Ordinal) &&
+            string.Equals(expected.Selection, actual.Selection, StringComparison.Ordinal) &&
+            (!checkCaretTextUnchanged || (
+                expected.LeftReachedDocumentStart == actual.LeftReachedDocumentStart &&
+                expected.RightReachedDocumentEnd == actual.RightReachedDocumentEnd &&
+                string.Equals(expected.Right, actual.Right, StringComparison.Ordinal)))));
 
     internal static bool IsChromiumWindowClass(string? className) =>
         !string.IsNullOrWhiteSpace(className) &&

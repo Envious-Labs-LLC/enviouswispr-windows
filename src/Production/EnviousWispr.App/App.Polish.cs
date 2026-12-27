@@ -77,10 +77,14 @@ public partial class App
             _repolishInFlight++;
             try
             {
+                // A new dictation stops a re-polish that shares its work: this PC's processor, or Ollama, which takes
+                // one request at a time. A cloud service's run goes on beside it, and is not paid for twice (#703).
                 linked = CancellationTokenSource.CreateLinkedTokenSource(
                     callerToken,
                     _repolishCancellation.Token,
-                    _resourceArbiter.CurrentBackgroundToken);
+                    _polishProvider is CloudPolishProviderBase
+                        ? CancellationToken.None
+                        : _resourceArbiter.CurrentBackgroundToken);
             }
             catch (ObjectDisposedException)
             {

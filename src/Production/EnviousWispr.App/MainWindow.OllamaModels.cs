@@ -1,3 +1,4 @@
+using EnviousWispr.Services.Shell;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -279,7 +280,7 @@ public sealed partial class MainWindow
                 await OpenOllamaFromSetupAsync().ConfigureAwait(true);
                 break;
             case OllamaSetupAction.DownloadOllama:
-                _ = await Windows.System.Launcher.LaunchUriAsync(new Uri("https://ollama.com/download"));
+                _ = await DesktopWebLink.OpenAsync(new Uri("https://ollama.com/download")).ConfigureAwait(true);
                 break;
             case OllamaSetupAction.DownloadRecommended when OllamaModels?.Context is { } context:
                 await DownloadOllamaModelAsync(OllamaModelCatalog.RecommendedModelId, context).ConfigureAwait(true);

@@ -215,6 +215,7 @@ public sealed class SavedDictationPasteTests
 
         Assert.Equal(SavedDictationPasteOutcome.KeptOnClipboard, result.Outcome);
         Assert.Equal(Words, Assert.Single(adapter.Copied).Text);
+        Assert.False(adapter.LastKeptOutOfHistory, "words left for the person to paste stay in clipboard history (#715)");
         Assert.Empty(adapter.Captured);
         Assert.Empty(adapter.Commits);
         Assert.Equal(0, world.Reacquired);
@@ -593,6 +594,8 @@ public sealed class SavedDictationPasteTests
 
         public List<ProcessedText> Copied { get; } = [];
 
+        public bool LastKeptOutOfHistory { get; private set; }
+
         public bool ThrowOnCommit { get; set; }
 
         public bool ThrowOnCapture { get; set; }
@@ -625,9 +628,10 @@ public sealed class SavedDictationPasteTests
                 : new TextCommitResult(TextDeliveryRoute.ClipboardOnly, Delivered: false, ClipboardFallback: true, ClipboardRestored: false, request.ForcedRefusalReason));
         }
 
-        public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, CancellationToken cancellationToken = default)
+        public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, bool keepOutOfHistory, CancellationToken cancellationToken = default)
         {
             Copied.Add(text);
+            LastKeptOutOfHistory = keepOutOfHistory;
             return Task.FromResult(new TextCommitResult(TextDeliveryRoute.ClipboardOnly, Delivered: true, ClipboardFallback: false, ClipboardRestored: false));
         }
     }

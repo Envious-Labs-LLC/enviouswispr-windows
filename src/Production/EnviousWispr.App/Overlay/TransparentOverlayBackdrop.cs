@@ -16,9 +16,12 @@ internal sealed class TransparentOverlayBackdrop(Action failed) : SystemBackdrop
     private static nint s_queueController;
     private Windows.UI.Composition.Compositor? _compositor;
 
+    // NEITHER OVERRIDE CALLS THE BASE METHOD (#711). The base connect signs the backdrop up for theme, High
+    // Contrast and active-window changes, none of which a transparent brush needs. WinUI keeps the window for
+    // that call back only weakly: after a memory clean-up it passes none, and the app closes. The base
+    // disconnect only undoes the sign-up.
     protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop connectedTarget, XamlRoot xamlRoot)
     {
-        base.OnTargetConnected(connectedTarget, xamlRoot);
         try
         {
             EnsureSystemDispatcherQueue();
@@ -35,7 +38,6 @@ internal sealed class TransparentOverlayBackdrop(Action failed) : SystemBackdrop
 
     protected override void OnTargetDisconnected(ICompositionSupportsSystemBackdrop disconnectedTarget)
     {
-        base.OnTargetDisconnected(disconnectedTarget);
         disconnectedTarget.SystemBackdrop = null;
         _compositor?.Dispose();
         _compositor = null;

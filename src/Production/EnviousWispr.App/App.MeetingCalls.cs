@@ -59,7 +59,7 @@ public partial class App
         _callDetector.DecisionRaised += OnCallDetectorDecisionRaised;
         _callDetector.Start();
 
-        _callMuteReader = new WindowsCallMuteReader(captureWatcher);
+        _callMuteReader = new WindowsCallMuteReader(captureWatcher, captureWatcher);
         _meetingMuteFollowerCoordinator = new MeetingMuteFollowCoordinator(
             muteReader: _callMuteReader,
             callSignalSource: _callDetector,
@@ -469,7 +469,7 @@ public partial class App
                 _callDetector?.NotifyRecordingStartedFromAsk(appName);
             }
 
-            var initialTitle = string.IsNullOrWhiteSpace(appName) ? null : $"{appName} call";
+            var initialTitle = string.IsNullOrWhiteSpace(appName) ? null : CallAppCatalog.DetectedCallTitle(appName);
             var startResult = await _meetingCoordinator
                 .StartMeetingAsync(
                     captureSystemAudio: true,

@@ -65,10 +65,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
     public Task<TextCommitResult> CopyOnlyAsync(
         ProcessedText text,
+        bool keepOutOfHistory,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return WindowsClipboardPaste.CopyRequestedAsync(text.Text, cancellationToken, _boardOwnership);
+        return WindowsClipboardPaste.CopyRequestedAsync(text.Text, keepOutOfHistory, cancellationToken, _boardOwnership);
     }
 
     public async Task<TargetContextResult> CaptureContextAsync(
@@ -187,6 +188,15 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         }
 
         var currentContext = current.Context;
+
+        // A first read that ran out of time has no text to hold the field to, so this read does from here on (#713).
+        if (request.ExpectedContext.TextUnread)
+        {
+            request = request with { ExpectedContext = currentContext };
+            verifyCaretText = WindowsTextDeliveryPolicy.ShouldCheckCaretTextUnchanged(
+                currentContext,
+                request.CandidateDeletesDictatedText);
+        }
 
         var commitRule = ResolveTargetPolicy(
             request.Target,
@@ -506,9 +516,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var previousLeft = request.ExpectedContext?.HasTextContext == true ? request.ExpectedContext.Left : null;
         var previousValue = request.ExpectedContext?.BaselineValue;
 
-        // VS Code is read as "can't tell" rather than "not there". This follows the Mac, whose check
-        // of VS Code answered wrongly; it has not been measured on Windows (#520).
-        var cannotSayNotThere = IsVsCode(ResolveProcessName(request.Target));
+        var cannotSayNotThere = CannotSayNotThere(
+            ResolveProcessName(request.Target), request.ExpectedContext is { TakesNoText: true });
         Func<TimeSpan> sinceDispatch = dispatchedWatch is { } watch
             ? () => watch.Elapsed
             : StartElapsed(_clock);
@@ -585,10 +594,20 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         return () => clock.GetElapsedTime(started);
     }
 
-    private static bool IsVsCode(string? processName) =>
-        Path.GetFileNameWithoutExtension(processName?.Trim()) is { } name &&
-        (name.Equals("code", StringComparison.OrdinalIgnoreCase) ||
-         name.Equals("code - insiders", StringComparison.OrdinalIgnoreCase));
+    // The editors built from VS Code are read from the Mac's measurement (#713), not measured here.
+    private static readonly HashSet<string> VsCodeFamily = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "code", "code - insiders", "cursor", "windsurf", "vscodium", "codium", "antigravity",
+    };
+
+    internal static bool IsVsCodeFamily(string? processName) =>
+        Path.GetFileNameWithoutExtension(processName?.Trim()) is { } name && VsCodeFamily.Contains(name);
+
+    // VS Code's family is read as "can't tell" rather than "not there". This follows the Mac, whose check
+    // of VS Code answered wrongly; it has not been measured on Windows (#520). NOT WHERE THE PASTE WENT AT
+    // SOMETHING THAT TAKES NO TEXT: "not there" then means it still takes none, which no editor view hides (#715).
+    internal static bool CannotSayNotThere(string? processName, bool pastedAtNoText) =>
+        !pastedAtNoText && IsVsCodeFamily(processName);
 
     /// <summary>
     /// Watches for the pasted words and says when the old clipboard may come back. One rule (#520):
@@ -715,7 +734,9 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         uint FocusProcessId,
         bool IsPassword,
         string? LeftBeforeCaret,
-        string? FullValue);
+        string? FullValue,
+        bool TakesNoText = false,
+        bool EmptiedTerminalInput = false);
 
     private static PasteArrivalStatus ObserveArrivalOnce(
         TextCommitRequest request,
@@ -801,11 +822,19 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 }
             }
 
+            // The terminal inside VS Code and programs built like it: a small field by this name that every paste
+            // empties, so empty afterwards says nothing. As the Mac measured it; ours is a stand-in page (#713).
+            var emptiedTerminalInput = element.Current.Name == "Terminal input" &&
+                element.TryGetCurrentPattern(ValuePattern.Pattern, out var inputPatternObj) &&
+                inputPatternObj is ValuePattern inputPattern && inputPattern.Current.Value.Length == 0;
+
             return new ObservedArrivalText(
                 pid,
                 IsPassword: false,
                 leftBeforeCaret,
-                fullValue);
+                fullValue,
+                request.ExpectedContext is { TakesNoText: true } && TakesNoText(element, element.Current.ControlType),
+                emptiedTerminalInput);
         });
 
         if (observed is null ||
@@ -813,9 +842,19 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             !WindowsWindowIdentity.IsMatchingFocusProcess(
                 request.Target.Value,
                 request.Target.ProcessId,
-                observed.FocusProcessId))
+                observed.FocusProcessId) ||
+            observed.EmptiedTerminalInput)
         {
             return PasteArrivalStatus.Unreadable;
+        }
+
+        if (request.ExpectedContext is { TakesNoText: true })
+        {
+            return WindowsTextDeliveryPolicy.EvaluateArrivalFromNoText(
+                request.Text.Text,
+                observed.TakesNoText,
+                observed.LeftBeforeCaret,
+                observed.FullValue);
         }
 
         return EvaluateArrival(
@@ -1213,7 +1252,9 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var focusedId = evaluation.EffectiveFocusId;
         var rule = evaluation.Rule!;
         var targetKind = rule.TargetKind;
-        if (evaluation.WindowFallbackOnly || !focus.IsEnabled || !focus.IsKeyboardFocusable || !budget.TryAdmit())
+        var noRead = evaluation.WindowFallbackOnly || !focus.IsEnabled || !focus.IsKeyboardFocusable;
+        var outOfTime = !noRead && !budget.TryAdmit();
+        if (noRead || outOfTime)
         {
             return (
                 new TargetContextResult(
@@ -1222,6 +1263,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     {
                         ElementClassName = focus.ClassName,
                         IsControlEdit = focus.IsControlEdit,
+                        TakesNoText = focus.TakesNoText,
+                        TextUnread = outOfTime,
                     }),
                 focus);
         }
@@ -1252,6 +1295,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     {
                         ElementClassName = focus.ClassName,
                         IsControlEdit = focus.IsControlEdit,
+                        TakesNoText = focus.TakesNoText,
                     }),
                 focus);
         }
@@ -1407,8 +1451,18 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     cached.IsKeyboardFocusable,
                     controlType == ControlType.Edit,
                     cached.ClassName ?? string.Empty,
-                    controlType == ControlType.Document);
+                    controlType == ControlType.Document,
+                    TakesNoText(element, controlType));
             });
+
+    // A focused entry of these kinds takes no typing unless it says it holds text or a value (#713). An editor
+    // reports a field or a document, so "can't tell" for a real editor is untouched (#520).
+    private static bool TakesNoText(AutomationElement element, ControlType type) =>
+        (type == ControlType.Button || type == ControlType.ListItem || type == ControlType.TreeItem ||
+         type == ControlType.TabItem || type == ControlType.MenuItem || type == ControlType.Image) &&
+        Automation(() =>
+            !(element.TryGetCurrentPattern(TextPattern.Pattern, out var text) && text is TextPattern _) &&
+            !(element.TryGetCurrentPattern(ValuePattern.Pattern, out var value) && value is ValuePattern _));
 
     internal static FocusEvaluationResult EvaluateFocusedElement(
         TargetWindowId target,
@@ -1445,7 +1499,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         bool IsKeyboardFocusable,
         bool IsControlEdit,
         string ClassName,
-        bool IsControlDocument = false);
+        bool IsControlDocument = false,
+        bool TakesNoText = false);
 
     /// <summary>The text around the caret, as the text pattern reports it.</summary>
     private sealed record CaretText(

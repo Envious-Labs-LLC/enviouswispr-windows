@@ -18,7 +18,10 @@ public sealed record FileTranscriptionPolishOutcome(
     string? FallbackReason = null,
     string? ProviderId = null,
     string? ModelId = null,
-    bool UsedCloud = false);
+    bool UsedCloud = false,
+    AppErrorCode? StoppedBy = null,
+    // Some part came back rewritten, even if it reads as it did.
+    bool Rewritten = false);
 
 /// <summary>
 /// Chunked post-processing AI Polish runner for Transcribe a File: respects sentence/paragraph boundaries,
@@ -67,10 +70,15 @@ public sealed class FileTranscriptionPolishPostProcessor
         return DefaultLocalChunkWordLimit;
     }
 
+    /// <param name="acrossParagraphs">
+    /// One part may hold several paragraphs, and every break stays as it is written: a meeting has a paragraph per
+    /// turn, which would otherwise be a request per turn. Ref: #703.
+    /// </param>
     public static IReadOnlyList<FilePolishChunk> SplitIntoChunks(
         string text,
         int maxWordsPerChunk = DefaultCloudChunkWordLimit,
-        int? maxCharactersPerChunk = null)
+        int? maxCharactersPerChunk = null,
+        bool acrossParagraphs = false)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -81,10 +89,10 @@ public sealed class FileTranscriptionPolishPostProcessor
         var charLimit = maxCharactersPerChunk is > 0
             ? maxCharactersPerChunk.Value
             : DefaultCharacterLimitForWords(wordLimit);
-        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n')
-            .Trim();
-        var paragraphRanges = SplitParagraphRanges(normalized);
+        var normalized = acrossParagraphs
+            ? text.Trim()
+            : text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Trim();
+        var paragraphRanges = acrossParagraphs ? [(0, normalized.Length)] : SplitParagraphRanges(normalized);
         var chunks = new List<FilePolishChunk>();
 
         for (var pIndex = 0; pIndex < paragraphRanges.Count; pIndex++)
@@ -118,6 +126,8 @@ public sealed class FileTranscriptionPolishPostProcessor
         TimeSpan? perChunkTimeout = null,
         DeterministicTextResult? deterministicMetadata = null,
         Action<string, string?>? onRemoteDispatch = null,
+        IReadOnlyList<FilePolishChunk>? parts = null,
+        Func<int, Task>? beforePart = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(deterministicText) || setup is null)
@@ -126,7 +136,7 @@ public sealed class FileTranscriptionPolishPostProcessor
         }
 
         var wordLimit = ChunkWordLimitForSetup(setup);
-        var chunks = SplitIntoChunks(deterministicText, wordLimit);
+        var chunks = parts ?? SplitIntoChunks(deterministicText, wordLimit);
         if (chunks.Count == 0)
         {
             return new FileTranscriptionPolishOutcome(deterministicText, deterministicText, WasPolished: false);
@@ -138,10 +148,12 @@ public sealed class FileTranscriptionPolishPostProcessor
         var builder = new StringBuilder(deterministicText.Length + 64);
         var succeededChunkCount = 0;
         var modifiedChunkCount = 0;
+        var rewrittenChunkCount = 0;
         var fallbackCount = 0;
         var cloudDispatchAttempted = false;
         string? failureReason = null;
         var abortRemainingChunks = false;
+        AppErrorCode? stoppedBy = null;
 
         void NoteRemoteDispatch()
         {
@@ -164,6 +176,12 @@ public sealed class FileTranscriptionPolishPostProcessor
                 continue;
             }
 
+            if (beforePart is not null)
+            {
+                await beforePart(i).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var chunkResult = await PolishSingleChunkAsync(
                 chunk.Text,
                 detectedLanguage,
@@ -179,6 +197,11 @@ public sealed class FileTranscriptionPolishPostProcessor
             if (chunkResult.Succeeded)
             {
                 succeededChunkCount++;
+                if (chunkResult.Rewritten)
+                {
+                    rewrittenChunkCount++;
+                }
+
                 if (chunkResult.WasModified)
                 {
                     modifiedChunkCount++;
@@ -191,6 +214,7 @@ public sealed class FileTranscriptionPolishPostProcessor
                 if (chunkResult.TerminalFailure)
                 {
                     abortRemainingChunks = true;
+                    stoppedBy = chunkResult.ErrorCode;
                 }
             }
         }
@@ -227,7 +251,8 @@ public sealed class FileTranscriptionPolishPostProcessor
                 FallbackReason: unchangedFailure,
                 ProviderId: usedCloud ? setup.Provider.ProviderId : null,
                 ModelId: usedCloud ? setup.ModelId : null,
-                UsedCloud: usedCloud);
+                UsedCloud: usedCloud,
+                Rewritten: rewrittenChunkCount > 0);
         }
 
         return new FileTranscriptionPolishOutcome(
@@ -237,7 +262,8 @@ public sealed class FileTranscriptionPolishPostProcessor
             FallbackReason: partialNotice,
             ProviderId: setup.Provider.ProviderId,
             ModelId: setup.ModelId,
-            UsedCloud: usedCloud);
+            UsedCloud: usedCloud,
+            StoppedBy: stoppedBy);
     }
 
     private async Task<ChunkPolishAttempt> PolishSingleChunkAsync(
@@ -325,7 +351,7 @@ public sealed class FileTranscriptionPolishPostProcessor
         {
             var reason = DescribeAttemptFailure(polishResult);
             var isTerminal = IsTerminalPolishFailure(polishResult);
-            return new ChunkPolishAttempt(chunkText, Succeeded: false, WasModified: false, reason, isTerminal);
+            return new ChunkPolishAttempt(chunkText, Succeeded: false, WasModified: false, reason, isTerminal, polishResult.Error?.Code);
         }
 
         if (polishResult.Status == PolishAttemptStatus.Unchanged)
@@ -374,7 +400,7 @@ public sealed class FileTranscriptionPolishPostProcessor
         }
 
         var modified = !string.Equals(finalChunkText, chunkText.Trim(), StringComparison.Ordinal);
-        return new ChunkPolishAttempt(finalChunkText, Succeeded: true, WasModified: modified, Reason: null, TerminalFailure: false);
+        return new ChunkPolishAttempt(finalChunkText, Succeeded: true, WasModified: modified, Reason: null, TerminalFailure: false, Rewritten: true);
     }
 
     private static string DescribeAttemptFailure(PolishResult result)
@@ -736,5 +762,7 @@ public sealed class FileTranscriptionPolishPostProcessor
         bool Succeeded,
         bool WasModified,
         string? Reason,
-        bool TerminalFailure);
+        bool TerminalFailure,
+        AppErrorCode? ErrorCode = null,
+        bool Rewritten = false);
 }

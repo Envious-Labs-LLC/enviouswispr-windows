@@ -126,6 +126,12 @@ public sealed class MultiAppPasteReliabilityTests
     [InlineData("hello world", null, "hello world hello world", null, "hello world", PasteArrivalStatus.Confirmed)]
     [InlineData("hello world", "different text", "different text", null, "different text", PasteArrivalStatus.NotObserved)]
     [InlineData("hello world", null, null, null, null, PasteArrivalStatus.Unreadable)]
+    // A chat that redraws list marks as bullets and an emoji as a picture still has the words (#713).
+    [InlineData("- send the report\n- call Sarah", "\u2022 send the report\n\u2022 call Sarah", null, "", null, PasteArrivalStatus.Confirmed)]
+    [InlineData("Great work \U0001F44D see you", "Great work \n\uFFFC\n see you ", null, "", null, PasteArrivalStatus.Confirmed)]
+    // A take that is only an emoji is still compared, so one the field ignored is kept.
+    [InlineData("\U0001F44D", "Hello ", null, "Hello ", null, PasteArrivalStatus.NotObserved)]
+    [InlineData("\U0001F44D", "Hello \uFFFC ", null, "Hello ", null, PasteArrivalStatus.Unreadable)]
     public void EvaluateArrivalClassifiesConfirmedNotObservedAndUnreadableCleanly(
         string insertedText,
         string? observedLeft,
@@ -142,6 +148,36 @@ public sealed class MultiAppPasteReliabilityTests
             previousValue);
         Assert.Equal(expected, actual);
     }
+
+    // #713: the paste was sent at a list entry or a button, which holds no text of its own.
+    [Theory]
+    [InlineData(true, null, PasteArrivalStatus.NotObserved)]
+    [InlineData(false, "Note to self: hello world", PasteArrivalStatus.Confirmed)]
+    [InlineData(false, "something else", PasteArrivalStatus.Unreadable)]
+    [InlineData(false, null, PasteArrivalStatus.Unreadable)]
+    public void APasteSentAtNoTextIsKeptUnlessTheWordsShowUpInAField(
+        bool stillTakesNoText,
+        string? fieldAfter,
+        PasteArrivalStatus expected) =>
+        Assert.Equal(
+            expected,
+            WindowsTextDeliveryPolicy.EvaluateArrivalFromNoText("hello world", stillTakesNoText, fieldAfter, observedValue: null));
+
+    [Theory]
+    [InlineData("Code.exe")]
+    [InlineData("Cursor")]
+    [InlineData("Windsurf")]
+    [InlineData("VSCodium")]
+    [InlineData("Antigravity")]
+    public void TheEditorsBuiltFromVsCodeNeverSayAPasteDidNotLand(string processName) =>
+        Assert.True(WindowsTextTargetAdapter.IsVsCodeFamily(processName));
+
+    [Theory]
+    [InlineData("Cursor", false, true)]
+    [InlineData("Cursor", true, false)]
+    [InlineData("notepad", false, false)]
+    public void AnEditorsViewNeverHidesThatTheTargetTakesNoText(string processName, bool pastedAtNoText, bool cannotSayNotThere) =>
+        Assert.Equal(cannotSayNotThere, WindowsTextTargetAdapter.CannotSayNotThere(processName, pastedAtNoText));
 
     [Fact]
     public void IsMatchingFocusProcessCoreAllowsNonElevatedConsoleHostOnlyOnConsoleWindows()
@@ -320,7 +356,7 @@ public sealed class MultiAppPasteReliabilityTests
         }
 
         // CopyOnlyAsync / CopyRequestedAsync leave normal history behavior enabled (no exclusion markers).
-        var copied = await WindowsClipboardPaste.CopyRequestedAsync("user copy", CancellationToken.None);
+        var copied = await WindowsClipboardPaste.CopyRequestedAsync("user copy", keepOutOfHistory: false, CancellationToken.None);
         Assert.True(copied.Delivered);
         var copyFormats = RunOnSta(() => WindowsClipboardPaste.TryGetClipboardFormatNames() ?? []);
         Assert.DoesNotContain(WindowsClipboardPaste.CanIncludeInClipboardHistoryFormatName, copyFormats, StringComparer.OrdinalIgnoreCase);
@@ -389,6 +425,28 @@ public sealed class MultiAppPasteReliabilityTests
             formatsDuringPaste!,
             StringComparer.OrdinalIgnoreCase);
         Assert.Equal("before toggle off paste", RunOnSta(() => Clipboard.GetText()));
+    }
+
+    // #715: copy-only mode writes a dictation too, so the switch holds for it, as on the Mac.
+    [ClipboardFact]
+    public async Task ACopyOnlyModeDictationStaysOutOfClipboardHistoryWhileTheSwitchIsOn()
+    {
+        using var guard = LocalClipboardGuard.Capture();
+        using var adapter = new WindowsTextTargetAdapter();
+
+        var result = await new ContextAwareTextDelivery(adapter).DeliverAsync(new TextDeliveryRequest(
+            new ProcessedText(DictationSessionId.Create(), "copy mode words"),
+            new TargetWindowId(0),
+            "en",
+            TextDeliveryOptions.Default with { CopyInsteadOfPaste = true },
+            SnippetExpanded: false));
+
+        Assert.True(result.Delivered);
+        Assert.Equal("copy mode words", RunOnSta(() => Clipboard.GetText()));
+        var formats = RunOnSta(() => WindowsClipboardPaste.TryGetClipboardFormatNames() ?? []);
+        Assert.Contains("CanIncludeInClipboardHistory", formats, StringComparer.Ordinal);
+        Assert.Contains("CanUploadToCloudClipboard", formats, StringComparer.Ordinal);
+        Assert.Contains("ExcludeClipboardContentFromMonitorProcessing", formats, StringComparer.Ordinal);
     }
 
     [Fact]
