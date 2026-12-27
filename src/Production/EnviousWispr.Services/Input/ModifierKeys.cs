@@ -5,8 +5,6 @@ namespace EnviousWispr.Services.Input;
 /// <summary>Whether the person's fingers are still on a modifier, observed rather than guessed.</summary>
 public static class ModifierKeys
 {
-    private const int VirtualKeyLeftButton = 0x01;
-    private const int VirtualKeyRightButton = 0x02;
     private const int VirtualKeyShift = 0x10;
     private const int VirtualKeyControl = 0x11;
     private const int VirtualKeyAlt = 0x12;
@@ -17,9 +15,23 @@ public static class ModifierKeys
         IsDown(VirtualKeyShift) || IsDown(VirtualKeyControl) || IsDown(VirtualKeyAlt) ||
         IsDown(VirtualKeyLeftWindows) || IsDown(VirtualKeyRightWindows);
 
-    /// <summary>Whether a Ctrl key or a mouse button is down: what a person's own copy starts with.</summary>
-    public static bool CopyGestureDown() =>
-        IsDown(VirtualKeyControl) || IsDown(VirtualKeyLeftButton) || IsDown(VirtualKeyRightButton);
+    /// <summary>Whether any key or mouse button is down.</summary>
+    /// <remarks>
+    /// EVERY ONE, NOT A LIST OF COPY SHORTCUTS: a program can copy on Ctrl+C, Shift+Delete, Enter, a single letter or a
+    /// side button, and a list would miss the next one.
+    /// </remarks>
+    public static bool AnyKeyOrButtonDown()
+    {
+        for (var virtualKey = 0x01; virtualKey <= 0xFE; virtualKey++)
+        {
+            if (IsDown(virtualKey))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Returns once no modifier is down, or once <paramref name="deadline"/> has passed; true when they came up.</summary>
     /// <remarks>

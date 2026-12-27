@@ -202,7 +202,8 @@ internal static partial class WindowsClipboardPaste
             ModifierKeys.AnyHeld,
             () => stillWanted() && WindowsTargetWindowNative.IsSameForegroundWindowAndProcess(target),
             owner => IsFromProgramAsked(target, owner),
-            () => WindowsTargetWindowNative.IsSameForegroundWindowAndProcess(target) && ModifierKeys.CopyGestureDown(),
+            // Any window of that program: a write from any of them counts as its answer.
+            () => IsFromProgramAsked(target, WindowsTargetWindowNative.CurrentForegroundWindow()) && ModifierKeys.AnyKeyOrButtonDown(),
             KeyReleaseWait,
             cancellationToken,
             boardOwnership);
@@ -320,8 +321,8 @@ internal static partial class WindowsClipboardPaste
     /// THE CLIPBOARD IS NOT HELD WHILE IT WAITS, and not from the clipboard's one thread, so nothing queues behind it.
     /// ONLY THE FIRST WRITE AFTER THE GIVE-BACK, AND ONLY FROM THE PROGRAM THAT WAS ASKED, is taken back: the
     /// person's own copy from anywhere else stays, and so does everything after it. A WRITE DOES NOT SAY WHAT
-    /// CAUSED IT, so once the person presses Ctrl or a mouse button in that program the next write may be theirs,
-    /// and the watch ends.
+    /// CAUSED IT, so once the person presses any key or mouse button in that program the next write may be theirs,
+    /// and the watch ends. A late answer needs no press.
     /// </remarks>
     private static async Task PutBackOverLateAnswerAsync(
         UnansweredCopy copy,
@@ -467,6 +468,11 @@ internal static partial class WindowsClipboardPaste
         while (true)
         {
             PumpingWait(CopyAnswerSettle);
+            if (giveUp?.Invoke() == true)
+            {
+                return new CopyAnswer(CopyAnswerKind.None, 0);
+            }
+
             var next = GetClipboardSequenceNumber();
             if (GetClipboardOwner() != answeringOwner)
             {

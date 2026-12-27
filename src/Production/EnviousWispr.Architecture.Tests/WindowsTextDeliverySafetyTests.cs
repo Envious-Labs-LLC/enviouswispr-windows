@@ -1159,7 +1159,7 @@ public sealed class WindowsTextDeliverySafetyTests
     public async Task ALateAnswerIsTakenBackAndThePersonsOwnCopyStays(bool fromTheProgramAsked, bool personCopying)
     {
         // #714: the Copy is answered after the read gave up. The asked program's answer is replaced by what the
-        // person had; a copy from anywhere else, or one made with Ctrl or the mouse in that program, is theirs.
+        // person had; a copy from anywhere else, or one made after a key or mouse press in that program, is theirs.
         const string sentinel = "EnviousWispr sentinel copied before Quick Add";
         const string late = "EnviousWispr text written after Quick Add gave up";
         using var guard = ClipboardGuard.Capture();
