@@ -135,6 +135,7 @@ public sealed partial class MainWindow : Window, IDisposable
             });
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        KeepTitleBarClearOfCaptionButtons();
 
         // Caption glyphs follow the resolved theme automatically, while loaded pages refresh via the registry.
         ApplyCaptionButtonColors();
