@@ -94,7 +94,7 @@ public sealed partial class MainWindow
         [
             (GeneralShortcutField.Recording, HotkeyTextBox, "The recording keybind", string.Empty),
             (GeneralShortcutField.Cancel, CancelHotkeyTextBox, "The cancel keybind", " while you're recording"),
-            (GeneralShortcutField.QuickAdd, QuickAddHotkeyTextBox, "The add-a-word keybind", string.Empty),
+            (GeneralShortcutField.QuickAdd, QuickAddHotkeyTextBox, "Add selected word to Dictionary", string.Empty),
             (GeneralShortcutField.PasteLast, PasteLastHotkeyTextBox, "Paste last dictation", string.Empty),
             (GeneralShortcutField.CopyLast, CopyLastHotkeyTextBox, "Copy last dictation", string.Empty),
             (GeneralShortcutField.RecordUnpolished, RecordUnpolishedHotkeyTextBox, "Record without AI Polish", string.Empty),

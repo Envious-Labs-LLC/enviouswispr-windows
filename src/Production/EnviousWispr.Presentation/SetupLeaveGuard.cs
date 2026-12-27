@@ -80,7 +80,8 @@ public sealed record SetupLeaveDialogContent(
 public sealed record SpeechSetupFacts(
     FinalAsrEngine PickedEngine,
     IReadOnlyDictionary<FinalAsrEngine, bool?> Installed,
-    IReadOnlyCollection<FinalAsrEngine> Downloading)
+    IReadOnlyCollection<FinalAsrEngine> Downloading,
+    FinalAsrEngine? RunningEngine = null)
 {
     /// <summary>Null while that model's state is not known yet, which never prompts.</summary>
     public bool? IsInstalled(FinalAsrEngine engine) => Installed.GetValueOrDefault(engine);
@@ -92,7 +93,8 @@ public sealed record SpeechSetupLeaveRequest(
     SettingsRoute Target,
     FinalAsrEngine Engine,
     bool Downloading,
-    FinalAsrEngine? GoBackEngine);
+    FinalAsrEngine? GoBackEngine,
+    FinalAsrEngine? StandInEngine = null);
 
 public enum SpeechSetupLeaveOutcomeKind
 {
@@ -141,14 +143,17 @@ public static class SpeechSetupLeaveGuard
             goBack = previous;
         }
 
-        return new SpeechSetupLeaveRequest(target, engine, downloading, goBack);
+        var standIn = facts.RunningEngine == engine ? null : facts.RunningEngine;
+        return new SpeechSetupLeaveRequest(target, engine, downloading, goBack, standIn);
     }
 
     public static SetupLeaveDialogContent BuildContent(SpeechSetupLeaveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var name = FormatEngineName(request.Engine);
-        const string untilThen = "Until then, dictation won't work.";
+        var untilThen = request.StandInEngine is { } standIn
+            ? $"Until then, {FormatEngineName(standIn)} takes your dictation."
+            : "Until then, dictation won't work.";
 
         if (request.Downloading)
         {

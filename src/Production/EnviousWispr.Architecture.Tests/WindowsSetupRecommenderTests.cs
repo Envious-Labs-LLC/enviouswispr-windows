@@ -193,7 +193,7 @@ public sealed class WindowsSetupRecommenderTests
             CreateSnapshot(ramGb: 24, gpu: GpuAccelerationKind.NvidiaCuda, vramGb: 6, cores: 8));
         Assert.Equal(1, tier1.Polish.Tier);
         Assert.Equal(EgOneModelCatalog.FullId, tier1.Polish.PrimaryModelId);
-        Assert.Equal("3.1 GB", tier1.Polish.PrimarySizeLabel);
+        Assert.Equal("3.0 GB", tier1.Polish.PrimarySizeLabel);
         Assert.Equal("Recommended for your PC", tier1.Polish.PrimaryTag);
         Assert.Equal(EgOneModelCatalog.MiniId, tier1.Polish.SecondaryModelId);
         Assert.Equal("1.4 GB", tier1.Polish.SecondarySizeLabel);

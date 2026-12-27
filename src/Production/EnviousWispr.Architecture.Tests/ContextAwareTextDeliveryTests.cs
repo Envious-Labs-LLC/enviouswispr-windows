@@ -381,7 +381,7 @@ public sealed class ContextAwareTextDeliveryTests
     }
 
     [Theory]
-    [InlineData(TextDeliveryRoute.UiAutomationValue, false, "Inserted safely in the app you started in")]
+    [InlineData(TextDeliveryRoute.UiAutomationValue, false, "Inserted safely")]
     [InlineData(TextDeliveryRoute.ClipboardPaste, true, "Pasted safely and restored your clipboard")]
     [InlineData(TextDeliveryRoute.ClipboardPaste, false, "Pasted safely")]
     public void WordsThatLandedRaiseNoPillButStillReachTheStatusLine(

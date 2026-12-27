@@ -63,6 +63,7 @@ public sealed partial class MainWindow
     public event Action? PreviewModelRemoveRequested;
 
     private bool _livePreviewParakeetInstalled = true;
+    private bool _livePreviewNoSpeechModel;
     private bool _livePreviewWhisperInstalled;
     private bool _livePreviewCanRemoveWhisper;
     private SpeechModelDelivery _livePreviewWhisperDeliveryStage = SpeechModelDelivery.Unknown;
@@ -469,7 +470,8 @@ public sealed partial class MainWindow
             _livePreviewWhisperDeliveryStage,
             _livePreviewWhisperDownloadPercent,
             _livePreviewWhisperDeliveryDetail,
-            _livePreviewCanRemoveWhisper);
+            _livePreviewCanRemoveWhisper,
+            _livePreviewNoSpeechModel);
 
         LivePreviewReadyBadgeText.Text = presentation.StatusBadgeText;
         LivePreviewWarningBadgeText.Text = presentation.StatusBadgeText;

@@ -114,7 +114,7 @@ public sealed partial class MainWindow
     private readonly SelectableChoiceOption[] PolishProviderChoices =
     [
         new("None", "Leaves the deterministic transcript unchanged."),
-        new("EG-1", "Polishes locally with the bundled Envious Grammar model.", "Recommended"),
+        new("EG-1", "Polishes on this PC with our own Envious Grammar model.", "Recommended"),
         new("Ollama", "Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers."),
         new("OpenAI", "Sends transcript text directly to your OpenAI account."),
         new("Anthropic", "Sends transcript text directly to your Anthropic account."),
@@ -698,6 +698,7 @@ public sealed partial class MainWindow
         TextBlock? InternationalValueText,
         TextBlock? ModelMemoryValueText,
         TextBlock? DetailText,
+        FrameworkElement? ActionsPanel,
         ProgressBar? ProgressBar,
         Button? DownloadButton,
         Button? CancelButton,
@@ -783,6 +784,7 @@ public sealed partial class MainWindow
                 EgOneFullInternationalValueText,
                 EgOneFullModelMemoryValueText,
                 EgOneFullDetailText,
+                EgOneFullActionsPanel,
                 EgOneFullProgress,
                 EgOneFullDownloadButton,
                 EgOneFullCancelButton,
@@ -805,6 +807,7 @@ public sealed partial class MainWindow
                 EgOneMiniInternationalValueText,
                 EgOneMiniModelMemoryValueText,
                 EgOneMiniDetailText,
+                EgOneMiniActionsPanel,
                 EgOneMiniProgress,
                 EgOneMiniDownloadButton,
                 EgOneMiniCancelButton,
@@ -827,6 +830,7 @@ public sealed partial class MainWindow
                 EgOneMicroInternationalValueText,
                 EgOneMicroModelMemoryValueText,
                 EgOneMicroDetailText,
+                EgOneMicroActionsPanel,
                 EgOneMicroProgress,
                 EgOneMicroDownloadButton,
                 EgOneMicroCancelButton,
@@ -962,6 +966,13 @@ public sealed partial class MainWindow
             slot.DownloadButton.Content = card.DownloadButtonText;
             slot.DownloadButton.IsEnabled = card.DownloadButtonEnabled;
             slot.DownloadButton.Visibility = card.ShowDownloadButton ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // The Download button leaves the words beside it too little room, so they take their own line above it.
+        if (slot.DetailText is not null && slot.ActionsPanel is not null)
+        {
+            Grid.SetColumnSpan(slot.DetailText, card.ShowDownloadButton ? 2 : 1);
+            Grid.SetRow(slot.ActionsPanel, card.ShowDownloadButton ? 1 : 0);
         }
 
         if (slot.CancelButton is not null)

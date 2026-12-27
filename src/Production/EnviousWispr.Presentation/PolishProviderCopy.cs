@@ -148,8 +148,7 @@ public static class PolishProviderCopy
             $"{CredentialArticle(provider)} {DisplayName(provider)} key is stored in Windows Credential Manager.",
         ApiKeyReadStatus.Missing =>
             $"No {DisplayName(provider)} key is stored on this PC. Dictation still "
-                + "works, and cleanup falls back to your raw, unedited text every time until "
-                + "you add one.",
+                + "works. Without a key, text is pasted without AI polish.",
         _ => "Windows Credential Manager status is unavailable. No key value was revealed.",
     };
 

@@ -3,6 +3,17 @@ using EnviousWispr.Core.Errors;
 
 namespace EnviousWispr.Core.History;
 
+/// <summary>How History's search compares letters, on the page and in the store alike.</summary>
+public static class HistorySearch
+{
+    // Both ways, because neither is right alone: the PC's language pairs the Turkish i with its own capital and so
+    // misses "Idea" for "idea"; comparing without language rules finds that one and misses the Turkish pairs.
+    public static bool Finds(string? text, string query) =>
+        text is not null &&
+        (text.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+         text.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+}
+
 public sealed record DictationHistoryEntry(
     Guid Id,
     DateTimeOffset CreatedAt,

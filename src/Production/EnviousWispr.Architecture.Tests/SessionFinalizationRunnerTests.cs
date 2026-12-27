@@ -676,7 +676,7 @@ public sealed class SessionFinalizationRunnerTests
 
         public void ShowTranscriptionFailed(bool recordingKept) => Trace.Add("ShowTranscriptionFailed");
 
-        public void ShowDelivering() => Trace.Add("ShowDelivering");
+        public void ShowDelivering(TextDeliveryOptions options) => Trace.Add("ShowDelivering");
 
         public void RecordDeliveryStarted() => Trace.Add("RecordDeliveryStarted");
 

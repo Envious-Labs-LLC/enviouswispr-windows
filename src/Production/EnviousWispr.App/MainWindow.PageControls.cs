@@ -487,7 +487,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.FontIcon ActivePolishProviderIcon => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderIcon;
     private global::EnviousWispr.App.Controls.WrapPanel ActivePolishProviderHeaderGrid => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderHeaderGrid;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActivePolishProviderNameText => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderNameText;
-    private global::Microsoft.UI.Xaml.Controls.StackPanel ActivePolishProviderBadgesPanel => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderBadgesPanel;
+    private global::EnviousWispr.App.Controls.WrapPanel ActivePolishProviderBadgesPanel => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderBadgesPanel;
     private global::Microsoft.UI.Xaml.Controls.Border ActivePolishProviderRecommendedBadge => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderRecommendedBadge;
     private global::Microsoft.UI.Xaml.Controls.Border ActivePolishProviderBadge => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActivePolishProviderBadgeText => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderBadgeText;
@@ -529,6 +529,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneFullMemoryKeyPercentText => _settingsPageView?.AiPolishSectionView?.EgOneFullMemoryKeyPercentText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneFullMemoryWarningText => _settingsPageView?.AiPolishSectionView?.EgOneFullMemoryWarningText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneFullDetailText => _settingsPageView?.AiPolishSectionView?.EgOneFullDetailText;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel EgOneFullActionsPanel => _settingsPageView?.AiPolishSectionView?.EgOneFullActionsPanel;
     private global::Microsoft.UI.Xaml.Controls.ProgressBar EgOneFullProgress => _settingsPageView?.AiPolishSectionView?.EgOneFullProgress;
     private global::Microsoft.UI.Xaml.Controls.Button EgOneFullDownloadButton => _settingsPageView?.AiPolishSectionView?.EgOneFullDownloadButton;
     private global::Microsoft.UI.Xaml.Controls.Button EgOneFullCancelButton => _settingsPageView?.AiPolishSectionView?.EgOneFullCancelButton;
@@ -566,6 +567,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMiniMemoryKeyPercentText => _settingsPageView?.AiPolishSectionView?.EgOneMiniMemoryKeyPercentText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMiniMemoryWarningText => _settingsPageView?.AiPolishSectionView?.EgOneMiniMemoryWarningText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMiniDetailText => _settingsPageView?.AiPolishSectionView?.EgOneMiniDetailText;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel EgOneMiniActionsPanel => _settingsPageView?.AiPolishSectionView?.EgOneMiniActionsPanel;
     private global::Microsoft.UI.Xaml.Controls.ProgressBar EgOneMiniProgress => _settingsPageView?.AiPolishSectionView?.EgOneMiniProgress;
     private global::Microsoft.UI.Xaml.Controls.Button EgOneMiniDownloadButton => _settingsPageView?.AiPolishSectionView?.EgOneMiniDownloadButton;
     private global::Microsoft.UI.Xaml.Controls.Button EgOneMiniCancelButton => _settingsPageView?.AiPolishSectionView?.EgOneMiniCancelButton;
@@ -603,6 +605,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMicroMemoryKeyPercentText => _settingsPageView?.AiPolishSectionView?.EgOneMicroMemoryKeyPercentText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMicroMemoryWarningText => _settingsPageView?.AiPolishSectionView?.EgOneMicroMemoryWarningText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock EgOneMicroDetailText => _settingsPageView?.AiPolishSectionView?.EgOneMicroDetailText;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel EgOneMicroActionsPanel => _settingsPageView?.AiPolishSectionView?.EgOneMicroActionsPanel;
     private global::Microsoft.UI.Xaml.Controls.ProgressBar EgOneMicroProgress => _settingsPageView?.AiPolishSectionView?.EgOneMicroProgress;
     private global::Microsoft.UI.Xaml.Controls.Button EgOneMicroDownloadButton => _settingsPageView?.AiPolishSectionView?.EgOneMicroDownloadButton;
     private global::Microsoft.UI.Xaml.Controls.Button EgOneMicroCancelButton => _settingsPageView?.AiPolishSectionView?.EgOneMicroCancelButton;

@@ -88,7 +88,7 @@ public interface ISessionFinalizationEffects
     /// <summary>Says the take could not be transcribed, and whether its recording is kept for the next start.</summary>
     void ShowTranscriptionFailed(bool recordingKept);
 
-    void ShowDelivering();
+    void ShowDelivering(TextDeliveryOptions options);
 
     void RecordDeliveryStarted();
 
@@ -653,7 +653,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     TryAdmitDelivery() &&
                     effectiveFence.TryCommit(static () => { }))
                 {
-                    _effects.ShowDelivering();
+                    _effects.ShowDelivering(pendingSession.DeliveryOptions);
                     _effects.RecordDeliveryStarted();
                     _phaseJournal?.Record(UatRuntimePhase.DeliveryEntered, sessionId.Value);
                     var deliveryTimer = Stopwatch.StartNew();

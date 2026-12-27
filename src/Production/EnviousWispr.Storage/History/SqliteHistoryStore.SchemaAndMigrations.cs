@@ -240,7 +240,7 @@ public sealed partial class SqliteHistoryStore
                 (string? haystack, string? needle) =>
                     !string.IsNullOrEmpty(haystack)
                     && !string.IsNullOrEmpty(needle)
-                    && haystack.Contains(needle, StringComparison.CurrentCultureIgnoreCase),
+                    && HistorySearch.Finds(haystack, needle),
                 isDeterministic: true);
 
             using (var pragma = connection.CreateCommand())

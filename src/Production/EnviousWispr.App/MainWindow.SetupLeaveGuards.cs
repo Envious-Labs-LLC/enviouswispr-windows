@@ -179,7 +179,8 @@ public sealed partial class MainWindow
             }
         }
 
-        return new SpeechSetupFacts(SelectedFinalEngine(), installed, downloading);
+        var running = _latestEngineReadiness == SpeechEngineReadiness.Ready ? _latestEngineReadinessEngine : null;
+        return new SpeechSetupFacts(SelectedFinalEngine(), installed, downloading, running);
     }
 
     private PolishSetupFacts CapturePolishSetupFacts()

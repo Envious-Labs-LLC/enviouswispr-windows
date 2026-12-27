@@ -766,16 +766,14 @@ public partial class App
     private void OnPreviewModelDownloadRequested() =>
         ScheduleModelDelivery(
             DeliverPreviewModelAsync,
-            busy => _window?.SetLivePreviewWhisperDelivery(new(busy, CanDownload: true, Stage: SpeechModelDelivery.Failed)));
+            busy => _window?.ShowLivePreviewNotice(busy));
 
     private async Task DeliverPreviewModelAsync()
     {
         if (IsSpeechEngineBusy)
         {
-            _window?.SetLivePreviewWhisperDelivery(new(
-                "Finish the current dictation, then download.",
-                CanDownload: true,
-                Stage: SpeechModelDelivery.Failed));
+            // Nothing was downloaded or failed, so the card keeps what it says.
+            _window?.ShowLivePreviewNotice("Finish the current dictation, then download.");
             return;
         }
 

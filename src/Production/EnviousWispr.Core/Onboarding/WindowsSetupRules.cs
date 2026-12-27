@@ -272,9 +272,9 @@ public sealed record WindowsSetupRules(
         },
         PolishCatalog: new Dictionary<string, PolishCatalogRuleEntry>(StringComparer.Ordinal)
         {
-            [EgOneModelCatalog.FullId] = new("EG-1", "3.12 GB", 3_161_421_632L),
+            [EgOneModelCatalog.FullId] = new("EG-1", "3.0 GB", 3_161_421_632L),
             [EgOneModelCatalog.MiniId] = new("EG-1 Mini", "1.45 GB", 1_454_782_528L),
-            [EgOneModelCatalog.MicroId] = new("EG-1 Micro", "542 MB", 541_898_336L),
+            [EgOneModelCatalog.MicroId] = new("EG-1 Micro", "517 MB", 541_898_336L),
         },
         SpeechRules:
         [

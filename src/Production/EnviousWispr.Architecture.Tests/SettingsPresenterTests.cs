@@ -173,7 +173,7 @@ public sealed class SettingsPresenterTests
             .WaitAsync(Patience);
 
         Assert.Equal(GeneralSaveStatus.OverlappingShortcuts, outcome.Status);
-        Assert.Contains("Add-a-word", outcome.Overlap, StringComparison.Ordinal);
+        Assert.Contains("Add selected word to Dictionary", outcome.Overlap, StringComparison.Ordinal);
         Assert.False(presenter.Current.Preferences.CopyInsteadOfPaste);
         var dictation = presenter.Current.Preferences.Dictation;
         Assert.Equal(("F8", "Escape", "Ctrl+Alt+W"), (dictation.PushToTalkGesture, dictation.CancelGesture, dictation.QuickAddGesture));

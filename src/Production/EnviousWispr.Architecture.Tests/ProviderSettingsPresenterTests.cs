@@ -408,8 +408,8 @@ public sealed class ProviderSettingsPresenterTests
     public void AMissingKeySaysWhatItMeansForDictationAndAnUnreadableStoreRevealsNothing()
     {
         Assert.Equal(
-            "No Gemini key is stored on this PC. Dictation still works, and cleanup falls back to your "
-                + "raw, unedited text every time until you add one.",
+            "No Gemini key is stored on this PC. Dictation still works. Without a key, text is pasted without "
+                + "AI polish.",
             PolishProviderCopy.CloudKeyStatus(PolishProvider.Gemini, ApiKeyReadStatus.Missing));
 
         Assert.Equal(

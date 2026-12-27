@@ -560,7 +560,7 @@
                                         </Border>
                                     </StackPanel>
                                     <Border x:Name="OnboardingPolishSecondaryStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" HorizontalAlignment="Left">
-                                        <TextBlock x:Name="OnboardingPolishSecondaryStatusText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="542 MB download" />
+                                        <TextBlock x:Name="OnboardingPolishSecondaryStatusText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="517 MB download" />
                                     </Border>
                                     <TextBlock x:Name="OnboardingPolishSecondaryDescText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="Ultra-lightweight model built for fast local polish." TextWrapping="Wrap" />
                                     <TextBlock x:Name="OnboardingPolishSecondarySpecsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Lightweight · Fastest · 1.0 GB memory" TextWrapping="Wrap" />
@@ -605,7 +605,7 @@
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                                             <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="EG-1" VerticalAlignment="Center" />
                                             <Border x:Name="OnboardingSeeAllFullRecBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" Visibility="Collapsed"><TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Recommended" /></Border>
-                                            <Border x:Name="OnboardingSeeAllFullStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}"><TextBlock x:Name="OnboardingSeeAllFullStatusText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="3.1 GB" /></Border>
+                                            <Border x:Name="OnboardingSeeAllFullStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}"><TextBlock x:Name="OnboardingSeeAllFullStatusText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="3.0 GB" /></Border>
                                         </StackPanel>
                                         <TextBlock x:Name="OnboardingSeeAllFullTaglineText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="Best quality" />
                                         <TextBlock x:Name="OnboardingSeeAllFullDescText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="The most accurate of the three EG-1 sizes, for long dictations and multilingual cleanup." TextWrapping="Wrap" />
@@ -629,7 +629,7 @@
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                                             <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="EG-1 Micro" VerticalAlignment="Center" />
                                             <Border x:Name="OnboardingSeeAllMicroRecBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" Visibility="Collapsed"><TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Recommended" /></Border>
-                                            <Border x:Name="OnboardingSeeAllMicroStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}"><TextBlock x:Name="OnboardingSeeAllMicroStatusText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="542 MB" /></Border>
+                                            <Border x:Name="OnboardingSeeAllMicroStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}"><TextBlock x:Name="OnboardingSeeAllMicroStatusText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="517 MB" /></Border>
                                         </StackPanel>
                                         <TextBlock x:Name="OnboardingSeeAllMicroTaglineText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandAccentBrush}" Text="Smallest and fastest" />
                                         <TextBlock x:Name="OnboardingSeeAllMicroDescText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="Ultra-lightweight model built for CPU laptops and tighter memory." TextWrapping="Wrap" />

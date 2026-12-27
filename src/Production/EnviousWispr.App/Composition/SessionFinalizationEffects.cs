@@ -140,8 +140,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
                 "This dictation could not be transcribed. Its recording is safe and is transcribed the next time EnviousWispr starts.")
             : DictationStatus.Error("This dictation could not be transcribed. If it happens again, restart EnviousWispr."));
 
-    public void ShowDelivering() =>
-        _view.ShowStatus(DictationStatus.Processing("Delivering to the app you started in..."));
+    public void ShowDelivering(TextDeliveryOptions options) =>
+        _view.ShowStatus(DeliveryStatusReport.Delivering(options));
 
     public void RecordDeliveryStarted() =>
         _logger.Write(new AppLogEntry(

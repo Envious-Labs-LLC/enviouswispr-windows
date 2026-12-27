@@ -861,7 +861,7 @@ public sealed partial class MainWindow
         {
             HistorySearchEmptyDescription.Text = hasQuery
                 ? $"No {emptyScope} match “{query}” under the active filters."
-                : $"No {emptyScope} match the active date filter.";
+                : $"No {emptyScope} match the active {(string.IsNullOrWhiteSpace(_historyAppFilter) ? "date filter" : "filters")}.";
         }
 
         var hasDateFilter = _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime;

@@ -483,7 +483,7 @@
                                             <TextBlock Text="2" Style="{StaticResource BrandAccentChipTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                         <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Trigger Quick Add" TextWrapping="Wrap" />
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Press your Quick Add shortcut to bring up the word editor pre-filled." TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Press your &quot;Add selected word to Dictionary&quot; shortcut to bring up the word editor pre-filled." TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
                                 <Border x:Name="QuickAddStep3Card" x:FieldModifier="internal" Grid.Column="2" Grid.Row="0" Padding="18" Style="{StaticResource BrandSettingsCardStyle}">
@@ -505,7 +505,7 @@
                                     </Grid.ColumnDefinitions>
                                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE765;" AutomationProperties.AccessibilityView="Raw" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Quick Add shortcut" VerticalAlignment="Center" />
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Add selected word to Dictionary" VerticalAlignment="Center" />
                                         <Border Style="{StaticResource BrandAccentChipStyle}">
                                             <TextBlock x:Name="QuickAddCurrentShortcutText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Ctrl+Alt+W" />
                                         </Border>

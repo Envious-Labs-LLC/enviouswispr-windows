@@ -541,7 +541,7 @@ public sealed class SettingsPresenter : IDisposable
                 RecordUnpolishedGesture = Back("Record without AI Polish", typed.RecordUnpolishedGesture, stored.RecordUnpolishedGesture),
                 RecordTranslateGesture = Back("Record and translate", typed.RecordTranslateGesture, stored.RecordTranslateGesture),
                 CancelGesture = Back("Cancel", typed.CancelGesture, stored.CancelGesture),
-                QuickAddGesture = Back("Add-a-word", typed.QuickAddGesture, stored.QuickAddGesture),
+                QuickAddGesture = Back("Add selected word to Dictionary", typed.QuickAddGesture, stored.QuickAddGesture),
                 PasteLastGesture = Back("Paste last dictation", typed.PasteLastGesture, stored.PasteLastGesture),
                 CopyLastGesture = Back("Copy last dictation", typed.CopyLastGesture, stored.CopyLastGesture),
             };
@@ -616,7 +616,7 @@ public sealed class SettingsPresenter : IDisposable
         ("Record without AI Polish", recordUnpolished),
         ("Record and translate", recordTranslate),
         ("Cancel", cancel),
-        ("Add-a-word", quickAdd),
+        ("Add selected word to Dictionary", quickAdd),
         ("Paste last dictation", pasteLast),
         ("Copy last dictation", copyLast),
     ];

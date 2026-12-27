@@ -225,6 +225,21 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         Assert.Equal(LivePreviewActionKind.OpenEngineSettings, parakeetMissing.ActionKind);
         Assert.Equal("Open Engine settings", parakeetMissing.ActionButtonText);
 
+        // The other preview model stands in, and with no speech model running neither is ready.
+        var multilingualStandsIn = LivePreviewSettingsPresentation.Present(
+            isEnabled: true,
+            LivePreviewEngineChoice.Parakeet,
+            parakeetInstalled: false,
+            whisperPreviewInstalled: true);
+        Assert.Equal("Using Multilingual", multilingualStandsIn.StatusBadgeText);
+        var noModel = LivePreviewSettingsPresentation.Present(
+            isEnabled: true,
+            LivePreviewEngineChoice.Whisper,
+            parakeetInstalled: false,
+            whisperPreviewInstalled: true,
+            noSpeechModel: true);
+        Assert.Equal("Needs a speech model", noModel.StatusBadgeText);
+
         var whisperDownloadNeeded = LivePreviewSettingsPresentation.Present(
             isEnabled: true,
             LivePreviewEngineChoice.Whisper,

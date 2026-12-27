@@ -93,13 +93,13 @@ public static class HistoryDiaryPresentation
             return true;
         }
 
-        if (entry.Text.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+        if (HistorySearch.Finds(entry.Text, trimmedQuery))
         {
             return true;
         }
 
         if (!string.IsNullOrWhiteSpace(entry.OriginalText)
-            && entry.OriginalText.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+            && HistorySearch.Finds(entry.OriginalText, trimmedQuery))
         {
             return true;
         }
@@ -113,7 +113,7 @@ public static class HistoryDiaryPresentation
 
             var displayEngine = FormatEngineDisplayName(entry.EngineId);
             if (!string.IsNullOrWhiteSpace(displayEngine)
-                && displayEngine.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+                && HistorySearch.Finds(displayEngine, trimmedQuery))
             {
                 return true;
             }
@@ -121,7 +121,7 @@ public static class HistoryDiaryPresentation
 
         if (!string.IsNullOrWhiteSpace(entry.PolishModelId))
         {
-            if (entry.PolishModelId.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+            if (HistorySearch.Finds(entry.PolishModelId, trimmedQuery))
             {
                 return true;
             }
@@ -130,7 +130,7 @@ public static class HistoryDiaryPresentation
                 entry.PolishModelId,
                 ParsePolishProviderId(entry.PolishProviderId));
             if (!string.IsNullOrWhiteSpace(displayPolishModel)
-                && displayPolishModel.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+                && HistorySearch.Finds(displayPolishModel, trimmedQuery))
             {
                 return true;
             }
@@ -138,7 +138,7 @@ public static class HistoryDiaryPresentation
 
         var displayProvider = FormatPolishProviderLabel(entry.PolishProviderId);
         if (!string.IsNullOrWhiteSpace(displayProvider)
-            && displayProvider.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+            && HistorySearch.Finds(displayProvider, trimmedQuery))
         {
             return true;
         }
@@ -147,20 +147,20 @@ public static class HistoryDiaryPresentation
         {
             var displayLanguage = LanguageCatalog.DisplayNameFor(entry.LanguageCode);
             if (!string.IsNullOrWhiteSpace(displayLanguage)
-                && displayLanguage.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+                && HistorySearch.Finds(displayLanguage, trimmedQuery))
             {
                 return true;
             }
         }
 
         if (!string.IsNullOrWhiteSpace(entry.TargetAppName)
-            && entry.TargetAppName.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+            && HistorySearch.Finds(entry.TargetAppName, trimmedQuery))
         {
             return true;
         }
 
         if (!string.IsNullOrWhiteSpace(entry.SearchKeywords)
-            && entry.SearchKeywords.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+            && HistorySearch.Finds(entry.SearchKeywords, trimmedQuery))
         {
             return true;
         }
@@ -169,7 +169,7 @@ public static class HistoryDiaryPresentation
         {
             var sourceFileName = Path.GetFileName(entry.SourceFilePath);
             if (!string.IsNullOrWhiteSpace(sourceFileName)
-                && sourceFileName.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase))
+                && HistorySearch.Finds(sourceFileName, trimmedQuery))
             {
                 return true;
             }
@@ -335,7 +335,10 @@ public static class HistoryDiaryPresentation
         CultureInfo? culture = null)
     {
         var activeCulture = culture ?? CultureInfo.CurrentCulture;
-        var format = day.Year == today.Year ? "dddd, MMMM d" : "dddd, MMMM d, yyyy";
+        // The PC language's own order of day and month: "Monday, November 24", "Montag, 24. November".
+        var format = day.Year == today.Year
+            ? "dddd, " + activeCulture.DateTimeFormat.MonthDayPattern
+            : activeCulture.DateTimeFormat.LongDatePattern;
         var dateLabel = day.ToDateTime(TimeOnly.MinValue).ToString(format, activeCulture);
 
         string? relativeLabel = day == today

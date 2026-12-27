@@ -85,6 +85,15 @@ public sealed class SetupLeaveGuardTests
 
         var content = SpeechSetupLeaveGuard.BuildContent(request);
         Assert.Equal("Finish speech engine setup", content.Title);
+        Assert.EndsWith("Until then, dictation won't work.", content.Message, StringComparison.Ordinal);
+
+        // A model that is running takes the dictation meanwhile, and the sentence says so.
+        var standing = SpeechSetupLeaveGuard.CreateRequest(
+            engineRoute, livePreviewRoute, facts with { RunningEngine = FinalAsrEngine.Parakeet }, FinalAsrEngine.Parakeet);
+        Assert.EndsWith(
+            "Until then, Parakeet takes your dictation.",
+            SpeechSetupLeaveGuard.BuildContent(standing!).Message,
+            StringComparison.Ordinal);
         Assert.False(content.IsInformationalNotice);
         Assert.Equal(["Set up model", "Go back to Parakeet", "Leave anyway"], content.Buttons.Select(b => b.Title).ToArray());
 

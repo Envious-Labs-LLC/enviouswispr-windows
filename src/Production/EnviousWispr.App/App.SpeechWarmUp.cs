@@ -134,7 +134,7 @@ public partial class App
             FinalAsrEngine.Parakeet => false,
             FinalAsrEngine.Whisper or FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall =>
                 WantsVulkan(engine, hardware) &&
-                WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) != RuntimeProviderKind.Cpu,
+                WarmUpLedger.ProviderFor(WarmUpKey(engine), WarmUpStamp()) == RuntimeProviderKind.Vulkan,
         } && !IsMovedForMemory(engine);
     }
 
