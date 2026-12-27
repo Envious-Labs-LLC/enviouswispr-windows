@@ -227,6 +227,124 @@ public sealed class HotkeyEdgeTrackerTests
         Assert.Equal(PushToTalkSignal.Cancelled, cancelled.Signal);
     }
 
+    private static HotkeyEdgeTracker ChordBound(uint key, HotkeyModifiers modifiers, DictationRecordingMode mode) =>
+        new(
+            new HotkeyBinding(key, modifiers),
+            new HotkeyBinding(0x1B, HotkeyModifiers.None),
+            new HotkeyBinding('W', HotkeyModifiers.Control | HotkeyModifiers.Alt),
+            mode);
+
+    /// <summary>Holding Alt+Space, Escape arrived as Alt+Escape, so the words were pasted and Windows got the key (#796).</summary>
+    [Theory]
+    [InlineData(HotkeyEdgeTracker.SpaceVirtualKey, HotkeyModifiers.Alt)]
+    [InlineData(F8, HotkeyModifiers.Shift)]
+    [InlineData(HotkeyEdgeTracker.SpaceVirtualKey, HotkeyModifiers.Control | HotkeyModifiers.Shift)]
+    public void EscapeCancelsWhileAChordShortcutIsHeld(uint key, HotkeyModifiers modifiers)
+    {
+        foreach (var mode in new[] { DictationRecordingMode.PushToTalk, DictationRecordingMode.Toggle })
+        {
+            var tracker = ChordBound(key, modifiers, mode);
+            Assert.Equal(PushToTalkSignal.Pressed, tracker.Process(key, isKeyDown: true, modifiers).Signal);
+            tracker.SetRecordingActive(true);
+
+            var escape = tracker.Process(EscapeKey, isKeyDown: true, modifiers);
+
+            Assert.Equal(PushToTalkSignal.Cancelled, escape.Signal);
+            Assert.True(escape.Consume);
+            Assert.True(tracker.Process(EscapeKey, isKeyDown: false, modifiers).Consume);
+
+            // Still held: a repeat of the shortcut's key starts nothing, though Windows calls the taken key up.
+            tracker.SetRecordingActive(false);
+            tracker.ReconcileHeldKeys(_ => false);
+            var repeat = tracker.Process(key, isKeyDown: true, modifiers);
+            Assert.Null(repeat.Signal);
+            Assert.True(repeat.Consume);
+            Assert.Null(tracker.Process(key, isKeyDown: false, modifiers).Signal);
+        }
+    }
+
+    /// <summary>Once the key is up, a hands-free take ends only on the bare cancel key (#796).</summary>
+    [Theory]
+    [InlineData(HotkeyEdgeTracker.SpaceVirtualKey, HotkeyModifiers.Alt)]
+    [InlineData(F8, HotkeyModifiers.Shift)]
+    [InlineData(HotkeyEdgeTracker.SpaceVirtualKey, HotkeyModifiers.Control | HotkeyModifiers.Shift)]
+    public void AfterAChordIsReleasedOnlyTheBareEscapeCancels(uint key, HotkeyModifiers modifiers)
+    {
+        var tracker = ChordBound(key, modifiers, DictationRecordingMode.Toggle);
+        tracker.Process(key, isKeyDown: true, modifiers);
+        tracker.SetRecordingActive(true);
+        tracker.Process(key, isKeyDown: false, modifiers);
+
+        var chord = tracker.Process(EscapeKey, isKeyDown: true, modifiers);
+        Assert.Null(chord.Signal);
+        Assert.False(chord.Consume);
+        tracker.Process(EscapeKey, isKeyDown: false, modifiers);
+        Assert.Equal(PushToTalkSignal.Cancelled, tracker.Process(EscapeKey, isKeyDown: true, HotkeyModifiers.None).Signal);
+    }
+
+    /// <summary>A lock screen can eat the key's release; Ctrl+Escape must not cancel a later take for good (#796).</summary>
+    [Fact]
+    public void ALostKeyReleaseDoesNotLeaveTheModifiersIgnored()
+    {
+        var tracker = ChordBound(HotkeyEdgeTracker.SpaceVirtualKey, HotkeyModifiers.Control, DictationRecordingMode.Toggle);
+        tracker.Process(HotkeyEdgeTracker.SpaceVirtualKey, isKeyDown: true, HotkeyModifiers.Control);
+        tracker.Process(LeftControl, isKeyDown: false, HotkeyModifiers.None);
+        tracker.SetRecordingActive(true);
+
+        var later = tracker.Process(EscapeKey, isKeyDown: true, HotkeyModifiers.Control);
+
+        Assert.Null(later.Signal);
+        Assert.False(later.Consume);
+    }
+
+    /// <summary>The second record shortcut, held to stop the first one's take, supplies its Alt too (#796).</summary>
+    [Fact]
+    public void AnotherRecordShortcutBeingHeldSuppliesItsModifiersToo()
+    {
+        var tracker = new HotkeyEdgeTracker(
+            new HotkeyBinding(F8, HotkeyModifiers.None),
+            new HotkeyBinding(0x1B, HotkeyModifiers.None),
+            new HotkeyBinding('W', HotkeyModifiers.Control | HotkeyModifiers.Alt),
+            DictationRecordingMode.Toggle,
+            recordUnpolished: new HotkeyBinding(HotkeyEdgeTracker.SpaceVirtualKey, HotkeyModifiers.Alt));
+        tracker.Process(F8, isKeyDown: true, HotkeyModifiers.None);
+        tracker.SetRecordingActive(true);
+        tracker.Process(F8, isKeyDown: false, HotkeyModifiers.None);
+        var stop = tracker.Process(HotkeyEdgeTracker.SpaceVirtualKey, isKeyDown: true, HotkeyModifiers.Alt);
+        Assert.Equal(PushToTalkSignal.Released, stop.Signal);
+        tracker.SetRecordingActive(false);
+        tracker.SetCancelArmed(true);
+
+        var escape = tracker.Process(EscapeKey, isKeyDown: true, HotkeyModifiers.Alt);
+
+        Assert.Equal(PushToTalkSignal.Cancelled, escape.Signal);
+    }
+
+    /// <summary>Ctrl+Win still down after Space locked hands-free, or in toggle mode, is still the person holding it.</summary>
+    [Theory]
+    [InlineData(DictationRecordingMode.PushToTalk, true)]
+    [InlineData(DictationRecordingMode.Toggle, false)]
+    public void EscapeCancelsWhileAModifierSetIsStillHeldInAHandsFreeTake(DictationRecordingMode mode, bool lockWithSpace)
+    {
+        const HotkeyModifiers Held = HotkeyModifiers.Control | HotkeyModifiers.Windows;
+        var tracker = ModifierSetBound(mode);
+        PressControlAndWindows(tracker);
+        if (lockWithSpace)
+        {
+            tracker.SetRecordingActive(true);
+            tracker.Process(HotkeyEdgeTracker.SpaceVirtualKey, isKeyDown: true, Held);
+            tracker.Process(HotkeyEdgeTracker.SpaceVirtualKey, isKeyDown: false, Held);
+        }
+        else
+        {
+            HoldPastThreshold();
+            tracker.Tick();
+            tracker.SetRecordingActive(true);
+        }
+
+        Assert.Equal(PushToTalkSignal.Cancelled, tracker.Process(EscapeKey, isKeyDown: true, Held).Signal);
+    }
+
     /// <summary>Taps the bound modifier twice, which locks hands-free after immediate initial start.</summary>
     private static void DoubleTap(HotkeyEdgeTracker tracker)
     {

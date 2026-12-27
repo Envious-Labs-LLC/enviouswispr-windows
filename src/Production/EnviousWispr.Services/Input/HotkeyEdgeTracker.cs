@@ -157,12 +157,14 @@ internal sealed class HotkeyEdgeTracker
     };
 
     /// <summary>
-    /// Whether the keys held right now are the ones a binding asks for, ignoring the record key.
+    /// Whether the keys held right now are the ones a binding asks for, ignoring the record shortcut.
     /// </summary>
     /// <remarks>
     /// THE RECORD KEY'S OWN MODIFIER IS NOT PART OF THE QUESTION WHILE IT IS RECORDING. Escape is
     /// bound with no modifiers, and holding right Control to talk makes Windows report Control on
     /// every key that follows - so an exact match refuses the one key that must always work.
+    /// EVERY KIND OF RECORD SHORTCUT DOES THIS: Alt+Space makes Escape arrive as Alt+Escape, which
+    /// pasted the words and switched windows. Ref: #796.
     ///
     /// ONLY WHILE THE KEY IS PHYSICALLY HELD, which is not the same as "while a recording is
     /// running". A hands-free recording runs with the key long since released, so masking for the
@@ -175,9 +177,9 @@ internal sealed class HotkeyEdgeTracker
     /// </remarks>
     private bool ModifiersMatch(HotkeyModifiers active, HotkeyModifiers required)
     {
-        var suppliedNow = _activeRecordTrack is { UsesGesture: true, Gesture.IsHolding: true } track
-            ? track.SuppliedModifiers
-            : HotkeyModifiers.None;
+        var suppliedNow = _recordTracks.Aggregate(
+            HotkeyModifiers.None,
+            (supplied, track) => track.IsPhysicallyHeld ? supplied | track.SuppliedModifiers : supplied);
         var ignored = suppliedNow & ~required;
         return (active & ~ignored) == required;
     }
@@ -361,6 +363,11 @@ internal sealed class HotkeyEdgeTracker
 
         lock (_sync)
         {
+            if (!isKeyDown)
+            {
+                LiftReleasedModifiers(virtualKey, gestureModifiers ?? activeModifiers);
+            }
+
             if (virtualKey == SpaceVirtualKey && _suppressedSpaceKey)
             {
                 if (!isKeyDown)
@@ -521,6 +528,23 @@ internal sealed class HotkeyEdgeTracker
             }
 
             return new HotkeyEdgeDecision(Consume: false);
+        }
+    }
+
+    /// <summary>A shortcut with a modifier let go is no longer held, even if its key's own release never arrives.</summary>
+    /// <remarks>
+    /// The hook takes the key of a chord, so Windows' key state cannot say whether it is still down. A lock screen
+    /// that eats its release leaves the modifiers, and their releases are found by the reconcile. Ref: #796.
+    /// </remarks>
+    private void LiftReleasedModifiers(uint virtualKey, HotkeyModifiers stillHeld)
+    {
+        var released = ModifierSuppliedBy(virtualKey) & ~stillHeld;
+        foreach (var track in _recordTracks)
+        {
+            if ((track.SuppliedModifiers & released) != HotkeyModifiers.None)
+            {
+                track.ModifiersLifted = true;
+            }
         }
     }
 
@@ -1593,7 +1617,7 @@ internal sealed class HotkeyEdgeTracker
             var isModifierSet = binding.VirtualKey == ModifierSetSentinel && binding.Modifiers != HotkeyModifiers.None;
             var isSingleModifier = IsModifierKey(binding.VirtualKey) && binding.Modifiers == HotkeyModifiers.None;
             ModifierSet = isModifierSet ? binding.Modifiers : HotkeyModifiers.None;
-            SuppliedModifiers = isModifierSet ? binding.Modifiers : ModifierSuppliedBy(binding.VirtualKey);
+            SuppliedModifiers = binding.Modifiers | ModifierSuppliedBy(binding.VirtualKey);
             Gesture = isModifierSet || isSingleModifier
                 ? new HotkeyGesturePolicy(
                     isModifierSet ? ModifierSetSentinel : binding.VirtualKey,
@@ -1617,7 +1641,22 @@ internal sealed class HotkeyEdgeTracker
         public bool RequiresAltMenuMask =>
             (SuppliedModifiers & (HotkeyModifiers.Alt | HotkeyModifiers.Windows)) != HotkeyModifiers.None;
 
-        public bool KeyHeld { get; set; }
+        public bool KeyHeld
+        {
+            get => _keyHeld;
+            set
+            {
+                _keyHeld = value;
+                ModifiersLifted = false;
+            }
+        }
+
+        private bool _keyHeld;
+
+        public bool ModifiersLifted { get; set; }
+
+        /// <summary>Whether the person has this shortcut down right now, whichever kind it is.</summary>
+        public bool IsPhysicallyHeld => Gesture?.IsBoundKeyDown ?? (KeyHeld && !ModifiersLifted);
 
         public bool ModifierSetEngaged { get; set; }
 
