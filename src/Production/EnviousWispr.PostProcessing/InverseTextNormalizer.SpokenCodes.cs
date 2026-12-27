@@ -87,7 +87,7 @@ public static partial class InverseTextNormalizer
     {
         var word = $"(?:{NumberWordNoAndAlternation})";
         var pattern =
-            $@"\b(?<host>localhost)[^\S\r\n]+colon[^\S\r\n]+(?<port>{word}(?:[^\S\r\n]+{word}|(?<=hundred|thousand)[^\S\r\n]+and(?=[^\S\r\n]+{word}))*|{DigitNumber}(?!,+\d))(?!\w)";
+            $@"\b(?<host>localhost)[^\S\r\n]+colon[^\S\r\n]+(?<port>{word}(?:[^\S\r\n]+{word}|(?<=hundred|thousand)[^\S\r\n]+and[^\S\r\n]+{word})*|{DigitNumber}(?!,+\d))(?!\w)";
 
         return Replace(input, pattern, match =>
         {

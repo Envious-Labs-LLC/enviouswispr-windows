@@ -121,3 +121,4 @@
 {"route": "en", "said": "Open https colon slash slash docs dot example.com", "written": "Open https colon slash slash docs dot example.com"}
 {"route": "en", "said": "Approximately three point twenty one seconds elapsed.", "written": "Approximately three point 21 seconds elapsed."}
 {"route": "en", "said": "Open https://example.com/events?dates=2026-1-1,2026-2-2", "written": "Open https://example.com/events?dates=2026-1-1,2026-2-2"}
+{"route": "en", "said": "Open localhost colon three thousand and ones like it", "written": "Open localhost:3000 and ones like it"}
