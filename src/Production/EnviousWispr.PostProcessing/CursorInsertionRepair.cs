@@ -106,6 +106,8 @@ public static class CursorInsertionRepair
         // A new list item keeps the capital it was said with.
         var opensListItem = !context.IsScreenDerived && !context.IsUrlBarField &&
             EndsWithListDash(context.Left, context.LeftReachedDocumentStart);
+        // A take that opens with a break starts its own line, whatever stands left of the cursor. Ref: #770.
+        opensListItem |= EdgeLineBreaks.Leading(candidate).Length > 0;
         var (casedCandidate, lowercasedFirst, caseDecision) = opensListItem
             ? (candidate, false, CaseRepairDecision.KeptLineStart)
             : ApplyLeadingCase(
@@ -352,7 +354,7 @@ public static class CursorInsertionRepair
 
     /// <summary>The fallback payload: the words as said, with one trailing space in space-separated languages so a paste can continue a sentence. Not raw text, and never context-adjusted.</summary>
     private static string FallbackPayload(string text, bool usesWordSpacing) =>
-        !usesWordSpacing || text.EndsWith(' ') ? text : text + " ";
+        !usesWordSpacing || text.EndsWith(' ') || EdgeLineBreaks.Trailing(text).Length > 0 ? text : text + " ";
 
     private static bool UsesWordSpacing(string? languageCode, string payload)
     {
@@ -658,7 +660,8 @@ public static class CursorInsertionRepair
 
     private static bool NeedsTrailingSpace(string candidate, string right)
     {
-        if (candidate.EndsWith(' '))
+        // Nothing is added after a break: the next words begin that line.
+        if (candidate.EndsWith(' ') || EdgeLineBreaks.Trailing(candidate).Length > 0)
         {
             return false;
         }

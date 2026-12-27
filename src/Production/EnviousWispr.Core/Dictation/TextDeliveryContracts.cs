@@ -274,7 +274,9 @@ public sealed record CaretContext(
     // The focus is on a list entry, a button or the like, with no text and no value: nothing to paste into (#713).
     bool TakesNoText = false,
     // There is a text field, but its read ran out of time, so only the window and field can be compared (#713).
-    bool TextUnread = false);
+    bool TextUnread = false,
+    // The ends of a take where a line break may be written into this box. Unread means neither (#770).
+    TextEdges KeptEdgeBreaks = TextEdges.None);
 
 public sealed record TargetContextResult(
     TargetContextStatus Status,
@@ -336,7 +338,9 @@ public sealed record DeliveryResult(
     bool ClipboardCleanupPending = false,
     string? RemoteDesktopAppName = null,
     PasteKeyDiagnostic? PasteKeys = null,
-    bool PasteStopped = false);
+    bool PasteStopped = false,
+    // The take was only line breaks and this target takes none, so nothing was done (#770).
+    bool NothingToWrite = false);
 
 public interface ITextTargetAdapter
 {

@@ -1,0 +1,73 @@
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Input;
+using EnviousWispr.PostProcessing;
+using EnviousWispr.Services.Input;
+
+namespace EnviousWispr.Architecture.Tests;
+
+/// <summary>"New line" said at the start or end of a take (#770): written, and only where a box takes it.</summary>
+public sealed class EdgeLineBreakTests
+{
+    [Theory]
+    [InlineData("thanks new line", "thanks\n")]
+    [InlineData("thanks new line.", "thanks\n")]
+    [InlineData("new line thanks", "\nthanks")]
+    [InlineData("New paragraph. The next step is review.", "\n\nThe next step is review.")]
+    [InlineData("New line, thanks.", "\nthanks.")]
+    [InlineData("New line.", "\n")]
+    public void ABreakSaidAtAnEndOfATakeIsWrittenWithNoStrayMark(string said, string written) =>
+        Assert.Equal(written, InverseTextNormalizer.Normalize(said, spokenPunctuation: true));
+
+    [Theory]
+    [InlineData("\nthanks for that\n\n", "Thanks for that.", "\nThanks for that.\n\n")]
+    [InlineData("thanks for that\n", "Thanks for that.\n", "Thanks for that.\n")]
+    public void APolishedAnswerKeepsTheTakesEdgeBreaks(string sent, string answer, string expected) =>
+        Assert.Equal(expected, PolishOutputGuard.Review(sent, answer, inferQuestionFromOpening: true).Text);
+
+    [Theory]
+    [InlineData("\nThanks", "\nThanks ")]
+    [InlineData("thanks\n", " thanks\n")]
+    public void NoSpaceFollowsABreakAndATakeThatOpensWithOneKeepsItsCapital(string take, string inserted)
+    {
+        var target = new TargetWindowId(1, 2, FocusedElementId: "box");
+        var context = new CaretContext(target, "box", TextTargetKind.StandardEdit, "hello", "", "", true, true);
+
+        var repair = CursorInsertionRepair.Apply(new ProcessedText(new DictationSessionId(Guid.NewGuid()), take), context, "en");
+
+        Assert.Equal(inserted, repair.Insertion.Text);
+    }
+
+    [Theory]
+    // Where a break would run a line, move a cell, not show, or lose the take: neither end.
+    [InlineData(TextTargetKind.Terminal, "WindowsTerminal", "TermControl", "", "XAML", null, TextEdges.None)]
+    [InlineData(TextTargetKind.Unknown, "code", "xterm-helper-textarea", "Terminal 1", "Chrome", null, TextEdges.None)]
+    [InlineData(TextTargetKind.Browser, "msedge", "", "Terminal input", "Chrome", null, TextEdges.None)]
+    [InlineData(TextTargetKind.Unknown, "idea64", "", "", "Win32", null, TextEdges.None)]
+    [InlineData(TextTargetKind.Office, "EXCEL.EXE", "", "", "Win32", null, TextEdges.None)]
+    [InlineData(TextTargetKind.StandardEdit, "app", "Edit", "", "Win32", true, TextEdges.None)]
+    [InlineData(TextTargetKind.Office, "outlook", "RichEdit20WPT", "Subject", "Win32", false, TextEdges.None)]
+    [InlineData(TextTargetKind.Unknown, "app", "RICHEDIT50W", "", "Win32", null, TextEdges.None)]
+    // A box that does not say whether it takes lines: only the break at the start can lose the take.
+    [InlineData(TextTargetKind.StandardEdit, "app", "TextBox", "", "WPF", null, TextEdges.End)]
+    [InlineData(TextTargetKind.StandardEdit, "app", "TextBox", "", "XAML", null, TextEdges.End)]
+    // Several lines: a rich box, Notepad's, a web box, a chat, Word.
+    [InlineData(TextTargetKind.Unknown, "app", "RICHEDIT50W", "", "Win32", true, TextEdges.Both)]
+    [InlineData(TextTargetKind.Unknown, "notepad", "RichEditD2DPT", "", "Win32", true, TextEdges.Both)]
+    [InlineData(TextTargetKind.Browser, "chrome", "", "", "Chrome", null, TextEdges.Both)]
+    [InlineData(TextTargetKind.Chat, "slack", "ql-editor", "", "Chrome", null, TextEdges.Both)]
+    [InlineData(TextTargetKind.Office, "winword", "_WwG", "", "Win32", null, TextEdges.Both)]
+    internal void ABoxGetsTheEdgeBreaksItCanTake(
+        TextTargetKind kind,
+        string process,
+        string boxClass,
+        string boxName,
+        string framework,
+        bool? multiline,
+        TextEdges kept)
+    {
+        var focus = new WindowsTextTargetAdapter.FocusedElementFacts(
+            1, "box", true, false, true, true, IsControlEdit: true, boxClass, Name: boxName, FrameworkId: framework);
+
+        Assert.Equal(kept, WindowsTextDeliveryPolicy.KeptEdgeBreaks(kind, process, focus, multiline));
+    }
+}

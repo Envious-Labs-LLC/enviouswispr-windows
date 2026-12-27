@@ -49,11 +49,11 @@ public sealed class SpokenVersionRowTests
     [InlineData("shopping new line hyphen milk", "shopping\n-milk")]
     [InlineData("shopping new line em dash milk new line em dash bread", "shopping\n\u2014milk\n\u2014bread")]
     [InlineData("alpha new line slash beta", "alpha\n/beta")]
-    // A break at either end of an English take is not typed, here as on the Mac. Smart insertion reads the first
-    // and last characters, so they must not change by accident.
-    [InlineData("thanks new line", "thanks")]
-    [InlineData("new line thanks", "thanks")]
-    [InlineData("thanks period new paragraph", "thanks.")]
+    // A break at either end of an English take is written, unlike on the Mac (#770). Delivery decides which boxes
+    // get it.
+    [InlineData("thanks new line", "thanks\n")]
+    [InlineData("new line thanks", "\nthanks")]
+    [InlineData("thanks period new paragraph", "thanks.\n\n")]
     public void ASpokenBreakKeepsItsListMarkAndTheEndsOfTheTake(string said, string written) =>
         Assert.Equal(written, Typed(said, punctuation: true));
 

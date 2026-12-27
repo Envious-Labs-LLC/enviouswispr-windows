@@ -640,7 +640,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
             // admitted (it is issued and settles inside the command the shutdown waits for).
             if (!recoveryOnly &&
                 DeliveryOpen() &&
-                !string.IsNullOrWhiteSpace(processed.Output.Text) &&
+                !EdgeLineBreaks.IsNothing(processed.Output.Text) &&
                 _effects.Delivery is { } delivery &&
                 _controller.CurrentSession is { } pendingSession)
             {
@@ -680,6 +680,18 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     deliveryTimer.Stop();
                     _phaseJournal?.Record(UatRuntimePhase.DeliveryReturned, sessionId.Value);
                     _effects.RecordDelivery(result, deliveryTimer.ElapsedMilliseconds);
+                    if (result.NothingToWrite)
+                    {
+                        // Only line breaks, and this target takes none: the take ends as one with no words (#770).
+                        await _persistence.DiscardAudioSpoolAsync(sessionId).ConfigureAwait(false);
+                        _salvageBuffer?.Clear(sessionId);
+                        await CompleteAndResetAsync(sessionId, DictationTakeOutcome.NoSpeech).ConfigureAwait(false);
+                        return new FinalizationReport(
+                            FinalizationOutcome.Held,
+                            transcript,
+                            finalized,
+                            TranscriptionMilliseconds: timer.ElapsedMilliseconds);
+                    }
                     if (result.Delivered || result.ClipboardFallback)
                     {
                         await _persistence.ClearRecoveryTextAsync().ConfigureAwait(false);
@@ -715,8 +727,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                         result.ArrivalStatus != PasteArrivalStatus.Unreadable &&
                         !string.IsNullOrWhiteSpace(processed.Output.Text))
                     {
+                        // Watched without its edge breaks: a box need not show them as they were sent (#770).
                         _effects.NotifyPasteCompleted(new PasteCompletedEvent(
-                            result.DeliveredText ?? processed.Output.Text,
+                            EdgeLineBreaks.Keep(result.DeliveredText ?? processed.Output.Text, TextEdges.None),
                             pendingSession.Target,
                             language,
                             _clock.GetUtcNow()));

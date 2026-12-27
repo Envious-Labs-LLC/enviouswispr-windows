@@ -28,6 +28,9 @@ internal static class WindowsWindowIdentity
         cache.Add(AutomationElement.IsKeyboardFocusableProperty);
         cache.Add(AutomationElement.ControlTypeProperty);
         cache.Add(AutomationElement.ClassNameProperty);
+        cache.Add(AutomationElement.NameProperty);
+        cache.Add(AutomationElement.FrameworkIdProperty);
+        cache.Add(AutomationElement.NativeWindowHandleProperty);
         return cache;
     }
 
