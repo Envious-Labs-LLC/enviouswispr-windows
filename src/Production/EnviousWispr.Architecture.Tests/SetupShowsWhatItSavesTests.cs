@@ -178,6 +178,16 @@ public sealed class SetupShowsWhatItSavesTests
         Assert.Equal(present, body.Contains(text, StringComparison.Ordinal));
     }
 
+    // Stopping Setup's timers also takes the closing film down, so a refused finish has to leave before it. Ref: #783.
+    [Fact]
+    public void ARefusedFinishLeavesTheLastScreenAsItWas()
+    {
+        var body = Body("MainWindow.Onboarding.cs", "private async Task FinishOnboardingAsync");
+        var refused = body.IndexOf("if (!saved)", StringComparison.Ordinal);
+
+        Assert.True(refused >= 0 && body.IndexOf("StopOnboardingTimers()", StringComparison.Ordinal) > refused);
+    }
+
     private static AppSettings Saved(PolishPreferences polish) => AppSettings.Default with
     {
         HasCompletedOnboarding = true,

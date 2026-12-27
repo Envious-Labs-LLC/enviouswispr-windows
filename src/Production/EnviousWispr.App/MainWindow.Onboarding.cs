@@ -981,11 +981,6 @@ public sealed partial class MainWindow
         FinishOnboardingButton.IsEnabled = false;
         try
         {
-            StopOnboardingTimers();
-            CancelOnboardingKeyCapture();
-            OnboardingKeyRehearsalActiveChanged?.Invoke(false);
-            OnboardingPracticeLanguageOverrideChanged?.Invoke(null);
-
             var choices = _onboarding.Choices;
             var openAiKeyStored = _session.Provider.KeyStatus(PolishProvider.OpenAI) == ApiKeyReadStatus.Found;
             var saved = await TrySaveAsync(
@@ -1002,6 +997,12 @@ public sealed partial class MainWindow
             {
                 return;
             }
+
+            // Only after the save: this takes the closing film down, and a refused save leaves the screen as it was.
+            StopOnboardingTimers();
+            CancelOnboardingKeyCapture();
+            OnboardingKeyRehearsalActiveChanged?.Invoke(false);
+            OnboardingPracticeLanguageOverrideChanged?.Invoke(null);
 
             if (_onboarding.Step == OnboardingStep.Closing)
             {
