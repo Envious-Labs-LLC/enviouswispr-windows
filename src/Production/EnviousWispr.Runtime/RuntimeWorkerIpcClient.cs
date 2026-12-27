@@ -72,12 +72,12 @@ public sealed partial class RuntimeWorkerSupervisor
             var overallMaxTimeout = allowProgressExtension
                 ? TimeSpan.FromTicks(Math.Max(timeout.Ticks, _maxProgressStartupTimeout.Ticks))
                 : timeout;
-            var deadline = DateTimeOffset.UtcNow + overallMaxTimeout;
+            var deadline = _clock.GetUtcNow() + overallMaxTimeout;
             var sawProgress = false;
 
             while (true)
             {
-                var remaining = deadline - DateTimeOffset.UtcNow;
+                var remaining = deadline - _clock.GetUtcNow();
                 if (remaining <= TimeSpan.Zero)
                 {
                     return null;
@@ -95,7 +95,7 @@ public sealed partial class RuntimeWorkerSupervisor
 
                 var line = await process.StandardOutput.ReadLineAsync(cancellationToken)
                     .AsTask()
-                    .WaitAsync(waitBudget, cancellationToken)
+                    .WaitAsync(waitBudget, _clock, cancellationToken)
                     .ConfigureAwait(false);
                 if (line is null)
                 {

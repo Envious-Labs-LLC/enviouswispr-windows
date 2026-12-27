@@ -433,7 +433,7 @@ public sealed class TrayIconTests
     public void WindowsTrayIconUpdatesMenuStateMicrophonesAndAppearanceCleanly()
     {
         var previousContext = SynchronizationContext.Current;
-        using var formsContext = new WindowsFormsSynchronizationContext();
+        var formsContext = new PostedWork();
         SynchronizationContext.SetSynchronizationContext(formsContext);
         try
         {
@@ -616,5 +616,25 @@ public sealed class TrayIconTests
         }
 
         return result;
+    }
+}
+
+/// <summary>The context a tray under test is made on: what the tray posts waits until the test runs it.</summary>
+/// <remarks>
+/// NOT A WINDOWS FORMS CONTEXT. Disposing one of those leaves its thread's shared helper window dead, and the next
+/// tray test on that pool thread failed on its first post (#768).
+/// </remarks>
+internal sealed class PostedWork : SynchronizationContext
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(SendOrPostCallback Work, object? State)> _posted = new();
+
+    public override void Post(SendOrPostCallback d, object? state) => _posted.Enqueue((d, state));
+
+    public void Run()
+    {
+        while (_posted.TryDequeue(out var next))
+        {
+            next.Work(next.State);
+        }
     }
 }

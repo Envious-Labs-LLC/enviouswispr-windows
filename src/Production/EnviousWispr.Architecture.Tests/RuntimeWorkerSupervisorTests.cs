@@ -14,9 +14,11 @@ public sealed class RuntimeWorkerSupervisorTests
     public async Task WorkerHandshakeCrashRecoveryAndTeardownAreIsolated()
     {
         var workerPath = WorkerPath();
-        var supervisor = new RuntimeWorkerSupervisor(workerPath, maximumRestarts: 1);
+        // The 2 s a start or a reply is given are on a clock nothing moves: what is tested is the handshake, the recovery
+        // and the teardown, not how soon this machine can start a process. The limit itself is the next test's.
+        var supervisor = new RuntimeWorkerSupervisor(workerPath, maximumRestarts: 1, clock: new Deterministic.ManualClock());
 
-        var started = await supervisor.StartAsync(TimeSpan.FromSeconds(2));
+        var started = await supervisor.StartAsync(TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(30));
         var firstProcessId = supervisor.WorkerProcessId;
         var health = await supervisor.CheckHealthAsync(TimeSpan.FromSeconds(2));
         Assert.NotNull(firstProcessId);

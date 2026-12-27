@@ -163,7 +163,7 @@ public sealed class MeetingAutoRecordingTests
     public void TheTraySaysWhileAMeetingIsRecorded()
     {
         var previous = SynchronizationContext.Current;
-        using var context = new WindowsFormsSynchronizationContext();
+        var context = new PostedWork();
         SynchronizationContext.SetSynchronizationContext(context);
         try
         {
@@ -174,7 +174,7 @@ public sealed class MeetingAutoRecordingTests
             var resting = notify.Icon;
 
             tray.SetMeetingRecordingState(true, TimeSpan.FromSeconds(3));
-            Application.DoEvents();
+            context.Run();
             Assert.Equal("EnviousWispr: recording a meeting", notify.Text);
             Assert.NotSame(resting, notify.Icon);
 
@@ -187,7 +187,7 @@ public sealed class MeetingAutoRecordingTests
             Assert.Equal("EnviousWispr: recording a meeting", notify.Text);
 
             tray.SetMeetingRecordingState(false, TimeSpan.Zero);
-            Application.DoEvents();
+            context.Run();
             Assert.Same(resting, notify.Icon);
         }
         finally

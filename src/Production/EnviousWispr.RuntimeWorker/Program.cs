@@ -26,6 +26,10 @@ var shutdownDelayMilliseconds = ReadIntegerArgument(args, "--shutdown-delay-ms",
 // Test-only: emit startup or decode progress heartbeats spaced by this delay without loading a model.
 var testStartupProgressMilliseconds = ReadIntegerArgument(args, "--test-startup-progress-ms", defaultValue: 0);
 var testDecodeProgressMilliseconds = ReadIntegerArgument(args, "--test-decode-progress-ms", defaultValue: 0);
+// Test-only: each progress line and reply to "health" and "transcribe" waits for <path>.1, then <path>.2, and so on,
+// so a test says when each step happens.
+var testStepGate = ReadStringArgument(args, "--test-step-gate");
+var testSteps = 0;
 if (parentProcessId <= 0 ||
     healthDelayMilliseconds < 0 ||
     transcribeDelayMilliseconds < 0 ||
@@ -108,6 +112,7 @@ try
                     string[] stages = ["ModelInitStarted", "WeightsMapped", "ExecutionProviderReady"];
                     foreach (var stage in stages)
                     {
+                        await TestStepAsync();
                         await WriteProgressAsync(writeGate, protocolVersion, request.RequestId, stage, progress: null);
                         await Task.Delay(testStartupProgressMilliseconds);
                     }
@@ -140,6 +145,7 @@ try
                             Path.Combine(AppContext.BaseDirectory, SpeechPresenceCheck.RelativeModelPath));
                 }
 
+                await TestStepAsync();
                 await WriteResponseAsync(
                     writeGate,
                     new RuntimeWorkerResponse(
@@ -153,8 +159,10 @@ try
             {
                 if (testTranscribeStub && testDecodeProgressMilliseconds > 0)
                 {
+                    await TestStepAsync();
                     await WriteProgressAsync(writeGate, protocolVersion, request.RequestId, "DecodeStarted", 0.0);
                     await Task.Delay(testDecodeProgressMilliseconds);
+                    await TestStepAsync();
                     await WriteProgressAsync(writeGate, protocolVersion, request.RequestId, "DecodeStep", 0.5);
                     await Task.Delay(testDecodeProgressMilliseconds);
                 }
@@ -189,6 +197,7 @@ try
                         SpeechPresenceCheck.AppliesTo(engineName),
                         phaseJournal,
                         (stage, progress) => EmitProgressSync(writeGate, protocolVersion, request.RequestId, stage, progress));
+                await TestStepAsync();
                 try
                 {
                     await WriteResponseAsync(writeGate, response);
@@ -246,6 +255,20 @@ finally
 }
 
 return 0;
+
+async Task TestStepAsync()
+{
+    if (testStepGate is null)
+    {
+        return;
+    }
+
+    var released = $"{testStepGate}.{++testSteps}";
+    while (!File.Exists(released))
+    {
+        await Task.Delay(10);
+    }
+}
 
 static TranscriptionEngineCreation? CreateTranscriptionEngine(
     string[] arguments,

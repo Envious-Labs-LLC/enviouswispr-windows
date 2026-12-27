@@ -269,6 +269,7 @@ public sealed class ProxySignInTests : IDisposable
         return stream;
     });
 
+    /// <summary>A person whose proxy is slow to answer once still gets the model: the download is tried again.</summary>
     [Fact]
     public async Task AConnectLimitThatRunsOutIsATryThatIsRepeated()
     {
@@ -290,8 +291,9 @@ public sealed class ProxySignInTests : IDisposable
                     await Task.Delay(Timeout.Infinite, cancellationToken);
                 }
 
+                // Made at once, so the limit, which only the first try is meant to reach, cannot cut this one.
                 var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
-                await socket.ConnectAsync(context.DnsEndPoint, cancellationToken);
+                socket.Connect(context.DnsEndPoint);
                 return new NetworkStream(socket, ownsSocket: true);
             },
         };

@@ -141,9 +141,17 @@ public sealed class DownloadPatienceTests : IDisposable
     [Fact]
     public async Task AConnectionThatGoesSilentIsDroppedAndAskedForAnew()
     {
+        // A person whose connection stops sending would otherwise watch a download that never moves again.
+        // THE SILENCE IS ON A CLOCK ONLY THE SILENT STREAM MOVES. On the computer's own clock a slow machine let the
+        // limit pass before the first bytes came, and then nothing had been lost. The hour is never waited for.
+        var limit = TimeSpan.FromHours(1);
+        var silence = new Deterministic.ManualClock();
         var downloader = Downloader(
-            from => _asked == 1 ? Answer(from, new StreamContent(new SilentStream(_bytes[..8]))) : Rest(from),
-            silence: TimeSpan.FromMilliseconds(200));
+            from => _asked == 1
+                ? Answer(from, new StreamContent(new SilentStream(_bytes[..8], () => silence.Advance(limit))))
+                : Rest(from),
+            limit,
+            silence);
 
         var result = await Download(downloader).WaitAsync(TimeSpan.FromSeconds(10));
 
@@ -190,7 +198,10 @@ public sealed class DownloadPatienceTests : IDisposable
     }
 
     /// <summary>A downloader whose source is told the byte each request asks to start from.</summary>
-    private ArtifactDownloader Downloader(Func<long, HttpResponseMessage> route, TimeSpan? silence = null)
+    private ArtifactDownloader Downloader(
+        Func<long, HttpResponseMessage> route,
+        TimeSpan? silence = null,
+        TimeProvider? silenceClock = null)
     {
         var handler = new Source(request =>
         {
@@ -200,7 +211,8 @@ public sealed class DownloadPatienceTests : IDisposable
         var observer = new Events(_events);
         var options = new ModelDeliveryOptions(RetryDelay: _ => Pause, Time: _clock);
         return new ArtifactDownloader(
-            new ArtifactDownloadTransport(new HttpClient(handler, disposeHandler: false), silence ?? options.SilenceLimit, observer),
+            new ArtifactDownloadTransport(
+                new HttpClient(handler, disposeHandler: false), silence ?? options.SilenceLimit, observer, silenceClock),
             options,
             observer);
     }
@@ -241,7 +253,7 @@ public sealed class DownloadPatienceTests : IDisposable
     }
 
     /// <summary>Delivers its bytes and then says nothing until it is given up on.</summary>
-    private sealed class SilentStream(byte[] bytes) : MemoryStream(bytes)
+    private sealed class SilentStream(byte[] bytes, Action goSilent) : MemoryStream(bytes)
     {
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
@@ -250,6 +262,7 @@ public sealed class DownloadPatienceTests : IDisposable
                 return await base.ReadAsync(buffer, cancellationToken);
             }
 
+            goSilent();
             await Task.Delay(Timeout.Infinite, cancellationToken);
             return 0;
         }

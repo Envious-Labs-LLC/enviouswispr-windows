@@ -99,6 +99,7 @@ public sealed class HeldModifierKeysTests
     }
 
     /// <summary>Two Ctrl+Win taps, each with the shell's echo, start hands-free.</summary>
+    /// <remarks>NO PAUSE BETWEEN THE TAPS: they must land within 300 ms, and a 110 ms sleep left a slow machine little of it.</remarks>
     [Fact]
     public void TwoTapsWithTheShellsEchoStartHandsFree()
     {
@@ -159,7 +160,6 @@ public sealed class HeldModifierKeysTests
         Feed(tracker, held, LeftControl, down: true, stateDown: [LeftControl, LeftWindows]); // the shell's
         Feed(tracker, held, LeftWindows, down: false, stateDown: [LeftControl, LeftWindows]); // the shell's
         Feed(tracker, held, LeftControl, down: false, stateDown: [LeftControl]);
-        Thread.Sleep(110);
     }
 
     private static (HotkeyEdgeTracker Tracker, HeldModifierKeys Held) CtrlWinBound() =>
