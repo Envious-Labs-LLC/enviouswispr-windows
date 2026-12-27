@@ -143,7 +143,9 @@ public sealed class LastDictationReuseTests
 
         await reuse.PasteAsync(Editor, LastDictationSource.Menu);
 
-        Assert.False(Assert.Single(delivery.Requests).Options.CopyInsteadOfPaste);
+        var request = Assert.Single(delivery.Requests);
+        Assert.False(request.Options.CopyInsteadOfPaste);
+        Assert.True(request.Options.ExcludeFromClipboardHistory);
     }
 
     [Fact]
@@ -158,6 +160,8 @@ public sealed class LastDictationReuseTests
         var request = Assert.Single(delivery.Requests);
         Assert.True(request.Options.CopyInsteadOfPaste);
         Assert.Equal("copy me", request.Text.Text);
+        // Asked for by name, so clipboard history keeps it whatever the switch says (#715).
+        Assert.False(request.Options.ExcludeFromClipboardHistory);
     }
 
     /// <summary>A window that will not come back with a field focused is not pasted into.</summary>

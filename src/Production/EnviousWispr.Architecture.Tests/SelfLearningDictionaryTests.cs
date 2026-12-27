@@ -847,6 +847,7 @@ public sealed class SelfLearningDictionaryTests : IDisposable
 
         public Task<TextCommitResult> CopyOnlyAsync(
             ProcessedText text,
+            bool keepOutOfHistory,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new TextCommitResult(
                 TextDeliveryRoute.ClipboardOnly,

@@ -2164,7 +2164,7 @@ public sealed class WindowsTextDeliverySafetyTests
         Func<TextDeliveryRefusalReason> preflight,
         WindowsClipboardPaste.ClipboardTextWriter? writeText = null) : ITextTargetAdapter
     {
-        public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, bool keepOutOfHistory, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<TargetContextResult> CaptureContextAsync(TargetWindowId target, TextDeliveryOptions options, CancellationToken cancellationToken = default) =>
             Task.FromResult(new TargetContextResult(TargetContextStatus.Available, Context(target, "before", string.Empty, "after")));

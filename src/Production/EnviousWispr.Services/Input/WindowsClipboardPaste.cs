@@ -61,14 +61,18 @@ internal static partial class WindowsClipboardPaste
     /// writes TextDeliveryRefused, an error code is assigned, a warning notice appears, and the
     /// history entry reads "held safely". Reusing it for a deliberate copy would report a fault
     /// every single time somebody used the setting exactly as intended.
+    ///
+    /// COPY-ONLY MODE'S COPY IS STILL A DICTATION (#715): with "Keep dictations out of clipboard history" on,
+    /// it carries the marks a paste carries. A copy somebody asked for one entry at a time does not.
     /// </remarks>
     public static Task<TextCommitResult> CopyRequestedAsync(
         string text,
+        bool keepOutOfHistory,
         CancellationToken cancellationToken,
         ClipboardBoardOwnership? boardOwnership = null) =>
         CopyWithTakeoverAsync(
             ClipboardBoardOwnershipOrShared(boardOwnership),
-            () => TrySetClipboardText(text)
+            () => (keepOutOfHistory ? TrySetClipboardTextKeptOut(text) : TrySetClipboardText(text))
                 ? new TextCommitResult(
                     TextDeliveryRoute.ClipboardOnly,
                     Delivered: true,
@@ -985,6 +989,17 @@ internal static partial class WindowsClipboardPaste
         {
             return false;
         }
+    }
+
+    /// <summary>The text on the clipboard with the marks that keep it out of clipboard history and cloud clipboard.</summary>
+    private static bool TrySetClipboardTextKeptOut(string text)
+    {
+        using var window = TryCreateClipboardWindow();
+        return WriteClipboardText(
+            window?.Handle ?? IntPtr.Zero,
+            text,
+            TemporaryClipboardWriter(excludeFromClipboardHistory: true),
+            expected: 0).Written;
     }
 
     /// <summary>The production writer: the text on the clipboard, flushed so it outlives this thread; throws what the clipboard refuses.</summary>

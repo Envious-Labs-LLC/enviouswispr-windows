@@ -578,7 +578,7 @@ public sealed class ContextAwareTextDeliveryTests
         public Task<TextCommitResult> CommitAsync(TextCommitRequest request, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Commit should not run after cancellation.");
 
-        public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, CancellationToken cancellationToken = default) =>
+        public Task<TextCommitResult> CopyOnlyAsync(ProcessedText text, bool keepOutOfHistory, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("CopyOnly should not run after cancellation.");
     }
 
@@ -640,6 +640,7 @@ public sealed class ContextAwareTextDeliveryTests
 
         public Task<TextCommitResult> CopyOnlyAsync(
             ProcessedText text,
+            bool keepOutOfHistory,
             CancellationToken cancellationToken = default)
         {
             if (copyException is not null)

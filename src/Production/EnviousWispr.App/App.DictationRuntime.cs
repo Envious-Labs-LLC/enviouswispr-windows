@@ -1276,6 +1276,11 @@ public partial class App
         {
             ShowLastDictationStatus(DeliveryStatusReport.For(remoteSent));
         }
+        // COPIED INSTEAD OF PASTED SAYS WHY, in the live dictation's own sentence: often the choice was ours (#715).
+        else if (result is { Outcome: LastDictationOutcome.KeptOnClipboard, Delivery: { } copied })
+        {
+            ShowLastDictationStatus(DeliveryStatusReport.For(copied));
+        }
         else if (LastDictationStatus(result.Outcome) is { } shown)
         {
             ShowLastDictationStatus(shown);
@@ -1368,7 +1373,8 @@ public partial class App
             action,
             result.Outcome,
             refusal: null,
-            clipboardNotRestored: result.Delivery is { ClipboardUncertain: true });
+            clipboardNotRestored: result.Delivery is { ClipboardUncertain: true },
+            copiedBecause: result.Delivery is { ClipboardFallback: true } copied ? DeliveryStatusReport.For(copied).Text : null);
     }
 
     /// <summary>The paste's sentence in the window, and whether Home's Undo still stands, read now.</summary>
@@ -1376,11 +1382,12 @@ public partial class App
         SavedDictationPasteAction action,
         SavedDictationPasteOutcome? outcome,
         SessionHoldAttempt? refusal,
-        bool clipboardNotRestored)
+        bool clipboardNotRestored,
+        string? copiedBecause = null)
     {
         var undoStanding = _sessionPersistence.UndoOffer is not null;
         PostToLiveWindow(window =>
-            window.ShowSavedDictationPasteResult(action, outcome, refusal, undoStanding, clipboardNotRestored));
+            window.ShowSavedDictationPasteResult(action, outcome, refusal, undoStanding, clipboardNotRestored, copiedBecause));
     }
 
     /// <summary>Says on the pill what has the session, after a press or a reuse it refused. Ref: #211.</summary>
@@ -1490,8 +1497,6 @@ public partial class App
     {
         LastDictationOutcome.Pasted => null,
         LastDictationOutcome.Copied => DictationStatus.Success("Your last dictation is on the clipboard"),
-        LastDictationOutcome.KeptOnClipboard =>
-            DictationStatus.Warning("That app refused the paste. Your last dictation is on the clipboard"),
         LastDictationOutcome.NothingToReuse => DictationStatus.Warning("There is no dictation to reuse yet"),
         LastDictationOutcome.DictationInProgress or LastDictationOutcome.Busy =>
             DictationStatus.Warning("EnviousWispr is busy with a dictation. Try again in a moment"),
