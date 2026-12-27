@@ -585,8 +585,62 @@ public sealed record MeetingPreferences(
     bool FollowCallMuteInMeetings = true,
     string? TranscriptEngineId = null,
     string? TranscriptLanguageCode = null,
-    bool RecordingNoticeAccepted = false)
+    bool RecordingNoticeAccepted = false,
+    // THE SUMMARY MODEL LAST NAMED FOR EACH SERVICE (#700), as polish keeps its own (#665). SummaryModelId
+    // holds only the current one, so changing service used to hand the next one a name that was not its own.
+    string? SummaryOpenAiModelId = null,
+    string? SummaryAnthropicModelId = null,
+    string? SummaryGeminiModelId = null,
+    string? SummaryOllamaModelId = null)
 {
+    /// <summary>The model named for this service before, or null when none was.</summary>
+    public string? RememberedSummaryModel(PolishProvider provider) => provider switch
+    {
+        PolishProvider.OpenAI => SummaryOpenAiModelId,
+        PolishProvider.Anthropic => SummaryAnthropicModelId,
+        PolishProvider.Gemini => SummaryGeminiModelId,
+        PolishProvider.Ollama => SummaryOllamaModelId,
+        _ => null,
+    };
+
+    /// <summary>Whether any service has a model noted: never, in settings saved before they were.</summary>
+    [JsonIgnore]
+    public bool HasRememberedSummaryModel =>
+        (SummaryOpenAiModelId ?? SummaryAnthropicModelId ?? SummaryGeminiModelId ?? SummaryOllamaModelId) is not null;
+
+    /// <summary>These preferences, noting a change of summary service or model, and the choice before it.</summary>
+    public MeetingPreferences Remembering(MeetingPreferences previous)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        if (SummaryProvider == previous.SummaryProvider && SummaryModelId == previous.SummaryModelId)
+        {
+            return this;
+        }
+
+        // Settings taken in from elsewhere may name none, so what this PC already noted is kept.
+        var kept = this with
+        {
+            SummaryOpenAiModelId = SummaryOpenAiModelId ?? previous.SummaryOpenAiModelId,
+            SummaryAnthropicModelId = SummaryAnthropicModelId ?? previous.SummaryAnthropicModelId,
+            SummaryGeminiModelId = SummaryGeminiModelId ?? previous.SummaryGeminiModelId,
+            SummaryOllamaModelId = SummaryOllamaModelId ?? previous.SummaryOllamaModelId,
+        };
+        var noted = previous.SummaryModelId is { } before
+            ? kept.Noting(previous.SummaryProvider, before)
+            : kept;
+        // Noted even when blank: an emptied box means the service's default from now on.
+        return noted.Noting(SummaryProvider, SummaryModelId);
+    }
+
+    private MeetingPreferences Noting(PolishProvider provider, string? modelId) => provider switch
+    {
+        PolishProvider.OpenAI => this with { SummaryOpenAiModelId = modelId },
+        PolishProvider.Anthropic => this with { SummaryAnthropicModelId = modelId },
+        PolishProvider.Gemini => this with { SummaryGeminiModelId = modelId },
+        PolishProvider.Ollama => this with { SummaryOllamaModelId = modelId },
+        _ => this,
+    };
+
     public static MeetingPreferences Default { get; } = new();
 }
 

@@ -1063,7 +1063,7 @@ public sealed partial class MainWindow
     /// that lands as the window is going away is refused on purpose, and telling somebody their
     /// settings storage broke as they quit is both alarming and untrue.
     /// </remarks>
-    private void ShowSettingsRefusal(SettingsSaveRefusal refusal)
+    internal void ShowSettingsRefusal(SettingsSaveRefusal refusal)
     {
         // A start that could not read the saved files says why the first time a change is refused (#647).
         if (ExplainedNotSaved(refusal))

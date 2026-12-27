@@ -313,7 +313,7 @@ public static class MeetingSummaryCopy
 
     public const string KeepCurrentLabel = "Keep current";
 
-    public static string FailureMessage(MeetingSummaryOutcome outcome)
+    public static string FailureMessage(MeetingSummaryOutcome outcome, PolishProvider provider = PolishProvider.None)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         return outcome.FailureReason switch
@@ -328,6 +328,10 @@ public static class MeetingSummaryCopy
                 "This meeting was too long for the selected model's context limit.",
             MeetingSummaryFailureReason.OutputTruncated =>
                 "The summary was cut off before finishing. Try again or choose a larger model.",
+            MeetingSummaryFailureReason.OllamaTooOld =>
+                "Summaries need Ollama 0.12.6 or later. Update Ollama if it is older, make sure it is running, then try again.",
+            MeetingSummaryFailureReason.TimedOut when provider == PolishProvider.Ollama =>
+                "Ollama took too long to write the summary. Try again, or choose a smaller model.",
             MeetingSummaryFailureReason.TimedOut =>
                 "The summary request timed out. Check your connection and try again.",
             MeetingSummaryFailureReason.CredentialMissing =>

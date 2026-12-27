@@ -489,7 +489,7 @@
                                         <TextBlock x:Name="MeetingSummaryModelLabel" Style="{StaticResource BrandRowLabelStyle}" Text="Model ID" />
                                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Leave blank for the provider default, or enter a specific model name." TextWrapping="Wrap" />
                                     </StackPanel>
-                                    <TextBox x:Name="MeetingSummaryModelBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="Default model" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryModelLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
+                                    <TextBox x:Name="MeetingSummaryModelBox" MaxLength="256" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="Default model" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryModelLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
                                 </controls:SettingRow>
                                 <controls:SettingRow x:Name="MeetingSummaryOllamaEndpointRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
                                     <Grid.ColumnDefinitions>
@@ -502,7 +502,7 @@
                                         <TextBlock x:Name="MeetingSummaryOllamaEndpointLabel" Style="{StaticResource BrandRowLabelStyle}" Text="Ollama endpoint" />
                                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Defaults to local http://127.0.0.1:11434 when blank." TextWrapping="Wrap" />
                                     </StackPanel>
-                                    <TextBox x:Name="MeetingSummaryOllamaEndpointBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="http://127.0.0.1:11434" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryOllamaEndpointLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
+                                    <TextBox x:Name="MeetingSummaryOllamaEndpointBox" MaxLength="2048" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="http://127.0.0.1:11434" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryOllamaEndpointLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
                                 </controls:SettingRow>
                             </StackPanel>
 
@@ -536,7 +536,7 @@
                                     </Grid.ColumnDefinitions>
                                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" AutomationProperties.AccessibilityView="Raw" />
                                     <TextBlock x:Name="MeetingSummaryUserNameLabel" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" Text="Your name" VerticalAlignment="Center" />
-                                    <TextBox x:Name="MeetingSummaryUserNameBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="Optional" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryUserNameLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
+                                    <TextBox x:Name="MeetingSummaryUserNameBox" MaxLength="128" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="Optional" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryUserNameLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
                                 </controls:SettingRow>
                                 <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                     <Grid.ColumnDefinitions>
@@ -546,7 +546,7 @@
                                     </Grid.ColumnDefinitions>
                                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE82D;" AutomationProperties.AccessibilityView="Raw" />
                                     <TextBlock x:Name="MeetingSummaryUserContextLabel" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" Text="Role or company" VerticalAlignment="Center" />
-                                    <TextBox x:Name="MeetingSummaryUserContextBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="Optional, e.g. Product Lead at Acme" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryUserContextLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
+                                    <TextBox x:Name="MeetingSummaryUserContextBox" MaxLength="256" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="Optional, e.g. Product Lead at Acme" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryUserContextLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
                                 </controls:SettingRow>
                             </StackPanel>
                         </StackPanel>

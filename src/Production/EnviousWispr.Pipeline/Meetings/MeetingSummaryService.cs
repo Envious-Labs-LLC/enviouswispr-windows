@@ -43,6 +43,8 @@ public sealed class MeetingSummaryService
         "## Decisions (bullets)\n" +
         "## Action items (bullets; name the owner when someone said they would do it)";
 
+    // Ollama answers one request at a time, so a second meeting waits here instead of using up its time limit there.
+    private static readonly SemaphoreSlim OllamaTurn = new(1, 1);
     private readonly IMeetingStore _store;
     private readonly Func<MeetingPreferences> _getPreferences;
     private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createProvider;
@@ -66,6 +68,24 @@ public sealed class MeetingSummaryService
     public async Task<MeetingSummaryOutcome> GenerateSummaryAsync(
         Guid meetingId,
         CancellationToken cancellationToken = default)
+    {
+        if (_getPreferences().SummaryProvider != PolishProvider.Ollama)
+        {
+            return await WriteSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        }
+
+        await OllamaTurn.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await WriteSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            OllamaTurn.Release();
+        }
+    }
+
+    private async Task<MeetingSummaryOutcome> WriteSummaryAsync(Guid meetingId, CancellationToken cancellationToken)
     {
         var record = await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
         if (record is null)
@@ -199,7 +219,12 @@ public sealed class MeetingSummaryService
             DefaultChunkCharacters,
             cancellationToken).ConfigureAwait(false);
 
-        if (first.Status == PromptCompletionStatus.InputTooLarge)
+        // Smaller parts may fit where these did not; an Ollama answer cut off is its window filling up too.
+        // Tried once, and only when the parts would differ.
+        var smallerPartsMayFit = first.Status == PromptCompletionStatus.InputTooLarge ||
+            (first.Status == PromptCompletionStatus.OutputTruncated &&
+             preferences.SummaryProvider == PolishProvider.Ollama);
+        if (smallerPartsMayFit && transcript.Trim().Length > StrictChunkCharacters)
         {
             return await RunSummarizeWithChunkSizeAsync(
                 provider,
@@ -463,6 +488,8 @@ public sealed class MeetingSummaryService
 
     private static MeetingSummaryFailureReason MapFailure(PromptCompletionResult result) => result.Status switch
     {
+        PromptCompletionStatus.Unavailable when result.Error?.Code == AppErrorCode.PolishServerOutdated =>
+            MeetingSummaryFailureReason.OllamaTooOld,
         PromptCompletionStatus.InputTooLarge => MeetingSummaryFailureReason.InputTooLarge,
         PromptCompletionStatus.OutputTruncated => MeetingSummaryFailureReason.OutputTruncated,
         PromptCompletionStatus.TimedOut => MeetingSummaryFailureReason.TimedOut,

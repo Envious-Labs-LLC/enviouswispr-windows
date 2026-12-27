@@ -13,6 +13,9 @@ public static class MeetingSummaryProviderFactory
 {
     private static readonly TimeSpan SummaryRequestTimeout = TimeSpan.FromSeconds(120);
 
+    // A model on this PC writes far more slowly than a cloud service; the Mac allows the same (#700).
+    private static readonly TimeSpan OllamaSummaryRequestTimeout = TimeSpan.FromSeconds(300);
+
     public static bool IsSupportedSummaryProvider(PolishProvider provider, string? modelId)
     {
         return provider switch
@@ -72,7 +75,7 @@ public static class MeetingSummaryProviderFactory
                         ? defaultOllamaEndpoint
                         : meetingPreferences.SummaryOllamaEndpoint,
                     meetingPreferences.SummaryModelId!.Trim(),
-                    SummaryRequestTimeout,
+                    OllamaSummaryRequestTimeout,
                     stillChosen)),
             _ => null,
         };

@@ -79,6 +79,9 @@ public enum AppErrorCode
 
     /// <summary>No microphone was asked for by name and Windows has none to offer.</summary>
     AudioDeviceNotFound,
+
+    /// <summary>The running Ollama is too old for a summary, or does not say which version it is.</summary>
+    PolishServerOutdated,
 }
 
 public enum AppErrorStage
