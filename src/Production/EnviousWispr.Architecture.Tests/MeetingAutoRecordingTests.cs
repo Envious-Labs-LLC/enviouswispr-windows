@@ -196,6 +196,185 @@ public sealed class MeetingAutoRecordingTests
         }
     }
 
+    [Theory] // #754: the screen before joining holds the microphone too.
+    [InlineData("ms-teams", "Microsoft Teams")]
+    [InlineData("msedge", "Meeting | Microsoft Teams")]
+    public async Task TeamsStartsByItselfOnlyOnceItsLeaveButtonShows(string program, string title)
+    {
+        var rig = new Rig();
+        Assert.Equal(CallDetectionActionKind.ShowAskPrompt, await rig.PollAsync(program, title));
+        rig.Button = Task.FromResult(true);
+        Assert.Equal(CallDetectionActionKind.StartAutoRecording, await rig.PollAsync(program, title));
+        Assert.Equal(CallDetectionActionKind.None, await rig.PollAsync(program, title));
+
+        // Record pressed in that same moment, and a button that hides mid-call: the recording goes on.
+        rig.Recording = true;
+        rig.Detector.NotifyRecordingStartedManually();
+        rig.Button = Task.FromResult(false);
+        for (var poll = 0; poll < 6; poll++)
+        {
+            Assert.Equal(CallDetectionActionKind.None, await rig.PollAsync(program, title));
+        }
+
+        Assert.Equal(2, rig.ButtonReads);
+        await rig.PollAsync(null, title);
+        Assert.Equal(CallDetectionActionKind.ShowEndCountdown, await rig.PollAsync(null, title));
+    }
+
+    [Fact]
+    public async Task NotNowOnTheTeamsCardHoldsWhenTheButtonShows()
+    {
+        var rig = new Rig();
+        await rig.PollAsync("ms-teams", "Microsoft Teams");
+        rig.Detector.NotifyAskDismissed();
+        rig.Button = Task.FromResult(true);
+
+        Assert.Equal(CallDetectionActionKind.None, await rig.PollAsync("ms-teams", "Microsoft Teams"));
+    }
+
+    [Fact]
+    public async Task AButtonReadThatNeverAnswersHoldsNothingUp()
+    {
+        var rig = new Rig { Button = new TaskCompletionSource<bool>().Task, Recording = true };
+        rig.Detector.NotifyRecordingStartedManually();
+        for (var poll = 0; poll < 6; poll++)
+        {
+            Assert.Equal(CallDetectionActionKind.None, await rig.PollAsync("ms-teams", "Microsoft Teams"));
+        }
+
+        Assert.Equal(1, rig.ButtonReads);
+        await rig.PollAsync(null, "Microsoft Teams");
+        Assert.Equal(CallDetectionActionKind.None, await rig.PollAsync(null, "Microsoft Teams"));
+
+        rig.Recording = false;
+        rig.Detector.NotifyRecordingStopped();
+        Assert.Equal(CallDetectionActionKind.ShowAskPrompt, await rig.PollAsync("ms-teams", "Microsoft Teams"));
+    }
+
+    [Theory]
+    [InlineData(MeetingCallDetectionMode.Ask)]
+    [InlineData(MeetingCallDetectionMode.Off)]
+    public async Task OnlyAutomaticStartReadsAButtonWhileNothingRecords(MeetingCallDetectionMode mode)
+    {
+        var rig = new Rig(mode);
+        await rig.PollAsync("ms-teams", "Microsoft Teams");
+
+        Assert.Equal(0, rig.ButtonReads);
+    }
+
+    /// <summary>Each entry is a program on the microphone and the title of its window.</summary>
+    [Theory]
+    [InlineData(true, false, "zoom=Zoom Meeting")]
+    [InlineData(true, true, "ms-teams=Microsoft Teams")]
+    [InlineData(true, true, "chrome=Meet - abc-defg-hij")]
+    [InlineData(false, false, "ms-teams=Microsoft Teams")]
+    [InlineData(false, false, "chrome=Meet - abc-defg-hij")]
+    [InlineData(false, true, "zoom=Zoom Workplace")]
+    [InlineData(false, true, "discord=general - Discord")]
+    [InlineData(false, true, "chrome=Calls - Google Voice")]
+    [InlineData(false, true, "zoom=Zoom Meeting", "chrome=Meet - abc-defg-hij")]
+    [InlineData(false, true, "chrome=Meet - abc-defg-hij", "chrome=Meeting | Microsoft Teams")]
+    public async Task AHandStartTakesUpOnlyASoleJoinedCall(bool takenUp, bool button, params string[] live)
+    {
+        var rig = new Rig { Recording = true, Button = Task.FromResult(button) };
+        rig.Detector.NotifyRecordingStartedManually();
+        for (var poll = 0; poll < 6; poll++)
+        {
+            await rig.PollAllAsync(live);
+        }
+
+        await rig.PollAllAsync();
+        Assert.Equal(
+            takenUp ? CallDetectionActionKind.ShowEndCountdown : CallDetectionActionKind.None,
+            await rig.PollAllAsync());
+    }
+
+    [Fact]
+    public async Task ABrowserCallTakenUpOutlastsATabSwitch()
+    {
+        var rig = new Rig { Recording = true, Button = Task.FromResult(true) };
+        rig.Detector.NotifyRecordingStartedManually();
+        await rig.PollAsync("chrome", Meet);
+        for (var poll = 0; poll < 6; poll++)
+        {
+            Assert.Equal(CallDetectionActionKind.None, await rig.PollAsync("chrome", Docs));
+        }
+    }
+
+    [Fact]
+    public void ACallLongAfterAHandStartIsNotTakenUp()
+    {
+        var call = new CallTimeline(null);
+
+        Assert.Equal(CallDetectionActionKind.None, call.At(2400, call.Zoom));
+        Assert.Equal(CallDetectionActionKind.None, call.At(2460, null));
+        Assert.Equal(CallDetectionActionKind.None, call.At(2462, null));
+    }
+
+    [Fact]
+    public void KeepRecordingFollowsTheCallAgainOnceItIsBackOnTheMicrophone()
+    {
+        var call = new CallTimeline("zoom");
+        Assert.Equal(CallDetectionActionKind.None, call.At(20, null));
+        Assert.Equal(CallDetectionActionKind.None, call.At(21, call.Zoom));
+        call.At(30, null);
+        Assert.Equal(CallDetectionActionKind.ShowEndCountdown, call.At(32, null));
+        call.Policy.NotifyKeepRecording();
+        call.Policy.NotifyKeepRecording();
+
+        // The microphone stays free, then another app takes and frees it: neither counts.
+        Assert.Equal(CallDetectionActionKind.None, call.At(200, null));
+        call.At(210, new("Slack", "slack", false, 12));
+        call.At(220, null);
+        Assert.Equal(CallDetectionActionKind.None, call.At(222, null));
+
+        call.At(230, call.Zoom);
+        call.At(240, null);
+        Assert.Equal(CallDetectionActionKind.ShowEndCountdown, call.At(242, null));
+        call.Policy.NotifyEndCountdownShown(T0.AddSeconds(242));
+        Assert.Equal(CallDetectionActionKind.DismissEndCountdown, call.At(248, call.Zoom));
+    }
+
+    [Fact]
+    public void KeepOnTheQuietCardFollowsTheCallAtOnce()
+    {
+        var call = new CallTimeline("zoom");
+        call.At(20, call.Zoom, sound: false);
+        Assert.Equal(CallDetectionActionKind.ShowEndCountdown, call.At(620, call.Zoom, sound: false));
+        call.Policy.NotifyKeepRecording();
+        call.Policy.NotifyKeepRecording();
+
+        call.At(640, null);
+        Assert.Equal(CallDetectionActionKind.ShowEndCountdown, call.At(642, null));
+    }
+
+    [Fact]
+    public void TheQuietCardLeavesOnAnySoundWhileTheMicrophoneIsFree()
+    {
+        var call = new CallTimeline("zoom");
+        call.At(20, null);
+        call.At(22, null);
+        call.Policy.NotifyKeepRecording();
+        call.At(30, null, sound: false);
+        Assert.Equal(CallDetectionActionKind.ShowEndCountdown, call.At(640, null, sound: false));
+
+        Assert.Equal(CallDetectionActionKind.DismissEndCountdown, call.At(645, null));
+    }
+
+    /// <summary>A recording started by hand, with Zoom live at the press or with no call.</summary>
+    private sealed class CallTimeline
+    {
+        public CallTimeline(string? live) =>
+            Policy.NotifyRecordingStartedManually(MeetingCallDetectionMode.Ask, live is null ? null : Zoom, T0);
+
+        public CallDetectionPolicy Policy { get; } = new();
+
+        public DetectedCallSignal Zoom { get; } = new("Zoom", "zoom", false, 11);
+
+        public CallDetectionActionKind At(int seconds, DetectedCallSignal? call, bool sound = true) =>
+            Policy.Evaluate(T0.AddSeconds(seconds), MeetingCallDetectionMode.Ask, call, true, false, sound).Action;
+    }
+
     [Fact]
     public async Task APressWhileStoppingDoesNothing()
     {
@@ -233,9 +412,17 @@ public sealed class MeetingAutoRecordingTests
         private IReadOnlyList<OpenWindowInfo> _windows = [];
         private CallDetectionActionKind _last;
 
-        public Rig()
+        private readonly Deterministic.ManualClock _clock = new();
+
+        public Rig(MeetingCallDetectionMode mode = MeetingCallDetectionMode.AutoStart)
         {
-            Detector = new WindowsCallDetector(this, this, () => MeetingCallDetectionMode.AutoStart, () => Recording, () => false);
+            Detector = new WindowsCallDetector(
+                this, this, () => mode, () => Recording, () => false, _clock,
+                showsLeaveButton: (_, _) =>
+                {
+                    ButtonReads++;
+                    return Button;
+                });
             Detector.DecisionRaised += decision => _last = decision.Action;
         }
 
@@ -243,10 +430,30 @@ public sealed class MeetingAutoRecordingTests
 
         public bool Recording { get; set; }
 
-        public async Task<CallDetectionActionKind> PollAsync(string? program, string title)
+        /// <summary>What a read of the call window's leave button answers.</summary>
+        public Task<bool> Button { get; set; } = Task.FromResult(false);
+
+        public int ButtonReads { get; private set; }
+
+        public Task<CallDetectionActionKind> PollAsync(string? program, string title) => PollAsync(
+            program is null ? [] : [new ActiveCaptureProcess(11, program)],
+            [new OpenWindowInfo(10, program ?? "chrome", title)]);
+
+        public Task<CallDetectionActionKind> PollAllAsync(params string[] live)
         {
-            _captures = program is null ? [] : [new ActiveCaptureProcess(11, program)];
-            _windows = [new OpenWindowInfo(10, program ?? "chrome", title)];
+            var calls = live.Select(entry => entry.Split('=', 2)).ToList();
+            return PollAsync(
+                [.. calls.Select(call => call[0]).Distinct().Select((program, index) => new ActiveCaptureProcess(11 + index, program))],
+                [.. calls.Select(call => new OpenWindowInfo(10, call[0], call[1]))]);
+        }
+
+        /// <summary>One poll, as far after the last one as the button is read again.</summary>
+        private async Task<CallDetectionActionKind> PollAsync(
+            IReadOnlyList<ActiveCaptureProcess> captures,
+            IReadOnlyList<OpenWindowInfo> windows)
+        {
+            (_captures, _windows) = (captures, windows);
+            _clock.Advance(WindowsCallDetector.ButtonReadInterval);
             _last = CallDetectionActionKind.None;
             await Detector.EvaluateOnceAsync();
             return _last;

@@ -28,7 +28,8 @@ public sealed record DetectedCallSignal(
     bool HasCrossWindowAmbiguity = false,
     bool IsAlwaysAsks = false,
     string? CallingRoomKey = null,
-    bool IsMicrophoneOnly = false);
+    bool IsMicrophoneOnly = false, // No proof of a joined call: offered, never started or taken up.
+    bool SharesMicrophone = false); // A second program or call is live beside this one.
 
 public sealed record BrowserCallMatch(
     string AppName,
@@ -692,6 +693,28 @@ public static class CallAppCatalog
         }
 
         return null;
+    }
+
+    /// <summary>Whether more than one call app or browser holds the microphone, or one browser shows two calls.</summary>
+    public static bool HasSecondCall(
+        IReadOnlyList<ActiveCaptureProcess> captureProcesses,
+        IReadOnlyList<OpenWindowInfo> openWindows)
+    {
+        var programs = captureProcesses
+            .Select(capture => (name: NormalizeProcessName(capture.ProcessName), role: ClassifyProcess(capture.ProcessName, out var app), app))
+            .Where(program => program.role != CallAppRole.Ignore)
+            .Select(program => program.app ?? program.name.ToLowerInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return programs.Count > 1 || openWindows
+            .Where(window => programs.Count == 1 &&
+                string.Equals(NormalizeProcessName(window.ProcessName), programs[0], StringComparison.OrdinalIgnoreCase))
+            .Select(ClassifyBrowserWindow)
+            .OfType<BrowserCallMatch>()
+            .Select(call => (call.AppName, call.RoomKey))
+            .Distinct()
+            .Skip(1)
+            .Any();
     }
 
     private static bool MatchesTrackedBrowserCall(DetectedCallSignal tracked, DetectedCallSignal candidate) =>

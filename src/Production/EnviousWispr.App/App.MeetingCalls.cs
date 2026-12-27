@@ -44,6 +44,7 @@ public partial class App
 
         var captureWatcher = new WindowsCaptureAudioSessionWatcher();
         _captureAudioSessionWatcher = captureWatcher;
+        _callMuteReader = new WindowsCallMuteReader(captureWatcher, captureWatcher);
 
         _callDetector = new WindowsCallDetector(
             captureSource: captureWatcher,
@@ -55,11 +56,11 @@ public partial class App
                 _sessionCoordinator?.IsProcessing == true,
             hasRecentMeetingAudio: HasRecentMeetingAudioActivity,
             callSoundHeardAtUtc: MeetingCallSoundHeardAtUtc,
+            showsLeaveButton: _callMuteReader.ShowsLeaveButtonAsync,
             timeProvider: TimeProvider.System);
         _callDetector.DecisionRaised += OnCallDetectorDecisionRaised;
         _callDetector.Start();
 
-        _callMuteReader = new WindowsCallMuteReader(captureWatcher, captureWatcher);
         _meetingMuteFollowerCoordinator = new MeetingMuteFollowCoordinator(
             muteReader: _callMuteReader,
             callSignalSource: _callDetector,
@@ -481,6 +482,12 @@ public partial class App
             {
                 // Nobody pressed anything, so the pill says what started.
                 PostToLiveWindow(window => window.TryShowMeetingCallNote(appName));
+            }
+            else if (!startResult.Succeeded && _meetingCoordinator.IsRecording)
+            {
+                // Record was pressed in the same moment and won: that recording takes up the call.
+                _nextMeetingStartOwnedByCallDetector = false;
+                _callDetector?.NotifyRecordingStartedManually();
             }
             else if (!startResult.Succeeded)
             {
