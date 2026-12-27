@@ -419,7 +419,7 @@ public sealed class SettingsPresenter : IDisposable
             AnthropicFasterPolish: input.AnthropicFasterPolish);
         var history = new HistoryPreferences(
             input.HistoryEnabled,
-            RetentionDays.FromField(input.HistoryRetentionDays, fallback: 30, RetentionDays.HistoryMinimum, RetentionDays.HistoryMaximum));
+            RetentionDays.FromField(input.HistoryRetentionDays, HistoryPreferences.Default.RetentionDays, RetentionDays.HistoryMinimum, RetentionDays.HistoryMaximum));
         var theme = ThemeFromIndex(Chosen(input.ThemeIndex));
         var observability = new ObservabilityPreferences(
             input.LocalDiagnostics,

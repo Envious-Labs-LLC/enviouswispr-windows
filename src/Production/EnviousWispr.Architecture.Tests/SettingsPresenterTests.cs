@@ -461,7 +461,7 @@ public sealed class SettingsPresenterTests
     {
         // AN EMPTY NUMBER MEANS THE DEFAULT, AN INDEX OFF THE END MEANS THE NEAREST CHOICE, AND A BUILD
         // THAT CANNOT SHARE TELEMETRY DOES NOT. Cleared number boxes read NaN; the presenter stores the
-        // auto-stop default, the history fallback and the diagnostic default rather than zero - and
+        // auto-stop default, "keep until deleted" for History (#727) and the diagnostic default - and
         // clamps a retention typed beyond its bounds to them. Every choice index is normalised the way
         // the page's own maps do, and the pill design with words is always Reading Well.
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
@@ -490,7 +490,7 @@ public sealed class SettingsPresenterTests
             var stored = (await store.LoadAsync()).Settings;
             var preferences = stored.Preferences;
             Assert.Equal(DictationPreferences.Default.AutoStopSilenceSeconds, preferences.Dictation.AutoStopSilenceSeconds);
-            Assert.Equal(30, preferences.History.RetentionDays);
+            Assert.Equal(0, preferences.History.RetentionDays);
             Assert.Equal(RetentionDays.DiagnosticMaximum, stored.Observability!.DiagnosticRetentionDays);
             Assert.Equal(FinalAsrEngine.Whisper, preferences.Dictation.FinalEngine);
             Assert.Equal(LanguageCatalog.AutomaticCode, preferences.Dictation.WhisperLanguage);
