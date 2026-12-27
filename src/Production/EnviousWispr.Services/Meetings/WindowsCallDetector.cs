@@ -464,6 +464,10 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     // Reading a call window's buttons walks its whole tree, so it is asked less often than the microphone.
     public static readonly TimeSpan ButtonReadInterval = TimeSpan.FromSeconds(3);
 
+    // A button still not there after this long may never be, and the walk goes on for the whole call.
+    public static readonly TimeSpan ButtonSlowAfter = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan SlowButtonReadInterval = TimeSpan.FromSeconds(15);
+
     private readonly ICaptureSessionSource _captureSource;
     private readonly IOpenWindowSource _windowSource;
     private readonly Func<MeetingCallDetectionMode> _getMode;
@@ -485,6 +489,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     private string? _joinedCall; // The call whose leave button has been seen.
     private (string Call, Task<bool> Answer)? _buttonRead;
     private DateTimeOffset _nextButtonReadUtc;
+    private (string Call, DateTimeOffset Since)? _buttonSought;
 
     public WindowsCallDetector(
         ICaptureSessionSource captureSource,
@@ -578,15 +583,17 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
 
         // A button seen, or still being read, counts for this call only: another one in between ends it.
         var key = $"{call.ProcessId}:{call.AppName}:{call.CallingRoomKey}";
-        if ((_joinedCall ?? _buttonRead?.Call) is { } seen && seen != key)
+        if (_buttonSought is { } sought && sought.Call != key)
         {
             ForgetLeaveButton();
         }
 
         bool awaited;
+        bool declined;
         lock (_gate)
         {
             awaited = _policy.AwaitsCallAfterHandStart(_timeProvider.GetUtcNow());
+            declined = _policy.IsDeclined(call);
         }
 
         // The Zoom and Slack apps are proven by their call window; a call that could not be taken up is not read.
@@ -601,9 +608,13 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
 
         TakeButtonAnswer();
         var now = _timeProvider.GetUtcNow();
-        if (_joinedCall != key && _buttonRead is null && _showsLeaveButton is not null && now >= _nextButtonReadUtc)
+        // A declined call cannot start, so it is not read.
+        if (!declined && _joinedCall != key && _buttonRead is null && _showsLeaveButton is not null &&
+            now >= _nextButtonReadUtc)
         {
-            _nextButtonReadUtc = now + ButtonReadInterval;
+            _buttonSought ??= (key, now);
+            _nextButtonReadUtc = now +
+                (now - _buttonSought.Value.Since >= ButtonSlowAfter ? SlowButtonReadInterval : ButtonReadInterval);
             // Never waited for: a call app that does not answer holds up no poll, and no second read starts.
             _buttonRead = (key, _showsLeaveButton(call, cancellationToken));
             TakeButtonAnswer();
@@ -616,6 +627,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     {
         _joinedCall = null;
         _buttonRead = null;
+        _buttonSought = null;
         _nextButtonReadUtc = default;
     }
 

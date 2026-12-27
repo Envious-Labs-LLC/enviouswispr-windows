@@ -76,6 +76,8 @@ public sealed class CallDetectionPolicy
 
     public bool IsDetectorFollowingCall => _detectorOwnedRecording;
 
+    public bool IsDeclined(DetectedCallSignal call) => _declinedCallKeys.Contains(BuildCallKey(call));
+
     public bool AwaitsCallAfterHandStart(DateTimeOffset nowUtc) =>
         nowUtc - _handStartedAtUtc <= HandStartFollowWindow;
 
@@ -173,7 +175,9 @@ public sealed class CallDetectionPolicy
     {
         // The call is still followed. With the microphone already free, nothing counts until this call takes it
         // again; with the call still on it (the quiet card), the next hang-up counts.
-        _keptCall = IsSameRoom(_lastObservedCall, _trackedCall) ? null : _trackedCall;
+        _keptCall = IsSameRoom(_lastObservedCall, _trackedCall)
+            ? null
+            : _trackedCall ?? new(_trackedAppName ?? string.Empty, string.Empty, false, 0);
         _countdownStartedAtUtc = null;
         _countdownDisplayed = false;
         _countdownStartedByMicRelease = false;

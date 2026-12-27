@@ -229,7 +229,31 @@ public sealed class MeetingAutoRecordingTests
         rig.Detector.NotifyAskDismissed();
         rig.Button = Task.FromResult(true);
 
-        Assert.Equal(CallDetectionActionKind.None, await rig.PollAsync("ms-teams", "Microsoft Teams"));
+        // Ten minutes of polls: a declined call cannot start, so its window is not read again.
+        for (var poll = 0; poll < 200; poll++)
+        {
+            Assert.Equal(CallDetectionActionKind.None, await rig.PollAsync("ms-teams", "Microsoft Teams"));
+        }
+
+        Assert.Equal(1, rig.ButtonReads);
+    }
+
+    [Fact]
+    public async Task AButtonNotFoundIsAskedForLessOftenUntilTheNextCall()
+    {
+        var rig = new Rig();
+
+        // Ten minutes of polls: every 3 seconds for the first two, then every 15.
+        for (var poll = 0; poll < 200; poll++)
+        {
+            await rig.PollAsync("ms-teams", "Microsoft Teams");
+        }
+
+        Assert.Equal(72, rig.ButtonReads);
+        await rig.PollAsync(null, "Microsoft Teams");
+        await rig.PollAsync("ms-teams", "Microsoft Teams");
+        await rig.PollAsync("ms-teams", "Microsoft Teams");
+        Assert.Equal(74, rig.ButtonReads);
     }
 
     [Fact]
@@ -366,6 +390,19 @@ public sealed class MeetingAutoRecordingTests
         call.At(30, room with { CallingRoomKey = "xyz" });
         call.At(40, null);
         Assert.Equal(CallDetectionActionKind.None, call.At(42, null));
+    }
+
+    [Fact]
+    public void KeepRecordingHoldsWithNoCallOnRecord()
+    {
+        var call = new CallTimeline(null);
+        call.Policy.NotifyRecordingStartedFromAsk("Zoom", T0);
+        call.At(20, null);
+        Assert.Equal(CallDetectionActionKind.ShowEndCountdown, call.At(22, null));
+        call.Policy.NotifyKeepRecording();
+
+        call.At(30, null);
+        Assert.Equal(CallDetectionActionKind.None, call.At(40, null));
     }
 
     [Fact]
