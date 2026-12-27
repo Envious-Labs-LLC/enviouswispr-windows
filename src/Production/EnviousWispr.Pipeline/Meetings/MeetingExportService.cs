@@ -40,7 +40,7 @@ public sealed class MeetingExportService
         }
 
         // The save window made this empty file; a failed export takes it away again, as History's does.
-        var emptyBefore = IsEmptyFile(destinationPath);
+        var emptyBefore = EmptyFileStamp(destinationPath);
         var exported = false;
         try
         {
@@ -61,14 +61,16 @@ public sealed class MeetingExportService
         }
         finally
         {
-            if (!exported && emptyBefore && IsEmptyFile(destinationPath))
+            // Only the very file seen before: one put there meanwhile is somebody's.
+            if (!exported && emptyBefore is not null && emptyBefore == EmptyFileStamp(destinationPath))
             {
                 TryDelete(destinationPath);
             }
         }
     }
 
-    private static bool IsEmptyFile(string path) => new FileInfo(path) is { Exists: true, Length: 0 };
+    private static (DateTime Made, DateTime Written)? EmptyFileStamp(string path) =>
+        new FileInfo(path) is { Exists: true, Length: 0 } file ? (file.CreationTimeUtc, file.LastWriteTimeUtc) : null;
 
     private static void TryDelete(string path)
     {

@@ -1045,9 +1045,11 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     private void CountHeard(MeetingPass pass, int samples)
     {
         pass.HeardSamples += samples;
-        var total = pass.Record.EffectiveDurationMs / 60_000;
+        var length = pass.Record.EffectiveDurationMs;
+        var total = length / 60_000;
         var all = Math.Max(1, pass.Record.MicSegments.Concat(pass.Record.SystemSegments).Sum(segment => segment.FrameCount));
-        var count = total > 0 ? $"{Math.Min(total, total * pass.HeardSamples / all)} of {total} minutes" : null;
+        // The whole length is shared out before it is cut to minutes, so 1:59 does not stay at 0 until the end.
+        var count = total > 0 ? $"{Math.Min(total, length * pass.HeardSamples / all / 60_000)} of {total} minutes" : null;
         if (count != TranscriptionCount)
         {
             TranscriptionCount = count;
