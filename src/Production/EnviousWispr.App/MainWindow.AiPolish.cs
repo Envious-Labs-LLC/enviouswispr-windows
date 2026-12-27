@@ -698,6 +698,7 @@ public sealed partial class MainWindow
         TextBlock? InternationalValueText,
         TextBlock? ModelMemoryValueText,
         TextBlock? DetailText,
+        FrameworkElement? ActionsPanel,
         ProgressBar? ProgressBar,
         Button? DownloadButton,
         Button? CancelButton,
@@ -783,6 +784,7 @@ public sealed partial class MainWindow
                 EgOneFullInternationalValueText,
                 EgOneFullModelMemoryValueText,
                 EgOneFullDetailText,
+                EgOneFullActionsPanel,
                 EgOneFullProgress,
                 EgOneFullDownloadButton,
                 EgOneFullCancelButton,
@@ -805,6 +807,7 @@ public sealed partial class MainWindow
                 EgOneMiniInternationalValueText,
                 EgOneMiniModelMemoryValueText,
                 EgOneMiniDetailText,
+                EgOneMiniActionsPanel,
                 EgOneMiniProgress,
                 EgOneMiniDownloadButton,
                 EgOneMiniCancelButton,
@@ -827,6 +830,7 @@ public sealed partial class MainWindow
                 EgOneMicroInternationalValueText,
                 EgOneMicroModelMemoryValueText,
                 EgOneMicroDetailText,
+                EgOneMicroActionsPanel,
                 EgOneMicroProgress,
                 EgOneMicroDownloadButton,
                 EgOneMicroCancelButton,
@@ -965,10 +969,10 @@ public sealed partial class MainWindow
         }
 
         // The Download button leaves the words beside it too little room, so they take their own line above it.
-        if (slot.DetailText is not null && slot.DownloadButton?.Parent is FrameworkElement actions)
+        if (slot.DetailText is not null && slot.ActionsPanel is not null)
         {
             Grid.SetColumnSpan(slot.DetailText, card.ShowDownloadButton ? 2 : 1);
-            Grid.SetRow(actions, card.ShowDownloadButton ? 1 : 0);
+            Grid.SetRow(slot.ActionsPanel, card.ShowDownloadButton ? 1 : 0);
         }
 
         if (slot.CancelButton is not null)

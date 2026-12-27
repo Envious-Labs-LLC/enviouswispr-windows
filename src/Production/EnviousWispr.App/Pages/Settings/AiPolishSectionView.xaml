@@ -165,7 +165,7 @@
                             <Border Grid.Row="1" VerticalAlignment="Bottom" Padding="0,10,0,0" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,1,0,0" Tag="eg-1">
                             <StackPanel Spacing="{StaticResource BrandSpacingS}">
                                 <ProgressBar x:Name="EgOneFullProgress" x:FieldModifier="internal" AutomationProperties.Name="EG-1 model download" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentSolidBrush}" Maximum="100" Minimum="0" Visibility="Collapsed" />
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}" RowSpacing="{StaticResource BrandSpacingS}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -175,7 +175,7 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Column="0" x:Name="EgOneFullDetailText" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Checking..." TextWrapping="Wrap" />
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                    <StackPanel x:Name="EgOneFullActionsPanel" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                         <Button x:Name="EgOneFullDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download EG-1 model" Click="EgOneDownloadButton_Click" Tag="eg-1" Content="Download" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
                                         <Button x:Name="EgOneFullCancelButton" x:FieldModifier="internal" Tag="eg-1" AutomationProperties.Name="Cancel EG-1 download" Click="CancelEgOneDownloadButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
                                         <Button x:Name="EgOneFullRemoveButton" x:FieldModifier="internal" AutomationProperties.Name="Remove EG-1 model" Click="EgOneRemoveButton_Click" Tag="eg-1" Content="Remove" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" />
@@ -276,7 +276,7 @@
                             <Border Grid.Row="1" VerticalAlignment="Bottom" Padding="0,10,0,0" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,1,0,0" Tag="eg-1-mini">
                             <StackPanel Spacing="{StaticResource BrandSpacingS}">
                                 <ProgressBar x:Name="EgOneMiniProgress" x:FieldModifier="internal" AutomationProperties.Name="EG-1 Mini model download" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentSolidBrush}" Maximum="100" Minimum="0" Visibility="Collapsed" />
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}" RowSpacing="{StaticResource BrandSpacingS}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -286,7 +286,7 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Column="0" x:Name="EgOneMiniDetailText" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Checking..." TextWrapping="Wrap" />
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                    <StackPanel x:Name="EgOneMiniActionsPanel" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                         <Button x:Name="EgOneMiniDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download EG-1 Mini model" Click="EgOneDownloadButton_Click" Tag="eg-1-mini" Content="Download" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
                                         <Button x:Name="EgOneMiniCancelButton" x:FieldModifier="internal" Tag="eg-1-mini" AutomationProperties.Name="Cancel EG-1 Mini download" Click="CancelEgOneDownloadButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
                                         <Button x:Name="EgOneMiniRemoveButton" x:FieldModifier="internal" AutomationProperties.Name="Remove EG-1 Mini model" Click="EgOneRemoveButton_Click" Tag="eg-1-mini" Content="Remove" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" />
@@ -387,7 +387,7 @@
                             <Border Grid.Row="1" VerticalAlignment="Bottom" Padding="0,10,0,0" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,1,0,0" Tag="eg-1-micro">
                             <StackPanel Spacing="{StaticResource BrandSpacingS}">
                                 <ProgressBar x:Name="EgOneMicroProgress" x:FieldModifier="internal" AutomationProperties.Name="EG-1 Micro model download" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentSolidBrush}" Maximum="100" Minimum="0" Visibility="Collapsed" />
-                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                <Grid ColumnSpacing="{StaticResource BrandSpacingS}" RowSpacing="{StaticResource BrandSpacingS}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -397,7 +397,7 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Column="0" x:Name="EgOneMicroDetailText" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Checking..." TextWrapping="Wrap" />
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                    <StackPanel x:Name="EgOneMicroActionsPanel" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                         <Button x:Name="EgOneMicroDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download EG-1 Micro model" Click="EgOneDownloadButton_Click" Tag="eg-1-micro" Content="Download" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
                                         <Button x:Name="EgOneMicroCancelButton" x:FieldModifier="internal" Tag="eg-1-micro" AutomationProperties.Name="Cancel EG-1 Micro download" Click="CancelEgOneDownloadButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
                                         <Button x:Name="EgOneMicroRemoveButton" x:FieldModifier="internal" AutomationProperties.Name="Remove EG-1 Micro model" Click="EgOneRemoveButton_Click" Tag="eg-1-micro" Content="Remove" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" />
