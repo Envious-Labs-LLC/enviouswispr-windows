@@ -204,9 +204,6 @@ public static partial class InverseTextNormalizer
     private static readonly SearchValues<char> WordBreakSpaces = SearchValues.Create([' ', '\t', '\r', '\n', '\u00A0', '\u202F']);
     private const string MarkFormsPattern = @"(?:exclamation (?:mark|point)|question mark|full stop|semicolon|period|comma|colon)";
     private const string MarkFormsWithoutPeriodPattern = @"(?:exclamation (?:mark|point)|question mark|full stop|semicolon|comma|colon)";
-    private const string BreakFormsPattern = @"(?:new paragraph|new line)";
-    private const string AllFormsPattern = @"(?:exclamation (?:mark|point)|question mark|new paragraph|full stop|new line|semicolon|period|comma|colon)";
-    private const string AllFormsWithoutPeriodPattern = @"(?:exclamation (?:mark|point)|question mark|new paragraph|full stop|new line|semicolon|comma|colon)";
 
     private static readonly HashSet<string> CommonDotAbbreviations = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -245,25 +242,25 @@ public static partial class InverseTextNormalizer
     private static partial Regex DottedInitialismRegex();
 
     [GeneratedRegex(
-        @"(?<!\S)(" + AllFormsPattern + @")\b",
+        @"(?<!\S)(" + MarkFormsPattern + @")\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RecognizerRegexTimeoutMilliseconds)]
     private static partial Regex PrimaryCommandRegex();
 
     [GeneratedRegex(
-        @"(?<!\S)(" + AllFormsWithoutPeriodPattern + @")\b",
+        @"(?<!\S)(" + MarkFormsWithoutPeriodPattern + @")\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RecognizerRegexTimeoutMilliseconds)]
     private static partial Regex PrimaryCommandWithoutPeriodRegex();
 
     [GeneratedRegex(
-        @"\G" + SeparatorSpace + @"*(?:[.,;:!?]|[.]{2}|,{2}|;{2}|:{2}|!{2}|[?]{2})(?![.,;:!?…])" + SeparatorSpace + @"*(" + AllFormsPattern + @")\b",
+        @"\G" + SeparatorSpace + @"*(?:[.,;:!?]|[.]{2}|,{2}|;{2}|:{2}|!{2}|[?]{2})(?![.,;:!?…])" + SeparatorSpace + @"*(" + MarkFormsPattern + @")\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RecognizerRegexTimeoutMilliseconds)]
     private static partial Regex NextRepeatedCommandRegex();
 
     [GeneratedRegex(
-        @"\G" + SeparatorSpace + @"*(?:[.,;:!?]|[.]{2}|,{2}|;{2}|:{2}|!{2}|[?]{2})(?![.,;:!?…])" + SeparatorSpace + @"*(" + AllFormsWithoutPeriodPattern + @")\b",
+        @"\G" + SeparatorSpace + @"*(?:[.,;:!?]|[.]{2}|,{2}|;{2}|:{2}|!{2}|[?]{2})(?![.,;:!?…])" + SeparatorSpace + @"*(" + MarkFormsWithoutPeriodPattern + @")\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RecognizerRegexTimeoutMilliseconds)]
     private static partial Regex NextRepeatedCommandWithoutPeriodRegex();
@@ -292,32 +289,14 @@ public static partial class InverseTextNormalizer
         RecognizerRegexTimeoutMilliseconds)]
     private static partial Regex R2WithoutPeriodRegex();
 
-    [GeneratedRegex(
-        @"((?<!\S)(?:" + MarkFormsPattern + @")\s+(?:" + BreakFormsPattern + @"))\b([.,])\2?(?=\s|$)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-        RecognizerRegexTimeoutMilliseconds)]
-    private static partial Regex R3MarksBreakRegex();
-
-    [GeneratedRegex(
-        @"((?<!\S)(?:" + MarkFormsWithoutPeriodPattern + @")\s+(?:" + BreakFormsPattern + @"))\b([.,])\2?(?=\s|$)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-        RecognizerRegexTimeoutMilliseconds)]
-    private static partial Regex R3MarksBreakWithoutPeriodRegex();
-
-    [GeneratedRegex(
-        @"(\S[,;:]" + CloserClass + @"{0,3}\s+(?:" + BreakFormsPattern + @"))\b([.,])\2?(?=\s|$)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-        RecognizerRegexTimeoutMilliseconds)]
-    private static partial Regex R3PauseBreakRegex();
-
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant, RecognizerRegexTimeoutMilliseconds)]
     private static partial Regex WhitespaceRunRegex();
 
     private const string SpokenFinalFullStopPatternText =
-        @"(?:\s+period|\s+full stop)(?:[.]|[.]{2}|[?]|[!])?(?:\s+new (?:line\b[.]?|paragraph\b))*\s*$";
+        @"(?:\s+period|\s+full stop)(?:[.]|[.]{2}|[?]|[!])?(?:\s+new (?:line|paragraph)\b(?:[ \t]*[.,;:!?]+)?)*\s*$";
 
     private const string SpokenFinalFullStopWithoutPeriodWordPatternText =
-        @"(?:\s+full stop)(?:[.]|[.]{2}|[?]|[!])?(?:\s+new (?:line\b[.]?|paragraph\b))*\s*$";
+        @"(?:\s+full stop)(?:[.]|[.]{2}|[?]|[!])?(?:\s+new (?:line|paragraph)\b(?:[ \t]*[.,;:!?]+)?)*\s*$";
 
     public static bool HasSpokenFinalFullStop(string text, bool spokenPunctuation = true)
     {
@@ -485,14 +464,14 @@ public static partial class InverseTextNormalizer
         // A dot that opens a word or a number keeps its space: ".env", ".NET", ".5". Ref: #657.
         working = Replace(
             working,
-            @"\s+([,!?;:]|\.(?![\p{L}\p{N}]))|(?<=\d)\s+(?=\.\d)",
+            @"\s+([,!?;:]|\.(?![\p{L}\p{N}]))|(?<=\d)[^\S\r\n]+(?=\.\d)",
             match => match.Groups[1].Value,
             ignoreCase: false);
-        working = Replace(working, @"([(\[\u201c\u2018])\s+", match => match.Groups[1].Value, ignoreCase: false);
-        working = Replace(working, @"\s+([)\]\u201d\u2019])", match => match.Groups[1].Value, ignoreCase: false);
+        working = Replace(working, @"([(\[\u201c\u2018])[^\S\r\n]+", match => match.Groups[1].Value, ignoreCase: false);
+        working = Replace(working, @"[^\S\r\n]+([)\]\u201d\u2019])", match => match.Groups[1].Value, ignoreCase: false);
         working = Replace(
             working,
-            @"(\d(?:st|nd|rd|th)?)\s+-(\w)",
+            @"(\d(?:st|nd|rd|th)?)[^\S\r\n]+-(\w)",
             match => $"{match.Groups[1].Value}-{match.Groups[2].Value}",
             ignoreCase: false);
         working = Replace(working, @"[ \t]+", _ => " ", ignoreCase: false);
@@ -1385,21 +1364,17 @@ public static partial class InverseTextNormalizer
                 result = ApplyEnglishSymbolCommands(result, joinerGap, periodWord: englishPeriodWord);
             }
 
-            // A spoken break after a finished sentence takes the engine's own mark after it, so
-            // "there. New line. World" does not end in two full stops. Ref: macOS #3041, #4149.
-            // At the start of a take there is no sentence before it, and the mark is as stray there. Ref: #770.
-            const string AfterSentenceEnd =
-                @"(?:^[ \t]*|(?<=[.!?\u2026][\u201d\u2019""')\]}\u00bb]{0,3})[ \t]+|(?<=[.!?\u2026][\u201d\u2019""')\]}\u00bb]{0,3}[\r\n]))";
-            // Nothing follows a break that ends the take, so the engine's mark after it goes too: left, the
-            // spacing before punctuation below would join it to the word and remove the break. Ref: #770.
-            const string LastMark = @"(?:[.,](?=[ \t]*$))?";
-            var replacements = new List<(string Pattern, string Value)>(11)
+            // Breaks said in a row are written in the number said, and the engine's marks after each go:
+            // one left behind joins the word before it and takes the breaks along. Kept: a mark before the
+            // first break, a "?" or "!" after the last, and a dot that opens a word. Ref: #770, #788.
+            result = Replace(
+                result,
+                @"(?<![ \t])[ \t]*(?:\bnew (?<kind>paragraph|line)\b" +
+                    @"(?:[ \t]*(?:[.,;:!?]+(?=[ \t]*new (?:line|paragraph)\b)|[.,]+)(?![\p{L}\p{N}]))?[ \t]*)+",
+                match => string.Concat(match.Groups["kind"].Captures.Select(
+                    kind => kind.Value.Equals("line", StringComparison.OrdinalIgnoreCase) ? "\n" : "\n\n")));
+            var replacements = new List<(string Pattern, string Value)>(7)
             {
-                (AfterSentenceEnd + @"new paragraph\b[.,]?[ \t]*", "\n\n"),
-                (AfterSentenceEnd + @"new line\b[.,]?[ \t]*", "\n"),
-                // The spaces beside the words go with them, so no line starts or ends with one. Ref: macOS #4149.
-                (@"[ \t]*\bnew paragraph\b" + LastMark + @"[ \t]*", "\n\n"),
-                (@"[ \t]*\bnew line\b" + LastMark + @"[ \t]*", "\n"),
                 (@"\s+comma\b", ","),
             };
             if (englishPeriodWord)
@@ -1447,6 +1422,7 @@ public static partial class InverseTextNormalizer
         return AbsorbRecognizerMarks(merged, englishPeriodWord);
     }
 
+    // Marks only: a break said twice is a blank line. macOS merges it (#3594); Windows does not (#788).
     internal static string MergeRepeatedCommands(string text, bool englishPeriodWord = true)
     {
         if (string.IsNullOrEmpty(text))
@@ -1514,11 +1490,7 @@ public static partial class InverseTextNormalizer
 
         var t = ApplyR1(text, englishPeriodWord);
         var r2 = englishPeriodWord ? R2Regex() : R2WithoutPeriodRegex();
-        var r3Marks = englishPeriodWord ? R3MarksBreakRegex() : R3MarksBreakWithoutPeriodRegex();
-        t = r2.Replace(t, match => match.Groups[1].Value);
-        t = r3Marks.Replace(t, match => match.Groups[1].Value);
-        t = R3PauseBreakRegex().Replace(t, match => match.Groups[1].Value);
-        return t;
+        return r2.Replace(t, match => match.Groups[1].Value);
     }
 
     private static string ApplyR1(string text, bool englishPeriodWord = true)

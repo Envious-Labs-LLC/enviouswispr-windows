@@ -67,9 +67,10 @@ public static partial class InverseTextNormalizer
         }
 
         var pattern = BuildStartWordPattern(start, breakForms, markForms);
-        var allLegacyForms = BuildFormAlternation(breakForms.Concat(markForms));
+        // Marks only, as on the English route: a break said twice is written twice. Ref: #788.
+        var repeatableForms = BuildFormAlternation(markForms);
         var startPattern = string.IsNullOrEmpty(start) ? string.Empty : BuildLiteralPattern(start);
-        var working = MergeRepeatedStartWordCommand(afterSymbols, allLegacyForms, startPattern);
+        var working = MergeRepeatedStartWordCommand(afterSymbols, repeatableForms, startPattern);
 
         var matches = Compiled(pattern, ignoreCase: true).Matches(working);
         if (matches.Count == 0)
@@ -341,12 +342,14 @@ public static partial class InverseTextNormalizer
         IReadOnlyList<string> markForms)
     {
         const string trailingMark = @"(?:(?:[.,!?]|[ \t\u00A0\u202F][!?])(?=\s|$))?";
+        // Breaks are not merged, so each takes the engine's mark after it, doubled ones too. Ref: #788.
+        const string breakMark = @"(?:(?:[.,;:!?]{1,2}|[ \t\u00A0\u202F][!?])(?=\s|$))?";
         var breaks = BuildFormAlternation(breakForms);
         var marks = BuildFormAlternation(markForms);
         var lead = string.IsNullOrEmpty(start)
             ? string.Empty
             : $@"{BuildLiteralPattern(start)}[.,]?{StartWordHorizontalSpace}+";
-        return $@"{StartWordHorizontalSpace}*\b{lead}(?:({breaks})\b{trailingMark}{StartWordHorizontalSpace}*|({marks})\b{trailingMark})";
+        return $@"{StartWordHorizontalSpace}*\b{lead}(?:({breaks})\b{breakMark}{StartWordHorizontalSpace}*|({marks})\b{trailingMark})";
     }
 
     internal static string BuildFormAlternation(IEnumerable<string> forms)

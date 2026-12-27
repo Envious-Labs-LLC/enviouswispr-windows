@@ -94,7 +94,7 @@ public sealed class CasualEndingTests
     [InlineData("the grace period expires", false)]
     [InlineData("period, see you", false)]
     [InlineData("hello period?.", false)]
-    [InlineData("hello period new line new paragraph.", false)]
+    [InlineData("hello period new line new paragraph.", true)] // Marks after breaks are the engine's (#788).
     [InlineData("see you period comma", false)]
     [InlineData("see you.", false)]
     [InlineData("see you", false)]
