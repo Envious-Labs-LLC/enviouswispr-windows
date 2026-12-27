@@ -170,6 +170,21 @@
       "openRequirements": []
     },
     {
+      "id": "ordinary-english-words",
+      "artifactClass": "data",
+      "plannedPayload": "ordinary-words.txt (117,818 lower-case English words, SHA-256 816c8f2e2392c608613dfe5a0df9cb864cd40a7c954a84eab7d94bac805b73cf) embedded in EnviousWispr.PostProcessing, with scowl-LICENSE.txt beside the app",
+      "upstreamIdentity": "SCOWL 2020.12.07, filtered by the macOS repository's generate-ordinary-words.py",
+      "observedLicense": "LicenseRef-SCOWL",
+      "sourceUrl": "https://wordlist.aspell.net/",
+      "sourceRevision": "2020.12.07 (tarball SHA-256 5587667caa20c4891390c2d42dbb4d5c4c3f41bee77af1457ece3ba23fb859cc)",
+      "shipDisposition": "pending-review",
+      "approvedBy": null,
+      "approvedAt": null,
+      "openRequirements": [
+        "Founder approval of the word list and its notice before a Store upload."
+      ]
+    },
+    {
       "id": "seam-casing-hunspell-dictionaries",
       "artifactClass": "data",
       "plannedPayload": "12 Brotli-compressed Hunspell .dic.br/.aff.br dictionaries embedded in EnviousWispr.PostProcessing.dll (en, de, fr, it, es, pt, nl, da, sv, fi, ru, tr) plus verbatim notice files copied to licenses/casing/",
