@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
@@ -232,54 +233,190 @@ public sealed class SqliteHistoryStoreTests
         });
     }
 
-    // Writes the real 50,000 rows: the limit is a constant of the store and has no test knob.
     [Fact]
-    public async Task MeetingsNeitherCountTowardsTheEntryLimitNorFallToIt()
+    public async Task HistoryKeepsEveryDictationPastFiftyThousand()
     {
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
         {
             var dbPath = Path.Combine(directory, "history.db");
-            var meeting = Meeting(Now.AddDays(-10), "Oldest meeting");
             var oldest = DictationHistoryEntry.Create(Now.AddDays(-9), "Oldest dictation", "parakeet", false, true);
             using (var first = new SqliteHistoryStore(dbPath))
             {
-                Assert.True((await first.AddAsync(meeting, 0, Now)).Succeeded);
                 Assert.True((await first.AddAsync(oldest, 0, Now)).Succeeded);
             }
 
-            // Newer dictations up to exactly the limit of dictations; the meeting is one row more.
-            var startSeconds = Now.AddDays(-8).ToUnixTimeSeconds();
-            Execute(
-                dbPath,
-                $"""
-                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {SqliteHistoryStore.MaximumEntries - 1})
-                INSERT INTO history_entries (id, created_at_utc_ticks, created_at_iso, text, engine_id,
-                    was_polished, was_delivered, is_file_transcription, search_labels)
-                SELECT printf('%08x-0000-4000-8000-%012x', i, i),
-                       {DateTimeOffset.UnixEpoch.UtcTicks} + (({startSeconds} + i) * {TimeSpan.TicksPerSecond}),
-                       strftime('%Y-%m-%dT%H:%M:%S.0000000+00:00', {startSeconds} + i, 'unixepoch'),
-                       'Filler ' || i, 'parakeet', 0, 1, 0, ''
-                FROM n;
-                """);
+            Fill(dbPath, 49_999, Now.AddDays(-8), indexed: 0);
 
             using var store = new SqliteHistoryStore(dbPath);
-            var removedMeetings = new List<Guid>();
-            store.MeetingIdsRemoved += removedMeetings.AddRange;
+            Assert.True((await store.AddAsync(
+                DictationHistoryEntry.Create(Now, "The fifty thousand and first", "parakeet", false, true), 0, Now)).Succeeded);
 
-            var full = await store.QueryPageAsync(new HistoryPageQuery(0, Now, 1));
-            Assert.Equal(SqliteHistoryStore.MaximumEntries + 1, full.TotalStoredCount);
             Assert.NotNull(await store.GetAsync(oldest.Id));
-
-            var newest = DictationHistoryEntry.Create(Now, "One dictation too many", "parakeet", false, true);
-            Assert.True((await store.AddAsync(newest, 0, Now)).Succeeded);
-
-            Assert.Null(await store.GetAsync(oldest.Id));
-            Assert.NotNull(await store.GetAsync(meeting.Id));
-            Assert.NotNull(await store.GetAsync(newest.Id));
-            var after = await store.QueryPageAsync(new HistoryPageQuery(0, Now, 1));
-            Assert.Equal(SqliteHistoryStore.MaximumEntries + 1, after.TotalStoredCount);
-            Assert.Empty(removedMeetings);
+            Assert.Equal(50_001, (await store.QueryPageAsync(new HistoryPageQuery(0, Now, 1))).TotalStoredCount);
         });
+    }
+
+    private static readonly string[] SearchedWords = ["", "the", "quetzal", "th", "CAFÉ", "istanbul", "report before", "nowhere"];
+    private static readonly int[] PageSizes = [7, 14];
+
+    // A word in many entries is found by walking the table and a word in few by looking each hit up. Both must list
+    // what a plain reading of the entries lists. Ref: #736.
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("tr-TR")]
+    public async Task SearchListsTheSameEntriesHoweverManyHaveTheWord(string culture)
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+            {
+                using var store = new SqliteHistoryStore(Path.Combine(directory, "history.db"));
+                var written = new List<DictationHistoryEntry>();
+                for (var i = 0; i < 100; i++)
+                {
+                    // Two entries share each instant: the one saved later comes first.
+                    var text = $"Entry {i}: the report before noon" + (i % 25 == 0 ? " quetzal" : "") +
+                        (i % 3 == 0 ? " İstanbul" : "") + (i % 4 == 0 ? " café" : "");
+                    var entry = DictationHistoryEntry.Create(Now.AddHours(-(i / 2) * 7), text, "parakeet", false, true,
+                        targetAppName: i % 5 == 0 ? "Mail" : "Editor",
+                        sourceFilePath: i % 7 == 0 ? @"C:\talk.mp3" : null,
+                        meetingId: i % 11 == 0 ? Guid.NewGuid() : null);
+                    written.Add(entry);
+                    Assert.True((await store.AddAsync(entry, 0, Now)).Succeeded);
+                }
+
+                // Both ways are taken: "the" is in at least a tenth of the entries, "quetzal" in fewer.
+                Assert.InRange(written.Count(entry => entry.Text.Contains("quetzal", StringComparison.Ordinal)), 1, 9);
+
+                (HistoryPageQuery Query, Func<DictationHistoryEntry, bool> Keeps)[] filters =
+                [
+                    (new(0, Now, 0, LocalTimeZone: TimeZoneInfo.Utc), _ => true),
+                    (new(0, Now, 0, KindFilter: HistoryEntryKindFilter.Dictation, LocalTimeZone: TimeZoneInfo.Utc),
+                        entry => entry.MeetingId is null && entry.SourceFilePath is null),
+                    (new(0, Now, 0, KindFilter: HistoryEntryKindFilter.TranscribeFile, LocalTimeZone: TimeZoneInfo.Utc),
+                        entry => entry.MeetingId is null && entry.SourceFilePath is not null),
+                    (new(0, Now, 0, KindFilter: HistoryEntryKindFilter.Meeting, LocalTimeZone: TimeZoneInfo.Utc),
+                        entry => entry.MeetingId is not null),
+                    (new(0, Now, 0, AppName: "Mail", LocalTimeZone: TimeZoneInfo.Utc), entry => entry.TargetAppName == "Mail"),
+                    (new(0, Now, 0, CreatedFromUtc: Now.AddDays(-9), CreatedToUtcExclusive: Now.AddDays(-2), LocalTimeZone: TimeZoneInfo.Utc),
+                        entry => entry.CreatedAt >= Now.AddDays(-9) && entry.CreatedAt < Now.AddDays(-2)),
+                ];
+                foreach (var word in SearchedWords)
+                foreach (var (filter, keeps) in filters)
+                {
+                    var expected = written
+                        .Select((entry, saved) => (entry, saved))
+                        .Where(item => keeps(item.entry) &&
+                            (item.entry.Text.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                             item.entry.Text.Contains(word, StringComparison.CurrentCultureIgnoreCase)))
+                        .OrderByDescending(item => item.entry.CreatedAt)
+                        .ThenByDescending(item => item.saved)
+                        .Select(item => item.entry)
+                        .ToList();
+
+                    // The first page and the longer one "Show older" asks for.
+                    foreach (var limit in PageSizes)
+                    {
+                        var page = await store.QueryPageAsync(filter with { SearchQuery = word, Limit = limit });
+                        Assert.Equal(expected.Take(limit).Select(entry => entry.Id), page.Entries.Select(entry => entry.Id));
+                        Assert.Equal((expected.Count, 100), (page.TotalMatchingCount, page.TotalStoredCount));
+                        Assert.Equal(
+                            expected.GroupBy(entry => DateOnly.FromDateTime(entry.CreatedAt.UtcDateTime))
+                                .Select(day => (day.Key, day.Count())).OrderBy(day => day.Key),
+                            page.DayCounts.Select(day => (day.Key, day.Value)).OrderBy(day => day.Key));
+                    }
+
+                    Assert.Equal(expected.Select(entry => entry.Id), await store.QueryMatchingIdsAsync(filter with { SearchQuery = word }));
+                }
+            });
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    // Paste and Copy Last read one entry now, not all of History: it must be the one the whole list would give.
+    [Fact]
+    public async Task TheOneEntryReadForAPasteIsTheOneTheWholeListGives()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            using var store = new SqliteHistoryStore(Path.Combine(directory, "history.db"));
+            var tooOld = DictationHistoryEntry.Create(Now.AddDays(-40), "Past the keep time", "parakeet", false, true);
+            var held = DictationHistoryEntry.Create(Now.AddDays(-3), "Never arrived", "parakeet", false, false);
+            var file = DictationHistoryEntry.Create(Now.AddHours(-3), "A whole file", "parakeet", false, true, sourceFilePath: @"C:\talk.mp3");
+            var cancelled = DictationHistoryEntry.Create(Now.AddHours(-2), "Cancelled", "parakeet", false, false, Now.AddHours(20));
+            foreach (var entry in new[] { tooOld, held, file, cancelled, Meeting(Now.AddHours(-1), "A meeting") })
+            {
+                Assert.True((await store.AddAsync(entry, 0, Now)).Succeeded);
+            }
+
+            Func<DictationHistoryEntry, bool> reusable = entry => LastDictation.IsReusable(entry, Now);
+            Assert.Equal(held, await store.FindAsync(30, Now, null, reusable));
+            Assert.Equal(held, LastDictation.Pick((await store.LoadAsync(30, Now)).Entries, Now));
+            Assert.Equal(file, await store.FindAsync(30, Now, file.Id, _ => true));
+
+            // The read itself puts the keep time into force, as reading the whole list does.
+            Assert.True((await store.AddAsync(tooOld, 0, Now)).Succeeded);
+            Assert.Null(await store.FindAsync(30, Now, tooOld.Id, _ => true));
+            Assert.True((await store.DeleteAsync(held.Id)).Succeeded);
+            Assert.Null(await store.FindAsync(30, Now, null, reusable));
+        });
+    }
+
+    [Fact]
+    public async Task DeletingTenThousandAtOnceTakesEverythingOrNothing()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var dbPath = Path.Combine(directory, "history.db");
+            var recording = Path.Combine(directory, "recordings", "dictations", "kept.wav");
+            Directory.CreateDirectory(Path.GetDirectoryName(recording)!);
+            await File.WriteAllTextAsync(recording, "sound");
+            using var store = new SqliteHistoryStore(dbPath);
+            var spoken = DictationHistoryEntry.Create(Now, "Spoken aloud", "parakeet", false, true, audioFileName: "kept.wav");
+            Assert.True((await store.AddAsync(spoken, 0, Now)).Succeeded);
+            Fill(dbPath, 10_000, Now.AddDays(-1), indexed: 200);
+            var all = await store.QueryMatchingIdsAsync(new HistoryPageQuery(0, Now, 0));
+            Assert.Equal(10_001, all.Count);
+
+            // The delete stops at the last row, after the search index was already emptied.
+            Execute(dbPath, "CREATE TRIGGER stop BEFORE DELETE ON history_entries WHEN old.text = 'Filler 1' BEGIN SELECT RAISE(ABORT, 'stop'); END;");
+            Assert.False((await store.DeleteManyAsync(all)).Succeeded);
+            Assert.Equal(10_001, (await store.QueryPageAsync(new HistoryPageQuery(0, Now, 1))).TotalStoredCount);
+            Assert.Equal(200, (await store.QueryPageAsync(new HistoryPageQuery(0, Now, 1, "Filler"))).TotalMatchingCount);
+            Assert.True(File.Exists(recording));
+
+            Execute(dbPath, "DROP TRIGGER stop;");
+            Assert.True((await store.DeleteManyAsync(all)).Succeeded);
+            Assert.Equal(0, (await store.QueryPageAsync(new HistoryPageQuery(0, Now, 1))).TotalStoredCount);
+            Assert.Equal(0, (await store.QueryPageAsync(new HistoryPageQuery(0, Now, 1, "Spoken"))).TotalMatchingCount);
+            Assert.False(File.Exists(recording));
+        });
+    }
+
+    // Rows "Filler 1" to "Filler n", a second apart, written straight into the tables: saving them one by one takes minutes.
+    // The first `indexed` of them are in the search index too.
+    private static void Fill(string dbPath, int count, DateTimeOffset from, int indexed)
+    {
+        var startSeconds = from.ToUnixTimeSeconds();
+        Execute(
+            dbPath,
+            $"""
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {count})
+            INSERT INTO history_entries (id, created_at_utc_ticks, created_at_iso, text, engine_id,
+                was_polished, was_delivered, is_file_transcription, search_labels)
+            SELECT printf('%08x-0000-4000-8000-%012x', i, i),
+                   {DateTimeOffset.UnixEpoch.UtcTicks} + (({startSeconds} + i) * {TimeSpan.TicksPerSecond}),
+                   strftime('%Y-%m-%dT%H:%M:%S.0000000+00:00', {startSeconds} + i, 'unixepoch'),
+                   'Filler ' || i, 'parakeet', 0, 1, 0, ''
+            FROM n;
+            INSERT INTO history_fts (entry_id, text, original_text, engine_id, polish_model_id, polish_provider_id, search_labels)
+            SELECT id, text, '', engine_id, '', '', '' FROM history_entries WHERE text LIKE 'Filler %' ORDER BY created_at_utc_ticks LIMIT {indexed};
+            """);
     }
 
     private static DictationHistoryEntry Meeting(DateTimeOffset at, string text) =>

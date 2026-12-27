@@ -760,7 +760,7 @@ public sealed class WindowsPasteResilienceAndPolicyTests
             () => HistoryPreferences.Default,
             new FakeEffects());
         var paste = new SavedDictationPaste(new SavedDictationPasteEnvironment(
-            _ => Task.FromResult<IReadOnlyList<DictationHistoryEntry>>([entry]),
+            (_, _) => Task.FromResult<DictationHistoryEntry?>(entry),
             () => now,
             () => false,
             new ContextAwareTextDelivery(adapter),

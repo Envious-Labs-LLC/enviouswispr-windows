@@ -101,13 +101,13 @@ public sealed class LastDictationReuseTests
         Assert.Equal(onWhenSaid ? 2 : 1, world.HistoryStore.Added.Count);
         world.History = HistoryPreferences.Default with { IsEnabled = onWhenPasted };
 
-        var reusable = await world.Persistence.LoadReusableAsync(CancellationToken.None);
+        var reusable = await world.Persistence.LoadReusableAsync(null, CancellationToken.None);
 
         Assert.Equal("Hello world", LastDictation.Pick(reusable, DateTimeOffset.UtcNow)?.Text, ignoreCase: true);
         // Deleted from History, by itself when it was saved there and with everything when it was not.
         world.HistoryStore.Added.Clear();
         await world.Persistence.ForgetCancelledAsync(savedId is { } id ? [id] : null);
-        Assert.Empty(await world.Persistence.LoadReusableAsync(CancellationToken.None));
+        Assert.Empty(await world.Persistence.LoadReusableAsync(null, CancellationToken.None));
     }
 
     [Fact]
@@ -271,7 +271,7 @@ public sealed class LastDictationReuseTests
         // A take that starts while history is being read.
         active = false;
         var startsDuringRead = new LastDictationReuse(new LastDictationEnvironment(
-            _ =>
+            (_, _) =>
             {
                 active = true;
                 return Task.FromResult<IReadOnlyList<DictationHistoryEntry>>([Entry("words", minutesAgo: 1)]);
@@ -328,7 +328,7 @@ public sealed class LastDictationReuseTests
             WasDelivered: true,
             LanguageCode: "en");
         var reuse = new LastDictationReuse(new LastDictationEnvironment(
-            _ => Task.FromResult<IReadOnlyList<DictationHistoryEntry>>([entry]),
+            (_, _) => Task.FromResult<IReadOnlyList<DictationHistoryEntry>>([entry]),
             () => Now,
             () => false,
             target => target == OwnWindow,
@@ -367,7 +367,7 @@ public sealed class LastDictationReuseTests
         Func<bool>? isActive = null,
         Func<TargetWindowId, CancellationToken, Task<TargetWindowId?>>? reacquire = null) =>
         new(new LastDictationEnvironment(
-            _ => Task.FromResult(entries),
+            (_, _) => Task.FromResult(entries),
             () => Now,
             isActive ?? (() => false),
             target => target == OwnWindow,

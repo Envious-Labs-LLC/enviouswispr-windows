@@ -553,13 +553,15 @@ public partial class App
         // shared adapter, and the same way back to a window remembered without its field. The own-window rule
         // is the dictation's, which has none; the reuse's own-window refusal is not carried over.
         _savedDictationPaste = new SavedDictationPaste(new SavedDictationPasteEnvironment(
-            async cancellation =>
+            async (entryId, cancellation) =>
             {
                 await _sessionPersistence.WaitForPendingHistoryAsync(cancellation).ConfigureAwait(false);
-                return (await _historyStore.LoadAsync(
+                return await _historyStore.FindAsync(
                     _settings.Preferences.History.RetentionDays,
                     DateTimeOffset.UtcNow,
-                    cancellation).ConfigureAwait(false)).Entries;
+                    entryId,
+                    static _ => true,
+                    cancellation).ConfigureAwait(false);
             },
             () => DateTimeOffset.UtcNow,
             () => _sessionController?.CurrentSession is not null || _sessionCoordinator?.IsProcessing == true,

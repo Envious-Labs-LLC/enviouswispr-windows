@@ -541,7 +541,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
 
             var delivery = new FakeTextDelivery();
             var reuse = new LastDictationReuse(new LastDictationEnvironment(
-                LoadHistory: async ct => (await historyStore.LoadAsync(30, now, ct)).Entries,
+                LoadHistory: async (_, ct) => (await historyStore.LoadAsync(30, now, ct)).Entries,
                 Now: () => now,
                 IsDictationActive: () => false,
                 IsOwnWindow: _ => false,

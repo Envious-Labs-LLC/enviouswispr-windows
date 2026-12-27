@@ -12,12 +12,6 @@ namespace EnviousWispr.Services.History;
 /// </summary>
 public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQueryStore, IDisposable
 {
-    /// <summary>Most entries History keeps. Meetings do not count towards it and are never removed by it.</summary>
-    public const int MaximumEntries = 50_000;
-
-    // What counts towards the limit: everything but meetings. A difference, so it stays on covering indexes.
-    private const string CountedEntriesSql =
-        "((SELECT COUNT(*) FROM history_entries) - (SELECT COUNT(*) FROM history_entries WHERE meeting_id IS NOT NULL))";
     private const int CurrentSchemaVersion = 7;
     private const int BusyTimeoutMilliseconds = 5000;
     private const int SqliteErrorCantOpen = 14;
@@ -47,7 +41,6 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private long _earliestCreatedUtcTicks = long.MaxValue;
     private long _earliestExpiryUtcTicks = long.MaxValue;
     private int _knownEntryCount;
-    private int _knownCountedEntries;
     private int _prunePassCount;
     private bool _disposed;
 
@@ -205,6 +198,37 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         {
             ThrowIfDisposed();
             return await Task.Run(() => Repairing(() => GetCore(id, cancellationToken)), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<DictationHistoryEntry?> FindAsync(
+        int retentionDays,
+        DateTimeOffset now,
+        Guid? id,
+        Func<DictationHistoryEntry, bool> wanted,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(wanted);
+        ValidateRetention(retentionDays);
+        ThrowIfDisposed();
+
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            return await Task.Run(
+                    () =>
+                    {
+                        var found = Repairing(() => FindCore(retentionDays, now, id, wanted, cancellationToken));
+                        RemoveKeptFilesPastTheirTime(retentionDays, now);
+                        return found;
+                    },
+                    cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -452,6 +476,36 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         }
     }
 
+    // What LoadCore does before it reads, then only as much of the reading as the answer needs.
+    private DictationHistoryEntry? FindCore(
+        int retentionDays,
+        DateTimeOffset now,
+        Guid? id,
+        Func<DictationHistoryEntry, bool> wanted,
+        CancellationToken cancellationToken)
+    {
+        if (EnsureInitializedForReadCore(out var connection, out _, cancellationToken) is not null || connection is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            RecoverStagedDeletesIfNeeded(connection);
+            var pruned = EnsurePrunedAndRefreshWatermark(connection, retentionDays, now, forcePruneCheck: true);
+            var found = FindEntryCore(connection, id, wanted);
+            DrainPrunedCompanions(pruned);
+            return found;
+        }
+        catch (Exception exception)
+        {
+            NoteDamage(exception);
+            InvalidateQueryStagedRecovery();
+            _ = MapLoadException(exception);
+            return null;
+        }
+    }
+
     private void NotifyMeetingsRemoved(List<Guid> removedMeetingIds)
     {
         if (removedMeetingIds.Count == 0 || Volatile.Read(ref _disposed))
@@ -485,7 +539,6 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
             : long.MinValue;
         if (!forcePruneCheck &&
             _pruneWatermarkValid &&
-            _knownCountedEntries <= MaximumEntries &&
             (retentionDays <= 0 || _earliestCreatedUtcTicks >= cutoffTicks) &&
             _earliestExpiryUtcTicks > nowTicks)
         {
@@ -501,13 +554,11 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
     private void RefreshPruneWatermark(SqliteConnection connection)
     {
         using var cmd = connection.CreateCommand();
-        // Every row is counted (a filtered page reports it). The limit and the two oldest times leave meetings
-        // out, or one old meeting would force a clean-up pass on every read. One subquery each, so each can
-        // use an index.
+        // Every row is counted (a filtered page reports it). The two oldest times leave meetings out, or one old
+        // meeting would force a clean-up pass on every read. One subquery each, so each can use an index.
         cmd.CommandText =
-            $"""
+            """
             SELECT (SELECT COUNT(*) FROM history_entries),
-                   {CountedEntriesSql},
                    (SELECT MIN(created_at_utc_ticks) FROM history_entries WHERE +meeting_id IS NULL),
                    (SELECT MIN(expires_at_utc_ticks) FROM history_entries
                     WHERE expires_at_utc_ticks IS NOT NULL AND +meeting_id IS NULL);
@@ -516,15 +567,13 @@ public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQuerySto
         if (reader.Read())
         {
             _knownEntryCount = reader.GetInt32(0);
-            _knownCountedEntries = reader.GetInt32(1);
-            _earliestCreatedUtcTicks = reader.IsDBNull(2) ? long.MaxValue : reader.GetInt64(2);
-            _earliestExpiryUtcTicks = reader.IsDBNull(3) ? long.MaxValue : reader.GetInt64(3);
+            _earliestCreatedUtcTicks = reader.IsDBNull(1) ? long.MaxValue : reader.GetInt64(1);
+            _earliestExpiryUtcTicks = reader.IsDBNull(2) ? long.MaxValue : reader.GetInt64(2);
             _pruneWatermarkValid = true;
         }
         else
         {
             _knownEntryCount = 0;
-            _knownCountedEntries = 0;
             _earliestCreatedUtcTicks = long.MaxValue;
             _earliestExpiryUtcTicks = long.MaxValue;
             _pruneWatermarkValid = true;

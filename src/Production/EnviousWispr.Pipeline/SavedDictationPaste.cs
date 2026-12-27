@@ -58,7 +58,7 @@ public sealed record SavedDictationPasteResult(
     DeliveryResult? Delivery = null);
 
 /// <summary>Everything the paste touches, handed in so a test drives it without a desktop.</summary>
-/// <param name="LoadHistory">The store's current entries.</param>
+/// <param name="FindInHistory">The saved entry with this id, or null when History no longer lists it.</param>
 /// <param name="Now">The clock the 24-hour expiry is read against.</param>
 /// <param name="IsDictationActive">True while a take is recording, finalising or being delivered.</param>
 /// <param name="Delivery">
@@ -69,7 +69,7 @@ public sealed record SavedDictationPasteResult(
 /// <param name="Reacquire">Brings back a window remembered without its field and names that field, or null.</param>
 /// <param name="Recovery">The owner of the copy on Home and of the one-shot Undo that stands beside it.</param>
 public sealed record SavedDictationPasteEnvironment(
-    Func<CancellationToken, Task<IReadOnlyList<DictationHistoryEntry>>> LoadHistory,
+    Func<Guid, CancellationToken, Task<DictationHistoryEntry?>> FindInHistory,
     Func<DateTimeOffset> Now,
     Func<bool> IsDictationActive,
     ITextDelivery Delivery,
@@ -256,17 +256,8 @@ public sealed class SavedDictationPaste
 
     private async Task<DictationHistoryEntry?> FindAsync(Guid entryId, CancellationToken cancellationToken)
     {
-        var entries = await _environment.LoadHistory(cancellationToken).ConfigureAwait(false);
-        var now = _environment.Now();
-        foreach (var entry in entries)
-        {
-            if (entry.Id == entryId)
-            {
-                return IsPasteable(entry, now) ? entry : null;
-            }
-        }
-
-        return null;
+        var entry = await _environment.FindInHistory(entryId, cancellationToken).ConfigureAwait(false);
+        return entry is not null && IsPasteable(entry, _environment.Now()) ? entry : null;
     }
 
     private async Task<SavedDictationPasteResult> DeliverAsync(
