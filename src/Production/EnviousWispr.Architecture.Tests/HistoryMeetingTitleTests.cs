@@ -1,3 +1,4 @@
+using System.Globalization;
 using EnviousWispr.Presentation;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -54,9 +55,18 @@ public sealed class HistoryMeetingTitleTests
     [InlineData("Untitled meeting")]
     public void AnUnnamedMeetingIsShownByWhenItStarted(string? listed)
     {
-        var shown = HistoryMeetingTitle.Shown(listed, new DateTimeOffset(2026, 3, 4, 15, 5, 0, TimeSpan.Zero));
+        var machine = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture; // not the calendar of whoever runs this
+        try
+        {
+            var shown = HistoryMeetingTitle.Shown(listed, new DateTimeOffset(2026, 3, 4, 15, 5, 0, TimeSpan.Zero));
 
-        Assert.StartsWith("Meeting, ", shown, StringComparison.Ordinal);
-        Assert.Contains("2026 at ", shown, StringComparison.Ordinal);
+            Assert.StartsWith("Meeting, ", shown, StringComparison.Ordinal);
+            Assert.Contains("2026 at ", shown, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = machine;
+        }
     }
 }

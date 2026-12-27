@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         public override string ToString() => AccessibilityLabel;
     }
 
-    public sealed class HistoryItemViewModel : INotifyPropertyChanged
+    public sealed partial class HistoryItemViewModel : INotifyPropertyChanged
     {
         private readonly DictationHistoryEntry _entry;
         private HistoryDiffResult _diffResult;
@@ -160,39 +160,6 @@ public sealed partial class MainWindow
         public event PropertyChangedEventHandler? PropertyChanged;
 
         private readonly MeetingTitleEdit _titleEdit;
-
-        public Guid MeetingId => _entry.MeetingId ?? Guid.Empty;
-
-        public string? StoredMeetingTitle => HistoryMeetingTitle.Stored(_entry.TargetAppName);
-
-        public string MeetingTitle => IsMeeting ? HistoryMeetingTitle.Shown(_entry.TargetAppName, _entry.CreatedAt) : string.Empty;
-
-        public bool IsRenaming => IsMeeting && _titleEdit.IsOpenFor(MeetingId);
-
-        public Visibility MeetingTitleButtonVisibility =>
-            IsMeeting && !IsRenaming ? Visibility.Visible : Visibility.Collapsed;
-
-        public Visibility MeetingTitleEditorVisibility => IsRenaming ? Visibility.Visible : Visibility.Collapsed;
-
-        public bool CanRename => !_isSelectionMode;
-
-        public string RenameMeetingName => $"{MeetingTitle}, Rename meeting";
-
-        public string OpenMeetingName => $"Open {MeetingTitle}";
-
-        public string TitleDraft => IsRenaming ? _titleEdit.Draft : string.Empty;
-
-        public bool IsSavingTitle => IsRenaming && _titleEdit.IsSaving;
-
-        public Visibility RenameFailedVisibility =>
-            IsRenaming && _titleEdit.IsFailed ? Visibility.Visible : Visibility.Collapsed;
-
-        public void NotifyTitleEdit() => Notify(
-            nameof(MeetingTitleButtonVisibility),
-            nameof(MeetingTitleEditorVisibility),
-            nameof(TitleDraft),
-            nameof(IsSavingTitle),
-            nameof(RenameFailedVisibility));
 
         public DictationHistoryEntry Entry => _entry;
 

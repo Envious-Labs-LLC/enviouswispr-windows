@@ -14,14 +14,43 @@ public sealed partial class MainWindow
     private readonly MeetingTitleEdit _titleEdit = new();
     private Task _titleWrite = Task.CompletedTask; // the last write sent, which the exit waits for
 
-    private void CardRenameMeetingButton_Click(object sender, RoutedEventArgs e)
+    private async void CardRenameMeetingButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: HistoryItemViewModel card } button || !card.CanRename)
         {
             return;
         }
 
-        var left = _titleEdit.Begin(card.MeetingId, card.StoredMeetingTitle);
+        var meetingId = card.MeetingId;
+        var stored = card.StoredMeetingTitle;
+        // The History row holds a cut copy of a very long name. The field takes the whole one, or saving it would
+        // throw the rest away.
+        if (stored?.EndsWith("...", StringComparison.Ordinal) == true && _meetingHost is { } host)
+        {
+            var openBefore = _titleEdit.MeetingId;
+            stored = null;
+            try
+            {
+                stored = (await host.LoadDetailAsync(meetingId).ConfigureAwait(true))?.Record.Title;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // Said below: with no whole name there is no field.
+            }
+
+            if (_titleEdit.MeetingId is { } openNow && openNow != openBefore)
+            {
+                return; // another field was opened while the name was read
+            }
+
+            if (stored is null)
+            {
+                ShowMessage(MeetingRenameFailed, string.Empty, InfoBarSeverity.Warning);
+                return;
+            }
+        }
+
+        var left = _titleEdit.Begin(meetingId, stored);
         NotifyTitleCards();
         _ = SaveMeetingTitleAsync(left);
         if ((button.Parent as FrameworkElement)?.FindName("MeetingTitleBox") is TextBox box)
@@ -59,7 +88,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            await SaveMeetingTitleAsync(_titleEdit.Commit()).ConfigureAwait(true);
+            await CommitMeetingTitleAsync().ConfigureAwait(true);
         }
 
         // By keyboard the field opened from the name, so the keyboard goes back to it.
@@ -81,8 +110,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private void CardMeetingTitleRetry_Click(object sender, RoutedEventArgs e) =>
-        _ = SaveMeetingTitleAsync(_titleEdit.Commit());
+    private void CardMeetingTitleRetry_Click(object sender, RoutedEventArgs e) => _ = CommitMeetingTitleAsync();
 
     private void CardMeetingTitleCancel_Click(object sender, RoutedEventArgs e) => CancelMeetingTitleEdit();
 
@@ -122,6 +150,14 @@ public sealed partial class MainWindow
         var save = _titleEdit.Leave();
         _titleEdit.Cancel();
         _ = SaveMeetingTitleAsync(save);
+    }
+
+    /// <summary>Return and Try again. With nothing to write the field still closes, so the cards are told.</summary>
+    private Task CommitMeetingTitleAsync()
+    {
+        var save = _titleEdit.Commit();
+        NotifyTitleCards();
+        return save is null ? ReloadAfterRenameAsync() : SaveMeetingTitleAsync(save);
     }
 
     private void CancelMeetingTitleEdit()
@@ -192,4 +228,40 @@ public sealed partial class MainWindow
     // A card held back while its field was open takes what changed meanwhile.
     private Task ReloadAfterRenameAsync() =>
         _titleEdit.MeetingId is null && !_shuttingDownProductWindows ? ReloadHistoryAsync() : Task.CompletedTask;
+
+    public sealed partial class HistoryItemViewModel
+    {
+        public Guid MeetingId => _entry.MeetingId ?? Guid.Empty;
+
+        public string? StoredMeetingTitle => HistoryMeetingTitle.Stored(_entry.TargetAppName);
+
+        public string MeetingTitle => IsMeeting ? HistoryMeetingTitle.Shown(_entry.TargetAppName, _entry.CreatedAt) : string.Empty;
+
+        public bool IsRenaming => IsMeeting && _titleEdit.IsOpenFor(MeetingId);
+
+        public Visibility MeetingTitleButtonVisibility =>
+            IsMeeting && !IsRenaming ? Visibility.Visible : Visibility.Collapsed;
+
+        public Visibility MeetingTitleEditorVisibility => IsRenaming ? Visibility.Visible : Visibility.Collapsed;
+
+        public bool CanRename => !_isSelectionMode;
+
+        public string RenameMeetingName => $"{MeetingTitle}, Rename meeting";
+
+        public string OpenMeetingName => $"Open {MeetingTitle}";
+
+        public string TitleDraft => IsRenaming ? _titleEdit.Draft : string.Empty;
+
+        public bool IsSavingTitle => IsRenaming && _titleEdit.IsSaving;
+
+        public Visibility RenameFailedVisibility =>
+            IsRenaming && _titleEdit.IsFailed ? Visibility.Visible : Visibility.Collapsed;
+
+        public void NotifyTitleEdit() => Notify(
+            nameof(MeetingTitleButtonVisibility),
+            nameof(MeetingTitleEditorVisibility),
+            nameof(TitleDraft),
+            nameof(IsSavingTitle),
+            nameof(RenameFailedVisibility));
+    }
 }
