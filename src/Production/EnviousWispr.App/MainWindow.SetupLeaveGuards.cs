@@ -65,6 +65,27 @@ public sealed partial class MainWindow
         SelectDictationTab(tabKey);
     }
 
+    /// <summary>
+    /// The entry already marked raises no change of selection. From a page under it, a meeting's, a click on it
+    /// goes to the entry's own page.
+    /// </summary>
+    private void ProductNavigation_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItemContainer is not NavigationViewItem { Tag: string tag } item ||
+            !ReferenceEquals(item, sender.SelectedItem) ||
+            MeetingDetailPage?.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        var targetRoute = SettingsRoute.Normalize(tag, null);
+        _switchFromSidebar = true;
+        if (!TryBeginGuardedLeave(targetRoute, revertSidebarSelection: false))
+        {
+            NavigateCommittedRoute(targetRoute);
+        }
+    }
+
     private bool TryBeginGuardedLeave(SettingsRoute targetRoute, bool revertSidebarSelection)
     {
         if (!CanGuardLeave)
