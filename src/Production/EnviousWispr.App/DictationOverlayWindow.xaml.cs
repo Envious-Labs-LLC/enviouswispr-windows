@@ -183,6 +183,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         }
     }
 
+    public int? TakeCaptureRefusal() => _win32Host.TakeCaptureRefusal();
+
     public void PreWarm()
     {
         if (_preWarmed || _state != DictationOverlayState.Hidden || _cleanedUp)
@@ -573,7 +575,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StateTitle, spokenName);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ProcessingLabel, spokenName);
-        _win32Host.ShowUnactivated();
+        // A Diagnostics sample stays visible to captures, so the cards can still be pictured.
+        _win32Host.ShowUnactivated(
+            hiddenFromCapture: !isPreview && OverlayPillCatalog.IsHiddenFromCapture(state));
 
         if (state == DictationOverlayState.Recording)
         {
@@ -647,7 +651,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _preWarmed = true;
 
         var view = RenderLearnedPill(model, announceNow: false);
-        _win32Host.ShowUnactivated();
+        _win32Host.ShowUnactivated(hiddenFromCapture: false);
         view.AnnounceTitle();
         NotifyActiveStatusChanged(null);
 
@@ -699,7 +703,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _chrome.ApplySeverity(DictationOverlayState.Error, _activeDesign, StateIcon);
 
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StateTitle, message);
-        _win32Host.ShowUnactivated();
+        _win32Host.ShowUnactivated(hiddenFromCapture: false);
         AnnounceStateChange(StateTitle, DictationOverlayState.Error);
         NotifyActiveStatusChanged(null);
 

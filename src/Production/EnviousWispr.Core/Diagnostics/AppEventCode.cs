@@ -529,4 +529,7 @@ public enum AppEventCode
 
     /// <summary>A dictation could not be written to History; the error code says why.</summary>
     HistorySaveFailed,
+
+    /// <summary>Windows would not leave a call card out of screen captures; SystemError says why. Once a run (#707).</summary>
+    OverlayCaptureExclusionRefused,
 }

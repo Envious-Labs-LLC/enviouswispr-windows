@@ -163,7 +163,8 @@ public sealed record PrivacySafeDiagnosticRecord(
     CaseRepairDecision? CaseRepairDecision = null,
     DictationTakeOutcome? TakeOutcome = null,
     PasteKeyDiagnostic? PasteKeys = null,
-    SpeechCheckDiagnostic? SpeechCheck = null)
+    SpeechCheckDiagnostic? SpeechCheck = null,
+    int? SystemError = null)
 {
     public const long MaximumElapsedMilliseconds = 86_400_000;
 
@@ -212,6 +213,8 @@ public sealed record PrivacySafeDiagnosticRecord(
             // A SHORT PASTE KEYSTROKE AS CATEGORIES AND BOUNDED NUMBERS (#499), dropped whole when out of range.
             entry.PasteKeys is { } pasteKeys && pasteKeys.IsWithinBounds() ? pasteKeys : null,
             // A RECORDING NOBODY SPOKE IN AS TWO BOUNDED NUMBERS (#552): its length and its highest score.
-            entry.SpeechCheck is { } speechCheck && speechCheck.IsWithinBounds() ? speechCheck : null);
+            entry.SpeechCheck is { } speechCheck && speechCheck.IsWithinBounds() ? speechCheck : null,
+            // A WINDOWS ERROR NUMBER, never its text.
+            entry.SystemError is >= 0 and <= PasteKeyDiagnostic.MaximumWin32Error ? entry.SystemError : null);
     }
 }

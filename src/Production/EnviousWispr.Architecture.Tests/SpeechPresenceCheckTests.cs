@@ -200,7 +200,7 @@ public sealed class SpeechPresenceCheckTests
     }
 
     [Fact]
-    public async Task TheSpeechCheckLinesStayOnThisPcEvenWithUsageMetricsOn()
+    public async Task TheSpeechCheckAndRefusedCaptureLinesStayOnThisPcEvenWithUsageMetricsOn()
     {
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
         {
@@ -217,12 +217,13 @@ public sealed class SpeechPresenceCheckTests
                 logger.Write(new AppLogEntry(now, AppEventCode.SpeechCheckUnavailable));
                 logger.Write(new AppLogEntry(
                     now, AppEventCode.SpeechCheckLeftOutQuietEnding, SpeechCheck: new SpeechCheckDiagnostic(900, 12)));
+                logger.Write(new AppLogEntry(now, AppEventCode.OverlayCaptureExclusionRefused, SystemError: 8));
             }
 
             Assert.Empty(transport.Events);
             Assert.Empty(observed);
             var lines = await File.ReadAllLinesAsync(path);
-            Assert.Equal(3, lines.Length);
+            Assert.Equal(4, lines.Length);
             Assert.True(JsonLineFileLogger.TryParseRecord(lines[0], out var record));
             Assert.Equal(new SpeechCheckDiagnostic(1_200, 4), record!.SpeechCheck);
         });

@@ -51,7 +51,8 @@ public sealed record LocalDiagnosticLine(
     CaseRepairDecision? CaseRepairDecision = null,
     DictationTakeOutcome? TakeOutcome = null,
     PasteKeyDiagnostic? PasteKeys = null,
-    SpeechCheckDiagnostic? SpeechCheck = null)
+    SpeechCheckDiagnostic? SpeechCheck = null,
+    int? SystemError = null)
 {
     /// <summary>Takes a line that is safe to send and adds what only this machine may know.</summary>
     public static LocalDiagnosticLine From(PrivacySafeDiagnosticRecord record, Guid? dictationId)
@@ -79,6 +80,7 @@ public sealed record LocalDiagnosticLine(
             record.CaseRepairDecision,
             record.TakeOutcome,
             record.PasteKeys,
-            record.SpeechCheck);
+            record.SpeechCheck,
+            record.SystemError);
     }
 }

@@ -259,4 +259,17 @@ public sealed class PillCatalogParityTests
 
         return directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
     }
+
+    [Fact]
+    public void OnlyTheCallCardsAreLeftOutOfScreenCaptures()
+    {
+        // When this fails a person's share shows a call card, or the pill goes missing from their screenshots (#707).
+        Assert.Equal(
+            [
+                DictationOverlayState.MeetingCallAsk,
+                DictationOverlayState.MeetingCallEndCountdown,
+                DictationOverlayState.MeetingCallNote,
+            ],
+            Enum.GetValues<DictationOverlayState>().Where(OverlayPillCatalog.IsHiddenFromCapture));
+    }
 }
