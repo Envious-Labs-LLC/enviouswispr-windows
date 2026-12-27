@@ -548,7 +548,7 @@ try {
         if ($env:GITHUB_ACTIONS -eq 'true') {
             # A test host that dies says nothing about which test did it. This leaves the list of tests and a small
             # dump behind, only when it dies; the workflow uploads them (#701).
-            $halfFilter += @("--blame-crash", "--results-directory", (Join-Path $env:RUNNER_TEMP "test-blame"))
+            $halfFilter += @("--blame-crash", "--blame-crash-dump-type", "mini", "--results-directory", (Join-Path $env:RUNNER_TEMP "test-blame"))
         }
         Write-Host "Running production architecture and foundation tests$(if ($Shard) { " (half $Shard)" })..."
         $ran = Invoke-DotNetTest -Executable $dotnet10Exe -Project $testProject -ExtraArguments $halfFilter -NoBuild
