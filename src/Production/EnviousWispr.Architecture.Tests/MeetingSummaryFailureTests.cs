@@ -116,10 +116,17 @@ public sealed class MeetingSummaryFailureTests
 
             var writing = service.GenerateSummaryAsync(records[0].Id, first);
             var waiting = service.GenerateSummaryAsync(records[1].Id, second);
-            Assert.Equal([true], second.Said);
+            try
+            {
+                Assert.Equal([true], second.Said);
+            }
+            finally
+            {
+                // The turn is shared by every test in the process.
+                held.SetResult();
+            }
 
-            held.SetResult();
-            await Task.WhenAll(writing, waiting);
+            await Task.WhenAll(writing, waiting).WaitAsync(TimeSpan.FromSeconds(30));
             Assert.Equal([true, false], second.Said);
         });
     }

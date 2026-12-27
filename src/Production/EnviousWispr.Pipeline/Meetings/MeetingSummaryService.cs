@@ -80,15 +80,21 @@ public sealed class MeetingSummaryService
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (!OllamaTurn.Wait(0, CancellationToken.None))
+        var waits = !OllamaTurn.Wait(0, CancellationToken.None);
+        if (waits)
         {
             waitsForTurn?.Report(true);
             await OllamaTurn.WaitAsync(cancellationToken).ConfigureAwait(false);
-            waitsForTurn?.Report(false);
         }
 
         try
         {
+            // Inside, so a listener that throws cannot keep the turn.
+            if (waits)
+            {
+                waitsForTurn?.Report(false);
+            }
+
             return await WriteSummaryAsync(meetingId, preferences, cancellationToken).ConfigureAwait(false);
         }
         finally
