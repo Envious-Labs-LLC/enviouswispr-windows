@@ -66,6 +66,23 @@ public sealed partial class SelfLearningDictionaryTests
         Assert.Empty(SavedEmailAddresses.FromWords(store.Current.UserData.CustomWords));
     }
 
+    // Meeting and preview text have no address pass and no word check.
+    [Theory]
+    [InlineData("See johnsmith.example.com today.", "See johnsmith.example.com today.")]
+    [InlineData("See johnsmithexample.com today.", "See johnsmithexample.com today.")]
+    [InlineData("Write to johnsmith@example.com.", "Write to john.smith@example.com.")]
+    [InlineData("Ask big.johnsmith@example.com or johnsmith@example.com.au", "Ask big.johnsmith@example.com or johnsmith@example.com.au")]
+    [InlineData("Write to x+johnsmith@example.com today.", "Write to x+johnsmith@example.com today.")]
+    public void MeetingAndPreviewTextSwapOnlyAWholeAddressSpelledWithItsSign(string said, string expected)
+    {
+        string[] heard = ["johnsmith.example.com", "johnsmithexample.com", "johnsmith@example.com"];
+        CustomWordEntry[] words =
+            [new(heard, "john.smith@example.com", learnedAliases: heard, learnedAt: DateTimeOffset.UnixEpoch)];
+
+        Assert.Equal(expected, MeetingTextUtilities.ApplyCustomWords(said, words));
+        Assert.Equal(expected, LivePreviewTextFormatter.Format(said, true, words, EnglishSpelling.American, "en"));
+    }
+
     [Theory]
     [InlineData("Write to johnsmith@example.com.", 1)]
     [InlineData("Write to johnsmith@example.com.au today.", 0)]
@@ -147,10 +164,6 @@ public sealed partial class SelfLearningDictionaryTests
             new DeterministicTextOptions(true, false, false, false) { FixLearnedWordsEnabled = false }));
 
         Assert.Equal(Said, off.DeterministicText);
-        // Meeting text has no address pass, so a form that reads as a website is never swapped there.
-        Assert.Equal("See lucia.example.com.", MeetingTextUtilities.ApplyCustomWords(
-            "See lucia.example.com.",
-            [new CustomWordEntry(["lucia.example.com"], "lucia@example.com", learnedAliases: ["lucia.example.com"])]));
         // The address pass does not read this spelling, so the word check must still ask about it.
         Assert.Single(LearnedWordCandidates.Search(heard[0], LearnedWordCandidates.ExtractLearnedWords([word])));
     }

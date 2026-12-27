@@ -706,7 +706,9 @@ public static partial class CustomWordCorrector
         bool alreadyExact)
     {
         var allowPossessive = alreadyExact || EditAlignment.PossessiveStem(replacement) is null;
-        return LearnedWordCandidates.IsWholeWord(text, start, length, allowPossessive);
+        return LearnedWordCandidates.IsWholeWord(text, start, length, allowPossessive) &&
+            // An address inside a longer one is somebody else's. Ref: #748.
+            (!text.AsSpan(start, length).Contains('@') || SavedEmailAddresses.StandsAlone(text, start, length));
     }
 
     private static readonly string[] InflectionEndings = ["ing", "ers", "er", "ed", "es", "s"];
@@ -1644,9 +1646,8 @@ public static partial class CustomWordCorrector
             {
                 var isLearnedAlias = entry.HasCheckerAliases &&
                     (learnedAliases is not null ? learnedAliases.Contains(alias) : entry.IsPureAutoLearned);
-                // A lost-sign form also reads as a website: only the address pass may rewrite it, never a plain swap.
                 if (isLearnedAlias &&
-                    (excludeLearnedAliases || SavedEmailAddresses.IsReadByAddressPass(alias, entry.Replacement)))
+                    (excludeLearnedAliases || SavedEmailAddresses.IsNeverSwappedPlainly(alias, entry.Replacement)))
                 {
                     continue;
                 }
@@ -2098,7 +2099,7 @@ public static partial class CustomWordCorrector
                     var isLearnedAlias = entry.HasCheckerAliases &&
                         (learnedAliases is not null ? learnedAliases.Contains(alias) : entry.IsPureAutoLearned);
                     if (isLearnedAlias &&
-                        (excludeLearnedAliases || SavedEmailAddresses.IsReadByAddressPass(alias, entry.Replacement)))
+                        (excludeLearnedAliases || SavedEmailAddresses.IsNeverSwappedPlainly(alias, entry.Replacement)))
                     {
                         continue;
                     }

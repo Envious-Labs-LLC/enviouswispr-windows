@@ -79,6 +79,13 @@ public static class SavedEmailAddresses
         InverseTextNormalizer.CanReadLostSign(spelling, address);
 
     /// <summary>
+    /// Whether a learned <paramref name="spelling"/> of <paramref name="address"/> has no "@". It reads as a website
+    /// or as plain words, so no plain swap writes it: only the address pass or the learned-word check may. Ref: #748.
+    /// </summary>
+    internal static bool IsNeverSwappedPlainly(string spelling, string address) =>
+        !spelling.Contains('@') && (IsMarkRepair(spelling, address) || IsReadByAddressPass(spelling, address));
+
+    /// <summary>
     /// Whether these characters are a whole address and not part of a longer one: "johnsmith@example.com" inside
     /// "big.johnsmith@example.com" or "johnsmith@example.com.au" is somebody else's. Ref: #748.
     /// </summary>
