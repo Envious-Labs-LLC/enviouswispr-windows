@@ -126,6 +126,9 @@ public sealed class MultiAppPasteReliabilityTests
     [InlineData("hello world", null, "hello world hello world", null, "hello world", PasteArrivalStatus.Confirmed)]
     [InlineData("hello world", "different text", "different text", null, "different text", PasteArrivalStatus.NotObserved)]
     [InlineData("hello world", null, null, null, null, PasteArrivalStatus.Unreadable)]
+    // A chat that redraws list marks as bullets and an emoji as a picture still has the words (#713).
+    [InlineData("- send the report\n- call Sarah", "\u2022 send the report\n\u2022 call Sarah", null, "", null, PasteArrivalStatus.Confirmed)]
+    [InlineData("Great work \U0001F44D see you", "Great work \n\uFFFC\n see you ", null, "", null, PasteArrivalStatus.Confirmed)]
     public void EvaluateArrivalClassifiesConfirmedNotObservedAndUnreadableCleanly(
         string insertedText,
         string? observedLeft,
@@ -142,6 +145,29 @@ public sealed class MultiAppPasteReliabilityTests
             previousValue);
         Assert.Equal(expected, actual);
     }
+
+    // #713: the paste was sent at a list entry or a button, which holds no text of its own.
+    [Theory]
+    [InlineData(true, null, PasteArrivalStatus.NotObserved)]
+    [InlineData(false, "Note to self: hello world", PasteArrivalStatus.Confirmed)]
+    [InlineData(false, "something else", PasteArrivalStatus.Unreadable)]
+    [InlineData(false, null, PasteArrivalStatus.Unreadable)]
+    public void APasteSentAtNoTextIsKeptUnlessTheWordsShowUpInAField(
+        bool stillTakesNoText,
+        string? fieldAfter,
+        PasteArrivalStatus expected) =>
+        Assert.Equal(
+            expected,
+            WindowsTextDeliveryPolicy.EvaluateArrivalFromNoText("hello world", stillTakesNoText, fieldAfter, observedValue: null));
+
+    [Theory]
+    [InlineData("Code.exe")]
+    [InlineData("Cursor")]
+    [InlineData("Windsurf")]
+    [InlineData("VSCodium")]
+    [InlineData("Antigravity")]
+    public void TheEditorsBuiltFromVsCodeNeverSayAPasteDidNotLand(string processName) =>
+        Assert.True(WindowsTextTargetAdapter.IsVsCodeFamily(processName));
 
     [Fact]
     public void IsMatchingFocusProcessCoreAllowsNonElevatedConsoleHostOnlyOnConsoleWindows()
