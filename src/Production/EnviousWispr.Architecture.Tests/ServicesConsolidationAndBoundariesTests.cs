@@ -80,9 +80,10 @@ public sealed class ServicesConsolidationAndBoundariesTests : IDisposable
     [Fact]
     public async Task SharedHttpClientsReusesHandlersByProfileAndNeverDisposesPoolsOrCustomHandler()
     {
-        var defaultHandler = SharedHttpClients.GetHandler(HttpClientProfile.Default);
-        var noRedirect = SharedHttpClients.GetHandler(HttpClientProfile.NoRedirect);
-        var noCookies = SharedHttpClients.GetHandler(HttpClientProfile.NoRedirectNoCookies);
+        var elsewhere = new Uri("https://example.invalid/");
+        var defaultHandler = SharedHttpClients.PoolFor(elsewhere, HttpClientProfile.Default);
+        var noRedirect = SharedHttpClients.PoolFor(elsewhere, HttpClientProfile.NoRedirect);
+        var noCookies = SharedHttpClients.PoolFor(elsewhere, HttpClientProfile.NoRedirectNoCookies);
 
         Assert.True(defaultHandler.PooledConnectionLifetime > TimeSpan.Zero);
         Assert.False(noRedirect.AllowAutoRedirect);
@@ -95,7 +96,10 @@ public sealed class ServicesConsolidationAndBoundariesTests : IDisposable
         }
 
         using var c2 = SharedHttpClients.CreateClient(profile: HttpClientProfile.NoRedirect);
-        Assert.Same(noRedirect, SharedHttpClients.GetHandler(HttpClientProfile.NoRedirect));
+        Assert.Same(noRedirect, SharedHttpClients.PoolFor(elsewhere, HttpClientProfile.NoRedirect));
+        Assert.Same(
+            SharedHttpClients.GetHandler(HttpClientProfile.NoRedirect),
+            SharedHttpClients.GetHandler(HttpClientProfile.NoRedirect));
 
         var handler = new CountingHandler();
         using (var first = SharedHttpClients.CreateClient(handler))

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -31,7 +32,7 @@ public sealed class ProxySignInTests : IDisposable
     public void EveryPoolSignsInToAProxyOnlyAndChangesNoDownloadRule() =>
         Assert.All(Enum.GetValues<HttpClientProfile>(), profile =>
         {
-            var pool = SharedHttpClients.GetHandler(profile);
+            var pool = SharedHttpClients.PoolFor(new Uri($"https://{Host}/"), profile);
             Assert.Same(SharedHttpClients.ProxySignIn(Environment.UserDomainName, Environment.MachineName), pool.DefaultProxyCredentials);
             Assert.Null(pool.Credentials);
             Assert.Equal(DecompressionMethods.None, pool.AutomaticDecompression);
@@ -140,12 +141,133 @@ public sealed class ProxySignInTests : IDisposable
             await stream.WriteAsync(bytes.AsMemory(from, from == 0 ? 1024 : bytes.Length - from));
             return from == 0 ? null : stream; // the first answer is cut short
         });
-        using var client = SharedHttpClients.CreateClient(timeout: Timeout.InfiniteTimeSpan);
+        // The pool a model download leaves on, pointed at a server here.
+        using var client = new HttpClient(SharedHttpClients.PoolFor(new Uri($"https://{Host}/")), disposeHandler: false);
 
         await DownloadsWholeAsync(client, new Uri($"{server.Address}model.bin"), bytes);
 
         Assert.Contains(server.Seen, request => request.Has("Range") && request.Has("If-Range"));
     }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:8123/health")]
+    [InlineData("http://127.1.2.3:8123/")]
+    [InlineData("http://localhost:11434/api/tags")]
+    [InlineData("https://LOCALHOST/")]
+    [InlineData("http://[::1]:8123/")]
+    [InlineData("http://[::ffff:127.0.0.1]:8123/")]
+    public void AnAddressOnThisPcHasNoProxyRedirectCookieOrSignIn(string address) =>
+        Assert.All(Enum.GetValues<HttpClientProfile>(), profile =>
+        {
+            var pool = SharedHttpClients.PoolFor(new Uri(address), profile);
+            Assert.False(pool.UseProxy);
+            Assert.False(pool.AllowAutoRedirect);
+            Assert.False(pool.UseCookies);
+            Assert.Null(pool.DefaultProxyCredentials);
+            Assert.Null(pool.Credentials);
+        });
+
+    [Theory]
+    [InlineData("http://localhost.example.com/", false)]
+    [InlineData("http://192.168.1.20:11434/", false)]
+    [InlineData("https://localhost.example.com/", true)]
+    public void AnyOtherAddressKeepsTheNetworksProxyAndPlainHttpFollowsNoRedirect(string address, bool follows)
+    {
+        var pool = SharedHttpClients.PoolFor(new Uri(address));
+
+        Assert.True(pool.UseProxy);
+        Assert.Equal(follows, pool.AllowAutoRedirect);
+    }
+
+    // A second process, because .NET reads the proxy variables once. It costs that process's start.
+    [Theory]
+    [InlineData("127.0.0.1", 0, 1)]
+    [InlineData(Host, 1, 0)]
+    public async Task AProcessWithAProxyAsksItForNothingOnThisPc(string host, int atProxy, int atServer)
+    {
+        using var server = Answering();
+        using var proxy = Answering();
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "EnviousWispr.ExitProbe.exe"))
+        {
+            ArgumentList = { "--get", $"http://{host}:{server.Address.Port}/" },
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        start.Environment["HTTP_PROXY"] = proxy.Address.ToString();
+        start.Environment["NO_PROXY"] = string.Empty;
+
+        using var child = Process.Start(start)!;
+        var said = await child.StandardOutput.ReadToEndAsync();
+        await child.WaitForExitAsync();
+
+        Assert.Equal("200", said.Trim());
+        Assert.Equal((atProxy, atServer), (proxy.Seen.Count, server.Seen.Count));
+    }
+
+    [Fact]
+    public async Task ARequestToThisPcReusesItsConnectionFollowsNoRedirectAndEndsWhenCancelled()
+    {
+        var connections = new ConcurrentDictionary<Stream, bool>();
+        var asked = new TaskCompletionSource();
+        using var server = new LoopbackServer(async (stream, request) =>
+        {
+            connections[stream] = true;
+            if (request.Line.Contains("/never", StringComparison.Ordinal))
+            {
+                asked.SetResult(); // no answer is ever written
+                return stream;
+            }
+
+            await LoopbackServer.SendAsync(stream, "302 Found", "Location: /elsewhere\r\n");
+            return stream;
+        });
+        using var client = SharedHttpClients.CreateClient();
+        client.BaseAddress = server.Address; // the address is read when a request is sent
+
+        using var first = await client.GetAsync(new Uri("moved", UriKind.Relative));
+        using var second = await client.GetAsync(new Uri("moved", UriKind.Relative));
+        using var cancel = new CancellationTokenSource();
+        var waiting = client.GetAsync(new Uri("never", UriKind.Relative), cancel.Token);
+        await asked.Task;
+        await cancel.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        Assert.Equal(HttpStatusCode.Found, second.StatusCode);
+        Assert.Equal(3, server.Seen.Count);
+        Assert.Single(connections);
+    }
+
+    [Fact]
+    public async Task ASplitDownloadStillSaysTheNetworkWantsASignInWhenTheWholeFileFailsToo()
+    {
+        var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        using var proxy = new LoopbackServer(async (stream, request) =>
+        {
+            var status = request.Line.Contains("shards", StringComparison.Ordinal) ? "407 Proxy Authentication Required" : "404 Not Found";
+            await LoopbackServer.SendAsync(stream, status, "Proxy-Authenticate: NTLM\r\n");
+            return stream;
+        });
+        using var handler = new SocketsHttpHandler { Proxy = new WebProxy(proxy.Address) };
+        using var client = new HttpClient(handler);
+        using var models = new ModelDeliveryTests.ModelFixture();
+        var store = new ModelStore(models.CreateStoreDirectory(), client, models.Verifier, new Version(1, 0, 0));
+        var whole = ModelDeliveryTests.ModelFixture.Artifact(bytes, new Uri("https://whole.invalid/model.bin")) with
+        {
+            Parts = [ModelDeliveryTests.ModelFixture.Part(bytes, new Uri("https://shards.invalid/part0"))],
+        };
+        var payload = ModelDeliveryTests.ModelFixture.Payload("speech", "1.0.0", bytes) with { Files = [whole] };
+
+        var result = await store.InstallAsync(models.Envelope(payload));
+
+        Assert.Equal(ModelDeliveryFailure.ProxySignInRefused, result.Failure);
+    }
+
+    private static LoopbackServer Answering() => new(async (stream, _) =>
+    {
+        await LoopbackServer.SendAsync(stream, "200 OK", string.Empty);
+        return stream;
+    });
 
     [Fact]
     public async Task AConnectLimitThatRunsOutIsATryThatIsRepeated()

@@ -93,6 +93,7 @@ public sealed class ArtifactDownloader
         var resumePath = finalPath + ".resume.json";
         Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
         var broughtNewBytes = false;
+        var proxyRefused = false;
         Action? dropParts = null;
         if (artifact.IsSharded)
         {
@@ -106,12 +107,13 @@ public sealed class ArtifactDownloader
             }
 
             broughtNewBytes = parts.BroughtNewBytes;
+            // Kept past the whole-file fallback, so a second failure still says what the network asked for.
+            proxyRefused = parts.Result.Failure == ModelDeliveryFailure.ProxySignInRefused;
             dropParts = () => DeleteParts(staging, artifact);
         }
 
         var integrityFailureObserved = false;
         var permanentSourceFailureObserved = false;
-        var proxyRefused = false;
 
         foreach (var source in artifact.Sources)
         {
