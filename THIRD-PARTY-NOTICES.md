@@ -74,11 +74,11 @@ as `OpenAI-Whisper-MIT.txt` and `whisper.cpp-MIT.txt`.
 With Whisper, the app decides whether anyone is speaking with Silero VAD v6.0 (MIT, Copyright (c) 2020-present
 Silero Team), shipped unchanged as `speech-check/silero_vad.onnx` with its license text beside it.
 
-## German number words
+## Number words
 
-The rules that write German times use number word lists generated from Unicode CLDR 48.2
-(common/rbnf/de.xml, Unicode License v3, Copyright (c) 2004-2026 Unicode, Inc.) and from the German
-number lists of NVIDIA NeMo Text Processing 1.2.0 (Apache License 2.0), by way of the macOS app. The
+The rules that write German and Dutch times use number word lists generated from Unicode CLDR 48.2
+(common/rbnf/de.xml and nl.xml, Unicode License v3, Copyright (c) 2004-2026 Unicode, Inc.) and from the
+German number lists of NVIDIA NeMo Text Processing 1.2.0 (Apache License 2.0), by way of the macOS app. The
 lists are changed into a C# table. Both license texts ship in `licenses`, as `cldr-LICENSE.txt` and
 `nemo-text-processing-LICENSE.txt`.
 

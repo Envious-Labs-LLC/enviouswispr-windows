@@ -501,8 +501,14 @@ public static partial class InverseTextNormalizer
         ArgumentNullException.ThrowIfNull(ruleSet);
         var german = ruleSet.BaseCode == "de";
         var written = NeutralSubset(text, german, savedAddresses ?? SavedEmailAddresses.None);
-        // German times, percent and postcodes, after the address rules.
-        return german ? GermanNumberPasses(written) : written;
+        // Clock times after the address rules; German also writes percent and postcodes.
+        return ruleSet.BaseCode switch
+        {
+            "de" => GermanNumberPasses(written),
+            "nl" => HalfClockTimes(written, DutchClock),
+            "fr" or "es" or "it" or "pt" => HourFirstClockTimes(written, ruleSet.BaseCode),
+            _ => written,
+        };
     }
 
     private static string BuildPhraseAlternation(IEnumerable<string> phrases) => string.Join(
