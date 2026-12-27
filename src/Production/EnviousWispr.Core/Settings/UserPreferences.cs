@@ -612,11 +612,6 @@ public sealed record MeetingPreferences(
     public MeetingPreferences Remembering(MeetingPreferences previous)
     {
         ArgumentNullException.ThrowIfNull(previous);
-        if (SummaryProvider == previous.SummaryProvider && SummaryModelId == previous.SummaryModelId)
-        {
-            return this;
-        }
-
         // Settings taken in from elsewhere may name none, so what this PC already noted is kept.
         var kept = this with
         {
@@ -625,9 +620,16 @@ public sealed record MeetingPreferences(
             SummaryGeminiModelId = SummaryGeminiModelId ?? previous.SummaryGeminiModelId,
             SummaryOllamaModelId = SummaryOllamaModelId ?? previous.SummaryOllamaModelId,
         };
-        var noted = previous.SummaryModelId is { } before
-            ? kept.Noting(previous.SummaryProvider, before)
-            : kept;
+        if (SummaryProvider == previous.SummaryProvider && SummaryModelId == previous.SummaryModelId)
+        {
+            return kept;
+        }
+
+        // The choice before this one is noted only where nothing is: an imported name is not written over.
+        var noted = previous.SummaryModelId is { } before &&
+            kept.RememberedSummaryModel(previous.SummaryProvider) is null
+                ? kept.Noting(previous.SummaryProvider, before)
+                : kept;
         // Noted even when blank: an emptied box means the service's default from now on.
         return noted.Noting(SummaryProvider, SummaryModelId);
     }

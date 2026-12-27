@@ -75,10 +75,18 @@ public sealed class MeetingSummaryFailureTests
             }
 
             var provider = new NeverFits();
-            var service = new MeetingSummaryService(store, () => new MeetingPreferences(PolishProvider.Ollama, "qwen3:4b"),
-                _ => provider, (_, _, _) => Task.CompletedTask);
+            var chosen = new MeetingPreferences(PolishProvider.Ollama, "qwen3:4b");
+            var sentTo = new List<PolishProvider>();
+            var service = new MeetingSummaryService(store, () => chosen,
+                preferences => { sentTo.Add(preferences.SummaryProvider); return provider; },
+                (_, _, _) => Task.CompletedTask);
 
-            var outcomes = await Task.WhenAll(records.Select(record => service.GenerateSummaryAsync(record.Id)));
+            var writing = records.Select(record => service.GenerateSummaryAsync(record.Id)).ToArray();
+            chosen = new MeetingPreferences(PolishProvider.OpenAI);
+            var outcomes = await Task.WhenAll(writing);
+
+            // The one that waited was asked for under Ollama, and nothing of it goes to the cloud.
+            Assert.Equal([PolishProvider.Ollama, PolishProvider.Ollama], sentTo);
 
             Assert.All(outcomes, o => Assert.Equal(MeetingSummaryFailureReason.InputTooLarge, o.FailureReason));
             Assert.Equal((4, 1), (provider.Calls, provider.MostAtOnce));
@@ -126,6 +134,9 @@ public sealed class MeetingSummaryFailureTests
             var saved = writer.Current.Preferences.EffectiveMeetings;
             Assert.Equal("gpt-5.1", saved.RememberedSummaryModel(PolishProvider.OpenAI));
             Assert.Null(saved.RememberedSummaryModel(PolishProvider.Ollama));
+            var imported = new MeetingPreferences(PolishProvider.Ollama, "qwen3:4b", SummaryOpenAiModelId: "gpt-theirs");
+            var here = new MeetingPreferences(PolishProvider.OpenAI, "gpt-here");
+            Assert.Equal("gpt-theirs", imported.Remembering(here).SummaryOpenAiModelId);
         });
     }
 

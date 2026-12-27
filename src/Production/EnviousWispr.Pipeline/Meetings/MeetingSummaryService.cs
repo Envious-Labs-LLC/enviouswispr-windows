@@ -69,15 +69,18 @@ public sealed class MeetingSummaryService
         Guid meetingId,
         CancellationToken cancellationToken = default)
     {
-        if (_getPreferences().SummaryProvider != PolishProvider.Ollama)
+        // Read when asked for: a summary that waits its turn goes where the person sent it, not where a later
+        // choice points, which may be off this PC.
+        var preferences = _getPreferences();
+        if (preferences.SummaryProvider != PolishProvider.Ollama)
         {
-            return await WriteSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            return await WriteSummaryAsync(meetingId, preferences, cancellationToken).ConfigureAwait(false);
         }
 
         await OllamaTurn.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await WriteSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            return await WriteSummaryAsync(meetingId, preferences, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -85,7 +88,10 @@ public sealed class MeetingSummaryService
         }
     }
 
-    private async Task<MeetingSummaryOutcome> WriteSummaryAsync(Guid meetingId, CancellationToken cancellationToken)
+    private async Task<MeetingSummaryOutcome> WriteSummaryAsync(
+        Guid meetingId,
+        MeetingPreferences preferences,
+        CancellationToken cancellationToken)
     {
         var record = await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
         if (record is null)
@@ -109,7 +115,6 @@ public sealed class MeetingSummaryService
             return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.EmptyTranscript);
         }
 
-        var preferences = _getPreferences();
         if (preferences.SummaryProvider == PolishProvider.None)
         {
             return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.ProviderNotConfigured);
