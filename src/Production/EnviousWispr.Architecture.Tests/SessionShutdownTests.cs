@@ -183,7 +183,7 @@ public sealed class SessionShutdownTests
         try
         {
             await clock.DisposeEntered.Task.WaitAsync(Patience);
-            Assert.Equal(SessionCommandDisposition.Failed, (await AdvanceUntilEndedAsync(clock, release)).Disposition);
+            Assert.Equal(SessionCommandDisposition.Failed, (await AdvancePastCleanupLimitAsync(clock, release)).Disposition);
             AssertRetained(world);
             Assert.Equal(0, world.Engine.Calls);
             Assert.False(world.Capture.Disposed);
@@ -312,6 +312,7 @@ public sealed class SessionShutdownTests
             if (spentSeconds > 0)
             {
                 await clock.DisposeEntered.Task.WaitAsync(Patience);
+                await clock.WhenArmed(TimeSpan.FromSeconds(5)).WaitAsync(Patience);
                 clock.Advance(TimeSpan.FromSeconds(spentSeconds));
                 clock.ReleaseDispose.SetResult();
             }
@@ -319,7 +320,7 @@ public sealed class SessionShutdownTests
             await world.PreviewEngine.AbortEntered.Task.WaitAsync(Patience);
             // Watchdog cleanup finished before ordinary processing began. Its elapsed time
             // cannot consume or refresh the distinct post-drain cleanup phase.
-            Assert.Equal(SessionCommandDisposition.Failed, (await AdvanceUntilEndedAsync(clock, release)).Disposition);
+            Assert.Equal(SessionCommandDisposition.Failed, (await AdvancePastCleanupLimitAsync(clock, release)).Disposition);
             AssertRetained(world);
             Assert.Equal(1, world.PreviewEngine.Aborts);
             Assert.Equal(0, world.Engine.Calls);
@@ -367,23 +368,17 @@ public sealed class SessionShutdownTests
         }
     }
 
-    /// <summary>Moves time past each five second cleanup limit once it is armed, until the release ends.</summary>
+    /// <summary>Moves time past the five second cleanup limit once, when it is armed, and expects the release to end.</summary>
     /// <remarks>
     /// AFTER IT IS ARMED, NEVER BEFORE (#701): a limit armed behind a moved clock is due five seconds later on a clock
-    /// that never moves again. A release arms several, so no one count names the last.
+    /// that never moves again. ONCE, AND NO MORE: a second move would also end a fresh five seconds that no later
+    /// step should be given.
     /// </remarks>
-    private static async Task<SessionCommandResult> AdvanceUntilEndedAsync(OwnershipClock clock, Task<SessionCommandResult> release)
+    private static async Task<SessionCommandResult> AdvancePastCleanupLimitAsync(OwnershipClock clock, Task<SessionCommandResult> release)
     {
-        for (var armed = 1; !release.IsCompleted; armed++)
-        {
-            await Task.WhenAny(release, clock.WhenRegistered(TimeSpan.FromSeconds(5), armed)).WaitAsync(Patience);
-            if (!release.IsCompleted)
-            {
-                clock.Advance(TimeSpan.FromSeconds(6));
-            }
-        }
-
-        return await release;
+        await clock.WhenArmed(TimeSpan.FromSeconds(5)).WaitAsync(Patience);
+        clock.Advance(TimeSpan.FromSeconds(6));
+        return await release.WaitAsync(Patience);
     }
 
     private static async Task EnterProcessingCleanup(ComposedSessionWorld world, OwnershipClock clock, bool cancelProcessing)

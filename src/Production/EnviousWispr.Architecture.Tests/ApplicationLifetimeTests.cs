@@ -592,6 +592,8 @@ public sealed class ApplicationLifetimeTests
 
         var hung = await RunProbeAsync(probe, $"--budget-ms 1000 --hang dispose --marker \"{marker}\"");
         Assert.Equal(70, hung.ExitCode);
+        // Only the ordinary path writes this line, after giving the step up: the backup watchdog that ends a stuck exit does not.
+        Assert.Contains("log: UnhandledFailure", hung.Output, StringComparison.Ordinal);
         Assert.Contains("log: ApplicationExitEscalated", hung.Output, StringComparison.Ordinal);
         Assert.Contains("terminating: outstanding=[dispose]", hung.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("report:", hung.Output, StringComparison.Ordinal);
