@@ -53,7 +53,7 @@ $requiredIds = @(
     'minds14-public-uat-fixtures',
     'british-spelling-table',
     'ordinary-english-words',
-    'german-number-words',
+    'spoken-number-words',
     'seam-casing-hunspell-dictionaries',
     'seam-casing-and-langid-models')
 $expectedEvidence = @{
@@ -93,7 +93,7 @@ $expectedEvidence = @{
     'british-spelling-table' = @(
         'LicenseRef-VarCon',
         'https://wordlist.aspell.net/varcon/')
-    'german-number-words' = @(
+    'spoken-number-words' = @(
         'Unicode-3.0 AND Apache-2.0',
         'https://github.com/NVIDIA/NeMo-text-processing')
     'ordinary-english-words' = @(

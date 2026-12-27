@@ -185,10 +185,10 @@
       ]
     },
     {
-      "id": "german-number-words",
+      "id": "spoken-number-words",
       "artifactClass": "data",
-      "plannedPayload": "German number word table (InverseTextNormalizer.GermanNumberWords.cs) compiled into EnviousWispr.PostProcessing, with cldr-LICENSE.txt and nemo-text-processing-LICENSE.txt beside the app",
-      "upstreamIdentity": "Unicode CLDR 48.2 common/rbnf/de.xml and NVIDIA NeMo-text-processing 1.2.0 German number lists, by way of the macOS repository's scripts/itn generator",
+      "plannedPayload": "German and Dutch number word tables (InverseTextNormalizer.GermanNumberWords.cs and ClockData.cs) compiled into EnviousWispr.PostProcessing, with cldr-LICENSE.txt and nemo-text-processing-LICENSE.txt beside the app",
+      "upstreamIdentity": "Unicode CLDR 48.2 common/rbnf/de.xml and nl.xml and NVIDIA NeMo-text-processing 1.2.0 German number lists, by way of the macOS repository's scripts/itn generator",
       "observedLicense": "Unicode-3.0 AND Apache-2.0",
       "sourceUrl": "https://github.com/NVIDIA/NeMo-text-processing",
       "sourceRevision": "unicode-org/cldr release-48-2 commit 11299982335beb974c1c63c45265184e759c0f41; NVIDIA/NeMo-text-processing r1.2.0 commit 7efa127d968c081793ebf11fa94dfb4257302d48; macOS repository commit 1fc8519adf9229d1f10bcd7a1645f9fd43250cb1",
