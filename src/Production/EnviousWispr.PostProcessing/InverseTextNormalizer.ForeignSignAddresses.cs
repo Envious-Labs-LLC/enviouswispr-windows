@@ -22,23 +22,40 @@ public enum ForeignAddressReading
 /// </summary>
 public static partial class InverseTextNormalizer
 {
-    // A sign that is not English and the dot word said with it. "at" is English, so only "punkt" makes it German.
-    private static readonly Dictionary<string, string> NoLanguageSigns = new(StringComparer.OrdinalIgnoreCase)
+    // A sign that is not English and the dot words said with it. "at" is English, so only "punkt" makes it German.
+    // Ordinary: also an everyday word of its language (a fish roll, a worm, a monkey, a dog), so only a dot word and
+    // an ending said after it make it a sign (#787).
+    private sealed record NoLanguageSign(string Word, string Dots, bool Ordinary = false)
     {
-        ["arroba"] = "punto|ponto", ["arobase"] = "point", ["chiocciola"] = "punto",
-        ["apenstaartje"] = "punt", ["apestaartje"] = "punt", ["at"] = "punkt",
-    };
+        // "Stop shouting at the punkt.com" says nothing: "at" before a written website is English.
+        public bool MayPrecedeAWrittenHost => !Ordinary && Word != "at";
+    }
+
+    // Every sign read with no language. Every list below is built from this one.
+    private static readonly Dictionary<string, NoLanguageSign> NoLanguageSigns = new NoLanguageSign[]
+    {
+        new("arroba", "punto|ponto"), new("arobase", "point"), new("chiocciola", "punto"),
+        new("apenstaartje", "punt"), new("apestaartje", "punt"), new("at", "punkt"),
+        new("snabel-a", "punkt|punktum"), new("snabela", "punkt|punktum"), new("krøllalfa", "punktum|prikk"),
+        new("miukumauku", "piste"),
+        new("zavináč", "tečka|bodka", Ordinary: true), new("kukac", "pont", Ordinary: true),
+        new("małpa", "kropka", Ordinary: true), new("malpa", "kropka", Ordinary: true),
+        new("собака", "точка", Ordinary: true), new("sobaka", "точка", Ordinary: true),
+        new("klammeraffe", "punkt", Ordinary: true),
+    }.ToDictionary(static sign => sign.Word, StringComparer.OrdinalIgnoreCase);
 
     // Under an English label: no "at", which is English, and no "point".
-    private static readonly Dictionary<string, string> HeardEnglishSigns = NoLanguageSigns
+    private static readonly Dictionary<string, NoLanguageSign> HeardEnglishSigns = NoLanguageSigns
         .Where(static pair => pair.Key is not ("at" or "arobase"))
         .ToDictionary(StringComparer.OrdinalIgnoreCase);
 
-    // The plain look first: nearly every take holds none of these.
+    // The plain look first: nearly every take holds none of these. "at" is in too many takes, so its "punkt".
     private static readonly string[] ForeignSignNeedles =
-        ["arroba", "arobase", "chiocciola", "apenstaartje", "apestaartje", "punkt"];
+        [.. NoLanguageSigns.Values.Select(static sign => sign.Word == "at" ? sign.Dots : sign.Word)];
 
-    private const string ForeignSign = @"\b(?:arroba|arobase|chiocciola|apenstaartje|apestaartje|at)\b";
+    private static readonly string ForeignSign =
+        $@"\b(?:{string.Join('|', NoLanguageSigns.Keys.Select(Regex.Escape))})\b";
+
     private const string WrittenAddress = @"[\p{L}\p{M}\p{N}_.+'’-]+@[\p{L}\p{M}\p{N}.-]*[\p{L}\p{M}\p{N}]";
     private const char HeldAddress = '\uE100';
     private const char SetAside = '\uE200';
@@ -48,21 +65,24 @@ public static partial class InverseTextNormalizer
     private const char PlaceholderEnd = '\uE001';
 
     // "Mi correo: carmen arroba telefonica.net.": the website has its dot and ends the take.
-    private const string WrittenForeignHost =
-        @"(?<name>[\p{L}\p{M}\p{N}_-]+)\s+(?<sign>arroba|arobase|chiocciola|apenstaartje|apestaartje)\s+" +
-        @"[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+[.!?]?\s*$";
+    private static readonly string WrittenForeignHost =
+        @"(?<name>[\p{L}\p{M}\p{N}_-]+)\s+(?<sign>" +
+        string.Join('|', NoLanguageSigns.Values.Where(static sign => sign.MayPrecedeAWrittenHost)
+            .Select(static sign => Regex.Escape(sign.Word))) +
+        @")\s+[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+[.!?]?\s*$";
 
-    // The dot said in the website ("arroba colegio-sol punto es") or in the name ("elena punto vega arroba"). A
-    // sign never takes the dot word of what follows it: not past another sign, nor past "gmail.com." and its stop.
-    private static bool SaysItsDot(string text, Match sign, Dictionary<string, string> signs)
+    // The dot said in the website ("arroba colegio-sol punto es") or in the name ("elena punto vega arroba"),
+    // which is not enough for an ordinary word. A sign never takes the dot word of what follows it: not past another
+    // sign, nor past "gmail.com." and its stop.
+    private static bool SaysItsDot(string text, Match sign, Dictionary<string, NoLanguageSign> signs)
     {
         const string word = @"[^\s,;:!?]+";
-        const string hostWord = @"(?!(?:arroba|arobase|chiocciola|apenstaartje|apestaartje|at)\s)" +
-            @"(?!\S*\.\p{L}+[.!?]\s)" + word;
-        return signs.TryGetValue(sign.Value, out var dot) &&
-            (Compiled($@"\G\p{{L}}+\s+(?:{hostWord}\s+){{1,4}}?(?:{dot})\s+\p{{L}}{{2,}}", ignoreCase: true)
+        var hostWord = $@"(?!{ForeignSign}\s)" + @"(?!\S*\.\p{L}+[.!?]\s)" + word;
+        return signs.TryGetValue(sign.Value, out var read) &&
+            (Compiled($@"\G[\p{{L}}-]+\s+(?:{hostWord}\s+){{1,4}}?(?:{read.Dots})\s+\p{{L}}{{2,}}", ignoreCase: true)
                 .IsMatch(text, sign.Index) ||
-             Compiled($@"\b(?:{dot})\s+{word}\s+$", ignoreCase: true).IsMatch(Before(text, sign.Index)));
+             (!read.Ordinary && Compiled($@"\b(?:{read.Dots})\s+{word}\s+$", ignoreCase: true)
+                .IsMatch(Before(text, sign.Index))));
     }
 
     // "Type arroba gmail.com" is English: the name before a website already written is not an English word, except
@@ -116,8 +136,8 @@ public static partial class InverseTextNormalizer
         var judged = Replace(text, WrittenAddress + "|" + ForeignSign, match =>
         {
             var isSign = !match.Value.Contains('@', StringComparison.Ordinal);
-            if (isSign && (said.Contains(match.Index) || (noLanguage &&
-                !match.Value.Equals("at", StringComparison.OrdinalIgnoreCase) && NamesAWrittenHost(text, match.Index))))
+            if (isSign && (said.Contains(match.Index) || (noLanguage && signs.TryGetValue(match.Value, out var sign) &&
+                sign.MayPrecedeAWrittenHost && NamesAWrittenHost(text, match.Index))))
             {
                 return match.Value;
             }
