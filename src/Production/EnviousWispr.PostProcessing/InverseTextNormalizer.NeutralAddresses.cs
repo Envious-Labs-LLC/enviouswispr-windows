@@ -1345,10 +1345,16 @@ public static partial class InverseTextNormalizer
             ? $@"(?<![\w.])(?:\d+(?:\.\d+)+(?:{DottedSeparator}{DottedPart})+|{DottedPart}(?:{DottedSeparator}{DottedPart}){{2,}})(?![\w]|\.\d)"
             : $@"(?<![\w.])(?:\d+(?:\.\d+)+(?:{sep}\d+)+|\d+(?:{sep}\d+){{2,}})(?![\w]|\.\d)";
 
+        // The "point" of "exclamation point" is a mark, not a separator of the number after it. Same length,
+        // so a match keeps its place.
+        var marksHidden = englishWords
+            ? Replace(t, @"(?<=\bexclamation )point\b", static _ => "!!!!!")
+            : t;
+
         return Replace(t, pattern, match =>
         {
             // The chain must be the whole number: nothing before or after it may go on.
-            if (NeutralIdentifierContinues(t, match, NeutralNumberDotWordAlt + "|double|triple"))
+            if (NeutralIdentifierContinues(marksHidden, match, NeutralNumberDotWordAlt + "|double|triple"))
             {
                 return match.Value;
             }
@@ -1362,7 +1368,7 @@ public static partial class InverseTextNormalizer
 
             var before = t[Math.Max(0, match.Index - 24)..match.Index];
             if (englishWords
-                ? Compiled($@"(?:^|\s)(?:{DottedWord}|(?:hundred|thousand)\s+and|\d+)\s+$", ignoreCase: true).IsMatch(before)
+                ? Compiled($@"(?:^|\s)(?:{DottedWord}|(?:hundred|thousand)\s+and|\d+)[^\S\r\n]+$", ignoreCase: true).IsMatch(before)
                 : NeutralDottedBeforeDigitRegex.IsMatch(before))
             {
                 return match.Value;

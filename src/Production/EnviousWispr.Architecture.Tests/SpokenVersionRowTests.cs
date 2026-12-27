@@ -42,4 +42,14 @@ public sealed class SpokenVersionRowTests
     [InlineData("thanks period new paragraph", "thanks.")]
     public void ASpokenBreakKeepsItsListMarkAndTheEndsOfTheTake(string said, string written) =>
         Assert.Equal(written, Typed(said, punctuation: true));
+
+    [Theory]
+    // A chain stops at the end of its line, so the next line keeps its own number.
+    [InlineData("See section one point two point three\nFour people attended.", "See section 1.2.3\nFour people attended.")]
+    // A chain with a part that does not read stays whole.
+    [InlineData("IP one nine two dot one 6 eight dot one dot one", "IP one nine two dot one 6 eight dot one dot one")]
+    // The "point" of "exclamation point" is not part of the version after it.
+    [InlineData("Stop. Exclamation point Version two point three point four", "Stop! Version 2.3.4")]
+    public void AChainIsReadOnItsOwnLineAndWhole(string said, string written) =>
+        Assert.Equal(written, Typed(said, punctuation: true));
 }

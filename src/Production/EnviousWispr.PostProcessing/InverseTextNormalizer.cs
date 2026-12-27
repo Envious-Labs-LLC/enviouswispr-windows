@@ -167,15 +167,18 @@ public static partial class InverseTextNormalizer
     private static readonly string SimpleOrdinalAlternation = Alternation(
         Ordinals.Keys.Where(key => !key.Contains(' ')));
     // A VERSION, AN IP ADDRESS OR A SECTION NUMBER IS WRITTEN WHOLE (#757). One part is digits, or number
-    // words without "and". Ref: macOS dottedNumberChains (#3210).
+    // words without "and", on one line. Ref: macOS dottedNumberChains (#3210).
     private static readonly string DottedWord = Alternation(Units.Keys.Concat(Tens.Keys).Append("hundred").Append("thousand"));
     // A run of number words is read from its first word only. Without that, every word of a long run is a
     // fresh start and the scan takes seconds.
-    private static readonly string DottedPart = $@"(?:\d+|(?<!\b(?:{DottedWord})\s+)(?:{DottedWord})(?:\s+(?:{DottedWord}))*)";
+    private static readonly string DottedPart = $@"(?:\d+|(?<!\b(?:{DottedWord})[^\S\r\n]+)(?:{DottedWord})(?:[^\S\r\n]+(?:{DottedWord}))*)";
     private const string DottedSeparator = @"[^\S\r\n]+(?:point|dot|punkt|punto|ponto)[^\S\r\n]+";
+    // What a chain that does not read may hold ("one 6 eight"), so that it is still kept whole.
+    private static readonly string DottedRun =
+        $@"(?<!\b(?:\d+|{DottedWord})[^\S\r\n]+)(?:\d+|{DottedWord})(?:[^\S\r\n]+(?:\d+|{DottedWord}))*";
     // Two separators between numbers, or one after a number already written with its dot.
     private static readonly string DottedCandidate =
-        $@"\b(?:{DottedPart}(?:{DottedSeparator}{DottedPart}){{2,}}|\d+(?:\.\d+)+(?:{DottedSeparator}{DottedPart})+)\b";
+        $@"\b(?:{DottedRun}(?:{DottedSeparator}{DottedRun}){{2,}}|\d+(?:\.\d+)+(?:{DottedSeparator}{DottedRun})+)\b";
     // NO PATTERN GIVES UP BEFORE THE STEP DOES (#556). A pattern limit runs on wall-clock time, so a
     // thread that a busy PC holds for longer than the limit makes a pattern give up on healthy input,
     // and that dictation loses its number formatting while the step still has time left. Five seconds
