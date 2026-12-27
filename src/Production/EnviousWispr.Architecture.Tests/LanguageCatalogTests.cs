@@ -26,6 +26,16 @@ public sealed class LanguageCatalogTests
         Assert.Contains("zh", pickerCodes);
     }
 
+    /// <summary>The window offers another model for what was asked, not for a language that only contains it.</summary>
+    [Theory]
+    [InlineData("fr", null)]
+    [InlineData("vi", "vi")]
+    [InlineData("afr", "af")]
+    public void ASearchOffersAnotherModelOnlyForWhatWasAsked(string typed, string? offered)
+    {
+        Assert.Equal(offered, LanguageCatalog.SearchNeedsAnotherModel(FinalAsrEngine.Parakeet, typed)?.LockCode);
+    }
+
     [Fact]
     public void PickerSelectionAppliesBritishAndAmericanSpellingOnEnglishWithoutClobberingOtherLanguages()
     {

@@ -423,6 +423,8 @@ public sealed partial class MainWindow
             FileTranscriptionOutcome.Cancelled => ("Stopped. The words so far are below.", true),
             FileTranscriptionOutcome.Failed when result.UnloadableModel is { } unloadable =>
                 (FileSpeechModelPresentation.CouldNotLoadText(unloadable), false),
+            FileTranscriptionOutcome.Failed when string.IsNullOrWhiteSpace(result.Text) && result.FileUnreadable =>
+                (FileTranscriptionResult.UnreadableFileSentence, false),
             FileTranscriptionOutcome.Failed when string.IsNullOrWhiteSpace(result.Text) =>
                 ("That file could not be transcribed. Choose Dictation Settings -> Engine to check the engine.", false),
             FileTranscriptionOutcome.Failed => ("Transcription stopped part way. The words so far are below.", true),

@@ -584,9 +584,8 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Null(muteSwitch.Attribute("AutomationProperties.Name"));
 
         Assert.True(named.TryGetValue("MeetingStorageSummaryText", out _));
-        Assert.True(named.TryGetValue("ManageMeetingStorageButton", out var manageBtn));
-        Assert.Equal("Manage storage", (string?)manageBtn.Attribute("Content"));
-        Assert.Equal("Manage meeting audio storage in Recordings settings", (string?)manageBtn.Attribute("AutomationProperties.Name"));
+        // Meetings are deleted in History, which "View recorded meetings" opens; Recordings settings lists none.
+        Assert.False(named.ContainsKey("ManageMeetingStorageButton"));
 
         Assert.True(named.TryGetValue("MeetingSummaryAboutYouDisabledNote", out var aboutDisabled));
         Assert.Equal("Collapsed", (string?)aboutDisabled.Attribute("Visibility"));
@@ -602,8 +601,6 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         var meetingCallsUiText = File.ReadAllText(meetingCallsUiPath);
         Assert.Contains("SetLiveText(MeetingMuteStatusText", meetingCallsUiText, StringComparison.Ordinal);
         Assert.Contains("SetLiveVisibility(MeetingMuteStatusText", meetingCallsUiText, StringComparison.Ordinal);
-        // "Manage storage" opens the tab that holds the storage and keep-time settings.
-        Assert.Contains("OpenPage(\"settings-app\", \"recordings\")", meetingCallsUiText, StringComparison.Ordinal);
         Assert.Contains("PolishProvider.None", meetingCallsUiText, StringComparison.Ordinal);
     }
 

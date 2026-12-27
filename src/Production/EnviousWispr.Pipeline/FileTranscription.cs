@@ -113,6 +113,13 @@ public sealed record FileTranscriptionResult(
     FinalAsrEngine? UnloadableModel = null,
     AppFailureCategory FailureCategory = AppFailureCategory.None)
 {
+    public const string UnreadableFileSentence =
+        "We cannot open this file. It may be damaged, in use by another program, or a type this PC cannot play.";
+
+    /// <summary>Opening or reading the file is what failed, so the speech engine is not to blame.</summary>
+    public bool FileUnreadable => Outcome == FileTranscriptionOutcome.Failed &&
+        FailureCategory is AppFailureCategory.InvalidData or AppFailureCategory.StorageUnavailable;
+
     /// <summary>What the diagnostics log records for how this run ended.</summary>
     public AppFailureCategory LogCategory =>
         Outcome != FileTranscriptionOutcome.Failed ? AppFailureCategory.None
@@ -195,7 +202,22 @@ public static class FileTranscriptionJob
                 while (!atEnd && pending.Count <= AudioPieceCutter.MaximumPieceSamples)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var read = audio.Read(buffer);
+                    int read;
+                    try
+                    {
+                        read = audio.Read(buffer);
+                    }
+                    catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+                    {
+                        // The file, not the engine: the page says so when nothing was read before it.
+                        return Ended(FileTranscriptionOutcome.Failed) with
+                        {
+                            FailureCategory = exception is IOException
+                                ? AppFailureCategory.StorageUnavailable
+                                : AppFailureCategory.InvalidData,
+                        };
+                    }
+
                     if (read == 0)
                     {
                         atEnd = true;

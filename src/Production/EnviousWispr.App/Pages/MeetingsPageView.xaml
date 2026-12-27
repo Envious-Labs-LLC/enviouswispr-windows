@@ -324,9 +324,8 @@
                                             </Button.Flyout>
                                         </Button>
                                     </Grid>
-                                    <TextBlock x:Name="MeetingStorageSummaryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Meetings stay until you delete them. Delete audio alone anytime in a meeting's detail view." TextWrapping="Wrap" />
+                                    <TextBlock x:Name="MeetingStorageSummaryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Meetings stay until you delete them. Delete audio alone anytime in a meeting's detail view in History." TextWrapping="Wrap" />
                                 </StackPanel>
-                                <Button x:Name="ManageMeetingStorageButton" x:FieldModifier="internal" Grid.Column="2" Click="ManageMeetingStorageButton_Click" Content="Manage storage" AutomationProperties.Name="Manage meeting audio storage in Recordings settings" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </controls:SettingRow>
                         </StackPanel>
                     </Border>
@@ -398,7 +397,7 @@
                                             <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Language used when transcribing recorded meetings. Whisper models can translate or transcribe any supported language." TextWrapping="Wrap" />
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Language used when transcribing recorded meetings. Whisper models transcribe any supported language." TextWrapping="Wrap" />
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>

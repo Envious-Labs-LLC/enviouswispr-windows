@@ -1074,7 +1074,7 @@ public sealed class OllamaModelsPresenter
     private static string HostedAddNotice(OllamaHostedAddOutcome outcome, string advertisedId, bool refreshed) => outcome switch
     {
         OllamaHostedAddOutcome.Succeeded => refreshed
-            ? $"{advertisedId} is added. Choose it above to use it."
+            ? $"{advertisedId} is added. Choose it under Available models below to use it."
             : $"{advertisedId} is added. The list could not be refreshed; choose Check again.",
         OllamaHostedAddOutcome.Cancelled => "Adding the model was stopped.",
         OllamaHostedAddOutcome.Ambiguous => "Ollama returned two valid names for this model. Add it in Ollama, then refresh this list.",
