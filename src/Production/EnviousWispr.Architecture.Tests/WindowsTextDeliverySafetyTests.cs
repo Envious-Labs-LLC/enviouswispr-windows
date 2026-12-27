@@ -1004,19 +1004,26 @@ public sealed class WindowsTextDeliverySafetyTests
         // #247: A STAND-IN APP ANSWERS THE COPY, on a thread of its own and AFTER THE COPY RETURNS, as another app does:
         // its write sends WM_DESTROYCLIPBOARD to our thread, which owns the clipboard after its clearing write, so it
         // lands only if our wait answers messages. Its answer is the selection, and the person's clipboard comes back.
+        //
+        // ORDERED BY AN EVENT, NOT BY A CLOCK (#701): the answer is written during our first wait, so it cannot miss
+        // the time the app has to answer, however slow the machine.
         const string sentinel = "EnviousWispr sentinel copied before Quick Add";
         using var guard = ClipboardGuard.Capture();
         ClipboardGuard.SetText(sentinel);
-        using var app = new ClipboardWriters();
+        using var app = new CopyDuringTheNextWait("selected word");
 
         var selection = await WindowsClipboardPaste.TryReadSelectionAsync(
             RealWrite,
-            () => app.StartWrite("selected word"),
+            () =>
+            {
+                app.Ask();
+                return true;
+            },
             CancellationToken.None);
 
         Assert.Equal("selected word", selection);
         Assert.Equal(sentinel, ClipboardGuard.GetText());
-        Assert.True(app.AllLanded(), "the stand-in's answer landed");
+        Assert.True(app.Copied(), "the stand-in's answer landed");
     }
 
     [ClipboardFact]
@@ -1026,16 +1033,20 @@ public sealed class WindowsTextDeliverySafetyTests
         using var guard = ClipboardGuard.Capture();
         ClipboardGuard.Clear();
         Assert.Null(ClipboardGuard.GetText());
-        using var app = new ClipboardWriters();
+        using var app = new CopyDuringTheNextWait("selected word");
 
         var selection = await WindowsClipboardPaste.TryReadSelectionAsync(
             RealWrite,
-            () => app.StartWrite("selected word"),
+            () =>
+            {
+                app.Ask();
+                return true;
+            },
             CancellationToken.None);
 
         Assert.Equal("selected word", selection);
         Assert.Null(ClipboardGuard.GetText());
-        Assert.True(app.AllLanded(), "the stand-in's answer landed");
+        Assert.True(app.Copied(), "the stand-in's answer landed");
     }
 
     [ClipboardFact]
@@ -1785,7 +1796,7 @@ public sealed class WindowsTextDeliverySafetyTests
     [DllImport("user32.dll")]
     private static extern uint GetClipboardSequenceNumber();
 
-    /// <summary>The person copying while the clipboard thread waits: asked from that thread with <see cref="Ask"/>, made only while it answers, which it can only do once it waits.</summary>
+    /// <summary>A copy made while the clipboard thread waits, by the person or by the app answering our Copy: asked from that thread with <see cref="Ask"/>, made only while it answers, which it can only do once it waits.</summary>
     private sealed class CopyDuringTheNextWait(string text) : IDisposable
     {
         private const int Message = 0x0401; // WM_USER + 1

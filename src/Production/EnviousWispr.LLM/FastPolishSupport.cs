@@ -83,6 +83,7 @@ public static class FastAttemptRunner
     public static async Task<FastSendResult> RunAsync(
         TimeSpan budget,
         Func<CancellationToken, Task<FastSendResult>> sendFastAsync,
+        Func<TimeSpan, CancellationToken, Task> delay,
         CancellationToken callerCancellation)
     {
         ArgumentNullException.ThrowIfNull(sendFastAsync);
@@ -90,7 +91,7 @@ public static class FastAttemptRunner
 
         using var budgetCancellation = CancellationTokenSource.CreateLinkedTokenSource(callerCancellation);
         var sendTask = sendFastAsync(budgetCancellation.Token);
-        var delayTask = Task.Delay(budget, budgetCancellation.Token);
+        var delayTask = delay(budget, budgetCancellation.Token);
         var completed = await Task.WhenAny(sendTask, delayTask).ConfigureAwait(false);
         await budgetCancellation.CancelAsync().ConfigureAwait(false);
 

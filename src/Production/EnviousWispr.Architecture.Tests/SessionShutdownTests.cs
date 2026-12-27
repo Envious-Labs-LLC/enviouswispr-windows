@@ -183,8 +183,7 @@ public sealed class SessionShutdownTests
         try
         {
             await clock.DisposeEntered.Task.WaitAsync(Patience);
-            clock.Advance(TimeSpan.FromSeconds(6));
-            Assert.Equal(SessionCommandDisposition.Failed, (await release.WaitAsync(Patience)).Disposition);
+            Assert.Equal(SessionCommandDisposition.Failed, (await AdvanceUntilEndedAsync(clock, release)).Disposition);
             AssertRetained(world);
             Assert.Equal(0, world.Engine.Calls);
             Assert.False(world.Capture.Disposed);
@@ -320,8 +319,7 @@ public sealed class SessionShutdownTests
             await world.PreviewEngine.AbortEntered.Task.WaitAsync(Patience);
             // Watchdog cleanup finished before ordinary processing began. Its elapsed time
             // cannot consume or refresh the distinct post-drain cleanup phase.
-            clock.Advance(TimeSpan.FromSeconds(6));
-            Assert.Equal(SessionCommandDisposition.Failed, (await release.WaitAsync(Patience)).Disposition);
+            Assert.Equal(SessionCommandDisposition.Failed, (await AdvanceUntilEndedAsync(clock, release)).Disposition);
             AssertRetained(world);
             Assert.Equal(1, world.PreviewEngine.Aborts);
             Assert.Equal(0, world.Engine.Calls);
@@ -367,6 +365,25 @@ public sealed class SessionShutdownTests
             Console.Error.WriteLine("TestCleanupFailedAfterPrimary:" + error.GetType().FullName);
             primary.Data["CleanupFailure"] = error;
         }
+    }
+
+    /// <summary>Moves time past each five second cleanup limit once it is armed, until the release ends.</summary>
+    /// <remarks>
+    /// AFTER IT IS ARMED, NEVER BEFORE (#701): a limit armed behind a moved clock is due five seconds later on a clock
+    /// that never moves again. A release arms several, so no one count names the last.
+    /// </remarks>
+    private static async Task<SessionCommandResult> AdvanceUntilEndedAsync(OwnershipClock clock, Task<SessionCommandResult> release)
+    {
+        for (var armed = 1; !release.IsCompleted; armed++)
+        {
+            await Task.WhenAny(release, clock.WhenRegistered(TimeSpan.FromSeconds(5), armed)).WaitAsync(Patience);
+            if (!release.IsCompleted)
+            {
+                clock.Advance(TimeSpan.FromSeconds(6));
+            }
+        }
+
+        return await release;
     }
 
     private static async Task EnterProcessingCleanup(ComposedSessionWorld world, OwnershipClock clock, bool cancelProcessing)

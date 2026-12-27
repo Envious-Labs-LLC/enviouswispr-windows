@@ -205,7 +205,8 @@ public sealed class Wave7BEnviousMeetMuteAndClarityTests
         {
             var meetingDir = Path.Combine(dir, Guid.NewGuid().ToString("D"));
             var factory = new FakeTrackCaptureFactory();
-            var recorder = new WasapiMeetingRecorder(factory, TimeProvider.System);
+            // A clock that stands still: a slow machine between two buffers must not read as a gap in the sound.
+            var recorder = new WasapiMeetingRecorder(factory, new Deterministic.ManualClock());
             var liveMicSamples = 0;
             var liveSystemSamples = 0;
 

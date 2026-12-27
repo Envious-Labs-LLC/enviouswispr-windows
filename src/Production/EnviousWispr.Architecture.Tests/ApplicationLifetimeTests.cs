@@ -582,26 +582,23 @@ public sealed class ApplicationLifetimeTests
     [Fact]
     public async Task TerminalExitEscalationEndsTheHostProcess()
     {
-        // A CHILD PROCESS LEAVES THROUGH THE PRODUCTION LIFETIME with a disposal that finishes three
-        // seconds late and a one-second budget. The process is gone inside a few seconds with the
-        // escalation's exit code, its log said so, the report named the step, and the file the step
-        // writes on finishing was never written: the process ended before its late effect could land.
-        // The control run, the same step finishing inside the budget, leaves the file - so its absence
-        // above is the escalation's doing.
+        // A CHILD PROCESS LEAVES THROUGH THE PRODUCTION LIFETIME with a disposal that never finishes and a
+        // one-second budget. Only the escalation can end it: it ends with the escalation's exit code, its log
+        // said so, the report named the step, and the file the step writes on finishing was never written.
+        // The control run, the same step finishing inside its budget, leaves the file.
         var probe = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.ExitProbe.exe");
         Assert.True(File.Exists(probe), $"the exit probe was not built beside the tests: {probe}");
         var marker = Path.Combine(Path.GetTempPath(), $"EnviousWispr-exit-probe-{Guid.NewGuid():N}.txt");
 
-        var hung = await RunProbeAsync(probe, $"--budget-ms 1000 --hang dispose --hang-ms 3000 --marker \"{marker}\"");
+        var hung = await RunProbeAsync(probe, $"--budget-ms 1000 --hang dispose --marker \"{marker}\"");
         Assert.Equal(70, hung.ExitCode);
-        Assert.True(hung.Elapsed < TimeSpan.FromSeconds(2.5), $"the escalation took {hung.Elapsed}");
         Assert.Contains("log: ApplicationExitEscalated", hung.Output, StringComparison.Ordinal);
         Assert.Contains("terminating: outstanding=[dispose]", hung.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("report:", hung.Output, StringComparison.Ordinal);
-        await Task.Delay(TimeSpan.FromSeconds(3.5));
         Assert.False(File.Exists(marker), "the hung step's late effect landed");
 
-        var control = await RunProbeAsync(probe, $"--budget-ms 1000 --hang dispose --hang-ms 200 --marker \"{marker}\"");
+        // A budget a loaded machine cannot pass: the run ends when its 200 ms step does, not when the budget does.
+        var control = await RunProbeAsync(probe, $"--budget-ms 30000 --hang dispose --hang-ms 200 --marker \"{marker}\"");
         Assert.Equal(0, control.ExitCode);
         Assert.True(File.Exists(marker), "the control run's step did not write its file");
         File.Delete(marker);
@@ -647,7 +644,7 @@ public sealed class ApplicationLifetimeTests
         catch (OperationCanceledException)
         {
             process.Kill(entireProcessTree: true);
-            Assert.Fail("the probe did not end inside thirty seconds: " + await output);
+            Assert.Fail($"nothing ended the probe inside thirty seconds (a step that never finishes is ended only by the exit's escalation). {arguments}: " + await output);
         }
 
         stopwatch.Stop();

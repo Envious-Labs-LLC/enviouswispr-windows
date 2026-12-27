@@ -879,7 +879,7 @@ public sealed class DeterministicTextPipelineTests
             "out-of-memory" => new OutOfMemoryException("synthetic out of memory"),
             _ => throw new ArgumentOutOfRangeException(nameof(failure)),
         };
-        var step = new DelegateStep(DeterministicTextStage.EmojiRestoration, _ => throw expected);
+        var step = new DelegateStep(DeterministicTextStage.EmojiRestoration, _ => throw expected, Patience);
 
         var actual = await Assert.ThrowsAsync(expected.GetType(), () => RunStageAsync(restoration, step));
 
