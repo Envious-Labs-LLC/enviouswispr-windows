@@ -71,18 +71,41 @@ public static partial class InverseTextNormalizer
             .Select(static sign => Regex.Escape(sign.Word))) +
         @")\s+[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+[.!?]?\s*$";
 
-    // The dot said in the website ("arroba colegio-sol punto es") or in the name ("elena punto vega arroba"),
-    // which is not enough for an ordinary word. A sign never takes the dot word of what follows it: not past another
-    // sign, nor past "gmail.com." and its stop.
+    // What stands between two words of a name or a website, said or written.
+    private static string AddressJoin => $@"(?:\.|\s+(?:{NeutralAddressDotAltRaw}|{NeutralDashWordAlt})\s+)";
+
+    // The dot said in the website ("arroba colegio-sol punto es") or in the name ("elena punto vega arroba"). A sign
+    // never takes the dot word of what follows it: not past another sign, nor past "gmail.com." and its stop. A sign
+    // word with the dot word after it is a name there, not another sign ("arroba kukac punto es"). An ordinary word
+    // takes only the website right after it and a real ending, both said (#787).
     private static bool SaysItsDot(string text, Match sign, Dictionary<string, NoLanguageSign> signs)
     {
+        if (!signs.TryGetValue(sign.Value, out var read))
+        {
+            return false;
+        }
+
+        if (read.Ordinary)
+        {
+            return Compiled(
+                $@"\G\p{{L}}+,?\s+{ULabel}(?:{AddressJoin}{ULabel})*?\s+(?:{read.Dots})\s+(?:{NeutralEmailTldAlt})(?![\p{{L}}\p{{M}}\p{{N}}_-])",
+                ignoreCase: true).IsMatch(text, sign.Index);
+        }
+
         const string word = @"[^\s,;:!?]+";
-        var hostWord = $@"(?!{ForeignSign}\s)" + @"(?!\S*\.\p{L}+[.!?]\s)" + word;
-        return signs.TryGetValue(sign.Value, out var read) &&
-            (Compiled($@"\G[\p{{L}}-]+\s+(?:{hostWord}\s+){{1,4}}?(?:{read.Dots})\s+\p{{L}}{{2,}}", ignoreCase: true)
+        var hostWord = $@"(?!{ForeignSign}\s+(?!(?:{read.Dots})\s))" + @"(?!\S*\.\p{L}+[.!?]\s)" + word;
+        return Compiled($@"\G[\p{{L}}-]+\s+(?:{hostWord}\s+){{1,4}}?(?:{read.Dots})\s+\p{{L}}{{2,}}", ignoreCase: true)
                 .IsMatch(text, sign.Index) ||
-             (!read.Ordinary && Compiled($@"\b(?:{read.Dots})\s+{word}\s+$", ignoreCase: true)
-                .IsMatch(Before(text, sign.Index))));
+            Compiled($@"\b(?:{read.Dots})\s+{word}\s+$", ignoreCase: true).IsMatch(Before(text, sign.Index));
+    }
+
+    // Where the address of this sign lies: the words of the name before it and of the website after it.
+    private static (int Start, int End) AddressAround(string text, Match sign)
+    {
+        var name = Compiled($@"{ULabel}(?:{AddressJoin}{ULabel})*\s+$", ignoreCase: true).Match(Before(text, sign.Index));
+        var website = Compiled($@"\G[\p{{L}}-]+,?\s+{ULabel}(?:{AddressJoin}{ULabel})*", ignoreCase: true)
+            .Match(text, sign.Index);
+        return (sign.Index - name.Length, sign.Index + Math.Max(website.Length, sign.Length));
     }
 
     // "Type arroba gmail.com" is English: the name before a website already written is not an English word, except
@@ -121,7 +144,8 @@ public static partial class InverseTextNormalizer
 
         var noLanguage = reading == ForeignAddressReading.NoLanguage;
         var signs = noLanguage ? NoLanguageSigns : HeardEnglishSigns;
-        var said = Compiled(ForeignSign, ignoreCase: true).Matches(text)
+        var found = Compiled(ForeignSign, ignoreCase: true).Matches(text);
+        var said = found
             .Where(sign => SaysItsDot(text, sign, signs))
             .Select(static sign => sign.Index)
             .ToHashSet();
@@ -130,14 +154,20 @@ public static partial class InverseTextNormalizer
             return text;
         }
 
-        // Each sign is judged on its own, so one address does not open the rest of the take to the sign rules. An
-        // address the engine wrote itself stays out of them too, and goes to the English rules as before.
+        // Each sign is judged on its own, so one address does not open the rest of the take to the sign rules. A sign
+        // word inside one of these addresses is a name or a website there ("info arroba kukac.es"), not a sign.
+        var addresses = found
+            .Where(match => said.Contains(match.Index) || (noLanguage && signs.TryGetValue(match.Value, out var sign) &&
+                sign.MayPrecedeAWrittenHost && NamesAWrittenHost(text, match.Index)))
+            .Select(match => AddressAround(text, match))
+            .ToList();
+
+        // An address the engine wrote itself stays out of the sign rules too, and goes to the English rules as before.
         var aside = new List<string>();
         var judged = Replace(text, WrittenAddress + "|" + ForeignSign, match =>
         {
             var isSign = !match.Value.Contains('@', StringComparison.Ordinal);
-            if (isSign && (said.Contains(match.Index) || (noLanguage && signs.TryGetValue(match.Value, out var sign) &&
-                sign.MayPrecedeAWrittenHost && NamesAWrittenHost(text, match.Index))))
+            if (isSign && addresses.Any(address => match.Index >= address.Start && match.Index < address.End))
             {
                 return match.Value;
             }

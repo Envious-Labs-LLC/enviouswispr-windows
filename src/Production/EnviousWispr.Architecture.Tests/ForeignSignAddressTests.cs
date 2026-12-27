@@ -54,7 +54,14 @@ public sealed class ForeignSignAddressTests
     [InlineData("Ivan Собака yandex точка ru", null, "Ivan@yandex.ru")]
     [InlineData("max klammeraffe posteo punkt de", null, "max@posteo.de")]
     [InlineData("Pes je собака, piš na jan zavináč firma tečka cz", null, "Pes je собака, piš na jan@firma.cz")]
-    // Also an everyday word: no written website, and no dot said only in the name.
+    // A sign word that is the name or the website of another sign's address is a word of it.
+    [InlineData("kukac arroba padaria ponto pt", null, "kukac@padaria.pt")]
+    [InlineData("info2 arroba kukac punto net", null, "info2@kukac.net")]
+    [InlineData("info arroba kukac.es", null, "info@kukac.es")]
+    // A comma after the Polish sign, which the address rules take beside "mail".
+    [InlineData("mail: jan małpa, onet kropka pl", null, "mail: jan@onet.pl")]
+    // Also an everyday word: no written website, no dot said elsewhere, and no dot said only in the name.
+    [InlineData("jan zavináč seznam.cz a potom tečka konec", null, "jan zavináč seznam.cz a potom tečka konec")]
     [InlineData("bořek zavináč seznam.cz", null, "bořek zavináč seznam.cz")]
     [InlineData("max punkt schäfer Klammeraffe gmail.com", null, "max punkt schäfer Klammeraffe gmail.com")]
     public async Task AnAddressSaidWithAForeignSignIsWrittenOnAutomatic(string said, string? heard, string written)
