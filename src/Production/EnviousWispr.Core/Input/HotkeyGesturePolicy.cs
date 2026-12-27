@@ -162,6 +162,9 @@ public sealed class HotkeyGesturePolicy
     /// <summary>True while the bound key is being held down as a recording.</summary>
     public bool IsHolding => _holding;
 
+    /// <summary>True while a press of the bound key is open, whatever it turned out to mean.</summary>
+    public bool IsBoundKeyDown => _pressedAt is not null;
+
     /// <summary>True while a modifier recording started immediately on press and has not yet settled as a confirmed hold or hands-free lock.</summary>
     public bool HasTentativeRecording => _tentativeRecording;
 
