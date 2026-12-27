@@ -327,7 +327,7 @@ public partial class App
         PostToLiveWindow(window =>
         {
             // Only bad news carries a title.
-            window.TryShowMeetingNotice(notice.Pill, warning: notice.Title is not null);
+            window.TryShowMeetingNotice(notice.Pill, warning: notice.Title is not null, notice.Action);
             if (notice is { Title: { } title, Body: { } body })
             {
                 ShowTrayWarning(title, body);
@@ -813,6 +813,8 @@ public partial class App
         }
 
         public event Action? StateChanged;
+
+        public string? TranscriptionCount => _app._meetingCoordinator?.TranscriptionCount;
 
         public event Action<Guid>? MeetingUpdated;
 

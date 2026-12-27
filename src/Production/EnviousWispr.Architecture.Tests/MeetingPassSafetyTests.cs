@@ -192,6 +192,28 @@ public sealed class MeetingPassSafetyTests : IDisposable
         Assert.Equal(5, done.Turns.Count);
     }
 
+    [Theory]
+    [InlineData(null, "1 of 3 minutes", "2 of 3 minutes")]
+    [InlineData(119_000L, "0 of 1 minutes", "1 of 1 minutes")] // Ends partway through a minute.
+    public async Task ThePagesCountMovesThroughTheMeetingsMinutesAndGoesAwayAfterwards(long? lengthMs, string second, string third)
+    {
+        MeetingCoordinator? coordinator = null;
+        var seen = new List<string?>();
+        var engine = new Engine(Parakeet, (_, _) =>
+        {
+            seen.Add(coordinator!.TranscriptionCount);
+            return Task.CompletedTask;
+        });
+        var meeting = await SeedAsync(3);
+        await _store.SaveRecordAsync(meeting with { TotalDurationMs = lengthMs });
+        await using var running = coordinator = Coordinator(() => engine);
+        await running.TranscribeAgainAsync(meeting.Id);
+        await running.WaitForIdleAsync();
+
+        Assert.Equal([null, second, third], seen);
+        Assert.Null(running.TranscriptionCount);
+    }
+
     [Fact]
     public async Task AskingAgainForAFinishedMeetingHearsEveryPieceAgain()
     {

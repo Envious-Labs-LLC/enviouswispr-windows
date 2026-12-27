@@ -8,6 +8,7 @@ using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -835,6 +836,37 @@ public sealed class Wave5BEnviousMeetPhase1Tests
             var md = await exporter.ExportAsync(meetingId, MeetingExportFormat.Markdown, directoryCollision);
             Assert.False(md.Succeeded);
         });
+    }
+
+    [Fact]
+    public async Task AFailedMeetingExportTakesTheSaveWindowsEmptyFileAway()
+    {
+        await WithTempDirAsync(async dir =>
+        {
+            using var store = new MeetingStore(Path.Combine(dir, "Meetings"));
+            var exporter = new MeetingExportService(store, new WasapiMeetingRecorder(new FakeTrackCaptureFactory(), TimeProvider.System));
+            var meetingId = Guid.NewGuid();
+            await store.SaveRecordAsync(MeetingRecord.CreateNew(meetingId, Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet));
+            var picked = Path.Combine(dir, "out.srt");
+
+            // Windows' save window makes the empty file before anything is written to it.
+            File.WriteAllBytes(picked, []);
+            Assert.False((await exporter.ExportAsync(meetingId, MeetingExportFormat.Srt, picked)).Succeeded);
+            Assert.False(File.Exists(picked));
+
+            File.WriteAllText(picked, "kept");
+            Assert.False((await exporter.ExportAsync(meetingId, MeetingExportFormat.Srt, picked)).Succeeded);
+            Assert.Equal("kept", File.ReadAllText(picked));
+        });
+    }
+
+    [Fact]
+    public void TheNoSpeechEngineWarningAndTheMarkedSidebarEntryBothLeadSomewhere()
+    {
+        Assert.Equal(PillActionKind.OpenTranscriptionSettings, MeetingCaptureCopy.NoSpeechEngine.Action?.Kind);
+        // The entry already marked raises no change of selection, so only ItemInvoked hears the click.
+        var window = File.ReadAllText(Path.Combine(AppXamlSources.AppDirectory(FindRepositoryRoot()), "MainWindow.xaml"));
+        Assert.Contains("ItemInvoked=\"ProductNavigation_ItemInvoked\"", window, StringComparison.Ordinal);
     }
 
     [Fact]

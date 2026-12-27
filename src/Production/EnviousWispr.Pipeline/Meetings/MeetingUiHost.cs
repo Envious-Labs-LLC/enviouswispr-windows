@@ -37,6 +37,8 @@ public interface IMeetingUiHost
 {
     event Action? StateChanged;
 
+    string? TranscriptionCount => null;
+
     event Action<Guid>? MeetingUpdated;
 
     event Action? LiveWordsUpdated;
