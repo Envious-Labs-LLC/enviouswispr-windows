@@ -1,0 +1,53 @@
+name: repeat-768
+
+# Throwaway: the changed test classes, many times, on many machines. Never merged.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  NUGET_PACKAGES: D:\.nuget\packages
+  NUGET_XMLDOC_MODE: skip
+
+jobs:
+  repeat:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build the tests once
+        run: dotnet build src/Production/EnviousWispr.Architecture.Tests -c Release
+
+      - name: Run the changed test classes twenty times
+        shell: pwsh
+        run: |
+          $classes = 'DownloadPatienceTests', 'Wave2AsrStreamingHardeningTests', 'Wave1BHeartHardeningTests',
+            'ProxySignInTests', 'HeldModifierKeysTests', 'RuntimeWorkerSupervisorTests', 'TrayIconTests',
+            'Wave2ShellTrayHistoryTests', 'MeetingAutoRecordingTests'
+          $filter = ($classes | ForEach-Object { "FullyQualifiedName~EnviousWispr.Architecture.Tests.$_." }) -join '|'
+          $red = 0
+          foreach ($run in 1..20) {
+            $out = dotnet test src/Production/EnviousWispr.Architecture.Tests -c Release --no-build --filter $filter --logger "console;verbosity=normal" 2>&1
+            $code = $LASTEXITCODE
+            $totals = ($out | Select-String '^\s*(Total tests|Passed|Failed|Skipped):') -join ' ' -replace '\s+', ' '
+            "run $run exit $code $totals"
+            if ($code -ne 0 -or $totals -notmatch 'Passed:') {
+              $red++
+              $out | Select-String -Context 0, 12 '^\s*(Failed|Skipped) [A-Za-z]|\[FAIL\]'
+            }
+          }
+          "red runs: $red of 20"
+          if ($red -gt 0) { exit 1 }
