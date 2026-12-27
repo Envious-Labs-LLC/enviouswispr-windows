@@ -54,7 +54,8 @@ public static partial class InverseTextNormalizer
         "movie film novel show series song album game episode documentary video podcast trailer");
 
     // File endings that are not a mailbox, beside the ones every address rule refuses.
-    private static readonly HashSet<string> MoreFileSuffixes = WordSet("ppt pptx jpeg gif mp3 mp4 mov dmg htm log exe pkg env local");
+    private static readonly HashSet<string> MoreFileSuffixes = WordSet(
+        "ppt pptx jpeg gif mp3 mp4 mov dmg htm log exe pkg env local yaml yml toml xml ini cfg conf sh ps1 bat msi dll iso tar gz rar 7z");
 
     private const string PreviousWordTrim = ".,;:!?\"()“”";
 
@@ -108,7 +109,8 @@ public static partial class InverseTextNormalizer
         var label = host[..host.IndexOf('.', StringComparison.Ordinal)];
         return label.Equals("www", StringComparison.OrdinalIgnoreCase) ||
             label.StartsWith("therate", StringComparison.OrdinalIgnoreCase) ||
-            Compiled(@"\A(?:/|[?#:]\w|['’]\w|\s+slash\s+\w|\s+(?:dot|underscore)\s+\w)", ignoreCase: true).IsMatch(tail);
+            Compiled(@"\A(?:/|\?[\w%/&=#-]|#[\w%/!?&=-]|:[\w/]|['’]\w|\s+slash\s+\w|\s+(?:dot|underscore)\s+\w)", ignoreCase: true)
+                .IsMatch(tail);
     }
 
     private static bool Joins(string text, Match match, int previousJoinEnd, Lazy<HashSet<string>?> words)
@@ -135,7 +137,7 @@ public static partial class InverseTextNormalizer
             return false;
         }
 
-        var broke = previousToken.Length == 0 || ".!?:;,–—-".Contains(previousToken[^1], StringComparison.Ordinal);
+        var broke = previousToken.Length == 0 || ".!?:;,\u2013\u2014-".Contains(previousToken[^1], StringComparison.Ordinal);
 
         // "Do you want more? dad77 at gmail.com": a new sentence is not the thing the word counts.
         var followsDeterminer = !broke && Determiners.Contains(previous);
@@ -210,7 +212,8 @@ public static partial class InverseTextNormalizer
         // A written shape, then an address cue.
         if (name.Contains('.') || name.Contains('_'))
         {
-            return true;
+            // "download my.notes at ..." asks for a thing at a website.
+            return HasCue() || !WebVerbs.Contains(previous);
         }
 
         if (HasCue())
@@ -231,7 +234,8 @@ public static partial class InverseTextNormalizer
         {
             return !NotMailboxWords.Contains(lower) && !WebVerbs.Contains(lower) &&
                 (!isOrdinaryName || MailboxNames.Contains(lower) || SystemMailboxWords.Contains(lower) ||
-                 DepartmentWords.Contains(lower) || FirstNames.Contains(lower) || PersonalMailHosts.Contains(host));
+                 DepartmentWords.Contains(lower) || FirstNames.Contains(lower) ||
+                 (PersonalMailHosts.Contains(host) && !IsVerbForm(lower)));
         }
 
         // A second "at" before the name.
@@ -267,7 +271,9 @@ public static partial class InverseTextNormalizer
 
         if (PersonalMailHosts.Contains(host))
         {
-            return !(followsDeterminer || NotMailboxWords.Contains(lower) || WebVerbs.Contains(lower) || MailboxNames.Contains(lower));
+            // "I applied at gmail.com" is what somebody did.
+            return !(followsDeterminer || NotMailboxWords.Contains(lower) || WebVerbs.Contains(lower) ||
+                MailboxNames.Contains(lower) || IsVerbForm(lower));
         }
 
         // Not an ordinary word. Otherwise it stays as said.

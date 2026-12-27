@@ -173,3 +173,9 @@
 {"route": "en", "said": "Watch the movie Zorvan at example.com", "written": null}
 {"route": "en", "said": "the underscores at gmail.com", "written": null}
 {"route": "en", "said": "ask mark at gmail.com", "written": null}
+{"route": "en", "said": "I applied at gmail.com", "written": null}
+{"route": "en", "said": "Applied at gmail.com", "written": null}
+{"route": "en", "said": "Download config.yaml at example.com", "written": null}
+{"route": "en", "said": "download my.notes at example.com", "written": null}
+{"route": "en", "said": "my email is jane at example.com#/careers", "written": null}
+{"route": "en", "said": "my email is jane at example.com?%20x", "written": null}
