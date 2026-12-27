@@ -699,11 +699,13 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                 return;
             }
 
-            var detail = string.Format(
-                CultureInfo.InvariantCulture,
-                "Downloading\u2026 {0} of {1} MB",
-                Megabytes(completedBytes),
-                Megabytes(totalBytes));
+            var detail = ModelDownloadWords.IsChecking(completedBytes, totalBytes)
+                ? ModelDownloadWords.Checking
+                : string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Downloading\u2026 {0} of {1} MB",
+                    Megabytes(completedBytes),
+                    Megabytes(totalBytes));
             UpdateSlotLocked(isSpeech, current with
             {
                 CompletedBytes = completedBytes,
@@ -834,7 +836,9 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                 return;
             }
 
-            var milestone = deliveryEvent.Code is not ModelDeliveryEventCode.DownloadStarted;
+            // THE LAST BYTE IS NEVER THROTTLED AWAY: what follows it is the check, and only this report says so.
+            var milestone = deliveryEvent.Code is not ModelDeliveryEventCode.DownloadStarted ||
+                deliveryEvent.CompletedBytes >= deliveryEvent.TotalBytes;
             var now = DateTimeOffset.UtcNow;
             if (!milestone && now - _lastUpdate < TimeSpan.FromMilliseconds(200))
             {

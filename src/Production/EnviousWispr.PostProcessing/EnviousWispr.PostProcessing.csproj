@@ -4,6 +4,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="libphonenumber-csharp" Version="9.0.40" />
     <PackageReference Include="WeCantSpell.Hunspell" Version="7.0.1" />
   </ItemGroup>
 
@@ -24,6 +25,7 @@
     <None Include="Resources\varcon-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\varcon-LICENSE.txt" />
     <None Include="Resources\cldr-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\cldr-LICENSE.txt" />
     <None Include="Resources\nemo-text-processing-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\nemo-text-processing-LICENSE.txt" />
+    <None Include="Resources\libphonenumber-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\libphonenumber-LICENSE.txt" />
     <None Include="Resources\Casing\Licenses\*.license" CopyToOutputDirectory="PreserveNewest" Link="licenses\casing\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

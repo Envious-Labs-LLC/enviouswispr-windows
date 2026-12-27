@@ -75,6 +75,30 @@ public sealed class HotkeyEdgeTrackerTests
         Assert.Equal(PushToTalkSignal.Pressed, tracker.Tick());
     }
 
+    /// <summary>A key another program left down refused every start until it was tapped; a held key repeats (#758).</summary>
+    [Theory]
+    [InlineData(false, PushToTalkSignal.Pressed)]
+    [InlineData(true, null)]
+    public void AKeyLeftDownStopsBlockingAndARepeatingOneStillBlocks(bool stillRepeating, PushToTalkSignal? expected)
+    {
+        const uint F23 = 0x86;
+        var now = TimeSpan.Zero;
+        var tracker = new HotkeyEdgeTracker(
+            new HotkeyBinding(0, HotkeyModifiers.Control | HotkeyModifiers.Windows),
+            new HotkeyBinding(0x1B, HotkeyModifiers.None),
+            new HotkeyBinding('W', HotkeyModifiers.Control | HotkeyModifiers.Alt),
+            DictationRecordingMode.PushToTalk,
+            clock: () => now);
+        tracker.Process(F23, isKeyDown: true, HotkeyModifiers.None);
+        now = TimeSpan.FromSeconds(4);
+        if (stillRepeating)
+        {
+            tracker.Process(F23, isKeyDown: true, HotkeyModifiers.None);
+        }
+
+        Assert.Equal(expected, PressControlAndWindows(tracker));
+    }
+
     [Fact]
     public void AJapaneseInputSwitchDoesNotBlockTheShortcut()
     {

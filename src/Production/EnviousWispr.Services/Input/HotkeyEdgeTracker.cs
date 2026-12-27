@@ -51,9 +51,10 @@ internal sealed class HotkeyEdgeTracker
     private bool _cancelledUntilRecordRelease;
     private bool _capturingKeybind;
     private bool _suppressedSpaceKey;
-    private readonly HashSet<uint> _heldOrdinaryKeys = [];
+    /// <summary>Ordinary keys seen down and not yet up, each with when its latest key-down (a press or a repeat) came.</summary>
+    private readonly Dictionary<uint, TimeSpan> _heldOrdinaryKeys = [];
 
-    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly Func<TimeSpan> _now;
 
     public HotkeyEdgeTracker(uint triggerVirtualKey, HotkeyModifiers requiredModifiers)
         : this(
@@ -79,8 +80,11 @@ internal sealed class HotkeyEdgeTracker
         HotkeyBinding? copyLast = null,
         HotkeyBinding? recordUnpolished = null,
         HotkeyBinding? recordTranslate = null,
-        bool recordTranslateEligible = false)
+        bool recordTranslateEligible = false,
+        Func<TimeSpan>? clock = null)
     {
+        var stopwatch = Stopwatch.StartNew();
+        _now = clock ?? (() => stopwatch.Elapsed);
         _typesCharacter = typesCharacter;
         _pasteLast = pasteLast is { } paste ? new OneShotBinding(paste, PushToTalkSignal.PasteLast) : null;
         _copyLast = copyLast is { } copy ? new OneShotBinding(copy, PushToTalkSignal.CopyLast) : null;
@@ -368,7 +372,7 @@ internal sealed class HotkeyEdgeTracker
             }
 
             var isOrdinaryKey = virtualKey != MenuKeyMask.VirtualKeyUnassigned && !IsModifierKey(virtualKey);
-            var wasOrdinaryKeyAlreadyHeld = isOrdinaryKey && isKeyDown && _heldOrdinaryKeys.Contains(virtualKey);
+            var wasOrdinaryKeyAlreadyHeld = isOrdinaryKey && isKeyDown && _heldOrdinaryKeys.ContainsKey(virtualKey);
 
             if (_capturingKeybind && !IsAnythingInFlight())
             {
@@ -525,13 +529,13 @@ internal sealed class HotkeyEdgeTracker
         if (_recordingMode != DictationRecordingMode.PushToTalk ||
             _cancelledUntilRecordRelease ||
             _activeRecordTrack is not { UsesGesture: true, Gesture: { } gesture } track ||
-            _heldOrdinaryKeys.Count > 0 ||
+            AnyOrdinaryKeyHeld() ||
             (effectiveModifiers & ~track.SuppliedModifiers) != HotkeyModifiers.None)
         {
             return null;
         }
 
-        if (!gesture.TryLockWhileHeld(_clock.Elapsed))
+        if (!gesture.TryLockWhileHeld(_now()))
         {
             return null;
         }
@@ -615,6 +619,13 @@ internal sealed class HotkeyEdgeTracker
         _recordTracks.Any(track => track.HasAnyFlightState) ||
         _pasteLast?.Held == true || _copyLast?.Held == true;
 
+    /// <summary>Whether another key is held for a new start: one whose latest key-down is recent. Ref: #758.</summary>
+    private bool AnyOrdinaryKeyHeld()
+    {
+        var now = _now();
+        return _heldOrdinaryKeys.Values.Any(lastDown => now - lastDown <= HotkeyGesturePolicy.HeldKeyWindow);
+    }
+
     private void UpdateHeldOrdinaryKeys(uint virtualKey, bool isKeyDown)
     {
         if (virtualKey == MenuKeyMask.VirtualKeyUnassigned || IsModifierKey(virtualKey))
@@ -625,7 +636,7 @@ internal sealed class HotkeyEdgeTracker
         if (isKeyDown)
         {
             _pendingChordTrack = null;
-            _heldOrdinaryKeys.Add(virtualKey);
+            _heldOrdinaryKeys[virtualKey] = _now();
         }
         else
         {
@@ -775,7 +786,7 @@ internal sealed class HotkeyEdgeTracker
         RecordTrack? handledTrack,
         RecordTrack? crossKeyStopTrack)
     {
-        var now = _clock.Elapsed;
+        var now = _now();
         if (_pendingChordTrack is { } pending &&
             (activeModifiers & pending.ModifierSet) != pending.ModifierSet)
         {
@@ -844,7 +855,7 @@ internal sealed class HotkeyEdgeTracker
         bool isKeyDown,
         HotkeyModifiers activeModifiers)
     {
-        if (!isKeyDown || _heldOrdinaryKeys.Count > 0 || (activeModifiers & ~track.SuppliedModifiers) != HotkeyModifiers.None)
+        if (!isKeyDown || AnyOrdinaryKeyHeld() || (activeModifiers & ~track.SuppliedModifiers) != HotkeyModifiers.None)
         {
             return false;
         }
@@ -882,7 +893,7 @@ internal sealed class HotkeyEdgeTracker
                     (!isKeyDown ||
                      !IsModifierKey(virtualKey) ||
                      (ModifierSuppliedBy(virtualKey) & track.ModifierSet) == 0 ||
-                     _heldOrdinaryKeys.Count > 0 ||
+                     AnyOrdinaryKeyHeld() ||
                      (activeModifiers & ~track.SuppliedModifiers) != HotkeyModifiers.None) &&
                     !gesture.IsRecordingHandsFree &&
                     !gesture.HasTentativeRecording)
@@ -895,12 +906,12 @@ internal sealed class HotkeyEdgeTracker
                 {
                     track.AltMaskSentForPress = false;
                 }
-                outcome = gesture.Process(ModifierSetSentinel, complete, _clock.Elapsed);
+                outcome = gesture.Process(ModifierSetSentinel, complete, _now());
             }
             else if (!IsModifierKey(virtualKey) || (ModifierSuppliedBy(virtualKey) & track.ModifierSet) == 0)
             {
                 nonBoundKeyEvent = true;
-                outcome = gesture.Process(virtualKey, isKeyDown, _clock.Elapsed);
+                outcome = gesture.Process(virtualKey, isKeyDown, _now());
             }
             else
             {
@@ -915,7 +926,7 @@ internal sealed class HotkeyEdgeTracker
             }
 
             if (virtualKey == track.Binding.VirtualKey && isKeyDown &&
-                (_heldOrdinaryKeys.Count > 0 || (activeModifiers & ~track.SuppliedModifiers) != HotkeyModifiers.None) &&
+                (AnyOrdinaryKeyHeld() || (activeModifiers & ~track.SuppliedModifiers) != HotkeyModifiers.None) &&
                 !gesture.IsRecordingHandsFree &&
                 !gesture.HasTentativeRecording)
             {
@@ -923,7 +934,7 @@ internal sealed class HotkeyEdgeTracker
             }
 
             nonBoundKeyEvent = virtualKey != track.Binding.VirtualKey;
-            outcome = gesture.Process(virtualKey, isKeyDown, _clock.Elapsed);
+            outcome = gesture.Process(virtualKey, isKeyDown, _now());
         }
 
         var isBoundPressEdge = track.ModifierSet != HotkeyModifiers.None
@@ -986,11 +997,11 @@ internal sealed class HotkeyEdgeTracker
     {
         lock (_sync)
         {
-            var now = _clock.Elapsed;
+            var now = _now();
             if (_pendingChordTrack is { } pendingChord)
             {
                 if (now > _pendingChordUntil ||
-                    _heldOrdinaryKeys.Count > 0 ||
+                    AnyOrdinaryKeyHeld() ||
                     _cancelHeld ||
                     (_activeRecordTrack is not null && !ReferenceEquals(_activeRecordTrack, pendingChord)) ||
                     !IsTrackArmed(pendingChord))
@@ -1056,7 +1067,7 @@ internal sealed class HotkeyEdgeTracker
                 TimeSpan? earliest = _crossKeyStopTrack?.Gesture?.NextDeadline;
                 if (_pendingChordTrack is not null)
                 {
-                    var now = _clock.Elapsed;
+                    var now = _now();
                     var chordDeadline = !_recordingActive && _activeRecordTrack is null
                         ? now
                         : now + TimeSpan.FromMilliseconds(15);
@@ -1191,7 +1202,7 @@ internal sealed class HotkeyEdgeTracker
 
     private void TryArmPendingCompletedChord(RecordTrack discardedTrack, uint virtualKey, HotkeyModifiers activeModifiers)
     {
-        if (discardedTrack.ModifierSet != HotkeyModifiers.None || _heldOrdinaryKeys.Count > 0)
+        if (discardedTrack.ModifierSet != HotkeyModifiers.None || AnyOrdinaryKeyHeld())
         {
             return;
         }
@@ -1211,7 +1222,7 @@ internal sealed class HotkeyEdgeTracker
             }
 
             _pendingChordTrack = candidate;
-            _pendingChordUntil = _clock.Elapsed + TimeSpan.FromMilliseconds(500);
+            _pendingChordUntil = _now() + TimeSpan.FromMilliseconds(500);
             return;
         }
     }
@@ -1247,7 +1258,13 @@ internal sealed class HotkeyEdgeTracker
 
             if (_heldOrdinaryKeys.Count > 0)
             {
-                _heldOrdinaryKeys.RemoveWhere(vk => vk != MenuKeyMask.VirtualKeyUnassigned && !isKeyDown(vk));
+                foreach (var vk in _heldOrdinaryKeys.Keys)
+                {
+                    if (vk != MenuKeyMask.VirtualKeyUnassigned && !isKeyDown(vk))
+                    {
+                        _heldOrdinaryKeys.Remove(vk);
+                    }
+                }
             }
 
             // Each gesture keeps its own list of other keys down, and it decides whether a press counts.

@@ -52,6 +52,22 @@ public sealed class KeptRecordingTests
         Assert.Equal(line, take.World.View.Statuses[^1].Text);
     }
 
+    [Fact]
+    public async Task AnUnexpectedFailureSaysTheRecordingIsKept()
+    {
+        using var take = await RecordedTake.StartAsync();
+        take.World.Engine.Hold = false;
+        take.World.Engine.BeforeReturning = () => throw new InvalidOperationException("unexpected");
+
+        await take.World.SubmitAsync(PushToTalkSignal.Released).WaitAsync(Patience);
+        await (take.World.Coordinator.RetainedSlotCompletion ?? Task.CompletedTask).WaitAsync(Patience);
+
+        Assert.Equal(1, take.LeftForTheNextLaunch);
+        Assert.Equal(
+            "Something went wrong. This recording is safe and is transcribed the next time EnviousWispr starts.",
+            take.World.View.Statuses[^1].Text);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

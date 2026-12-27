@@ -54,6 +54,7 @@ $requiredIds = @(
     'british-spelling-table',
     'ordinary-english-words',
     'spoken-number-words',
+    'phone-number-data',
     'seam-casing-hunspell-dictionaries',
     'seam-casing-and-langid-models')
 $expectedEvidence = @{
@@ -96,6 +97,9 @@ $expectedEvidence = @{
     'spoken-number-words' = @(
         'Unicode-3.0 AND Apache-2.0',
         'https://github.com/NVIDIA/NeMo-text-processing')
+    'phone-number-data' = @(
+        'Apache-2.0',
+        'https://github.com/google/libphonenumber')
     'ordinary-english-words' = @(
         'LicenseRef-SCOWL',
         'https://wordlist.aspell.net/')

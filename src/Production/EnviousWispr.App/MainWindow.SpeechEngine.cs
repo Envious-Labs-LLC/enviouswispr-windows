@@ -1013,6 +1013,64 @@ public sealed partial class MainWindow
         RefreshLanguageControls();
         UpdateSpeechEngineOptionsCardVisibility();
         UpdateActiveEngineSummaryCardVisual();
+        UpdateSpeechLoadRetry();
+    }
+
+    // "Try again" was pressed and that load has not ended. Ref: #755.
+    private bool _speechRetryAsked;
+
+    /// <summary>The page's word on a speech model that did not load, and the button that loads it again (#755).</summary>
+    private void UpdateSpeechLoadRetry()
+    {
+        if (RetrySpeechEngineButton is null || ActiveEngineLoadText is null)
+        {
+            return;
+        }
+
+        var loading = _speechRetryAsked && _latestEngineReadiness != SpeechEngineReadiness.Ready;
+        var shown = (loading || _latestEngineReadiness == SpeechEngineReadiness.Unavailable) &&
+            _activeSpeechDownloadEngine is null
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        RetrySpeechEngineButton.Visibility = shown;
+        RetrySpeechEngineButton.IsEnabled = !loading;
+        SetLiveRegion(
+            ActiveEngineLoadText,
+            loading ? "Loading the speech model" : "Local transcription could not start",
+            shown);
+    }
+
+    internal void RetrySpeechEngineButton_Click(object sender, RoutedEventArgs e)
+    {
+        // Loading again replaces the engine: never under a dictation, and never by stopping a download.
+        if (IsSpeechEngineBusy?.Invoke() == true)
+        {
+            ShowSpeechEngineNotice(EnginePolishPresentation.SpeechRetryBlockedBusyNotice);
+            return;
+        }
+
+        if (_activeSpeechDownloadEngine is not null || _activeEgOneDownloadModelId is not null)
+        {
+            ShowSpeechEngineNotice(EnginePolishPresentation.ModelDeliveryBusyNotice);
+            return;
+        }
+
+        if (_speechRetryAsked)
+        {
+            return;
+        }
+
+        ShowSpeechEngineNotice(string.Empty);
+        _speechRetryAsked = true;
+        UpdateSpeechLoadRetry();
+        TranscriptionRetryRequested?.Invoke();
+    }
+
+    /// <summary>A load asked for again has ended, however it ended.</summary>
+    public void EndSpeechRetry()
+    {
+        _speechRetryAsked = false;
+        UpdateSpeechLoadRetry();
     }
 
     private EnglishSpelling SelectedEnglishSpelling() =>

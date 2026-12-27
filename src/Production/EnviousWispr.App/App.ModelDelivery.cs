@@ -736,15 +736,18 @@ public partial class App
         {
             if (!_isSilentParakeetUpgrade && !TryStopGraphicsCheck())
             {
+                _window?.EndSpeechRetry();
                 return;
             }
 
             _modelDownload?.Cancel();
             _modelDelivery = RunAfterExistingDeliveryAsync(existing, RetryTranscriptionAsync);
+            _ = SayRetryEndedAsync(_modelDelivery);
             return;
         }
 
         _modelDelivery = RetryTranscriptionAsync();
+        _ = SayRetryEndedAsync(_modelDelivery);
     }
 
     private async Task RetryTranscriptionAsync()

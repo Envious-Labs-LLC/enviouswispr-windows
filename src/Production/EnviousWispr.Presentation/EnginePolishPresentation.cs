@@ -212,6 +212,8 @@ public static class EnginePolishPresentation
     public const string CohereSmallBundleSizeLabel = "368 MB";
     public const string RemovalBlockedBusyNotice =
         "Finish the current dictation or file transcription before removing a speech model.";
+    public const string SpeechRetryBlockedBusyNotice =
+        "Finish the current dictation or file transcription, then try again.";
     public const string SpeechDownloadBlockedBusyNotice =
         "Finish the current dictation or file transcription, then download.";
     public const string EgOneRemovalBlockedBusyNotice =

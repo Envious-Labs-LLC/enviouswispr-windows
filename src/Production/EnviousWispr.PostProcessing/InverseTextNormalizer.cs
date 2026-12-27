@@ -166,6 +166,19 @@ public static partial class InverseTextNormalizer
     private static readonly string OrdinalAlternation = Alternation(Ordinals.Keys);
     private static readonly string SimpleOrdinalAlternation = Alternation(
         Ordinals.Keys.Where(key => !key.Contains(' ')));
+    // A VERSION, AN IP ADDRESS OR A SECTION NUMBER IS WRITTEN WHOLE (#757). One part is digits, or number
+    // words without "and", on one line. Ref: macOS dottedNumberChains (#3210).
+    private static readonly string DottedWord = Alternation(Units.Keys.Concat(Tens.Keys).Append("hundred").Append("thousand"));
+    // A run of number words is read from its first word only. Without that, every word of a long run is a
+    // fresh start and the scan takes seconds.
+    private static readonly string DottedPart = $@"(?:\d+|(?<!\b(?:{DottedWord})[^\S\r\n]+)(?:{DottedWord})(?:[^\S\r\n]+(?:{DottedWord}))*)";
+    private const string DottedSeparator = @"[^\S\r\n]+(?:point|dot|punkt|punto|ponto)[^\S\r\n]+";
+    // What a chain that does not read may hold ("one 6 eight"), so that it is still kept whole.
+    private static readonly string DottedRun =
+        $@"(?<!\b(?:\d+|{DottedWord})[^\S\r\n]+)(?:\d+|{DottedWord})(?:[^\S\r\n]+(?:\d+|{DottedWord}))*";
+    // Two separators between numbers, or one after a number already written with its dot.
+    private static readonly string DottedCandidate =
+        $@"\b(?:{DottedRun}(?:{DottedSeparator}{DottedRun}){{2,}}|\d+(?:\.\d+)+(?:{DottedSeparator}{DottedRun})+)\b";
     // NO PATTERN GIVES UP BEFORE THE STEP DOES (#556). A pattern limit runs on wall-clock time, so a
     // thread that a busy PC holds for longer than the limit makes a pattern give up on healthy input,
     // and that dictation loses its number formatting while the step still has time left. Five seconds
@@ -411,11 +424,15 @@ public static partial class InverseTextNormalizer
         // Again: the link pass writes the dot of a host said as words.
         working = JoinedAddresses(working, OrdinaryEnglishWords.Shared, saved);
         working = LostAtSignAddresses(working, english: true, german: false, OrdinaryEnglishWords.Shared, saved);
-        var dotPart = $@"(?:{DigitWordAlternation}|\d[\d,]*)(?:\s+(?:{DigitWordAlternation}|\d[\d,]*))*";
-        working = Protect(
-            working,
-            $@"\b{dotPart}(?:\s+dot\s+{dotPart}){{2,}}\b",
-            protectedSpans);
+        // "at one point two point three million" is the idiom and a decimal, not the start of a version.
+        working = Protect(working, $@"\bat\s+one\s+point\b(?=\s+{DottedPart}\s+point\b)", protectedSpans);
+        if (Compiled(DottedCandidate, ignoreCase: true).IsMatch(working))
+        {
+            working = DottedNumberChains(working, englishWords: true);
+            // A chain with a part that does not read stays whole: never "2.5 point x".
+            working = Protect(working, DottedCandidate, protectedSpans);
+        }
+
         working = NormalizeDecimals(working);
         working = NormalizeMoneyAndPercent(working);
         working = NormalizeTimes(working);
@@ -1341,8 +1358,9 @@ public static partial class InverseTextNormalizer
             {
                 (AfterSentenceEnd + @"new paragraph\b[.,]?[ \t]*", "\n\n"),
                 (AfterSentenceEnd + @"new line\b[.,]?[ \t]*", "\n"),
-                (@"\bnew paragraph\b", "\n\n"),
-                (@"\bnew line\b", "\n"),
+                // The spaces beside the words go with them, so no line starts or ends with one. Ref: macOS #4149.
+                (@"[ \t]*\bnew paragraph\b[ \t]*", "\n\n"),
+                (@"[ \t]*\bnew line\b[ \t]*", "\n"),
                 (@"\s+comma\b", ","),
             };
             if (englishPeriodWord)
@@ -1814,7 +1832,7 @@ public static partial class InverseTextNormalizer
     }
 
     private const string WarmRepresentative =
-        "one point five dollars and two cents at half past three on the fourth of july nineteen ninety nine";
+        "one point five dollars and two cents at half past three on the fourth of july nineteen ninety nine version two point five point zero";
 
     private const string WarmSpokenPunctuationRepresentative =
         WarmRepresentative + " Mr. comma J. comma U.S. comma hello. comma, comma period. period new line. wait, new paragraph. open paren alpha close paren slash beta";

@@ -265,6 +265,8 @@ try {
         'licenses/scowl-LICENSE.txt',
         'licenses/cldr-LICENSE.txt',
         'licenses/nemo-text-processing-LICENSE.txt',
+        'PhoneNumbers.dll',
+        'licenses/libphonenumber-LICENSE.txt',
         'runtime/llama-server.exe',
         'runtime/llama-server-impl.dll',
         'runtime/llama-common.dll',

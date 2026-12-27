@@ -130,6 +130,17 @@ public sealed class PillMessageTests
         Assert.Equal(["first dropped"], events);
     }
 
+    [Fact]
+    public void ALaterLineWaitsUnderAPassingNoteAndComesBackInPlaceOfTheOld()
+    {
+        var under = new PillUnderPassingNote();
+        under.Cover(DictationStatus.Processing("warming"), () => { });
+
+        under.Replace(DictationStatus.Processing("working").ReplacingOnly("warming"));
+
+        Assert.Equal(DictationStatus.Processing("working"), under.Take());
+    }
+
     /// <summary>The pill as the rule sees it: a status forgets what a note covered, as the window does.</summary>
     private sealed class Pill(DictationStatus first)
     {

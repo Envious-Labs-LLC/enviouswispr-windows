@@ -40,6 +40,9 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
     /// <summary>A worker was launched and did not come up ready: a first start, a preload or a recovery.</summary>
     internal event Action? StartFailed;
 
+    /// <summary>A launched worker came up ready, whoever asked for it.</summary>
+    internal event Action? BecameReady;
+
     public RuntimeWorkerSupervisor(
         string workerExecutable,
         IEnumerable<string>? workerArguments = null,
@@ -582,6 +585,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
 
             generation.MarkReady();
             State = RuntimeWorkerState.Ready;
+            BecameReady?.Invoke();
             return Success(State);
         }
         catch (Exception exception) when (
@@ -658,6 +662,7 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
 
         Volatile.Read(ref _generation)?.MarkReady();
         State = RuntimeWorkerState.Ready;
+        BecameReady?.Invoke();
         return Success(State);
     }
 

@@ -57,6 +57,8 @@ public sealed partial class DictationEngineSectionView : UserControl
 
     private void PickParakeetLanguageButton_Click(object sender, RoutedEventArgs e) => Host.PickParakeetLanguageButton_Click(sender, e);
 
+    private void RetrySpeechEngineButton_Click(object sender, RoutedEventArgs e) => Host.RetrySpeechEngineButton_Click(sender, e);
+
     private void ResetLanguageToAutoButton_Click(object sender, RoutedEventArgs e) => Host.ResetLanguageToAutoButton_Click(sender, e);
 
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) => Host.SettingRow_Tapped(sender, e);

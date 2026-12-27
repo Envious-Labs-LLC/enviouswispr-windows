@@ -47,6 +47,18 @@ public static class ModelDownloadWords
 
     /// <summary>Stopped by the person; what arrived is kept. The macOS sentence.</summary>
     public const string Paused = "Download paused. It will pick up where it stopped.";
+
+    /// <summary>Every byte is here and the files are being put together and checked. The macOS words.</summary>
+    public const string Checking = "Checking the download";
+
+    /// <summary>
+    /// The step is named from this size up: the smallest model that is, Cohere Small, is 368 MB. Measured: 2.3 s
+    /// for Cohere Large (1.4 GB) on a fast disk. By size, not by a timer: the words change once, and never back.
+    /// </summary>
+    public const long CheckNamedFromBytes = 300L * 1024 * 1024;
+
+    public static bool IsChecking(long completedBytes, long totalBytes) =>
+        totalBytes >= CheckNamedFromBytes && completedBytes >= totalBytes;
 }
 
 public sealed record ModelDeliveryEvent(
