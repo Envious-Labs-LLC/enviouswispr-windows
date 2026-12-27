@@ -262,6 +262,7 @@ try {
         'licenses/OpenAI-Whisper-MIT.txt',
         'licenses/whisper.cpp-MIT.txt',
         'licenses/varcon-LICENSE.txt',
+        'licenses/scowl-LICENSE.txt',
         'runtime/llama-server.exe',
         'runtime/llama-server-impl.dll',
         'runtime/llama-common.dll',

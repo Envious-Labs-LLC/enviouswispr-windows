@@ -50,3 +50,72 @@
 {"route": "neutral", "said": "schick das an lena klammeraffe example punkt de", "written": "schick das an lena@example.de"}
 {"route":"neutral","said":"Email: Invia Marco42 chiocciolaexample.it","written":"Email: Invia Marco42@example.it"}
 {"route":"neutral","said":"admin arroba www punto com","written":"admin@www.com"}
+{"route": "en", "said": "John Smith at gmail.com", "written": "johnsmith@gmail.com"}
+{"route": "en", "said": "John Smith at gmail dot com", "written": "johnsmith@gmail.com"}
+{"route": "en", "said": "You can reach John Smith at gmail.com.", "written": "You can reach johnsmith@gmail.com."}
+{"route": "en", "said": "ask Will Smith at gmail.com", "written": "ask willsmith@gmail.com"}
+{"route": "en", "said": "sent by John Smith at gmail.com", "written": "sent by johnsmith@gmail.com"}
+{"route": "en", "said": "John Smith at the rate gmail.com", "written": "johnsmith@gmail.com"}
+{"route": "en", "said": "John O'Brien at gmail.com", "written": "johnobrien@gmail.com"}
+{"route": "en", "said": "Mary Jane Watson at gmail.com", "written": "maryjanewatson@gmail.com"}
+{"route": "en", "said": "My email is John Smith at example.com", "written": "My email is johnsmith@example.com"}
+{"route": "en", "said": "Bruno Silva at example.com called", "written": "brunosilva@example.com called"}
+{"route": "en", "said": "I met John Smith at example.co.uk", "written": "I met johnsmith@example.co.uk"}
+{"route": "en", "said": "Ask the CEO John Smith at example.com", "written": "Ask the CEO johnsmith@example.com"}
+{"route": "en", "said": "Thanks, John Smith at example.com is right", "written": "Thanks, johnsmith@example.com is right"}
+{"route": "en", "said": "John Smith at mail.example.edu", "written": "johnsmith@mail.example.edu"}
+{"route": "en", "said": "Please email Sunny Vostrik at example.com", "written": "Please email sunnyvostrik@example.com"}
+{"route": "en", "said": "Email Customer Care at example dot com", "written": "Email customercare@example.com"}
+{"route": "en", "said": "Zorvan Vostrik at example.com", "written": "zorvanvostrik@example.com"}
+{"route": "en", "said": "My email: Will Taylor at gmail dot com", "written": "My email: willtaylor@gmail.com"}
+{"route": "en", "said": "My email: will taylor at gmail dot com", "written": "My email: willtaylor@gmail.com"}
+{"route": "en", "said": "send it to may taylor at gmail.com", "written": "send it to maytaylor@gmail.com"}
+{"route": "en", "said": "My email will stay at gmail.com", "written": null}
+{"route": "en", "said": "My email may change at gmail dot com", "written": "My email may change at gmail.com"}
+{"route": "en", "said": "My email: Al Taylor at gmail dot com", "written": "My email: Al Taylor at gmail.com"}
+{"route": "en", "said": "My email: zorvan vostrik at gmail dot com", "written": "My email: zorvan vostrik at gmail.com"}
+{"route": "en", "said": "Ask John Q. Smith at gmail dot com", "written": "Ask John Q. Smith at gmail.com"}
+{"route": "en", "said": "Ask Bruno van Dyke at gmail dot com", "written": "Ask Bruno van Dyke at gmail.com"}
+{"route": "en", "said": "Ask Bruno van der Dyke at gmail dot com", "written": "Ask Bruno van der Dyke at gmail.com"}
+{"route": "en", "said": "My email is Al Taylor at gmail dot com", "written": "My email is Al Taylor at gmail.com"}
+{"route": "en", "said": "It is late. Mark Taylor at gmail dot com", "written": "It is late. Mark Taylor at gmail.com"}
+{"route": "en", "said": "Venmo Priya at gmail dot com", "written": "Venmo Priya at gmail.com"}
+{"route": "en", "said": "My email: Priya May at gmail dot com", "written": "My email: priyamay@gmail.com"}
+{"route": "en", "said": "Ask David He at gmail.com", "written": "Ask davidhe@gmail.com"}
+{"route": "en", "said": "My email is José Núñez at gmail dot com", "written": "My email is josenunez@gmail.com"}
+{"route": "en", "said": "Cc Priya at gmail dot com", "written": "Cc Priya@gmail.com"}
+{"route": "en", "said": "Dr Vostrik at gmail dot com", "written": "drvostrik@gmail.com"}
+{"route": "en", "said": "My email id priya at gmail dot com", "written": "My email id priya@gmail.com"}
+{"route": "en", "said": "My email address hello at gmail dot com", "written": "My email address hello@gmail.com"}
+{"route": "en", "said": "Please email John Smith at example dot ai", "written": "Please email johnsmith@example.ai"}
+{"route": "en", "said": "my email is john smith at gmail.com", "written": "my email is johnsmith@gmail.com"}
+{"route": "en", "said": "the shop has john deere at example.com", "written": null}
+{"route": "en", "said": "Watch Harry Potter at example.com", "written": null}
+{"route": "en", "said": "Watch Harry Potter at example dot com", "written": "Watch Harry Potter at example.com"}
+{"route": "en", "said": "Read Jane Austen at example dot de. Email: Austen at example dot de.", "written": "Read Jane Austen at example dot de. Email: Austen@example.de."}
+{"route": "en", "said": "Will John Smith at gmail.com reply?", "written": "Will johnsmith@gmail.com reply?"}
+{"route": "en", "said": "a book by Clara Penwick at example.com", "written": null}
+{"route": "en", "said": "Red Cross at example.com", "written": null}
+{"route": "en", "said": "Adam Penwick at adampenwick.com", "written": null}
+{"route": "en", "said": "John Smith at www.example.com", "written": null}
+{"route": "en", "said": "John Smith at example.com/team", "written": null}
+{"route": "en", "said": "Wavie Gang at example.com", "written": null}
+{"route": "en", "said": "Wavie Gangel at docs.example.com", "written": null}
+{"route": "en", "said": "free returns on Wavie Gangel at example.com", "written": null}
+{"route": "en", "said": "Our San Francisco at example.com", "written": null}
+{"route": "en", "said": "Mark Priya at example.com as done", "written": null}
+{"route": "en", "said": "Mark Smith at gmail.com is the one", "written": "marksmith@gmail.com is the one"}
+{"route": "en", "said": "Maria Support at example.com", "written": null}
+{"route": "en", "said": "John Dodd Smith at example.com", "written": null}
+{"route": "en", "said": "Jan van der Berg at example.com", "written": null}
+{"route": "en", "said": "I met John Smith at example", "written": null}
+{"route": "en", "said": "mark at gmail.com", "written": null}
+{"route": "en", "said": "will at example.com", "written": null}
+{"route": "en", "said": "meet me at gmail.com", "written": null}
+{"route": "en", "said": "IT WAS MINUS POINT TWO FIVE.", "written": "IT WAS NEGATIVE 0.25."}
+{"route": "en", "said": "Watch the movie Harry Potter at example.com", "written": null}
+{"route": "en", "said": "John Michael David Smith at gmail.com", "written": null}
+{"route": "en", "said": "J. Michael Smith at gmail.com", "written": null}
+{"route": "en", "said": "Dr. John Smith at gmail.com", "written": "Dr. johnsmith@gmail.com"}
+{"route": "en", "said": "Email John Smith at sales_east.example.com", "written": null}
+{"route": "en", "said": "John Smith at gmail.com SLASH team", "written": null}

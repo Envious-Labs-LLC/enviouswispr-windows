@@ -401,6 +401,8 @@ public static partial class InverseTextNormalizer
                 : match.Groups["article"].Value + ProtectValue(match.Groups["phrase"].Value, protectedSpans) +
                     match.Groups["gap"].Value + match.Groups["noun"].Value);
 
+        // First, or the email rule writes only the surname of a full name.
+        working = FullNameAddresses(working, protectedSpans, OrdinaryEnglishWords.Shared);
         working = NormalizeEmails(working);
         working = NormalizeUrls(working);
         var dotPart = $@"(?:{DigitWordAlternation}|\d[\d,]*)(?:\s+(?:{DigitWordAlternation}|\d[\d,]*))*";
@@ -665,19 +667,24 @@ public static partial class InverseTextNormalizer
         StringComparer.OrdinalIgnoreCase);
 
     // macOS `functionWords` and `notMailboxWords`: none of these is a mailbox ("find us at acme dot com").
-    private static readonly HashSet<string> NoMailboxWords = new(
+    private static readonly HashSet<string> FunctionWords = new(
         ("a an the this that these those i me you he him she her it we us they them my your his its our their mine " +
          "yours ours who which what whom whose and or but nor so if as than then there here in on at to of for from " +
          "by with about over under up out off down into onto only just also now today online available free more " +
          "less most is am are was were be been being do does did have has had will would can could may might must " +
          "shall should not no yes when where while because one two three four five six seven eight nine ten back " +
-         "all any some each every both either live again once instead directly please too like " +
-         "people everyone anyone someone customers users folks addresses address account accounts everybody inbox " +
+         "all any some each every both either live again once instead directly please too like").Split(' '),
+        StringComparer.OrdinalIgnoreCase);
+
+    private static readonly HashSet<string> NotMailboxWords = new(
+        ("people everyone anyone someone customers users folks addresses address account accounts everybody inbox " +
          "mail email emails website site page listed registered available shown found hosted posted located " +
          "published register look looking check webmail login signup password settings messages calendar drive " +
          "chat sold visit shop details tickets order orders sign log signed logged checkout launch scale cost work " +
          "home school lunch dinner").Split(' '),
         StringComparer.OrdinalIgnoreCase);
+
+    private static readonly HashSet<string> NoMailboxWords = new(FunctionWords.Concat(NotMailboxWords), StringComparer.OrdinalIgnoreCase);
 
     private static bool IsProseSite(string host) => ProseSiteWords.Contains(host);
 
@@ -792,7 +799,9 @@ public static partial class InverseTextNormalizer
                 }
 
                 var sign = match.Groups["sign"];
-                var word = !sign.Success ? string.Empty : char.IsUpper(sign.Value[0]) ? "Negative " : "negative ";
+                var word = !sign.Success ? string.Empty
+                    : IsAllCapitals(sign.Value.TrimEnd()) ? "NEGATIVE "
+                    : char.IsUpper(sign.Value[0]) ? "Negative " : "negative ";
                 return word + "0." + fraction;
             });
     }
