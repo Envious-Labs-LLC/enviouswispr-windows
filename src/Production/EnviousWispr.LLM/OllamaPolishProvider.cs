@@ -188,7 +188,7 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
                 var singleResult = await PolishSegmentAsync(
                     request.Input,
                     request.Vocabulary,
-                    request.RecognitionLanguage,
+                    request.NameLanguage ? request.RecognitionLanguage : null,
                     request.TargetAppName,
                     effectiveExpectedLanguage,
                     request.TranslationTarget,
@@ -214,7 +214,7 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
                 var pieceResult = await PolishSegmentAsync(
                     pieceInput,
                     request.Vocabulary,
-                    request.RecognitionLanguage,
+                    request.NameLanguage ? request.RecognitionLanguage : null,
                     request.TargetAppName,
                     effectiveExpectedLanguage,
                     request.TranslationTarget,

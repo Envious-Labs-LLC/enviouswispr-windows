@@ -104,7 +104,11 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
     public bool? UsesAccelerator => (_runtime as EgOneServerManager)?.IsUsingAccelerator;
 
     /// <summary>A polish or health check found no server to send to, and why. May be raised on any thread.</summary>
-    public event Action<EgOneStartFailure>? StartFailed;
+    public event Action<EgOneStartFailure>? StartFailed
+    {
+        add => _runtime.StartFailed += value;
+        remove => _runtime.StartFailed -= value;
+    }
 
     public static TimeSpan? ResolveKeepAwakeInterval(int? sleepIdleSeconds)
     {
@@ -160,11 +164,6 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
             var endpoint = await _runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
             if (endpoint is null)
             {
-                if (_runtime.LastStartFailure is var failure and not EgOneStartFailure.None)
-                {
-                    StartFailed?.Invoke(failure);
-                }
-
                 return Fallback(
                     input,
                     PolishAttemptStatus.Unavailable,
@@ -173,7 +172,7 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
             }
 
             var expectedLanguage = request.DetectedLanguage ?? request.RecognitionLanguage;
-            var systemPrompt = EgOnePrompt.BuildSystemPrompt(expectedLanguage);
+            var systemPrompt = EgOnePrompt.BuildSystemPrompt(request.NameLanguage ? expectedLanguage : null);
             var userMessage = EgOnePrompt.BuildUserMessage(input.Text);
             var maximumOutputTokens = Math.Max(input.Text.Length, 256);
             if (FitsContext(endpoint.ContextTokens, systemPrompt, userMessage, maximumOutputTokens) &&
@@ -439,11 +438,6 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
         var startup = Stopwatch.StartNew();
         if (await _runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false) is null)
         {
-            if (_runtime.LastStartFailure is var failure and not EgOneStartFailure.None)
-            {
-                StartFailed?.Invoke(failure);
-            }
-
             return new EgOneHealthResult(EgOneHealth.Red, "start_failed", startup.ElapsedMilliseconds);
         }
 

@@ -97,7 +97,14 @@ public sealed record PolishRequest(
     string? TargetAppName = null,
     string? RecognitionLanguage = null,
     bool AllowFastPolish = true,
-    DictationTranslationTarget? TranslationTarget = null);
+    DictationTranslationTarget? TranslationTarget = null,
+
+    /// <summary>False when the words are not known to be in that language: a local model is then not told one.</summary>
+    /// <remarks>
+    /// A LOCKED LANGUAGE IS NOT THE LANGUAGE THAT WAS SPOKEN (#723). "The transcript is in German" over English words
+    /// asks the model to translate. Ref: macOS EGOneLanguageNaming.
+    /// </remarks>
+    bool NameLanguage = true);
 
 public sealed record PolishResult(
     ProcessedText Output,
