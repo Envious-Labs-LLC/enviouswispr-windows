@@ -458,6 +458,13 @@ public partial class App
 
     private async Task ExecuteStoreUpdateInstallAsync(bool isAutomatic)
     {
+        // AN UPDATE THE PERSON DID NOT PRESS WAITS, without asking, while a file's words would be lost. History is
+        // read again first, so a row deleted since counts; the checks below then see the app as it is now. Ref: #732.
+        if (isAutomatic && _window is { } page && await page.FileWordsAtRiskAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         if (_exitRequested || _disposed || Volatile.Read(ref _autoUpdateInstallInFlight))
         {
             return;
@@ -470,12 +477,6 @@ public partial class App
                 _window?.SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.BusyRecordingMeeting));
             }
 
-            return;
-        }
-
-        // AN UPDATE THE PERSON DID NOT PRESS WAITS, without asking, while a file's words would be lost. Ref: #732.
-        if (isAutomatic && _window?.FileWordsLostByLeaving() is not null)
-        {
             return;
         }
 

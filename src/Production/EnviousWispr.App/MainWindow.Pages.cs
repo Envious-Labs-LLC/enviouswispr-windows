@@ -675,8 +675,14 @@ public sealed partial class MainWindow
 
     private readonly QuitQuestion _quitQuestion = new();
 
-    /// <summary>The warning leaving now calls for, or null when no file words would be lost.</summary>
-    internal string? FileWordsLostByLeaving() => QuitQuestion.WouldLose(
+    /// <summary>Whether leaving now would lose a file's words, with History read again.</summary>
+    internal async Task<bool> FileWordsAtRiskAsync()
+    {
+        await RefreshAndApplyTranscribeFileHistoryNoticeAsync().ConfigureAwait(true);
+        return FileWordsLostByLeaving() is not null;
+    }
+
+    private string? FileWordsLostByLeaving() => QuitQuestion.WouldLose(
         _transcribeFileSaveGuard,
         running: _transcribeFileRun is not null,
         polishing: _transcribeFilePolishing,
