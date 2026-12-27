@@ -175,7 +175,9 @@ public readonly record struct DictationStatus(
     double? DwellSeconds = null,
     PillAction? SecondaryAction = null,
     bool OnlyOntoEmptyPill = false,
-    bool LeavesThePill = false)
+    bool LeavesThePill = false,
+    // Drawn only while the pill still shows this line: a later word about the same wait. Ref: #755.
+    string? OnlyOver = null)
 {
     /// <summary>A dictation History did not keep, in the Mac's words. Ref: #627.</summary>
     /// <remarks>
@@ -195,6 +197,15 @@ public readonly record struct DictationStatus(
 
     /// <summary>The same status, drawn only when the pill is empty if <paramref name="only"/>. Ref: #650.</summary>
     public DictationStatus KeepingWhatIsOnThePill(bool only) => this with { OnlyOntoEmptyPill = only };
+
+    /// <summary>The same wait, said again: drawn only over <paramref name="line"/>, never over what replaced it. Ref: #755.</summary>
+    public DictationStatus ReplacingOnly(string line) => this with { OnlyOver = line };
+
+    /// <summary>False for a later line once the pill has moved on from the one it replaces.</summary>
+    public bool MayShowOver(string? shown) => OnlyOver is null || OnlyOver == shown;
+
+    /// <summary>The same status once it stands where that line stood.</summary>
+    public DictationStatus InItsPlace() => this with { OnlyOver = null };
 
     /// <summary>A status from background work, which never covers or takes down a message. Ref: #699.</summary>
     public DictationStatus BehindWhatIsOnThePill() => this with { LeavesThePill = true };

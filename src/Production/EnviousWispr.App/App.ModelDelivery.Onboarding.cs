@@ -364,6 +364,13 @@ public partial class App
         }
     }
 
+    // The speech page's "Try again" is offered again, or gone, whichever way the load ended. Ref: #755.
+    private async Task SayRetryEndedAsync(Task retry)
+    {
+        await retry.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        PostToLiveWindow(window => window.EndSpeechRetry());
+    }
+
     private Task DispatchOnUiThreadAsync(Func<Task> action, CancellationToken cancellationToken)
     {
         if (Leaving || cancellationToken.IsCancellationRequested || _window is not { } window)
@@ -895,7 +902,9 @@ public partial class App
 
             // THE STORE REPORTS EVERY 128 KB CHUNK. A window repainted that often is a window doing
             // nothing else, so progress reaches it about four times a second and on every milestone.
-            var milestone = deliveryEvent.Code is not ModelDeliveryEventCode.DownloadStarted;
+            // THE LAST BYTE IS NEVER THROTTLED AWAY: what follows it is the check, and only this report says so.
+            var milestone = deliveryEvent.Code is not ModelDeliveryEventCode.DownloadStarted ||
+                deliveryEvent.CompletedBytes >= deliveryEvent.TotalBytes;
             var now = DateTimeOffset.UtcNow;
             if (!milestone && now - _lastReport < TimeSpan.FromMilliseconds(250))
             {

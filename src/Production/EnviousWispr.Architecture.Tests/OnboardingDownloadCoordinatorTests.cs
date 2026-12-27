@@ -65,6 +65,35 @@ public sealed class OnboardingDownloadCoordinatorTests
         Assert.False(ended.Speech.WaitingForLine);
     }
 
+    [Theory]
+    [InlineData(600, "Checking the download")]
+    // A small model is checked in a moment: naming it would only flash.
+    [InlineData(100, "Downloading\u2026 100 of 100 MB")]
+    public async Task TheLastByteOfALargeModelNamesTheCheck(int megabytes, string shown)
+    {
+        const long Mb = 1024 * 1024;
+        var total = megabytes * Mb;
+        var details = new List<string?>();
+        using var coordinator = new OnboardingDownloadCoordinator(
+            new OnboardingDownloadPlan(ParakeetModelIds.Final, total, null, 0, ParallelDownloads: true),
+            provisionAsync: (_, observer, _) =>
+            {
+                // The two reports land inside one throttle window: the last byte must get through.
+                foreach (var bytes in new[] { total / 2, total })
+                {
+                    observer.Observe(new(DateTimeOffset.UtcNow, ModelDeliveryEventCode.DownloadStarted, CompletedBytes: bytes, TotalBytes: total));
+                }
+
+                return Task.FromResult(new ModelDeliveryResult(false, ModelDeliveryFailure.NetworkUnavailable));
+            },
+            onSnapshotChanged: snapshot => details.Add(snapshot.Speech.StatusDetail),
+            diskSpaceProbe: new AmpleDisk());
+
+        await coordinator.RunAsync();
+
+        Assert.Contains(shown, details);
+    }
+
     [Fact]
     public async Task ADriveThatFillsUnderTheDownloadNamesTheRoomStillNeeded()
     {

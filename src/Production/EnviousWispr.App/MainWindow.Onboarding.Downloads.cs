@@ -87,6 +87,11 @@ public sealed partial class MainWindow
 
         if (state is not null && state.Stage == OnboardingDownloadStage.Downloading && state.TotalBytes > 0)
         {
+            if (ModelDownloadWords.IsChecking(state.CompletedBytes, state.TotalBytes))
+            {
+                return ModelDownloadWords.Checking;
+            }
+
             var doneLabel = WindowsSetupRules.FormatDownloadLabel(state.CompletedBytes);
             var totalLabel = WindowsSetupRules.FormatDownloadLabel(state.TotalBytes);
             return $"{doneLabel} of {totalLabel} downloaded";

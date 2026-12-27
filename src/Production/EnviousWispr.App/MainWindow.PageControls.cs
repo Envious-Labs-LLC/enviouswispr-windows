@@ -364,6 +364,8 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActiveEngineDescriptionText => _settingsPageView?.EngineSectionView?.ActiveEngineDescriptionText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActiveEngineStatusText => _settingsPageView?.EngineSectionView?.ActiveEngineStatusText;
     private global::Microsoft.UI.Xaml.Controls.Button ChangeEngineButton => _settingsPageView?.EngineSectionView?.ChangeEngineButton;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock ActiveEngineLoadText => _settingsPageView?.EngineSectionView?.ActiveEngineLoadText;
+    private global::Microsoft.UI.Xaml.Controls.Button RetrySpeechEngineButton => _settingsPageView?.EngineSectionView?.RetrySpeechEngineButton;
     private global::Microsoft.UI.Xaml.Controls.StackPanel EngineChooserPanel => _settingsPageView?.EngineSectionView?.EngineChooserPanel;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SpeechModelFootnoteText => _settingsPageView?.EngineSectionView?.SpeechModelFootnoteText;
     private global::Microsoft.UI.Xaml.Controls.Button RemoveSpeechModelButton => _settingsPageView?.EngineSectionView?.RemoveSpeechModelButton;

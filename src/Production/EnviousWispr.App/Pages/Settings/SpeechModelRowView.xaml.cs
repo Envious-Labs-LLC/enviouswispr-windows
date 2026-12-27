@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Settings;
+using EnviousWispr.ModelDelivery;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -58,7 +59,8 @@ public sealed partial class SpeechModelRowView : UserControl
         DeliveryRow.Visibility = quiet ? Visibility.Collapsed : Visibility.Visible;
         CompactCostText.Text = $"Wait {waitTime} · {LanguagesText.Text} languages · {card.BundleSizeText}";
 
-        var status = card.RowStatus;
+        // Nothing is downloading any more once it is being checked, so the row does not say both.
+        var status = card.StatusDetail == ModelDownloadWords.Checking ? card.StatusDetail : card.RowStatus;
         if (StatusText.Text != status)
         {
             StatusText.Text = status;

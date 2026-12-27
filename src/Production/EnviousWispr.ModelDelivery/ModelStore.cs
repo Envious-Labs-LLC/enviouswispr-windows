@@ -653,7 +653,9 @@ public sealed class ModelStore
         var totalBytes = manifest.Payload.Files.Sum(file => file.SizeBytes);
         // One for the whole install: a line that drops between two files is the same dropped line.
         var patience = _downloader.NewPatience();
-        foreach (var artifact in manifest.Payload.Files)
+        // The file that comes in parts goes last: its join then falls after the last byte, where the progress says
+        // it is being checked, and not as a silent pause partway (#755).
+        foreach (var artifact in manifest.Payload.Files.OrderBy(file => file.IsSharded))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var downloaded = await _downloader.DownloadArtifactAsync(

@@ -203,7 +203,8 @@ public sealed class SessionRuntime
         SilentMicMonitor silentMic,
         InSessionAudioSalvageBuffer salvageAudio,
         TimeProvider clock,
-        Func<CancellationToken, Task>? waitForColdStartEngineAsync = null)
+        Func<CancellationToken, Task>? waitForColdStartEngineAsync = null,
+        Func<bool>? isColdStartEngineInitializing = null)
     {
         _queue = queue;
         Persistence = persistence;
@@ -217,6 +218,7 @@ public sealed class SessionRuntime
         SalvageAudio = salvageAudio;
         _clock = clock;
         WaitForColdStartEngineAsync = waitForColdStartEngineAsync;
+        IsColdStartEngineInitializing = isColdStartEngineInitializing;
     }
 
     public SessionPersistence Persistence { get; }
@@ -239,6 +241,9 @@ public sealed class SessionRuntime
 
     /// <summary>Optional cold-start gate awaited when finalization arrives while startup ASR warmup is still in flight.</summary>
     public Func<CancellationToken, Task>? WaitForColdStartEngineAsync { get; }
+
+    /// <summary>Whether that warmup is still under way.</summary>
+    public Func<bool>? IsColdStartEngineInitializing { get; }
 
     /// <summary>The order around a recording, for the session the executor is about to own.</summary>
     public SessionBackgroundWork Background() => new(Watchdog, Preview, AutoStop, Streaming, _clock, silentMic: SilentMic);
@@ -328,7 +333,8 @@ public static class RuntimeComposition
             silentMic,
             salvageAudio,
             parts.Clock,
-            parts.Shell.WaitForColdStartEngineAsync);
+            parts.Shell.WaitForColdStartEngineAsync,
+            parts.Shell.IsColdStartEngineInitializing);
     }
 
     private sealed class SilentMicNoticeEffects(RuntimeShell shell) : ISilentMicNoticeEffects

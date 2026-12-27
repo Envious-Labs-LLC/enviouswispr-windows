@@ -306,6 +306,41 @@ public sealed class ModelDeliveryTests
     }
 
     [Fact]
+    public async Task TheFileInPartsIsFetchedLastSoItsJoinComesAfterTheLastByte()
+    {
+        using var fixture = new ModelFixture();
+        var bytes = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        var small = new byte[] { 9, 9 };
+        var asked = new List<string>();
+        using var handler = new RoutingHandler(request =>
+        {
+            var name = Path.GetFileName(request.RequestUri!.AbsolutePath);
+            asked.Add(name);
+            return name switch { "part0" => Ok(bytes[..8]), "part1" => Ok(bytes[8..]), _ => Ok(small) };
+        });
+        var payload = ModelFixture.Payload("speech", "1.0.0", bytes) with
+        {
+            Files =
+            [
+                ModelFixture.Artifact(bytes) with
+                {
+                    Parts =
+                    [
+                        ModelFixture.Part(bytes[..8], new Uri("https://shards.invalid/part0")),
+                        ModelFixture.Part(bytes[8..], new Uri("https://shards.invalid/part1")),
+                    ],
+                },
+                ModelFixture.Artifact(small, new Uri("https://example.invalid/small")) with { RelativePath = "small.bin" },
+            ],
+        };
+
+        var result = await fixture.Store(fixture.CreateStoreDirectory(), handler, maximumAttempts: 1).InstallAsync(fixture.Envelope(payload));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(["small", "part0", "part1"], asked);
+    }
+
+    [Fact]
     public async Task AFailedIntegrityCheckOnAnUpgradeNeverChangesTheActiveVersion()
     {
         // THE ACTIVE VERSION IS THE STORE'S TO CHANGE, AND ONLY AFTER ADMISSION. A corrupt 2.0.0 fails

@@ -38,7 +38,7 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
             "Close another memory-heavy app, then try dictation again. No recording was started.",
             isError: true);
         _view.ShowStatus(DictationStatus.Distress(
-            "Recording paused because Windows memory is critically low"));
+            "No recording was started. Windows memory is critically low"));
     }
 
     public void ShowDiskLow() =>
@@ -112,8 +112,7 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
         _view.ShowStatus(SessionStatus(result, parts.Shell.Dictation(), notice));
     }
 
-    public void ShowProcessing() =>
-        _view.ShowStatus(DictationStatus.Processing("Transcribing locally..."));
+    public void ShowProcessing() => SessionFinalizationEffects.ShowWorking(parts);
 
     public void ShowMaxDurationTranscribing() =>
         _view.ShowStatus(DictationStatus.Processing(OverlayPillCatalog.MaxDurationTranscribingText));
@@ -144,6 +143,8 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
                 DictationStatus.Quiet("Windows interrupted the session; it was reset safely"),
             SessionFailureKind.InterruptionTimedOut =>
                 DictationStatus.Quiet("Windows interrupted the session; recovery timed out safely"),
+            _ when recordingKept => DictationStatus.Advisory(
+                "Something went wrong. This recording is safe and is transcribed the next time EnviousWispr starts."),
             _ => DictationStatus.Error("Session failed and was reset safely"),
         });
 
@@ -323,7 +324,19 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
                     PillActionKind.OpenMicrophoneSettings,
                     "Open microphone settings to troubleshoot"),
                 RichErrorVariant.MicNotResponding),
-        SessionTransitionKind.Failed => DictationStatus.Error("Session failed safely"),
+        // A FAILED TAKE HOLDS NO WORDS: one that captured any is finalised instead. So each line says so. Ref: #755.
+        SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.TargetUnavailable =>
+            DictationStatus.Advisory("Nothing was recorded. Click where the text should go, then try again."),
+        SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AudioFormatUnsupported =>
+            DictationStatus.RichError(
+                "This microphone is not supported",
+                "Nothing was recorded. Pick another one.",
+                new PillAction(
+                    "How to fix",
+                    PillActionKind.OpenMicrophoneSettings,
+                    "How to fix"),
+                RichErrorVariant.MicNotResponding),
+        SessionTransitionKind.Failed => DictationStatus.Error("Nothing was recorded. Try again."),
         _ => DictationStatus.Quiet("Idle"),
     };
 }
