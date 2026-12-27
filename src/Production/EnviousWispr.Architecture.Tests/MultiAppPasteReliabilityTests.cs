@@ -131,6 +131,7 @@ public sealed class MultiAppPasteReliabilityTests
     [InlineData("Great work \U0001F44D see you", "Great work \n\uFFFC\n see you ", null, "", null, PasteArrivalStatus.Confirmed)]
     // A take that is only an emoji is still compared, so one the field ignored is kept.
     [InlineData("\U0001F44D", "Hello ", null, "Hello ", null, PasteArrivalStatus.NotObserved)]
+    [InlineData("\U0001F44D", "Hello \uFFFC ", null, "Hello ", null, PasteArrivalStatus.Unreadable)]
     public void EvaluateArrivalClassifiesConfirmedNotObservedAndUnreadableCleanly(
         string insertedText,
         string? observedLeft,

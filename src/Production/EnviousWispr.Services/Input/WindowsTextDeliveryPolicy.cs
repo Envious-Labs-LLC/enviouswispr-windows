@@ -15,10 +15,15 @@ internal static partial class WindowsTextDeliveryPolicy
         string? previousLeft,
         string? previousValue = null)
     {
-        // A take that is only pictures would compare as nothing, so it is compared as written.
-        Func<string, string> comparable = ComparableArrivalText(insertedText).Trim().Length > 0
-            ? ComparableArrivalText
-            : NormalizeArrivalText;
+        // A take that is only pictures would compare as nothing, so it is compared as written. Drawn as a picture it
+        // cannot be matched at all, which is "can't tell" rather than "not there".
+        var picturesOnly = ComparableArrivalText(insertedText).Trim().Length == 0;
+        if (picturesOnly && (observedLeft ?? observedValue)?.Contains('\uFFFC') == true)
+        {
+            return PasteArrivalStatus.Unreadable;
+        }
+
+        Func<string, string> comparable = picturesOnly ? NormalizeArrivalText : ComparableArrivalText;
         var normalizedExpected = comparable(insertedText).Trim();
         if (string.IsNullOrEmpty(normalizedExpected))
         {
