@@ -162,8 +162,13 @@ public sealed class SetupShowsWhatItSavesTests
     [InlineData("App.ModelDelivery.Onboarding.cs", "private async Task<bool> ApplyOnboardingPolishChoiceAsync", "OnboardingFlow.WithEngineChoices", true)]
     [InlineData("App.ModelDelivery.Onboarding.cs", "private async Task<bool> ApplyOnboardingPolishChoiceAsync", "Provider = PolishProvider", false)]
     [InlineData("MainWindow.Onboarding.Steps.cs", "private async Task AdvanceFromPolishChoiceAsync", "applyPolishNow", true)]
-    [InlineData("App.ModelDelivery.Onboarding.cs", "private async Task ApplyOnboardingSelectedEnginesAsync", "?? latest.Preferences.Dictation.FinalEngine }", true)]
+    [InlineData("App.ModelDelivery.Onboarding.cs", "private async Task<bool> ApplyOnboardingSelectedEnginesAsync", "?? latest.Preferences.Dictation.FinalEngine }", true)]
     [InlineData("App.ModelDelivery.Onboarding.cs", "private void OnOnboardingDualDownloadRequested", "_pendingOnboardingDownloadRequest ?? _lastOnboardingDownloadRequest", true)]
+    [InlineData("MainWindow.Settings.cs", "private void PutControlsBackToSaved", "ApplySettingsToControls(afterRefusal: true)", true)]
+    [InlineData("MainWindow.Settings.cs", "private void ApplySettingsToControls", "_isApplyingSettings = true", true)]
+    [InlineData("MainWindow.Settings.cs", "private void ApplySettingsToControls", "pickModels: !afterRefusal", true)]
+    [InlineData("MainWindow.Onboarding.Steps.cs", "private async Task AdvanceFromPolishChoiceAsync", "if (!saved || _onboarding.Choices != asked)", true)]
+    [InlineData("MainWindow.SpeechEngine.cs", "private async Task ApplyPickedLanguageAsync", "say: true", true)]
     [InlineData("MainWindow.xaml.cs", "public MainWindow(", "SetOnboardingReliabilityNotice(savedFiles.Title", true)]
     [InlineData("MainWindow.Onboarding.cs", "private bool HeldForSetup", "_pendingOnboardingReliabilityNotice is null", true)]
     public void TheHandlerDoesWhatThePersonSees(string file, string method, string text, bool present)
@@ -171,6 +176,16 @@ public sealed class SetupShowsWhatItSavesTests
         var body = Body(file, method);
 
         Assert.Equal(present, body.Contains(text, StringComparison.Ordinal));
+    }
+
+    // Stopping Setup's timers also takes the closing film down, so a refused finish has to leave before it. Ref: #783.
+    [Fact]
+    public void ARefusedFinishLeavesTheLastScreenAsItWas()
+    {
+        var body = Body("MainWindow.Onboarding.cs", "private async Task FinishOnboardingAsync");
+        var refused = body.IndexOf("if (!saved)", StringComparison.Ordinal);
+
+        Assert.True(refused >= 0 && body.IndexOf("StopOnboardingTimers()", StringComparison.Ordinal) > refused);
     }
 
     private static AppSettings Saved(PolishPreferences polish) => AppSettings.Default with

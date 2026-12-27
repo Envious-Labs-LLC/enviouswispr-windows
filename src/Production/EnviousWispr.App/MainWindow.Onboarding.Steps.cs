@@ -250,6 +250,7 @@ public sealed partial class MainWindow
 
     internal async void OnboardingSkipPolish_Click(object sender, RoutedEventArgs e)
     {
+        ForgetSetupRefusal();
         _onboardingUatPinnedStep = null;
         _onboarding.SelectPolish(OnboardingPolishChoiceKind.None);
         SyncLiveInventoryToOnboarding();
@@ -552,8 +553,16 @@ public sealed partial class MainWindow
         RenderOnboarding();
     }
 
+    private bool _savingPolishChoice;
+
     private async Task AdvanceFromPolishChoiceAsync()
     {
+        // A second press while the choice is being saved is the same press.
+        if (_savingPolishChoice)
+        {
+            return;
+        }
+
         var egOneTarget = _onboarding.RequiresLocalEgOne
             ? EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)
             : null;
@@ -568,36 +577,50 @@ public sealed partial class MainWindow
             ResolveEgOneDisplayState(EgOneModelCatalog.NormalizeOrDefault(_onboarding.Choices.EgOneModelId)).IsInstalled;
         var needsDownload = !speechInstalled || !polishInstalled;
 
+        // A choice that needs no download counts at once; the speech choice waits for its model (#652). It is
+        // saved before the step moves: a refused save leaves setup here, and Continue tries again (#783).
+        if (polishInstalled && ApplyOnboardingEnginesChoice is { } applyPolishNow)
+        {
+            // A download left running for another choice would switch to its own model when it lands.
+            if (!needsDownload &&
+                _onboardingDownloadSnapshot?.IsRunning == true &&
+                _activeRequestedDownloadPair != (_onboarding.Choices.SpeechModelId, egOneTarget))
+            {
+                CancelOnboardingDualDownload();
+            }
+
+            var asked = _onboarding.Choices;
+            bool saved;
+            _savingPolishChoice = true;
+            try
+            {
+                saved = await applyPolishNow(
+                    needsDownload ? null : _onboarding.Choices.SpeechEngine,
+                    _onboarding.Choices.PolishChoice,
+                    _onboarding.Choices.EgOneModelId,
+                    _onboarding.Choices.CloudModelId).ConfigureAwait(true);
+            }
+            finally
+            {
+                _savingPolishChoice = false;
+            }
+
+            // A choice changed while the save ran has not been saved: the step stays for it.
+            if (!saved || _onboarding.Choices != asked)
+            {
+                // A missing model is still fetched, as before: with it, dictation works on what is saved.
+                StartOnboardingDownloadsIfNeeded();
+                RenderOnboarding();
+                return;
+            }
+        }
+
         _onboarding.ContinueFromPolishPick(downloadsNeededOverride: needsDownload);
         QueueOnboardingCheckpointSave();
 
         if (_onboarding.Step == OnboardingStep.Downloads)
         {
             StartOnboardingDownloadsIfNeeded();
-            // A choice that needs no download counts at once; the speech choice waits for its model (#652).
-            if (polishInstalled && ApplyOnboardingEnginesChoice is { } applyPolishNow)
-            {
-                await applyPolishNow(
-                    null,
-                    _onboarding.Choices.PolishChoice,
-                    _onboarding.Choices.EgOneModelId,
-                    _onboarding.Choices.CloudModelId).ConfigureAwait(true);
-            }
-        }
-        else if (ApplyOnboardingEnginesChoice is { } applyEngines)
-        {
-            // A download left running for another choice would switch to its own model when it lands.
-            if (_onboardingDownloadSnapshot?.IsRunning == true &&
-                _activeRequestedDownloadPair != (_onboarding.Choices.SpeechModelId, egOneTarget))
-            {
-                CancelOnboardingDualDownload();
-            }
-
-            await applyEngines(
-                _onboarding.Choices.SpeechEngine,
-                _onboarding.Choices.PolishChoice,
-                _onboarding.Choices.EgOneModelId,
-                _onboarding.Choices.CloudModelId).ConfigureAwait(true);
         }
 
         RenderOnboarding();
@@ -1032,7 +1055,7 @@ public sealed partial class MainWindow
             }
         }
 
-        await UpdateSettingsAsync(current => current with { PreferredMicrophoneId = choice.Id }).ConfigureAwait(true);
+        await UpdateSettingsAsync(say: true, change: current => current with { PreferredMicrophoneId = choice.Id }).ConfigureAwait(true);
     }
 
     private void OnboardingClosingDot_Click(object sender, RoutedEventArgs e)

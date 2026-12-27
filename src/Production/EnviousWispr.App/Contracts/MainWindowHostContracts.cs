@@ -72,7 +72,7 @@ internal sealed record WindowModelHost(
     Action? OnboardingDualDownloadCancelRequested = null,
     Action? OnboardingDualDownloadSkipPolishRequested = null,
     Action? OnboardingDualDownloadRetryRequested = null,
-    Func<FinalAsrEngine?, OnboardingPolishChoiceKind, string?, string?, Task>? ApplyOnboardingEnginesChoice = null,
+    Func<FinalAsrEngine?, OnboardingPolishChoiceKind, string?, string?, Task<bool>>? ApplyOnboardingEnginesChoice = null,
     Func<FinalAsrEngine, string?, Task<(bool SpeechInstalled, bool PolishInstalled)>>? ProbeOnboardingModelsInstalled = null,
     Action<string>? EgOneModelDownloadRequested = null,
     Action<string>? EgOneModelDownloadCancelRequested = null,

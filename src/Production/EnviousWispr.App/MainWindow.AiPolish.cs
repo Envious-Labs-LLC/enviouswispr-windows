@@ -1691,7 +1691,8 @@ public sealed partial class MainWindow
         bool chooseDefault,
         OllamaModelChange? ollamaChange = null,
         bool silentPoll = false,
-        bool restored = false)
+        bool restored = false,
+        bool pickModels = true)
     {
         if (!IsSettingsPageLoaded || PolishModelPicker is null || OllamaEndpointTextBox is null)
         {
@@ -1842,7 +1843,8 @@ public sealed partial class MainWindow
         else
         {
             // An Ollama field with nothing in it takes the first good list, whenever Ollama answers.
-            var mayChoose = chooseDefault || (provider == PolishProvider.Ollama && _selectedPolishModelId.Length == 0);
+            var mayChoose = pickModels &&
+                (chooseDefault || (provider == PolishProvider.Ollama && _selectedPolishModelId.Length == 0));
             choices = _session.Provider.Choose(
                 listing,
                 _selectedPolishModelId,
@@ -1850,7 +1852,7 @@ public sealed partial class MainWindow
                 restored && !isPlanMode && !selectedMeanwhile);
         }
 
-        var replaceUnsupportedPlanModel = isPlanMode &&
+        var replaceUnsupportedPlanModel = pickModels && isPlanMode &&
             choices.Discovery is { Status: PolishModelDiscoveryStatus.Ready } &&
             choices.Models.Count > 0 &&
             choices.SelectedIndex < 0 &&

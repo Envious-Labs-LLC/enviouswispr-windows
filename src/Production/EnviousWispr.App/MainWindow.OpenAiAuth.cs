@@ -377,7 +377,10 @@ public sealed partial class MainWindow
         {
             ChatGptPlanNoticeAcknowledged = true,
         }).ConfigureAwait(true);
-        ExplainedNotSaved(result.Refusal);
+        if (result.Refusal is { } refusal)
+        {
+            ShowSettingsRefusal(refusal);
+        }
     }
 
     internal void ChatGptPrivacyDetailsButton_Click(object sender, RoutedEventArgs e)
