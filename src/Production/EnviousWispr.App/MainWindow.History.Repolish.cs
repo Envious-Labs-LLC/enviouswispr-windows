@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         _repolishingHistoryEntryId = selected.Id;
         UpdateHistorySelectionDependentButtons();
 
-        // The card's running line and its button are the ones "Transcribe again" uses; what it said before comes back.
+        // The card's running line and its button are the ones "Transcribe again" uses; its Undo line comes back.
         (string Text, string? Action)? earlier = _rerunLines.TryGetValue(selected.Id, out var line) ? line : null;
         using var cancel = new CancellationTokenSource();
         _rerunCancel = cancel;
@@ -80,7 +80,8 @@ public sealed partial class MainWindow
             }
 
             _rerunCancel = null;
-            ShowRerunLine(selected.Id, earlier);
+            // Leaving History ends the offer, and its Undo button must not come back without it.
+            ShowRerunLine(selected.Id, _rerunUndos.Has(selected.Id) ? earlier : null);
         }
 
         try

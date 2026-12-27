@@ -120,20 +120,28 @@ public sealed partial class HistoryRepolishTests
 
     [Fact]
     public void ANewDictationDoesNotStopACloudRun() =>
-        Assert.Contains("_polishProvider is CloudPolishProviderBase", PolishChoiceMovedTests.AppSource("App.Polish.cs"), StringComparison.Ordinal);
+        Assert.Matches(
+            @"_polishProvider is CloudPolishProviderBase\s+\? CancellationToken\.None\s+: _resourceArbiter\.CurrentBackgroundToken",
+            PolishChoiceMovedTests.AppSource("App.Polish.cs"));
 
     // The local services limit the time of one request, so a long entry goes to them a request at a time.
-    [Fact]
-    public async Task ARunOnThisPcIsOneRequestPerPartAndAsksNothing()
+    [Theory]
+    [InlineData(Sentence + " ")]
+    [InlineData("明日の会議の予定を確認してから、みなさんに返事をします。明日の会議の予定を確認します。")]
+    public async Task ARunOnThisPcIsOneRequestPerPartAndAsksNothing(string repeated)
     {
-        var sizes = new List<int>();
-        var provider = new TestPolishProvider("ollama", text => text) { OnTryPolish = request => sizes.Add(request.Input.Text.Split(' ').Length) };
+        var sizes = new List<(int Words, int Bytes)>();
+        var provider = new TestPolishProvider("ollama", text => text)
+        {
+            OnTryPolish = request => sizes.Add((request.Input.Text.Split(' ').Length, Encoding.UTF8.GetByteCount(request.Input.Text))),
+        };
         var world = CreateWorld(polishProvider: provider, usesLocalRuntime: true);
-        world.Store.Entries.Add(CreateEntry(LongText));
+        world.Store.Entries.Add(CreateEntry(string.Concat(Enumerable.Repeat(repeated, 200)).Trim()));
 
         Assert.Equal(HistoryRepolishStatus.Written, (await world.Service.PrepareAsync(world.Store.Entries[0].Id)).Status);
         Assert.True(sizes.Count > 3);
-        Assert.All(sizes, size => Assert.InRange(size, 1, 200));
+        Assert.All(sizes, size => Assert.True(
+            size.Words <= 200 && size.Bytes <= PolishChunker.MaximumBytesForWords(200), $"{size} is cut again by the service"));
     }
 
     private static HistoryRepolishRun Approve(int requests) => new(new HistoryRepolishQuestion("openai", requests));

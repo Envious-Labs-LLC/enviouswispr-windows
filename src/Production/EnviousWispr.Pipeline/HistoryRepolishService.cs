@@ -38,9 +38,10 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
     /// <summary>A run that leaves this PC in more requests than this asks first: about ten minutes of talk.</summary>
     public const int RequestsWithoutAsking = 3;
 
-    // ONE PART IS ONE REQUEST (#703). On this PC a part is the size the local services cut to themselves. Off this
-    // PC 2,400 characters also fit one request in a script of three bytes a character, written without spaces.
+    // ONE PART IS ONE REQUEST (#703). The services cut a request again by words and by UTF-8 bytes (2,969 on this
+    // PC, 7,424 off it), so a part stays under both, at three bytes a character for text written without spaces.
     private const int LocalPartWords = 200;
+    private const int LocalPartCharacters = 980;
     private const int RemotePartCharacters = 2_400;
 
     // Each service limits its own request; this only ends a part that never comes back.
@@ -203,7 +204,7 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
         var parts = FileTranscriptionPolishPostProcessor.SplitIntoChunks(
             sendText,
             setup.UsesLocalRuntime ? LocalPartWords : FileTranscriptionPolishPostProcessor.DefaultCloudChunkWordLimit,
-            setup.UsesLocalRuntime ? null : RemotePartCharacters,
+            setup.UsesLocalRuntime ? LocalPartCharacters : RemotePartCharacters,
             acrossParagraphs: true);
         var provider = setup.Provider.ProviderId;
         if (!setup.UsesLocalRuntime && parts.Count > RequestsWithoutAsking &&
@@ -257,7 +258,9 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
                     run.OnPart?.Invoke(new HistoryRepolishProgress(index + 1, parts.Count, provider, setup.ModelId));
                 }).ConfigureAwait(false);
 
-            // A service that answered a stopped request with a failure must not leave a half-written version.
+            // Neither a service that answers a stopped request with a failure, nor a Cancel pressed while the entry
+            // is read for the last time, may leave a version to compare.
+            await StillThereAsync().ConfigureAwait(false);
             effectiveCancellationToken.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException) when (!callerCancellationToken.IsCancellationRequested)
@@ -266,10 +269,10 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             return changed ?? HistoryRepolishResult.Refused();
         }
 
-        if (!await StillThereAsync().ConfigureAwait(false))
+        if (changed is not null)
         {
             RecordRefusal();
-            return changed!;
+            return changed;
         }
 
         // A rewrite of every part that reads as before is still a version to compare.
