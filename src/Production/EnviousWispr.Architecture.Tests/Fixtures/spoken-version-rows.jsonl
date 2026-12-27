@@ -117,3 +117,7 @@
 {"route": "en", "said": "the part 2026-13-4 and 2026-9-26-1", "written": "the part 2026-13-4 and 2026-9-26-1"}
 {"route": "en", "said": "w w w dot example dot com", "written": "w w w dot example dot com"}
 {"route": "en", "said": "Their one point ninety minutes into the meeting was about biscuits.", "written": "Their one point 90 minutes into the meeting was about biscuits."}
+{"route": "en", "said": "Open localhost colon three thousand and reload", "written": "Open localhost:3000 and reload"}
+{"route": "en", "said": "Open https colon slash slash docs dot example.com", "written": "Open https colon slash slash docs dot example.com"}
+{"route": "en", "said": "Approximately three point twenty one seconds elapsed.", "written": "Approximately three point 21 seconds elapsed."}
+{"route": "en", "said": "Open https://example.com/events?dates=2026-1-1,2026-2-2", "written": "Open https://example.com/events?dates=2026-1-1,2026-2-2"}

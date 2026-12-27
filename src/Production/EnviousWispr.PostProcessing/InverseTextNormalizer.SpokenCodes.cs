@@ -33,7 +33,7 @@ public static partial class InverseTextNormalizer
         var minor = $@"(?:\d{{1,2}}|(?:{Alternation(Tens.Keys)})(?:[^\S\r\n]+(?:{ones}))?|{teens})";
         var pattern =
             $@"(?<lead>\b(?:version|v|release|build|update|[A-Z][A-Za-z]*|[a-z]+[A-Z][A-Za-z]*))[^\S\r\n]+" +
-            $@"(?<major>(?i:{DottedPart}))[^\S\r\n]+(?i:point)[^\S\r\n]+(?<minor>(?i:{minor}))(?=[\s.,;:!?)\]”""']|$)" +
+            $@"(?<major>(?i:{DottedPart}))[^\S\r\n]+(?i:point)[^\S\r\n]+(?<minor>(?>(?i:{minor})))(?=[\s.,;:!?)\]”""']|$)" +
             // "one point twenty years ago" counts time.
             @"(?![^\S\r\n]+(?i:year|month|week|day|hour|minute|second)(?i:s)?\b)";
 
@@ -87,7 +87,7 @@ public static partial class InverseTextNormalizer
     {
         var word = $"(?:{NumberWordNoAndAlternation})";
         var pattern =
-            $@"\b(?<host>localhost)[^\S\r\n]+colon[^\S\r\n]+(?<port>{word}(?:[^\S\r\n]+{word}|(?<=hundred|thousand)[^\S\r\n]+and)*|{DigitNumber}(?!,+\d))(?!\w)";
+            $@"\b(?<host>localhost)[^\S\r\n]+colon[^\S\r\n]+(?<port>{word}(?:[^\S\r\n]+{word}|(?<=hundred|thousand)[^\S\r\n]+and(?=[^\S\r\n]+{word}))*|{DigitNumber}(?!,+\d))(?!\w)";
 
         return Replace(input, pattern, match =>
         {
@@ -134,7 +134,9 @@ public static partial class InverseTextNormalizer
             var labels = HostLabels(host.Value);
             var spoken = host.Value.Any(char.IsWhiteSpace);
             var endings = spoken ? EmailTldAlt : $"{CommonTlds}|ai|app|xyz";
-            if (!Compiled($"^(?:{endings})$", ignoreCase: true).IsMatch(labels[^1]) ||
+            // "docs dot example.com": the host pass cannot finish a spoken host whose last dot is written.
+            if ((spoken && !Compiled(@"\s+dot\s+[a-z0-9-]+$", ignoreCase: true).IsMatch(host.Value)) ||
+                !Compiled($"^(?:{endings})$", ignoreCase: true).IsMatch(labels[^1]) ||
                 (spoken && labels.Length == 2 &&
                     (!IsCommonTld(labels[^1]) || (labels[0].Length > 1 && IsProseSite(labels[0])))))
             {

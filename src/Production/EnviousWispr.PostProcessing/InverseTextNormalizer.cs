@@ -665,10 +665,10 @@ public static partial class InverseTextNormalizer
         var afterAt = match.Value[(match.Groups["site"].Index - match.Index)..];
         var address = $"{name}@{site.ToLowerInvariant()}.{match.Groups["tld"].Value.ToLowerInvariant()}";
         // "Read the docs at docs dot example dot com" is a website: a one-word name before a site of two or more
-        // parts is an address only after "email". A saved address still wins. Ref: macOS emails.
+        // parts is an address only after an address cue ("email", "write to"). A saved address still wins.
+        // Ref: macOS emails, which takes "email" alone as the cue.
         var website = site.Contains('.') && !name.Contains('.') && name == match.Groups["name"].Value &&
-            !saved.Contains(address.ToLowerInvariant()) &&
-            !NeutralAsciiEmailCueRegex.IsMatch(input[Math.Max(0, match.Index - 24)..match.Index]);
+            !saved.Contains(address.ToLowerInvariant()) && !AddressCueStands(input, match.Index);
         return website || !Regex.IsMatch(afterAt, @"\sdot\s", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)) ||
                IsProseSite(site.Split('.')[0]) || IsNoAddressName(input[..match.Index], name)
             ? match.Value

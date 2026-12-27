@@ -1514,6 +1514,18 @@ public static partial class InverseTextNormalizer
 
         return Replace(t, @"(?<![\w./=#?&:@-])(\d{4})-(\d{1,2})-(\d{1,2})(?![\w@/-]|\.\w)", match =>
         {
+            // "…/events?dates=2026-1-1,2026-2-2": a value inside a written link is sent as it stands.
+            var token = match.Index;
+            while (englishWords && token > 0 && !char.IsWhiteSpace(t[token - 1]))
+            {
+                token--;
+            }
+
+            if (t.AsSpan(token, match.Index - token).IndexOfAny('/', '?', '=') >= 0)
+            {
+                return match.Value;
+            }
+
             if (NeutralIdentifierContinues(t, match, NeutralDashWordAlt))
             {
                 return match.Value;
