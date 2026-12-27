@@ -404,7 +404,10 @@ public static partial class InverseTextNormalizer
         // First, or the email rule writes only the surname of a full name.
         working = FullNameAddresses(working, protectedSpans, OrdinaryEnglishWords.Shared);
         working = NormalizeEmails(working);
+        working = JoinedAddresses(working, OrdinaryEnglishWords.Shared);
         working = NormalizeUrls(working);
+        // Again: the link pass writes the dot of a host said as words.
+        working = JoinedAddresses(working, OrdinaryEnglishWords.Shared);
         var dotPart = $@"(?:{DigitWordAlternation}|\d[\d,]*)(?:\s+(?:{DigitWordAlternation}|\d[\d,]*))*";
         working = Protect(
             working,
@@ -711,14 +714,16 @@ public static partial class InverseTextNormalizer
                 "xlsx" or "csv" or "png" or "jpg" or "zip" or "com" or "net" or "org";
         }
 
-        // "stared at", "looking at": an ordinary verb form says what somebody did, not who to write to. One letter
-        // is a spelled mailbox ("a at gmail dot com").
-        return (name.Length > 1 && NoMailboxWords.Contains(name)) ||
-            (name.Length > 4 &&
-             (name.EndsWith("ing", StringComparison.OrdinalIgnoreCase) ||
-              name.EndsWith("ed", StringComparison.OrdinalIgnoreCase)) &&
-             OrdinaryWords.AllOrdinary(name, languageCode: null));
+        // One letter is a spelled mailbox ("a at gmail dot com").
+        return (name.Length > 1 && NoMailboxWords.Contains(name)) || IsVerbForm(name);
     }
+
+    // "stared at", "looking at": an ordinary verb form says what somebody did, not who to write to.
+    private static bool IsVerbForm(string name) =>
+        name.Length > 4 &&
+        (name.EndsWith("ing", StringComparison.OrdinalIgnoreCase) ||
+         name.EndsWith("ed", StringComparison.OrdinalIgnoreCase)) &&
+        OrdinaryWords.AllOrdinary(name, languageCode: null);
 
     private static bool ShouldDeclineUrl(string source, Match match, bool checkSpokenAt)
     {
