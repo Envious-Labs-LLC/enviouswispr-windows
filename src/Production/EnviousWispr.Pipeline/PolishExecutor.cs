@@ -3,6 +3,7 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Pipeline;
 
@@ -405,5 +406,11 @@ public sealed class PolishExecutor
         targetAppName,
         recognitionLanguage,
         allowFastPolish,
-        translationTarget);
+        translationTarget,
+        NameLanguage: WordsAreIn(input.Text, detectedLanguage ?? recognitionLanguage));
+
+    // UNSURE IS NOT YES. A short line can lose its name; the model keeps such a line's language without it.
+    private static bool WordsAreIn(string words, string? language) =>
+        LanguageIdentifier.Shared?.IdentifyHybrid(words).AcceptedLanguage is { } found &&
+        SeamCasingPolicies.NormalizeBaseCode(found) == SeamCasingPolicies.NormalizeBaseCode(language);
 }

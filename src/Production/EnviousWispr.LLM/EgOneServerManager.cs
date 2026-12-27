@@ -67,6 +67,13 @@ internal interface IEgOneRuntime : IAsyncDisposable
 
     EgOneStartFailure LastStartFailure => EgOneStartFailure.None;
 
+    /// <summary>A loading ended without a server, and why. May be raised on any thread.</summary>
+    event Action<EgOneStartFailure>? StartFailed
+    {
+        add { }
+        remove { }
+    }
+
     void BeginModelRequest() { }
 
     void EndModelRequest() { }
@@ -79,6 +86,9 @@ public sealed class EgOneServerManager : IEgOneRuntime
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Lock _activityNotifyLock = new();
+    private readonly Lock _loadLock = new();
+    private Task<EgOneEndpoint?>? _load;
+    private CancellationTokenSource? _loadStop;
     private volatile Process? _process;
     private WindowsProcessJob? _processJob;
     private volatile EgOneEndpoint? _endpoint;
@@ -127,6 +137,9 @@ public sealed class EgOneServerManager : IEgOneRuntime
 
     public event EventHandler? ServerActivityChanged;
 
+    /// <summary>Raised once for a loading that ends without a server, however many callers waited for it.</summary>
+    public event Action<EgOneStartFailure>? StartFailed;
+
     public bool IsUsingAccelerator => _isUsingAccelerator;
 
     public EgOneStartFailure LastStartFailure => _lastStartFailure;
@@ -171,9 +184,60 @@ public sealed class EgOneServerManager : IEgOneRuntime
         _restartUsed = false;
     }
 
-    public async Task<EgOneEndpoint?> EnsureReadyAsync(CancellationToken cancellationToken)
+    /// <summary>Joins the loading that is under way, or starts one.</summary>
+    /// <remarks>
+    /// THE LOADING BELONGS TO THE SERVER, NOT TO WHOEVER ASKED FOR IT (#723). A caller that gives up ends its own
+    /// wait. When the loading took the caller's token, the first dictation after a start killed the half loaded
+    /// server and then waited for a whole new one. Only <see cref="TerminateImmediately"/> and
+    /// <see cref="DisposeAsync"/> stop it. Ref: macOS LocalPolishRuntime.loadForTake.
+    /// </remarks>
+    public Task<EgOneEndpoint?> EnsureReadyAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_loadLock)
+        {
+            if (_load is null || _load.IsCompleted)
+            {
+                // Never disposed: it has no timer and no linked token, and a late Terminate may still cancel it.
+                var stop = _loadStop = new CancellationTokenSource();
+                _load = Task.Run(() => LoadAsync(stop.Token), CancellationToken.None);
+            }
+
+            return _load.WaitAsync(cancellationToken);
+        }
+    }
+
+    private async Task<EgOneEndpoint?> LoadAsync(CancellationToken stop)
+    {
+        try
+        {
+            var endpoint = await LoadOnceAsync(stop).ConfigureAwait(false);
+            if (endpoint is null && _lastStartFailure is var failure and not EgOneStartFailure.None)
+            {
+                StartFailed?.Invoke(failure);
+            }
+
+            return endpoint;
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    private void StopLoad()
+    {
+        lock (_loadLock)
+        {
+            // CancelAsync: what the loading does on its way out must not run on the thread that is leaving.
+            _ = _loadStop?.CancelAsync();
+            _load = null;
+        }
+    }
+
+    private async Task<EgOneEndpoint?> LoadOnceAsync(CancellationToken cancellationToken)
+    {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -686,6 +750,7 @@ public sealed class EgOneServerManager : IEgOneRuntime
     public void TerminateImmediately()
     {
         Interlocked.Increment(ref _terminations);
+        StopLoad();
         _endpoint = null;
         _isStarting = false;
         _assumeProcessAliveForTesting = false;
@@ -726,6 +791,7 @@ public sealed class EgOneServerManager : IEgOneRuntime
             return;
         }
 
+        StopLoad();
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
