@@ -487,7 +487,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.FontIcon ActivePolishProviderIcon => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderIcon;
     private global::EnviousWispr.App.Controls.WrapPanel ActivePolishProviderHeaderGrid => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderHeaderGrid;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActivePolishProviderNameText => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderNameText;
-    private global::Microsoft.UI.Xaml.Controls.StackPanel ActivePolishProviderBadgesPanel => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderBadgesPanel;
+    private global::EnviousWispr.App.Controls.WrapPanel ActivePolishProviderBadgesPanel => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderBadgesPanel;
     private global::Microsoft.UI.Xaml.Controls.Border ActivePolishProviderRecommendedBadge => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderRecommendedBadge;
     private global::Microsoft.UI.Xaml.Controls.Border ActivePolishProviderBadge => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderBadge;
     private global::Microsoft.UI.Xaml.Controls.TextBlock ActivePolishProviderBadgeText => _settingsPageView?.AiPolishSectionView?.ActivePolishProviderBadgeText;

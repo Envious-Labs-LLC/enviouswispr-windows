@@ -46,14 +46,14 @@
                     <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                         <controls:WrapPanel x:Name="ActivePolishProviderHeaderGrid" x:FieldModifier="internal" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}">
                             <TextBlock x:Name="ActivePolishProviderNameText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="EG-1" TextWrapping="NoWrap" VerticalAlignment="Center" />
-                            <StackPanel x:Name="ActivePolishProviderBadgesPanel" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <controls:WrapPanel x:Name="ActivePolishProviderBadgesPanel" x:FieldModifier="internal" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}" HorizontalAlignment="Left" VerticalAlignment="Center">
                                 <Border x:Name="ActivePolishProviderRecommendedBadge" x:FieldModifier="internal" Style="{StaticResource BrandSolidAccentChipStyle}" HorizontalAlignment="Left" Padding="8,2">
                                     <TextBlock Style="{StaticResource BrandSolidAccentChipTextStyle}" Text="Recommended" />
                                 </Border>
                                 <Border x:Name="ActivePolishProviderBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}" HorizontalAlignment="Left" Padding="8,2">
                                     <TextBlock x:Name="ActivePolishProviderBadgeText" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipTextStyle}" Text="On this PC" />
                                 </Border>
-                            </StackPanel>
+                            </controls:WrapPanel>
                         </controls:WrapPanel>
                         <TextBlock x:Name="ActivePolishProviderStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Our model for cleaning up dictation on this PC." TextWrapping="Wrap" />
                     </StackPanel>
