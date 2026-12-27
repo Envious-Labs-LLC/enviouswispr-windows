@@ -59,7 +59,7 @@ public sealed class SelfLearningDictionaryTests : IDisposable
         int[]? watchedId, int[]? focusedId, bool focusInTargetWindow, bool expected) =>
         Assert.Equal(expected, PastedRegionTracker.IsWatchedBox(watchedId, focusedId, focusInTargetWindow));
 
-    /// <summary>A sent chat box rebuilt empty counted a typed fix only weakly, so the word was not learned (#758).</summary>
+    /// <summary>A sent chat box rebuilt empty counted a typed fix only weakly, so a word turned down once was never learned (#758).</summary>
     [Theory]
     [InlineData(true, "Chat", "Chat", "", "", true)]
     [InlineData(true, "Chat", "Chat", "\n", "", true)] // a block composer with one empty line

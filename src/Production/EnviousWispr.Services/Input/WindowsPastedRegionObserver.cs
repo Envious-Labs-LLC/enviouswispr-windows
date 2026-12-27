@@ -482,7 +482,7 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                     !string.Equals(capturedTitle, title, StringComparison.Ordinal)
                         ? null
                         : seenBefore ? string.Empty : ReadTextAndCaret(focused).Text;
-                var replaced = PastedRegionTracker.IsReplacedByEmptyBox(
+                var replaced = boxText is not null && PastedRegionTracker.IsReplacedByEmptyBox(
                     gone,
                     capturedTitle,
                     title,
