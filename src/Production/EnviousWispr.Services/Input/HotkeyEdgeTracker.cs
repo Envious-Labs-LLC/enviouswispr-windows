@@ -395,6 +395,7 @@ internal sealed class HotkeyEdgeTracker
             if (isKeyDown &&
                 virtualKey == _cancel.VirtualKey &&
                 (_recordingActive || _cancelArmed || _cancelHeld) &&
+                !IsHeldRecordKey(virtualKey) &&
                 ModifiersMatch(activeModifiers, _cancel.Modifiers) &&
                 !StandsAsideForTyping(virtualKey, activeModifiers, _cancelHeld))
             {
@@ -547,6 +548,10 @@ internal sealed class HotkeyEdgeTracker
             }
         }
     }
+
+    /// <summary>A record key still down repeats as itself: with Ctrl+F8 recording and F8 cancelling, it is no cancel.</summary>
+    private bool IsHeldRecordKey(uint virtualKey) =>
+        _recordTracks.Any(track => !track.UsesGesture && track.IsPhysicallyHeld && track.Binding.VirtualKey == virtualKey);
 
     private HotkeyEdgeDecision? TryLockActiveHoldWithSpace(HotkeyModifiers effectiveModifiers)
     {

@@ -282,6 +282,23 @@ public sealed class HotkeyEdgeTrackerTests
         Assert.Equal(PushToTalkSignal.Cancelled, tracker.Process(EscapeKey, isKeyDown: true, HotkeyModifiers.None).Signal);
     }
 
+    [Fact]
+    public void AHeldRecordKeyRepeatingIsNotTheCancelKey()
+    {
+        var tracker = new HotkeyEdgeTracker(
+            new HotkeyBinding(F8, HotkeyModifiers.Control),
+            new HotkeyBinding(F8, HotkeyModifiers.None),
+            new HotkeyBinding('W', HotkeyModifiers.Control | HotkeyModifiers.Alt),
+            DictationRecordingMode.PushToTalk);
+        tracker.Process(F8, isKeyDown: true, HotkeyModifiers.Control);
+        tracker.SetRecordingActive(true);
+
+        var repeat = tracker.Process(F8, isKeyDown: true, HotkeyModifiers.Control);
+
+        Assert.Null(repeat.Signal);
+        Assert.True(repeat.Consume);
+    }
+
     /// <summary>A lock screen can eat the key's release; Ctrl+Escape must not cancel a later take for good (#796).</summary>
     [Fact]
     public void ALostKeyReleaseDoesNotLeaveTheModifiersIgnored()
