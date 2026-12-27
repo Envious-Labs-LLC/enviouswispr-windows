@@ -243,6 +243,17 @@ public sealed class OverlayModularityAndClockTests
         Assert.Contains("FlattenMetersForSilence", surfaceSource, StringComparison.Ordinal);
     }
 
+    // Signing the pill's backdrop up for Windows' change notices closed the app on a theme change (#711).
+    [Fact]
+    public void ThePillBackdropNeverSignsUpForThemeChanges()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "Overlay", "TransparentOverlayBackdrop.cs"));
+
+        Assert.Contains("override void OnTargetConnected", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("base.OnTarget", source, StringComparison.Ordinal);
+    }
+
     private static string FindRepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
