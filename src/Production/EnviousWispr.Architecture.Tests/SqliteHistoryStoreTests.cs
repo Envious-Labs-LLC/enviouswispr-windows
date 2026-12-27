@@ -332,6 +332,17 @@ public sealed class SqliteHistoryStoreTests
 
                     Assert.Equal(expected.Select(entry => entry.Id), await store.QueryMatchingIdsAsync(filter with { SearchQuery = word }));
                 }
+
+                // "Show older" after a save and a delete: the longer page of what is there now, nothing twice or skipped.
+                var query = new HistoryPageQuery(0, Now, 7, SearchQuery: "the");
+                var shown = (await store.QueryPageAsync(query)).Entries;
+                var later = DictationHistoryEntry.Create(Now.AddMinutes(1), "the newest", "parakeet", false, true);
+                Assert.True((await store.AddAsync(later, 0, Now)).Succeeded);
+                Assert.True((await store.DeleteAsync(shown[3].Id)).Succeeded);
+                var older = written.Select((entry, saved) => (entry, saved))
+                    .OrderByDescending(item => item.entry.CreatedAt).ThenByDescending(item => item.saved)
+                    .Select(item => item.entry.Id).Where(id => id != shown[3].Id);
+                Assert.Equal(older.Prepend(later.Id).Take(14), (await store.QueryPageAsync(query with { Limit = 14 })).Entries.Select(entry => entry.Id));
             });
         }
         finally
