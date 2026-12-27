@@ -1149,8 +1149,7 @@ public partial class App
     private LifetimeParts LifetimeParts() => new(
         CloseAdmission: () =>
         {
-            _sessionPersistence.SetExitPreservationMode(true);
-            _sessionCoordinator?.CloseForExitPreservation();
+            ExitSteps.CloseAdmission(_sessionPersistence, _sessionCoordinator);
             // AFTER THE CLOSE, NOT BEFORE. An installing update keeps the session until the app leaves;
             // once admission is closed nothing can take it, and a hold still out would make the session's
             // shutdown wait its whole budget and report the exit unclean.
@@ -1411,20 +1410,11 @@ public partial class App
 
     private async Task PreserveInFlightDictationOnExitAsync(TimeSpan window)
     {
-        var started = TimeProvider.System.GetTimestamp();
-        if (_sessionCoordinator is { } coordinator)
-        {
-            await coordinator.WaitForInFlightOnExitAsync(window).ConfigureAwait(true);
-        }
-
-        var remaining = window - TimeProvider.System.GetElapsedTime(started);
-        var drainBudget = remaining > TimeSpan.Zero ? remaining : TimeSpan.FromSeconds(1);
-        if (_textTargetAdapter is { } adapter)
-        {
-            await adapter.DrainPendingCleanupAsync(drainBudget).ConfigureAwait(true);
-        }
-
-        await _sessionPersistence.DrainPendingHistoryAsync(drainBudget).ConfigureAwait(true);
+        await ExitSteps.PreserveInFlightDictationAsync(
+            _sessionCoordinator,
+            budget => _textTargetAdapter?.DrainPendingCleanupAsync(budget) ?? Task.CompletedTask,
+            _sessionPersistence,
+            window).ConfigureAwait(true);
     }
 
     /// <summary>A tracked task's join for a lifetime step: taken once, its own ending swallowed - the exit only needs it over.</summary>

@@ -810,6 +810,7 @@ internal sealed class FakeAudioCapture : IAudioCapture, IAudioSnapshotSource
     public bool ReturnTake { get; set; }
     public Func<DictationSessionId, CapturedAudio>? StopResultFactory { get; set; }
     public int StartCount { get; private set; }
+    public AudioDeviceId? StartedOn { get; private set; }
 
     public void RaiseUnexpectedStop(AppError error)
     {
@@ -824,6 +825,7 @@ internal sealed class FakeAudioCapture : IAudioCapture, IAudioSnapshotSource
     public async Task<AudioOperationResult> StartAsync(AudioCaptureRequest request, CancellationToken cancellationToken = default)
     {
         StartCount++;
+        StartedOn = request.DeviceId;
         _sessionId = request.SessionId;
         StartEntered.TrySetResult();
         if (HoldStart)
