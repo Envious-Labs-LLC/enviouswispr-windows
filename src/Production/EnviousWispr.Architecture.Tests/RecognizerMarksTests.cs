@@ -53,11 +53,15 @@ public sealed class RecognizerMarksTests
     [InlineData("Is that ok? New line. New line. Yes.", "Is that ok?\n\nYes.")]
     [InlineData("New line, new line, new paragraph. Thanks, new paragraph, new line.", "\n\n\n\nThanks,\n\n\n")]
     [InlineData("apples new line. 5 pears new line .5 kilos new line .env", "apples\n5 pears\n.5 kilos\n.env")]
+    // No other spacing step takes a said break, and any mark between two breaks is the engine's.
+    [InlineData("step 5 new line. new line. .5 kilos", "step 5\n\n.5 kilos")]
+    [InlineData("room 5 new line -3 degrees", "room 5\n-3 degrees")]
+    [InlineData("thanks new line; new line. See you", "thanks\n\nSee you")]
     public void BreaksSaidInARowAreWrittenInTheNumberSaid(string said, string written) =>
         Assert.Equal(written, InverseTextNormalizer.Normalize(said, spokenPunctuation: true));
 
     [Theory]
-    [InlineData("de", "Diktiere", "Danke, Diktiere neue Zeile, Diktiere neue Zeile, bis morgen", "Danke,\n\nBis morgen")]
+    [InlineData("de", "Diktiere", "Danke, Diktiere neue Zeile,, Diktiere neue Zeile; bis morgen", "Danke,\n\nBis morgen")]
     [InlineData("fr", "Place", "Merci, Place à la ligne, Place à la ligne, salut", "Merci,\n\nSalut")]
     [InlineData("es", "Añade", "Gracias, Añade nueva línea, Añade nueva línea, adiós", "Gracias,\n\nAdiós")]
     [InlineData("it", "Metti", "Grazie, Metti nuova riga, Metti nuova riga, ciao", "Grazie,\n\nCiao")]
@@ -67,7 +71,7 @@ public sealed class RecognizerMarksTests
     [Fact]
     public void AFullStopSaidBeforeTwoBreaksStillCountsAsSaid()
     {
-        var written = InverseTextNormalizer.Normalize("see you period new line, new line,", spokenPunctuation: true, out var said);
+        var written = InverseTextNormalizer.Normalize("see you period new line , new line,", spokenPunctuation: true, out var said);
 
         Assert.Equal("see you.\n\n", written);
         Assert.True(said);

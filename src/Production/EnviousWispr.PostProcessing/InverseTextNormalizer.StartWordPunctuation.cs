@@ -342,12 +342,14 @@ public static partial class InverseTextNormalizer
         IReadOnlyList<string> markForms)
     {
         const string trailingMark = @"(?:(?:[.,!?]|[ \t\u00A0\u202F][!?])(?=\s|$))?";
+        // Breaks are not merged, so each takes the engine's mark after it, doubled ones too. Ref: #788.
+        const string breakMark = @"(?:(?:[.,;:!?]{1,2}|[ \t\u00A0\u202F][!?])(?=\s|$))?";
         var breaks = BuildFormAlternation(breakForms);
         var marks = BuildFormAlternation(markForms);
         var lead = string.IsNullOrEmpty(start)
             ? string.Empty
             : $@"{BuildLiteralPattern(start)}[.,]?{StartWordHorizontalSpace}+";
-        return $@"{StartWordHorizontalSpace}*\b{lead}(?:({breaks})\b{trailingMark}{StartWordHorizontalSpace}*|({marks})\b{trailingMark})";
+        return $@"{StartWordHorizontalSpace}*\b{lead}(?:({breaks})\b{breakMark}{StartWordHorizontalSpace}*|({marks})\b{trailingMark})";
     }
 
     internal static string BuildFormAlternation(IEnumerable<string> forms)

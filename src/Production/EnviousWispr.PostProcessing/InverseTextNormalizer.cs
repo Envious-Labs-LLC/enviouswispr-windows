@@ -293,10 +293,10 @@ public static partial class InverseTextNormalizer
     private static partial Regex WhitespaceRunRegex();
 
     private const string SpokenFinalFullStopPatternText =
-        @"(?:\s+period|\s+full stop)(?:[.]|[.]{2}|[?]|[!])?(?:\s+new (?:line|paragraph)\b[.,]*)*\s*$";
+        @"(?:\s+period|\s+full stop)(?:[.]|[.]{2}|[?]|[!])?(?:\s+new (?:line|paragraph)\b(?:[ \t]*[.,;:!?]+)?)*\s*$";
 
     private const string SpokenFinalFullStopWithoutPeriodWordPatternText =
-        @"(?:\s+full stop)(?:[.]|[.]{2}|[?]|[!])?(?:\s+new (?:line|paragraph)\b[.,]*)*\s*$";
+        @"(?:\s+full stop)(?:[.]|[.]{2}|[?]|[!])?(?:\s+new (?:line|paragraph)\b(?:[ \t]*[.,;:!?]+)?)*\s*$";
 
     public static bool HasSpokenFinalFullStop(string text, bool spokenPunctuation = true)
     {
@@ -464,14 +464,14 @@ public static partial class InverseTextNormalizer
         // A dot that opens a word or a number keeps its space: ".env", ".NET", ".5". Ref: #657.
         working = Replace(
             working,
-            @"\s+([,!?;:]|\.(?![\p{L}\p{N}]))|(?<=\d)\s+(?=\.\d)",
+            @"\s+([,!?;:]|\.(?![\p{L}\p{N}]))|(?<=\d)[^\S\r\n]+(?=\.\d)",
             match => match.Groups[1].Value,
             ignoreCase: false);
-        working = Replace(working, @"([(\[\u201c\u2018])\s+", match => match.Groups[1].Value, ignoreCase: false);
-        working = Replace(working, @"\s+([)\]\u201d\u2019])", match => match.Groups[1].Value, ignoreCase: false);
+        working = Replace(working, @"([(\[\u201c\u2018])[^\S\r\n]+", match => match.Groups[1].Value, ignoreCase: false);
+        working = Replace(working, @"[^\S\r\n]+([)\]\u201d\u2019])", match => match.Groups[1].Value, ignoreCase: false);
         working = Replace(
             working,
-            @"(\d(?:st|nd|rd|th)?)\s+-(\w)",
+            @"(\d(?:st|nd|rd|th)?)[^\S\r\n]+-(\w)",
             match => $"{match.Groups[1].Value}-{match.Groups[2].Value}",
             ignoreCase: false);
         working = Replace(working, @"[ \t]+", _ => " ", ignoreCase: false);
@@ -1364,12 +1364,13 @@ public static partial class InverseTextNormalizer
                 result = ApplyEnglishSymbolCommands(result, joinerGap, periodWord: englishPeriodWord);
             }
 
-            // Breaks said in a row are written in the number said, and the engine's commas and full stops
-            // after each go: one left behind joins the word before it and takes the breaks along. A mark
-            // before the first break stays, and so does one that opens a word (".env"). Ref: #770, #788.
+            // Breaks said in a row are written in the number said, and the engine's marks after each go:
+            // one left behind joins the word before it and takes the breaks along. Kept: a mark before the
+            // first break, a "?" or "!" after the last, and a dot that opens a word. Ref: #770, #788.
             result = Replace(
                 result,
-                @"(?<![ \t])[ \t]*(?:\bnew (?<kind>paragraph|line)\b(?:[ \t]*[.,]+(?![\p{L}\p{N}]))?[ \t]*)+",
+                @"(?<![ \t])[ \t]*(?:\bnew (?<kind>paragraph|line)\b" +
+                    @"(?:[ \t]*(?:[.,]+|[;:!?]+(?=[ \t]*new (?:line|paragraph)\b))(?![\p{L}\p{N}]))?[ \t]*)+",
                 match => string.Concat(match.Groups["kind"].Captures.Select(
                     kind => kind.Value.Equals("line", StringComparison.OrdinalIgnoreCase) ? "\n" : "\n\n")));
             var replacements = new List<(string Pattern, string Value)>(7)
