@@ -1930,12 +1930,14 @@ public sealed partial class MainWindow
                 _livePreviewWhisperDeliveryStage,
                 _livePreviewWhisperDownloadPercent,
                 _livePreviewWhisperDeliveryDetail,
-                _livePreviewCanRemoveWhisper);
+                _livePreviewCanRemoveWhisper,
+                _livePreviewNoSpeechModel);
         }
 
         if (currentPresentation is not null &&
             currentPresentation.ReadinessKind is LivePreviewReadinessKind.ParakeetModelMissing
                 or LivePreviewReadinessKind.NeedsDownload
+                or LivePreviewReadinessKind.NeedsSpeechModel
                 or LivePreviewReadinessKind.DownloadFailed)
         {
             RecordingPillBlockerText.Text = currentPresentation.StatusDetailText;

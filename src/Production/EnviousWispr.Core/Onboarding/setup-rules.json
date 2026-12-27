@@ -22,7 +22,7 @@
   "polishCatalog": {
     "eg-1": {
       "displayName": "EG-1",
-      "sizeLabel": "3.12 GB",
+      "sizeLabel": "3.0 GB",
       "sizeBytes": 3161421632
     },
     "eg-1-mini": {
@@ -32,7 +32,7 @@
     },
     "eg-1-micro": {
       "displayName": "EG-1 Micro",
-      "sizeLabel": "542 MB",
+      "sizeLabel": "517 MB",
       "sizeBytes": 541898336
     }
   },

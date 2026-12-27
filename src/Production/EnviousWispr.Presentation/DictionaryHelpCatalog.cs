@@ -40,7 +40,7 @@ public static class DictionaryHelpCatalog
         new(
             3,
             "Quick Add from any app",
-            "Highlight a misheard word in any app and press your Quick Add shortcut to add it right away."),
+            "Highlight a misheard word in any app and press your \"Add selected word to Dictionary\" shortcut to add it right away."),
     ];
 
     public static IReadOnlyList<DictionaryHelpQuestion> Questions { get; } =
@@ -80,7 +80,7 @@ public static class DictionaryHelpCatalog
         new(
             DictionaryHelpTopic.General,
             "How do I capture a word from another app?",
-            "Select the misheard word in any app on your PC and press your Quick Add shortcut to jump straight into Quick Add with that selection filled in."),
+            "Select the misheard word in any app on your PC and press your \"Add selected word to Dictionary\" shortcut to jump straight into Quick Add with that selection filled in."),
         new(
             DictionaryHelpTopic.General,
             "Does my dictionary stay local on my PC?",

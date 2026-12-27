@@ -170,6 +170,10 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
                                     <TextBlock Grid.Column="0" x:Name="EgOneFullDetailText" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Checking..." TextWrapping="Wrap" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                         <Button x:Name="EgOneFullDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download EG-1 model" Click="EgOneDownloadButton_Click" Tag="eg-1" Content="Download" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
@@ -277,6 +281,10 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
                                     <TextBlock Grid.Column="0" x:Name="EgOneMiniDetailText" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Checking..." TextWrapping="Wrap" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                         <Button x:Name="EgOneMiniDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download EG-1 Mini model" Click="EgOneDownloadButton_Click" Tag="eg-1-mini" Content="Download" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
@@ -384,6 +392,10 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
                                     <TextBlock Grid.Column="0" x:Name="EgOneMicroDetailText" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Checking..." TextWrapping="Wrap" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                         <Button x:Name="EgOneMicroDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download EG-1 Micro model" Click="EgOneDownloadButton_Click" Tag="eg-1-micro" Content="Download" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />

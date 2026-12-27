@@ -37,7 +37,7 @@ public sealed partial class MainWindow
             OpenPage("dictionary", "quick-add");
             ShowMessage(
                 "Add a word",
-                message ?? "Highlight a word in another app and press the Quick Add shortcut, or choose Add word.",
+                message ?? "Highlight a word in another app and press the \"Add selected word to Dictionary\" shortcut, or choose Add word.",
                 InfoBarSeverity.Warning);
         }
     }

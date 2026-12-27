@@ -64,7 +64,7 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         {
             FinalAsrEngine.Parakeet => "Parakeet supports 25 European languages with script pinning, or use Automatic detection.",
             FinalAsrEngine.Whisper => "Whisper supports 99+ languages, or use Automatic detection.",
-            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "Cohere supports 14 languages, or use Automatic detection.",
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "Cohere supports 14 languages, or use Automatic detection. Other languages may be transcribed incorrectly.",
         };
         AutomaticCheckIcon.Visibility = _isAutomaticSelected ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetItemStatus(

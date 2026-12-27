@@ -55,7 +55,7 @@ public sealed partial class MainWindow
         + "• Diagnostic logs, and feedback you have not sent\n"
         + "• API keys stored for AI Polish, and your ChatGPT sign-in\n"
         + "• The start of EnviousWispr when you sign in to Windows\n\n"
-        + "EnviousWispr then closes, and starts fresh the next time you open it. Export your data first if you want a copy of the text. That file has no audio, no meeting notes or summaries, and only the first 100,000 characters of each meeting. To keep a whole meeting, export its text and its audio from its own page first.";
+        + "EnviousWispr then closes, and starts fresh the next time you open it. Export your data first if you want a copy of the text. That file has no audio and no meeting notes or summaries. To keep all of a meeting, export its text and its audio from its own page first.";
 
     internal async void ExportMyDataButton_Click(object sender, RoutedEventArgs e)
     {

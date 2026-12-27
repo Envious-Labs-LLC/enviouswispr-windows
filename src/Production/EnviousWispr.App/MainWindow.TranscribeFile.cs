@@ -275,7 +275,7 @@ public sealed partial class MainWindow
             return false;
         }
 
-        ShowMessage("Not ready yet", "Transcription is still starting. Try again in a moment.", InfoBarSeverity.Informational);
+        ShowMessage("Not ready yet", _transcribeFileRun is null ? "Transcription is still starting. Try again in a moment." : "A file transcription is already running. Try again when it finishes.", InfoBarSeverity.Informational);
         return true;
     }
 
@@ -303,7 +303,7 @@ public sealed partial class MainWindow
                 SyncTranscribeFileStateToView();
             }
 
-            ShowMessage("Not ready yet", "Transcription is still starting. Try again in a moment.", InfoBarSeverity.Informational);
+            ShowMessage("Not ready yet", _transcribeFileRun is null ? "Transcription is still starting. Try again in a moment." : "A file transcription is already running. Try again when it finishes.", InfoBarSeverity.Informational);
             return;
         }
 

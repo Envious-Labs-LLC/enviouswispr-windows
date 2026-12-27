@@ -339,12 +339,13 @@ public sealed class ModelDeliveryTests
             return Ok([1, 2, 3]);
         });
         var root = fixture.CreateStoreDirectory();
-        var store = fixture.Store(root, handler, availableBytes: 2);
+        var store = fixture.Store(root, handler, availableBytes: 2, reserveBytes: 1000);
 
         var result = await store.InstallAsync(fixture.Envelope("speech", "1.0.0", [1, 2, 3]));
 
         Assert.False(result.Succeeded);
         Assert.Equal(ModelDeliveryFailure.InsufficientDisk, result.Failure);
+        Assert.Equal(1003, result.RequiredBytes);
         Assert.Equal(0, requests);
         Assert.False(File.Exists(Path.Combine(root, "speech", "active.json")));
     }
@@ -745,7 +746,8 @@ public sealed class ModelDeliveryTests
             int maximumAttempts = 2,
             TimeSpan? lostLinePatience = null,
             TimeProvider? clock = null,
-            IModelDeliveryObserver? observer = null) => new(
+            IModelDeliveryObserver? observer = null,
+            long reserveBytes = 0) => new(
                 root,
                 new HttpClient(handler, disposeHandler: false),
                 Verifier,
@@ -753,7 +755,7 @@ public sealed class ModelDeliveryTests
                 new FixedDiskSpaceProbe(availableBytes),
                 observer,
                 new ModelDeliveryOptions(
-                    DiskReserveBytes: 0,
+                    DiskReserveBytes: reserveBytes,
                     MaximumAttemptsPerSource: maximumAttempts,
                     RetryDelay: _ => clock is null ? TimeSpan.Zero : TimeSpan.FromSeconds(8),
                     LostLinePatience: lostLinePatience ?? TimeSpan.Zero,

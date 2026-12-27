@@ -163,7 +163,7 @@ public sealed class KeybindCaptureStateMachine
         {
             return new KeybindCaptureStepResult(
                 KeybindCaptureStatus.InvalidAttempt,
-                HintMessage: "Modifier-only shortcuts can only be used for Start / stop recording. Press a key or combination such as F8 or Ctrl+Alt+W.");
+                HintMessage: "Modifier-only shortcuts work only for the recording shortcuts. Press a key or combination such as F8 or Ctrl+Alt+W.");
         }
 
         if (chord.Length == 1 && TryDescribeSidedModifier(chord[0], out var singleModifierName))

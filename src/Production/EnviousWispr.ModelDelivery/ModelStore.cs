@@ -184,7 +184,7 @@ public sealed class ModelStore
             var available = _diskSpaceProbe.GetAvailableBytes(_rootDirectory);
             if (!HasSufficientDisk(required, available))
             {
-                return Fail(ModelDeliveryFailure.InsufficientDisk, required, available);
+                return Fail(ModelDeliveryFailure.InsufficientDisk, RoomNeeded(required), available);
             }
 
             var staging = StagingDirectory(manifest);
@@ -646,7 +646,7 @@ public sealed class ModelStore
         var availableBytes = _diskSpaceProbe.GetAvailableBytes(_rootDirectory);
         if (!HasSufficientDisk(requiredBytes, availableBytes))
         {
-            return Fail(ModelDeliveryFailure.InsufficientDisk, requiredBytes, availableBytes);
+            return Fail(ModelDeliveryFailure.InsufficientDisk, RoomNeeded(requiredBytes), availableBytes);
         }
 
         long completedBytes = 0;
@@ -1067,7 +1067,7 @@ public sealed class ModelStore
         {
             return Fail(
                 ModelDeliveryFailure.InsufficientDisk,
-                RemainingBytes(manifest, StagingDirectory(manifest)),
+                RoomNeeded(RemainingBytes(manifest, StagingDirectory(manifest))),
                 _diskSpaceProbe.GetAvailableBytes(_rootDirectory));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -1077,8 +1077,13 @@ public sealed class ModelStore
     }
 
     private bool HasSufficientDisk(long requiredBytes, long availableBytes) =>
-        requiredBytes <= long.MaxValue - _options.DiskReserveBytes &&
-        availableBytes >= requiredBytes + _options.DiskReserveBytes;
+        availableBytes >= RoomNeeded(requiredBytes);
+
+    /// <summary>What has to be free, and so what a full drive is told: the bytes to write and the spare room kept.</summary>
+    private long RoomNeeded(long requiredBytes) =>
+        requiredBytes <= long.MaxValue - _options.DiskReserveBytes
+            ? requiredBytes + _options.DiskReserveBytes
+            : long.MaxValue;
 
     private ModelDeliveryResult Fail(
         ModelDeliveryFailure failure,

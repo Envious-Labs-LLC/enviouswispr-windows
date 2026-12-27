@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Presentation;
 
@@ -35,6 +36,14 @@ public static class DeliveryStatusReport
         RemoteDesktopAppName: null or "",
     };
 
+    /// <summary>Said while the words are on their way, naming where this take sends them.</summary>
+    public static DictationStatus Delivering(TextDeliveryOptions options) => DictationStatus.Processing(options switch
+    {
+        { CopyInsteadOfPaste: true } => "Copying to your clipboard...",
+        { TargetMode: PasteTargetMode.WhereCursorIsAtRelease } => "Delivering to the app you are in...",
+        _ => "Delivering to the app you started in...",
+    });
+
     /// <summary>Turns a delivery into the sentence shown on the status line, and the pill when one is due.</summary>
     public static DictationStatus For(DeliveryResult result, PolishShortfall? shortfall = null) => result switch
     {
@@ -48,7 +57,7 @@ public static class DeliveryStatusReport
         // THE MAC'S LINES, FOUNDER-LOCKED THERE (`DictationNarrator`, `.polishFailed`, `.translationFailed`).
         _ when shortfall is not null && SaysShortfall(result) => DictationStatus.WithoutPolish(shortfall),
         { Delivered: true, Route: TextDeliveryRoute.UiAutomationValue } =>
-            DictationStatus.Quiet("Inserted safely in the app you started in"),
+            DictationStatus.Quiet("Inserted safely"),
 
         // BEFORE THE TWO PASTE SENTENCES, because a requested copy is delivered and would otherwise
         // fall into them and tell the user it pasted somewhere it never went.

@@ -14,6 +14,8 @@ public enum LivePreviewReadinessKind
     NeedsDownload,
     DownloadFailed,
     ParakeetModelMissing,
+    StandingInWithWhisper,
+    NeedsSpeechModel,
 }
 
 public enum LivePreviewStatusTone
@@ -95,7 +97,45 @@ public static class LivePreviewSettingsPresentation
         SpeechModelDelivery whisperDeliveryStage = SpeechModelDelivery.Unknown,
         double? whisperDownloadPercent = null,
         string? whisperDeliveryDetail = null,
-        bool canRemoveWhisperModel = false)
+        bool canRemoveWhisperModel = false,
+        bool noSpeechModel = false)
+    {
+        var preview = PresentPreview(
+            isEnabled,
+            selectedEngine,
+            parakeetInstalled,
+            whisperPreviewInstalled,
+            whisperDeliveryStage,
+            whisperDownloadPercent,
+            whisperDeliveryDetail,
+            canRemoveWhisperModel);
+
+        // No words are shown without a speech model running, whatever preview files are on this PC.
+        return noSpeechModel && preview.ReadinessKind is LivePreviewReadinessKind.Ready
+            or LivePreviewReadinessKind.StandingInWithParakeet
+            or LivePreviewReadinessKind.StandingInWithWhisper
+            or LivePreviewReadinessKind.DownloadingWithParakeetStandIn
+                ? preview with
+                {
+                    ReadinessKind = LivePreviewReadinessKind.NeedsSpeechModel,
+                    StatusBadgeText = "Needs a speech model",
+                    StatusTone = LivePreviewStatusTone.Warning,
+                    StatusDetailText = "Live Preview starts once a speech model is ready. See the Engine tab.",
+                    ActionKind = LivePreviewActionKind.OpenEngineSettings,
+                    ActionButtonText = "Open Engine settings",
+                }
+                : preview;
+    }
+
+    private static LivePreviewSectionPresentation PresentPreview(
+        bool isEnabled,
+        LivePreviewEngineChoice selectedEngine,
+        bool parakeetInstalled,
+        bool whisperPreviewInstalled,
+        SpeechModelDelivery whisperDeliveryStage,
+        double? whisperDownloadPercent,
+        string? whisperDeliveryDetail,
+        bool canRemoveWhisperModel)
     {
         var parakeetSelected = selectedEngine == LivePreviewEngineChoice.Parakeet;
         var whisperSelected = selectedEngine == LivePreviewEngineChoice.Whisper;
@@ -161,6 +201,17 @@ public static class LivePreviewSettingsPresentation
                     PrivacyReassuranceCopy,
                     parakeetCard,
                     whisperCard)
+                : whisperPreviewInstalled
+                ? new LivePreviewSectionPresentation(
+                    LivePreviewReadinessKind.StandingInWithWhisper,
+                    StatusBadgeText: "Using Multilingual",
+                    LivePreviewStatusTone.Warning,
+                    StatusDetailText: "Multilingual is showing your live words until the Parakeet speech model is downloaded.",
+                    PrivacyReassuranceCopy,
+                    parakeetCard,
+                    whisperCard,
+                    LivePreviewActionKind.OpenEngineSettings,
+                    "Open Engine settings")
                 : new LivePreviewSectionPresentation(
                     LivePreviewReadinessKind.ParakeetModelMissing,
                     StatusBadgeText: "Needs download",

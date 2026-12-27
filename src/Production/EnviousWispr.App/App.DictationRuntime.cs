@@ -171,7 +171,7 @@ public partial class App
         {
             ("Recording", canonicalGesture),
             ("Cancel", current.Preferences.Dictation.CancelGesture),
-            ("Add-a-word", current.Preferences.Dictation.QuickAddGesture),
+            ("Add selected word to Dictionary", current.Preferences.Dictation.QuickAddGesture),
             ("Paste last", current.Preferences.Dictation.PasteLastGesture ?? string.Empty),
             ("Copy last", current.Preferences.Dictation.CopyLastGesture ?? string.Empty),
         };
@@ -1604,7 +1604,7 @@ public partial class App
         var target = new WindowsForegroundTargetProvider().CaptureForegroundTarget();
         if (target is null || !target.Value.IsValid)
         {
-            OpenQuickAddUnlessLeaving(null, "Select a word in another app, then press the Add-a-word shortcut again.");
+            OpenQuickAddUnlessLeaving(null, "Select a word in another app, then press the \"Add selected word to Dictionary\" shortcut again.");
             return;
         }
 

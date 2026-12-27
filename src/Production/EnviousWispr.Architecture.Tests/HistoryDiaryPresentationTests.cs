@@ -93,6 +93,44 @@ public sealed class HistoryDiaryPresentationTests
     }
 
     [Fact]
+    public void ADayIsHeadedInThePcLanguagesOwnOrder()
+    {
+        var header = HistoryDiaryPresentation.FormatDayHeader(
+            new DateOnly(2026, 11, 24), new DateOnly(2026, 12, 27), CultureInfo.GetCultureInfo("de-DE"));
+        Assert.Equal("Dienstag, 24. November", header.PrimaryTitle);
+    }
+
+    /// <summary>A Turkish PC pairs i with İ and ı with I, and must still find "Idea" for "idea", on the page and in the store.</summary>
+    [Theory]
+    [InlineData("istanbul", "İstanbul gezisi")]
+    [InlineData("ışık", "IŞIK açık")]
+    [InlineData("idea", "Idea list")]
+    public async Task SearchFindsBothHalvesOnATurkishPc(string typed, string text)
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+        try
+        {
+            await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+            {
+                var now = DateTimeOffset.UtcNow;
+                var entry = DictationHistoryEntry.Create(now, text, "parakeet", false, true);
+                using var store = new SqliteHistoryStore(Path.Combine(directory, "history.db"));
+                Assert.True((await store.AddAsync(entry, 30, now)).Succeeded);
+
+                var found = await store.QueryPageAsync(new HistoryPageQuery(30, now, 30, SearchQuery: typed));
+
+                Assert.Single(found.Entries);
+                Assert.True(HistoryDiaryPresentation.MatchesSearch(entry, typed));
+            });
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Fact]
     public void FormatDayHeaderAndGroupByDayFormatsRelativeAndCalendarDaysCleanly()
     {
         var now = new DateTimeOffset(2026, 11, 25, 14, 0, 0, TimeSpan.Zero);

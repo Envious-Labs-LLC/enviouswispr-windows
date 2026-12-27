@@ -802,6 +802,8 @@ public static class EnginePolishPresentation
             _ when state.IsInstalled && versionTag is not null => $"Installed \u00B7 {versionTag} \u00B7 {compactDiskSize}",
             _ when state.IsInstalled => $"Installed \u00B7 {compactDiskSize}",
             _ when isUnavailable => "Not available yet",
+            // The Download button beside it already names the size.
+            _ when showDownloadButton => "Not installed",
             _ => $"Not installed \u00B7 {compactDiskSize}",
         };
         var canRefreshLive = showInUsePill && !isDownloading && !isActivating;

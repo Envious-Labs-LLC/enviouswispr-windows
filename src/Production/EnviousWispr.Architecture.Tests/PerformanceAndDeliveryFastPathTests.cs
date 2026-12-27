@@ -1232,7 +1232,7 @@ public sealed class PerformanceAndDeliveryFastPathTests
         public void RecordTranscriptionFinished(Transcript transcript, long elapsedMilliseconds) { }
         public void RecordTranscriptionFailed(AppError? failure, long elapsedMilliseconds) { }
         public void ShowTranscriptionFailed(bool recordingKept) { }
-        public void ShowDelivering() { }
+        public void ShowDelivering(TextDeliveryOptions options) { }
         public void RecordDeliveryStarted() { }
         public void RecordDelivery(DeliveryResult delivery, long elapsedMilliseconds) { }
         public void ReportDelivery(DeliveryResult delivery, string? language) { }

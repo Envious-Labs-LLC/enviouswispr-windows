@@ -239,6 +239,13 @@ public sealed partial class MainWindow
             _latestEngineReadinessEngine = knownEngine;
         }
 
+        // A reload keeps the last answer, so Live Preview does not ask for a model while one is loading.
+        if (readiness != SpeechEngineReadiness.Preparing)
+        {
+            _livePreviewNoSpeechModel = readiness != SpeechEngineReadiness.Ready;
+            RefreshLivePreviewSectionPresentation();
+        }
+
         RefreshLanguageControls();
         UpdateTranscribeFileModelCard();
         SyncLiveInventoryToOnboarding();
