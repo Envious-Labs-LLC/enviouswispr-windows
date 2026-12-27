@@ -459,10 +459,11 @@ public sealed class EgOnePolishProviderTests
     }
 
     [Theory]
-    [InlineData("de", "I would like to set up a joint account with my partner. How do I do that?", null)]
-    [InlineData("de", "Ich möchte gern ein gemeinsames Konto mit meinem Partner eröffnen. Wie mache ich das?", "de")]
-    [InlineData("en", "Ich möchte gern ein gemeinsames Konto mit meinem Partner eröffnen. Wie mache ich das?", null)]
-    public async Task ALockedLanguageIsNamedOnlyWhenTheWordsAreInIt(string locked, string words, string? named)
+    [InlineData("de", "de", "I would like to set up a joint account with my partner. How do I do that?", null)]
+    [InlineData("de", "de", "Ich möchte gern ein gemeinsames Konto mit meinem Partner eröffnen. Wie mache ich das?", "de")]
+    [InlineData("en", "en", "Ich möchte gern ein gemeinsames Konto mit meinem Partner eröffnen. Wie mache ich das?", null)]
+    [InlineData("de", "en", "I would like to set up a joint account with my partner. How do I do that?", null)]
+    public async Task ALockedLanguageIsNamedOnlyWhenTheWordsAreInIt(string locked, string heard, string words, string? named)
     {
         string? prompt = null;
         var handler = new StubHandler(async (request, cancellationToken) =>
@@ -477,7 +478,7 @@ public sealed class EgOnePolishProviderTests
 
         await executor.TryPolishAsync(
             new PolishSetup(provider, UsesLocalRuntime: true, RuntimeResourceKind.Accelerator),
-            Input(words), locked, targetAppName: null, recognitionLanguage: locked, CancellationToken.None);
+            Input(words), heard, targetAppName: null, recognitionLanguage: locked, CancellationToken.None);
 
         Assert.Equal(EgOnePrompt.BuildSystemPrompt(named), prompt);
     }
@@ -543,6 +544,15 @@ public sealed class EgOnePolishProviderTests
 
         Assert.Null(await take.WaitAsync(Deadline)); // deadline-fallback: fail, never hang
         Assert.Equal(EgOneStartFailure.None, manager.LastStartFailure);
+
+        // Disposed before the loading has even begun: it ends without an endpoint, not with an error.
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            var closing = new EgOneServerManager(files.Options());
+            var loading = closing.EnsureReadyAsync(CancellationToken.None);
+            await closing.DisposeAsync().AsTask().WaitAsync(Deadline); // deadline-fallback: fail, never hang
+            Assert.Null(await loading.WaitAsync(Deadline)); // deadline-fallback: fail, never hang
+        }
     }
 
     [Fact]

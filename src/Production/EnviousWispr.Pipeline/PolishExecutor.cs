@@ -407,10 +407,17 @@ public sealed class PolishExecutor
         recognitionLanguage,
         allowFastPolish,
         translationTarget,
-        NameLanguage: WordsAreIn(input.Text, detectedLanguage ?? recognitionLanguage));
+        NameLanguage: WordsAreIn(input.Text, detectedLanguage, recognitionLanguage));
 
     // UNSURE IS NOT YES. A short line can lose its name; the model keeps such a line's language without it.
-    private static bool WordsAreIn(string words, string? language) =>
-        LanguageIdentifier.Shared?.IdentifyHybrid(words).AcceptedLanguage is { } found &&
-        SeamCasingPolicies.NormalizeBaseCode(found) == SeamCasingPolicies.NormalizeBaseCode(language);
+    // EG-1 names the detected language and Ollama the locked one, so the words have to be in both.
+    private static bool WordsAreIn(string words, string? detected, string? locked)
+    {
+        var found = SeamCasingPolicies.NormalizeBaseCode(
+            LanguageIdentifier.Shared?.IdentifyHybrid(words).AcceptedLanguage);
+        return found is not null &&
+            found == SeamCasingPolicies.NormalizeBaseCode(detected ?? locked) &&
+            (locked is null || locked == LanguageCatalog.AutomaticCode ||
+                found == SeamCasingPolicies.NormalizeBaseCode(locked));
+    }
 }

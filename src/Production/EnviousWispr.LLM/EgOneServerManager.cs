@@ -193,10 +193,10 @@ public sealed class EgOneServerManager : IEgOneRuntime
     /// </remarks>
     public Task<EgOneEndpoint?> EnsureReadyAsync(CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
         lock (_loadLock)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_load is null || _load.IsCompleted)
             {
                 // Never disposed: it has no timer and no linked token, and a late Terminate may still cancel it.
@@ -220,16 +220,19 @@ public sealed class EgOneServerManager : IEgOneRuntime
 
             return endpoint;
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        // A stopped loading that had not reached the gate yet can find it already disposed.
+        catch (Exception exception) when (
+            stop.IsCancellationRequested && exception is OperationCanceledException or ObjectDisposedException)
         {
             return null;
         }
     }
 
-    private void StopLoad()
+    private void StopLoad(bool forGood = false)
     {
         lock (_loadLock)
         {
+            _disposed |= forGood;
             // CancelAsync: what the loading does on its way out must not run on the thread that is leaving.
             _ = _loadStop?.CancelAsync();
             _load = null;
@@ -791,16 +794,10 @@ public sealed class EgOneServerManager : IEgOneRuntime
             return;
         }
 
-        StopLoad();
+        StopLoad(forGood: true);
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
             _isStarting = false;
             _assumeProcessAliveForTesting = false;
             DisposeSleepIdleTimer();
