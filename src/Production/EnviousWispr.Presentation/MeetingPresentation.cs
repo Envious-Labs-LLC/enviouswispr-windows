@@ -2,6 +2,7 @@ using System.Globalization;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -32,7 +33,7 @@ public static class MeetingFormatters
             ? $"Stop meeting ({FormatElapsed(elapsed)})"
             : "Record a meeting";
 
-    public static string FormatStatusLabel(MeetingRecord record)
+    public static string FormatStatusLabel(MeetingRecord record, string? count = null)
     {
         ArgumentNullException.ThrowIfNull(record);
         return record.State switch
@@ -41,7 +42,7 @@ public static class MeetingFormatters
             MeetingLifecycleState.Stopping => "Stopping...",
             MeetingLifecycleState.Interrupted => "Interrupted (recovering)",
             MeetingLifecycleState.Queued => "Queued for transcription",
-            MeetingLifecycleState.Processing => "Transcribing...",
+            MeetingLifecycleState.Processing => count is null ? "Transcribing..." : $"Transcribing {count}",
             MeetingLifecycleState.Ready => MeetingMissingParts.Lines(record).Count > 0
                 ? "Ready, part missing"
                 : "Ready",
@@ -165,7 +166,7 @@ public static class MeetingMissingParts
 }
 
 /// <summary>One thing to say about a meeting being recorded: in the pill, and for bad news as a Windows notice.</summary>
-public sealed record MeetingCaptureNotice(string Pill, string? Title = null, string? Body = null);
+public sealed record MeetingCaptureNotice(string Pill, string? Title = null, string? Body = null, PillAction? Action = null);
 
 /// <summary>The words for a meeting that is not recording everything it should.</summary>
 public static class MeetingCaptureCopy
@@ -183,7 +184,8 @@ public static class MeetingCaptureCopy
     public static readonly MeetingCaptureNotice NoSpeechEngine = new(
         "No speech engine downloaded. The meeting is being recorded.",
         "No speech engine downloaded",
-        "The meeting is being recorded. Download one in Settings, then use Transcribe again.");
+        "The meeting is being recorded. Download one in Settings, then use Transcribe again.",
+        new("Open settings", PillActionKind.OpenTranscriptionSettings, "Open speech engine settings"));
 
     private const string Lost = "Microphone disconnected.";
     private const string CallLost = "Call sound stopped recording.";

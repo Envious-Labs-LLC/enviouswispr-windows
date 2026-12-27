@@ -39,9 +39,12 @@ public sealed class MeetingExportService
             return new MeetingExportResult(false, ErrorMessage: "This meeting could not be found.");
         }
 
+        // The save window made this empty file; a failed export takes it away again, as History's does.
+        var emptyBefore = IsEmptyFile(destinationPath);
+        var exported = false;
         try
         {
-            return format switch
+            var result = format switch
             {
                 MeetingExportFormat.MixedWav => await ExportMixedWavAsync(record, destinationPath, cancellationToken).ConfigureAwait(false),
                 MeetingExportFormat.Srt => ExportSubtitles(record, SubtitleFormat.Srt, destinationPath),
@@ -49,10 +52,33 @@ public sealed class MeetingExportService
                 MeetingExportFormat.Markdown => await ExportMarkdownAsync(record, destinationPath, cancellationToken).ConfigureAwait(false),
                 _ => new MeetingExportResult(false, ErrorMessage: "Unsupported export format."),
             };
+            exported = result.Succeeded;
+            return result;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
         {
             return new MeetingExportResult(false, ErrorMessage: "Could not write the exported file to that location.");
+        }
+        finally
+        {
+            if (!exported && emptyBefore && IsEmptyFile(destinationPath))
+            {
+                TryDelete(destinationPath);
+            }
+        }
+    }
+
+    private static bool IsEmptyFile(string path) => new FileInfo(path) is { Exists: true, Length: 0 };
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The export already says it failed.
         }
     }
 

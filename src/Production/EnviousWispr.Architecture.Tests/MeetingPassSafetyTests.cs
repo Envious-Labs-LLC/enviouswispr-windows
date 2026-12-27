@@ -193,6 +193,25 @@ public sealed class MeetingPassSafetyTests : IDisposable
     }
 
     [Fact]
+    public async Task ThePagesCountMovesThroughTheMeetingsMinutesAndGoesAwayAfterwards()
+    {
+        MeetingCoordinator? coordinator = null;
+        var seen = new List<string?>();
+        var engine = new Engine(Parakeet, (_, _) =>
+        {
+            seen.Add(coordinator!.TranscriptionCount);
+            return Task.CompletedTask;
+        });
+        var meeting = await SeedAsync(3);
+        await using var running = coordinator = Coordinator(() => engine);
+        await running.TranscribeAgainAsync(meeting.Id);
+        await running.WaitForIdleAsync();
+
+        Assert.Equal([null, "1 of 3 minutes", "2 of 3 minutes"], seen);
+        Assert.Null(running.TranscriptionCount);
+    }
+
+    [Fact]
     public async Task AskingAgainForAFinishedMeetingHearsEveryPieceAgain()
     {
         var engine = new Engine(Parakeet);

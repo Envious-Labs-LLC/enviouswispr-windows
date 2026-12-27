@@ -72,6 +72,11 @@ public sealed partial class MainWindow
 
             UpdateHistoryMeetingToolbarState();
             RefreshMeetingsPage();
+            // The open page's count moves here, unspoken; a new state is drawn and said by the page's reload.
+            if (_activeDetailSnapshot?.Record is { } shown && _meetingDetailView is { } view)
+            {
+                view.MeetingDetailStatusText.Text = MeetingFormatters.FormatStatusLabel(shown, _meetingHost?.TranscriptionCount);
+            }
         });
 
     private void OnMeetingHostItemUpdated(Guid meetingId) =>
@@ -518,7 +523,7 @@ public sealed partial class MainWindow
         try
         {
             DrawMeetingBoxes(view, detail);
-            var status = MeetingFormatters.FormatStatusLabel(record);
+            var status = MeetingFormatters.FormatStatusLabel(record, _meetingHost?.TranscriptionCount);
             if (view.MeetingDetailStatusText.Text != status)
             {
                 view.MeetingDetailStatusText.Text = status;

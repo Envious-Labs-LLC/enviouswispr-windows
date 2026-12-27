@@ -92,6 +92,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     public event Action? StateChanged;
 
+    /// <summary>"12 of 60 minutes" of the meeting being written out; its page reads it on a state change.</summary>
+    public string? TranscriptionCount { get; private set; }
+
     public event Action<Guid>? MeetingUpdated;
 
     /// <summary>History would not take a meeting's row; true when it still lists the meeting.</summary>
@@ -1000,6 +1003,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 {
                     _activeFinalPassId = null;
                     _activeFinalPassCts = null;
+                    TranscriptionCount = null;
                 }
             }
         }
@@ -1032,7 +1036,23 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
         public bool ReadAudio { get; set; }
 
+        public long HeardSamples { get; set; }
+
         public AppErrorCode Failure { get; set; } = AppErrorCode.TranscriptionFailed;
+    }
+
+    /// <summary>The two sides are heard one after the other, so they share the meeting's minutes.</summary>
+    private void CountHeard(MeetingPass pass, int samples)
+    {
+        pass.HeardSamples += samples;
+        var total = pass.Record.EffectiveDurationMs / 60_000;
+        var all = Math.Max(1, pass.Record.MicSegments.Concat(pass.Record.SystemSegments).Sum(segment => segment.FrameCount));
+        var count = total > 0 ? $"{Math.Min(total, total * pass.HeardSamples / all)} of {total} minutes" : null;
+        if (count != TranscriptionCount)
+        {
+            TranscriptionCount = count;
+            NotifyStateChanged();
+        }
     }
 
     /// <summary>A pass cut short by a close goes on from its finished pieces, with the same engine and language.</summary>
@@ -1257,6 +1277,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 }
 
                 offsetSamples += pieceLen;
+                CountHeard(pass, pieceLen);
             }
         }
     }

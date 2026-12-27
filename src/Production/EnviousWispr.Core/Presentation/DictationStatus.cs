@@ -287,8 +287,8 @@ public readonly record struct DictationStatus(
     /// The amber sign, so it cannot pass for good news, and as long on screen as an advisory: these
     /// sentences are too long to read in a warning's own time.
     /// </remarks>
-    public static DictationStatus LastingWarning(string text) =>
-        Warning(text) with { DwellSeconds = Advisory(text).DwellSeconds };
+    public static DictationStatus LastingWarning(string text, PillAction? action = null) =>
+        Warning(text) with { DwellSeconds = Advisory(text).DwellSeconds, Action = action };
 
     /// <summary>The button that goes to the AI polish page.</summary>
     public static readonly PillAction OpenPolishAction =

@@ -322,7 +322,7 @@ public sealed partial class MainWindow
 
     /// <summary>Says something about the recording in the pill, unless a dictation or a preview has it.</summary>
     /// <param name="warning">Something stopped being recorded or saved: the amber sign.</param>
-    public bool TryShowMeetingNotice(string text, bool warning)
+    public bool TryShowMeetingNotice(string text, bool warning, PillAction? action = null)
     {
         if (_overlayWindow.IsPreviewVisible ||
             (_overlayWindow.IsActiveNonPreview &&
@@ -333,7 +333,7 @@ public sealed partial class MainWindow
             return false;
         }
 
-        var notice = warning ? DictationStatus.LastingWarning(text) : DictationStatus.Advisory(text);
+        var notice = warning ? DictationStatus.LastingWarning(text, action) : DictationStatus.Advisory(text, action);
         _meetingWarning = warning ? notice : null;
         _overlayWindow.ShowState(notice);
         return true;

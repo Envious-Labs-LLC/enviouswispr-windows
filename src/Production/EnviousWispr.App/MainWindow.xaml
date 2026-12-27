@@ -84,7 +84,7 @@
             <Grid x:Name="TwoCardShellGrid" Margin="{StaticResource BrandWindowFrameInset}">
             <Border x:Name="SidebarFloatingCard" Style="{StaticResource BrandWindowCardStyle}" Background="{ThemeResource BrandSidebarBgBrush}" HorizontalAlignment="Left" Width="{Binding OpenPaneLength, ElementName=ProductNavigation}" Visibility="{x:Bind ProductNavigation.Visibility, Mode=OneWay}" IsHitTestVisible="False" />
 
-            <NavigationView x:Name="ProductNavigation" KeyboardAcceleratorPlacementMode="Hidden" AutomationProperties.Name="EnviousWispr navigation" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsSettingsVisible="False" IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="220" PaneDisplayMode="Left" SelectionChanged="ProductNavigation_SelectionChanged">
+            <NavigationView x:Name="ProductNavigation" KeyboardAcceleratorPlacementMode="Hidden" AutomationProperties.Name="EnviousWispr navigation" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsSettingsVisible="False" IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="220" PaneDisplayMode="Left" SelectionChanged="ProductNavigation_SelectionChanged" ItemInvoked="ProductNavigation_ItemInvoked">
                 <NavigationView.KeyboardAccelerators>
                     <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SettingsSearchAccelerator_Invoked" />
                 </NavigationView.KeyboardAccelerators>
