@@ -99,10 +99,8 @@ public static class LearnedWordCandidates
             return false;
         }
 
-        return Search(
-            cleanSpelling,
-            [new LearnedWord(cleanCanonical, [cleanSpelling])],
-            maxSpots: 1).Count > 0;
+        return SavedEmailAddresses.IsReadByAddressPass(cleanSpelling, cleanCanonical) ||
+            Search(cleanSpelling, [new LearnedWord(cleanCanonical, [cleanSpelling])], maxSpots: 1).Count > 0;
     }
 
     public static IReadOnlyList<LearnedWordCheckQuestion> Search(
@@ -156,7 +154,9 @@ public static class LearnedWordCandidates
                 }
 
                 var surface = CustomWordCorrector.CollapseSpaces(misspelling);
-                if (string.IsNullOrEmpty(surface) || !ContainsAllSurfaceTokens(text, surface))
+                // An address with its sign lost is the address pass's to read: it can tell a website apart. Ref: #748.
+                if (string.IsNullOrEmpty(surface) || SavedEmailAddresses.IsReadByAddressPass(surface, word.Canonical) ||
+                    !ContainsAllSurfaceTokens(text, surface))
                 {
                     continue;
                 }

@@ -433,7 +433,7 @@ public sealed class ObservedCorrectionWatcher
         var filtered = CorrectionCandidateFilter.Filter(alignment.Runs, inputs);
 
         var judgedPool = new List<CorrectionCandidateFilter.Filtered>();
-        var immediateRepeats = new List<(CorrectionCandidateFilter.Filtered Filter, LearnTargetState Target, LearnVia Via, LookAlikeEvidence? LookAlike)>();
+        var immediateSaves = new List<(CorrectionCandidateFilter.Filtered Filter, LearnTargetState Target, LearnVia Via, LookAlikeEvidence? LookAlike)>();
         var lookAlikeCache = new Dictionary<string, LookAlikeEvidence?>(StringComparer.Ordinal);
 
         lock (_sync)
@@ -467,6 +467,26 @@ public sealed class ObservedCorrectionWatcher
 
                 if (item.Disposition is CorrectionCandidateFilter.Disposition.Candidate(var target))
                 {
+                    // Which marks an address has is not a matter of opinion, so no judge is asked. Ref: #748.
+                    if (SavedEmailAddresses.IsMarkRepair(item.Run.CoreOriginal, item.Run.CoreReplacement))
+                    {
+                        _watch.SentPairKeys.Add(item.PairKey);
+                        if (target is LearnTargetState.ExistingWord)
+                        {
+                            // The address is in the Dictionary already, and the address pass reads it from there.
+                        }
+                        else if (evidence == SettleEvidence.Strong)
+                        {
+                            immediateSaves.Add((item, target, LearnVia.Judge, null));
+                        }
+                        else
+                        {
+                            _watch.WeakHeld.Add(new HeldCorrection(item.PairKey, target, LearnVia.Judge));
+                        }
+
+                        continue;
+                    }
+
                     var isExactRepeat = _memory.IsRepeat(item.PairKey);
                     var canCheckLookAlike = !isExactRepeat &&
                         baseline.HasValue &&
@@ -480,7 +500,7 @@ public sealed class ObservedCorrectionWatcher
                             _watch.SentPairKeys.Add(item.PairKey);
                             if (evidence == SettleEvidence.Strong)
                             {
-                                immediateRepeats.Add((item, target, LearnVia.Repeat, null));
+                                immediateSaves.Add((item, target, LearnVia.Repeat, null));
                             }
                             else
                             {
@@ -508,7 +528,7 @@ public sealed class ObservedCorrectionWatcher
                             _watch.SentPairKeys.Add(item.PairKey);
                             if (evidence == SettleEvidence.Strong)
                             {
-                                immediateRepeats.Add((item, target, LearnVia.RepeatLookAlike, cachedEvidence));
+                                immediateSaves.Add((item, target, LearnVia.RepeatLookAlike, cachedEvidence));
                             }
                             else
                             {
@@ -528,7 +548,7 @@ public sealed class ObservedCorrectionWatcher
             }
         }
 
-        foreach (var (item, target, via, lookAlike) in immediateRepeats)
+        foreach (var (item, target, via, lookAlike) in immediateSaves)
         {
             TriggerSave(item.Run.CoreOriginal, item.Run.CoreReplacement, target, via, gen, revision, lookAlike);
         }

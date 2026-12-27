@@ -13,7 +13,7 @@ using StoreLearnMemory = EnviousWispr.Services.Learning.JsonLearnMemoryStore;
 
 namespace EnviousWispr.Architecture.Tests;
 
-public sealed class SelfLearningDictionaryTests : IDisposable
+public sealed partial class SelfLearningDictionaryTests : IDisposable
 {
     private readonly List<string> _tempDirs = [];
 

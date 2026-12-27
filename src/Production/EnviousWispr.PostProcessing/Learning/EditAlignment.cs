@@ -339,6 +339,12 @@ public static class EditAlignment
             return false;
         }
 
+        // Marks that put an address right are a real correction. Ref: #748.
+        if (SavedEmailAddresses.IsMarkRepair(LexicalCore(original), LexicalCore(replacement)))
+        {
+            return false;
+        }
+
         var left = LettersAndDigitsFolded(original);
         var right = LettersAndDigitsFolded(replacement);
         return string.Equals(left, right, StringComparison.Ordinal);

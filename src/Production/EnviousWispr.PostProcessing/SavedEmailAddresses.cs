@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.PostProcessing.Learning;
 
 namespace EnviousWispr.PostProcessing;
 
@@ -51,6 +52,30 @@ public static class SavedEmailAddresses
             ? mailbox + "@" + host
             : null;
     }
+
+    /// <summary>
+    /// Whether a hand fix put one address right by its marks alone: <paramref name="replacement"/> is one address
+    /// written with "@", ending as a web address does ("logo@2x.png" is a file), with the letters and digits of
+    /// <paramref name="original"/> in the same order, and more than the capitals changed. A "@" that was already
+    /// there stays where it was: moved, it names somebody else. Ref: #748.
+    /// </summary>
+    internal static bool IsMarkRepair(string original, string replacement) =>
+        !replacement.Any(char.IsWhiteSpace) && replacement.Contains('@') && Parse(replacement) is { } address &&
+        InverseTextNormalizer.IsWebEnding(address[(address.LastIndexOf('.') + 1)..]) &&
+        !string.Equals(original, replacement, StringComparison.OrdinalIgnoreCase) &&
+        EditAlignment.LettersAndDigitsFolded(original) == EditAlignment.LettersAndDigitsFolded(replacement) &&
+        (!original.Contains('@') || EditAlignment.LettersAndDigitsFolded(original[..original.IndexOf('@')]) ==
+            EditAlignment.LettersAndDigitsFolded(replacement[..replacement.IndexOf('@')]));
+
+    /// <summary>
+    /// Whether <paramref name="spelling"/> is the address <paramref name="canonical"/> with its sign lost, in a form
+    /// the address pass reads. That pass owns such a form, because it can tell a website from an address; the
+    /// learned-word check must not swap it. Ref: #748.
+    /// </summary>
+    internal static bool IsReadByAddressPass(string spelling, string canonical) =>
+        !spelling.Contains('@') && canonical.Contains('@') && Parse(canonical) is { } address &&
+        EditAlignment.LettersAndDigitsFolded(spelling) == EditAlignment.LettersAndDigitsFolded(address) &&
+        InverseTextNormalizer.CanReadLostSign(spelling, address);
 
     /// <summary>
     /// The one saved address at <paramref name="host"/> with the same letters as <paramref name="mailbox"/> in the

@@ -101,6 +101,8 @@ public static partial class InverseTextNormalizer
     internal static string LostAtSignAddresses(
         string input, bool english, bool german, Lazy<HashSet<string>?> words, IReadOnlySet<string> saved)
     {
+        input = WriteSignGoneAddresses(input, english, saved);
+
         // A lost sign needs a website of at least two parts after it: most dictations have none.
         if (!Compiled(@"[\p{L}\p{M}\p{N}_][.-][\p{L}\p{M}\p{N}_-]*\.\p{L}", ignoreCase: false).IsMatch(input))
         {
@@ -109,6 +111,53 @@ public static partial class InverseTextNormalizer
 
         return Compiled(LostAtPattern, ignoreCase: true).Replace(
             input, match => ReadLostSign(input, match, english, german, words, saved) ?? match.Value);
+    }
+
+    internal static bool IsWebEnding(string label) => JoinedAddressEndings.Contains(label);
+
+    /// <summary>Whether <paramref name="spelling"/>, whole, is <paramref name="address"/> in a form this file reads.</summary>
+    internal static bool CanReadLostSign(string spelling, string address) =>
+        IsWhole(spelling, SignGonePattern(address)) ||
+        (IsWhole(spelling, LostAtPattern) &&
+         !LongAtWords.Any(word => spelling.Contains(word, StringComparison.OrdinalIgnoreCase)));
+
+    private static bool IsWhole(string spelling, string pattern) =>
+        Compiled(pattern, ignoreCase: true).Match(spelling) is { Success: true, Index: 0 } match &&
+        match.Length == spelling.Length;
+
+    // The sign gone altogether ("luciaexample.com", "lucia example.com", "john smith example.com"). That reads as a
+    // website or as plain words, so only a mail cue makes it the saved address. Ref: #748.
+    private static string SignGonePattern(string address)
+    {
+        var at = address.IndexOf('@');
+        var mailbox = string.Join("[ ._-]?", address[..at].Where(char.IsLetterOrDigit));
+        return $@"(?<![\p{{L}}\p{{M}}\p{{N}}_.@+/:'’\\=&?#%~-]){mailbox} ?{Regex.Escape(address[(at + 1)..])}" +
+            @"(?![\p{L}\p{M}\p{N}_@-]|\.[\p{L}\p{N}])";
+    }
+
+    private static string WriteSignGoneAddresses(string input, bool english, IReadOnlySet<string> saved)
+    {
+        foreach (var address in saved)
+        {
+            var text = input;
+            if (!text.Contains(address[(address.IndexOf('@') + 1)..], StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            input = Compiled(SignGonePattern(address), ignoreCase: true).Replace(text, match =>
+            {
+                var end = match.Index + match.Length;
+                var isCued = english ? AddressCueStands(text, match.Index) : EmailCueStands(text, match.Index, end);
+                // Two saved addresses that both fit say nothing about which was meant.
+                return isCued && !RefusesAroundHost(match.Value, text, end) &&
+                    saved.Count(other => IsWhole(match.Value, SignGonePattern(other))) == 1
+                        ? address
+                        : match.Value;
+            });
+        }
+
+        return input;
     }
 
     private static string? ReadLostSign(
