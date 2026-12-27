@@ -120,6 +120,47 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
         }
     }
 
+    [Theory]
+    // unsaved result, running, polishing, History on => what the question warns about
+    [InlineData(true, false, false, true, FileTranscriptionSaveGuard.TranscriptUnsavedWarning)]
+    [InlineData(false, true, false, true, QuitQuestion.StillRunningWarning)]
+    [InlineData(false, true, true, false, QuitQuestion.StillRunningWarning)]
+    [InlineData(false, true, true, true, null)]
+    [InlineData(false, false, false, false, null)]
+    public void QuittingWarnsOnlyWhenFileWordsWouldBeLost(bool unsaved, bool running, bool polishing, bool historyOn, string? warning)
+    {
+        var guard = new FileTranscriptionSaveGuard();
+        if (unsaved)
+        {
+            guard.RecordResult(isCompleted: true, isCancelled: false, displayedText: "words", savedHistoryEntryId: null);
+        }
+
+        Assert.Equal(warning, QuitQuestion.WouldLose(guard, running, polishing, historyOn));
+    }
+
+    [Fact]
+    public async Task TheQuitQuestionIsAnsweredByThePersonAndNeverHoldsTheApp()
+    {
+        var question = new QuitQuestion();
+        Task<bool> Quit(Func<string, Task<bool?>> ask, Task? history = null, string? warning = "warning") =>
+            question.MayQuitAsync(() => history ?? Task.CompletedTask, Task.CompletedTask, () => warning, ask);
+
+        Assert.True(await Quit(_ => throw new InvalidOperationException("asked"), warning: null));
+        Assert.False(await Quit(_ => Task.FromResult<bool?>(false)));
+        Assert.True(await Quit(_ => Task.FromResult<bool?>(true)));
+        // Another dialog is open; the window cannot be shown.
+        Assert.True(await Quit(_ => Task.FromResult<bool?>(null)));
+        Assert.True(await Quit(_ => throw new InvalidOperationException("no window")));
+        // History has not answered within the patience.
+        Assert.False(await Quit(_ => Task.FromResult<bool?>(false), history: new TaskCompletionSource().Task));
+        // A second Quit while the question stands.
+        var answer = new TaskCompletionSource<bool?>();
+        var first = Quit(_ => answer.Task);
+        Assert.True(await Quit(_ => throw new InvalidOperationException("asked twice")));
+        answer.SetResult(false);
+        Assert.False(await first);
+    }
+
     [Fact]
     public void FileTranscriptionSaveGuardTracksUnsavedFailedSaveDeletedRowAndCleanedStates()
     {

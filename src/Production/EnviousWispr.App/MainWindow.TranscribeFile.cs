@@ -24,6 +24,7 @@ namespace EnviousWispr.App;
 public sealed partial class MainWindow
 {
     private CancellationTokenSource? _transcribeFileRun;
+    private bool _transcribeFilePolishing;
     private int _transcribeFileCopyVersion;
     private bool _transcribeFileDropZoneHovering;
     private bool _transcribeFileDropZoneDragActive;
@@ -335,6 +336,7 @@ public sealed partial class MainWindow
         finally
         {
             _transcribeFileRun = null;
+            _transcribeFilePolishing = false;
             if (result?.Outcome == FileTranscriptionOutcome.Refused && !string.IsNullOrWhiteSpace(restoreStagedOnRefusal))
             {
                 _stagedTranscribeFilePath = restoreStagedOnRefusal;
@@ -370,6 +372,7 @@ public sealed partial class MainWindow
         ApplyTranscribeFileSaveNoticeUi();
         TranscribeFileResultPanel.Visibility = Visibility.Collapsed;
         SetTranscribeFileStep(FileTranscriptionStepState.StepForProgress(progress));
+        _transcribeFilePolishing = progress.IsPolishing;
         if (progress.IsPolishing)
         {
             TranscribeFileProgress.IsIndeterminate = true;
@@ -416,7 +419,8 @@ public sealed partial class MainWindow
         {
             FileTranscriptionOutcome.Completed => ($"Done: {Minutes(result.AudioDone)} of audio.", true),
             FileTranscriptionOutcome.Empty => ("No speech was found in that file.", false),
-            FileTranscriptionOutcome.Cancelled => ("Stopped. The words so far are below.", !string.IsNullOrWhiteSpace(result.Text)),
+            FileTranscriptionOutcome.Cancelled when string.IsNullOrWhiteSpace(result.Text) => ("Stopped.", false),
+            FileTranscriptionOutcome.Cancelled => ("Stopped. The words so far are below.", true),
             FileTranscriptionOutcome.Failed when result.UnloadableModel is { } unloadable =>
                 (FileSpeechModelPresentation.CouldNotLoadText(unloadable), false),
             FileTranscriptionOutcome.Failed when string.IsNullOrWhiteSpace(result.Text) =>
