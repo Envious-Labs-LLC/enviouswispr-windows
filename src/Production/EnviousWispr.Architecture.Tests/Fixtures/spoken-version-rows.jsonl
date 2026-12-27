@@ -1,0 +1,30 @@
+{"route": "en", "said": "Version two point five point zero.", "written": "Version 2.5.0."}
+{"route": "en", "said": "One nine two dot one six eight dot one dot one.", "written": "192.168.1.1."}
+{"route": "en", "said": "I was on version 2.0 point zero and I was waiting", "written": "I was on version 2.0.0 and I was waiting"}
+{"route": "en", "said": "why these people on 2.3 point two and two point three point one are not", "written": "why these people on 2.3.2 and 2.3.1 are not"}
+{"route": "en", "said": "See section three point two point one.", "written": "See section 3.2.1."}
+{"route": "en", "said": "Use version one point two point three 64 bit", "written": "Use version 1.2.3 64 bit"}
+{"route": "en", "said": "at one point two point guards", "written": "at one point two point guards"}
+{"route": "en", "said": "The build is still at one point six oh.", "written": "The build is still at 1.60."}
+{"route": "en", "said": "At one point twelve people left.", "written": "At one point 12 people left."}
+{"route": "en", "said": "At one point two point three million people left", "written": "At one point 2.3 million people left"}
+{"route": "en", "said": "At one point 2 point three million people left", "written": "At one point 2.3 million people left"}
+{"route": "en", "said": "two two five dot double five dot o dot four o", "written": "two two five dot double five dot o dot four o"}
+{"route": "en", "said": "version one point two point three point x", "written": "version one point two point three point x"}
+{"route": "en", "said": "version one hundred and two dot three dot four", "written": "version 100 and two dot three dot four"}
+{"route": "en", "said": "version 2.5 point twenty point x", "written": "version 2.5 point twenty point x"}
+{"route": "en", "said": "Install Python three point twelve point x", "written": "Install Python three point 12 point x"}
+{"route": "en", "said": "Version twelve Punkt 5 Punkt 0", "written": "Version twelve Punkt 5 Punkt 0"}
+{"route": "neutral", "said": "Version 2 Punkt 5 Punkt 0.", "written": "Version 2.5.0."}
+{"route": "neutral", "said": "Schreib an max.mustermann at gmail punkt com", "written": "Schreib an max.mustermann@gmail.com"}
+{"route": "neutral", "said": "Escribe a juan.perez arroba gmail punto com", "written": "Escribe a juan.perez@gmail.com"}
+{"route": "neutral", "said": "Escribe a juan arroba gmail punto com", "written": "Escribe a juan@gmail.com"}
+{"route": "neutral", "said": "Version zwei Punkt fünf Punkt null.", "written": "Version zwei Punkt fünf Punkt null."}
+{"route": "neutral", "said": "version 1 2 Punkt 3 Punkt 4", "written": "version 1 2 Punkt 3 Punkt 4"}
+{"route": "en-punctuation", "said": "Hello there. new line World is big.", "written": "Hello there.\nWorld is big."}
+{"route": "en-punctuation", "said": "Hello there. new paragraph World is big.", "written": "Hello there.\n\nWorld is big."}
+{"route": "en-punctuation", "said": "Thanks for the update. New paragraph. The next step is review.", "written": "Thanks for the update.\n\nThe next step is review."}
+{"route": "en-punctuation", "said": "alpha new paragraph beta", "written": "alpha\n\nbeta"}
+{"route": "en-punctuation", "said": "alpha new line beta", "written": "alpha\nbeta"}
+{"route": "en-punctuation", "said": "Hello there. New line new paragraph World", "written": "Hello there.\n\n\nWorld"}
+{"route": "en-punctuation", "said": "Hello there.\tnew line\tWorld", "written": "Hello there.\nWorld"}

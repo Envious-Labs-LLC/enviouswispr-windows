@@ -487,7 +487,7 @@ public static partial class InverseTextNormalizer
         t = NeutralUrlPaths(t);
         t = NeutralWwwHosts(t);
         t = NeutralLocalhostPorts(t);
-        t = NeutralDottedNumberChains(t);
+        t = DottedNumberChains(t, englishWords: false);
         t = NeutralDashedCodes(t);
         return NeutralDashedDates(t);
     }
@@ -1330,35 +1330,94 @@ public static partial class InverseTextNormalizer
         });
     }
 
-    private static string NeutralDottedNumberChains(string t)
+    // `englishWords`: an English take, where a part may be number words ("two point five point zero").
+    // Other languages join digits only. Ref: macOS dottedNumberChains.
+    private static string DottedNumberChains(string t, bool englishWords)
     {
-        if (!ContainsAsciiDigit(t))
+        if (!englishWords && !ContainsAsciiDigit(t))
         {
             return t;
         }
 
         const string gap = @"[^\S\r\n]+";
         const string sep = $@"{gap}(?:{NeutralNumberDotWordAlt}){gap}";
-        const string pattern = $@"(?<![\w.])(?:\d+(?:\.\d+)+(?:{sep}\d+)+|\d+(?:{sep}\d+){{2,}})(?![\w]|\.\d)";
+        var pattern = englishWords
+            ? $@"(?<![\w.])(?:\d+(?:\.\d+)+(?:{DottedSeparator}{DottedPart})+|{DottedPart}(?:{DottedSeparator}{DottedPart}){{2,}})(?![\w]|\.\d)"
+            : $@"(?<![\w.])(?:\d+(?:\.\d+)+(?:{sep}\d+)+|\d+(?:{sep}\d+){{2,}})(?![\w]|\.\d)";
+
+        // The "point" of "exclamation point" is a mark, not a separator of the number after it. Same length,
+        // so a match keeps its place.
+        var marksHidden = englishWords
+            ? Replace(t, @"(?<=\bexclamation )point\b", static _ => "!!!!!")
+            : t;
 
         return Replace(t, pattern, match =>
         {
-            if (NeutralIdentifierContinues(t, match, NeutralNumberDotWordAlt + "|double|triple") ||
-                NeutralLinkStartsEarlier(t, match.Index) ||
-                NeutralLinkContinues(t[(match.Index + match.Length)..], includeDotAndColon: false))
+            // The chain must be the whole number: nothing before or after it may go on.
+            if (NeutralIdentifierContinues(marksHidden, match, NeutralNumberDotWordAlt + "|double|triple"))
+            {
+                return match.Value;
+            }
+
+            if (!englishWords &&
+                (NeutralLinkStartsEarlier(t, match.Index) ||
+                 NeutralLinkContinues(t[(match.Index + match.Length)..], includeDotAndColon: false)))
             {
                 return match.Value;
             }
 
             var before = t[Math.Max(0, match.Index - 24)..match.Index];
-            if (NeutralDottedBeforeDigitRegex.IsMatch(before))
+            if (englishWords
+                ? Compiled($@"(?:^|\s)(?:{DottedWord}|(?:hundred|thousand)\s+and|\d+)[^\S\r\n]+$", ignoreCase: true).IsMatch(before)
+                : NeutralDottedBeforeDigitRegex.IsMatch(before))
             {
                 return match.Value;
             }
 
-            var pieces = NeutralDottedSepRegex.Split(match.Value);
+            if (!englishWords)
+            {
+                return string.Join('.', NeutralDottedSepRegex.Split(match.Value));
+            }
+
+            // Number words are read beside "point" and "dot" only, never beside another language's word.
+            var allowWords = !Compiled(@"\b(?:punkt|punto|ponto)\b", ignoreCase: true).IsMatch(match.Value);
+            var pieces = Compiled(DottedSeparator, ignoreCase: true).Split(match.Value);
+            for (var index = 0; index < pieces.Length; index++)
+            {
+                if (index == 0 && pieces[index].Contains('.'))
+                {
+                    continue;
+                }
+
+                if (DottedPartDigits(pieces[index], allowWords) is not { } digits)
+                {
+                    return match.Value;
+                }
+
+                pieces[index] = digits;
+            }
+
             return string.Join('.', pieces);
         });
+    }
+
+    // "one nine two" is read digit by digit (192); anything else must be one number ("one hundred sixty eight").
+    private static string? DottedPartDigits(string part, bool allowWords)
+    {
+        if (part.All(char.IsAsciiDigit))
+        {
+            return part;
+        }
+
+        var words = SplitWords(part);
+        if (!allowWords || words.Count == 0)
+        {
+            return null;
+        }
+
+        return words.All(word => Units.TryGetValue(word, out var unit) && unit < 10)
+            ? string.Concat(words.Select(word => Units[word].ToString(CultureInfo.InvariantCulture)))
+            : WordsToInteger(words)?.ToString(CultureInfo.InvariantCulture);
     }
 
     private static string NeutralDashedCodes(string t)
