@@ -363,10 +363,17 @@ public sealed class Wave2AsrStreamingHardeningTests : IDisposable
         var stalling = wedged.StartAsync(TimeSpan.FromSeconds(10));
         await clock.WhenRegistered(registered + 1).WaitAsync(Patience);
         clock.Advance(TimeSpan.FromMilliseconds(800));
-        Assert.True(
-            await Task.WhenAny(stalling, Task.Delay(Patience)) == stalling,
-            "a silent start was not given up at the step limit: it is still being waited for.");
-        var failed = await stalling;
+        RuntimeWorkerResult failed;
+        try
+        {
+            failed = await stalling.WaitAsync(Patience);
+        }
+        catch (TimeoutException)
+        {
+            Assert.Fail("a silent start was not given up at the step limit: it is still being waited for.");
+            return;
+        }
+
         Assert.False(failed.Succeeded, $"a silent start was not given up at the step limit (state={failed.State}).");
     }
 
