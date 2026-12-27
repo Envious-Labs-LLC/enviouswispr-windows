@@ -180,3 +180,228 @@
 {"route": "en", "said": "my email is jane at example.com#/careers", "written": null}
 {"route": "en", "said": "my email is jane at example.com?%20x", "written": null}
 {"route": "en", "said": "my email is priya.sh at example.com", "written": "my email is priya.sh@example.com"}
+{"route": "neutral", "said": "ventas arroba example.com", "written": "ventas@example.com"}
+{"route": "neutral", "said": "Escribe arroba example.com", "written": null}
+{"route": "neutral", "said": "digite arroba example.com", "written": null}
+{"route": "neutral", "said": "claire arobase example.fr", "written": "claire@example.fr"}
+{"route": "neutral", "said": "Tape arobase example.fr", "written": null}
+{"route": "neutral", "said": "marco chiocciola example.it", "written": "marco@example.it"}
+{"route": "neutral", "said": "Digita chiocciola example.it", "written": null}
+{"route": "neutral", "said": "info chiocciolaexample.it", "written": "info@example.it"}
+{"route": "neutral", "said": "marcochiocciola example.it", "written": "marco@example.it"}
+{"route": "neutral", "said": "Digita chiocciolaexample.it", "written": null}
+{"route": "neutral", "said": "marcochiocciolaexample.it", "written": null}
+{"route": "neutral", "said": "envie ao arroba example.com", "written": null}
+{"route": "neutral", "said": "escreva para nós em arroba example.com", "written": null}
+{"route": "neutral", "said": "mande que arroba example.com", "written": null}
+{"route": "neutral", "said": "envie em arroba example.tech", "written": null}
+{"route": "neutral", "said": "info apenstaartje example.nl", "written": "info@example.nl"}
+{"route": "neutral", "said": "typ apestaartje example.nl", "written": null}
+{"route": "neutral", "said": "иван собака example.ru", "written": "иван@example.ru"}
+{"route": "neutral", "said": "напиши собака example.ru", "written": null}
+{"route": "neutral", "said": "иван собачка example.ru", "written": "иван@example.ru"}
+{"route": "neutral", "said": "info apestaartje example.nl", "written": "info@example.nl"}
+{"route": "neutral", "said": "typ apenstaartje example.nl", "written": null}
+{"route": "neutral", "said": "напиши собачка example.ru", "written": null}
+{"route": "neutral", "said": "напиши собачка example точка ru", "written": null}
+{"route": "neutral", "said": "Jan zavináč seznam.cz", "written": "Jan@seznam.cz"}
+{"route": "neutral", "said": "napiš zavináč seznam.cz", "written": null}
+{"route": "neutral", "said": "napiš zavináč seznam tečka cz", "written": null}
+{"route": "neutral", "said": "jan zavináč seznam tečka cz", "written": "jan@seznam.cz"}
+{"route": "neutral", "said": "janzavináčseznam.cz", "written": "jan@seznam.cz"}
+{"route": "neutral", "said": "Jan zavináčseznam.cz", "written": "Jan@seznam.cz"}
+{"route": "neutral", "said": "janzavináč seznam.cz", "written": "jan@seznam.cz"}
+{"route": "neutral", "said": "napiš zavináčseznam.cz", "written": null}
+{"route": "neutral", "said": "jzavináčseznam.cz", "written": null}
+{"route": "neutral", "said": "ventas arroba example.tech", "written": "ventas@example.tech"}
+{"route": "neutral", "said": "ventas arroba example punto tech", "written": null}
+{"route": "neutral", "said": "ventas arroba www.example.com", "written": null}
+{"route": "neutral", "said": "john punkt smith at example.com", "written": "john.smith@example.com"}
+{"route": "neutral", "said": "skriv til jan88 at example.dk", "written": "skriv til jan88@example.dk"}
+{"route": "neutral", "said": "Priya at example.com", "written": "priya@example.com"}
+{"route": "neutral", "said": "jeg tror at example.com er nede", "written": null}
+{"route": "neutral", "said": "b jan88 at example.com", "written": null}
+{"route": "neutral", "said": "j maria.lopez at example.com", "written": null}
+{"route": "neutral", "said": "J. maria.lopez at example.com", "written": null}
+{"route": "neutral", "said": "raport.pdf at example.com", "written": null}
+{"route": "neutral", "said": "jan88 at example.com/help", "written": null}
+{"route": "neutral", "said": "jan88 ät example.com", "written": null}
+{"route": "neutral", "said": "punkt jan88 at example.com", "written": null}
+{"route": "neutral", "said": "bindestrich jan88 at example.com", "written": null}
+{"route": "neutral", "said": "plus jan88 at example.com", "written": null}
+{"route": "neutral", "said": "42 jan88 at example.com", "written": null}
+{"route": "neutral", "said": "unterstrich jan88 at example.com", "written": null}
+{"route": "neutral", "said": "maria guion bajo lopez arroba example.com", "written": null}
+{"route": "neutral", "said": "marco trattino basso rossi chiocciola example.it", "written": null}
+{"route": "neutral", "said": "D'abord arobase example.fr", "written": null}
+{"route": "neutral", "said": "nella chiocciolaexample.it", "written": null}
+{"route": "neutral", "said": "juan 23 arroba example.com", "written": null}
+{"route": "neutral", "said": "la palabra arroba example.com", "written": null}
+{"route": "neutral", "said": "Scrivi a Mario Rossi chiocciola example.it", "written": "Scrivi a mariorossi@example.it"}
+{"route": "neutral", "said": "Mario di Rossi chiocciola example.it", "written": null}
+{"route": "neutral", "said": "Mario di Rossichiocciola example.it", "written": null}
+{"route": "neutral", "said": "Jan van der Berg apenstaartje example.nl", "written": null}
+{"route": "neutral", "said": "Escribe Juan arroba example.com", "written": "Escribe Juan@example.com"}
+{"route": "neutral", "said": "můj e-mail je zavináč seznam.cz", "written": null}
+{"route": "neutral", "said": "skriv til lapiz_azul at example.com", "written": "skriv til lapiz_azul@example.com"}
+{"route": "neutral", "said": "ao at example.com", "written": null}
+{"route": "neutral", "said": "email at example.com", "written": null}
+{"route": "neutral", "said": "Download at example.com", "written": null}
+{"route": "neutral-de", "said": "learn more at example.de", "written": null}
+{"route": "neutral-de", "said": "schick das an info at example.de", "written": "schick das an info@example.de"}
+{"route": "neutral-de", "said": "Schreib mir an lena.weber at example.de", "written": "Schreib mir an lena.weber@example.de"}
+{"route": "neutral-de", "said": "Lena at Gmail.com", "written": "lena@gmail.com"}
+{"route": "neutral-de", "said": "schick das an priya ät example.de", "written": "schick das an priya@example.de"}
+{"route": "neutral-de", "said": "E-Mail: rose at example.de", "written": "E-Mail: rose@example.de"}
+{"route": "neutral-de", "said": "E-Mail ist Lena Weber at example.de", "written": "E-Mail ist lenaweber@example.de"}
+{"route": "neutral-de", "said": "Frag Lena Weber at example.de", "written": null}
+{"route": "neutral-de", "said": "per E-Mail ( info at example.de", "written": "per E-Mail ( info@example.de"}
+{"route": "neutral-de", "said": "du erreichst mich unter rose at example.de", "written": "du erreichst mich unter rose@example.de"}
+{"route": "neutral-de", "said": "schick das an ihn at example.de", "written": null}
+{"route": "neutral-de", "said": "frag noch at example.de", "written": null}
+{"route": "neutral-de", "said": "schreib at example.de", "written": null}
+{"route": "neutral-de", "said": "alles steht at example.de", "written": null}
+{"route": "neutral-de", "said": "Ich arbeite at example.de", "written": null}
+{"route": "neutral-de", "said": "Das Team at example.de hilft dir", "written": null}
+{"route": "neutral-de", "said": "Ursula von Weber at example.de", "written": null}
+{"route": "neutral-de", "said": "rose at example.de", "written": "rose@example.de"}
+{"route": "neutral-de", "said": "Download at example.de", "written": null}
+{"route": "neutral-de", "said": "max unterstrich mustermann at example.de", "written": null}
+{"route": "neutral", "said": "Escribe a Juan Pérez arroba gmail.com", "written": "Escribe a juanperez@gmail.com"}
+{"route": "neutral", "said": "Escribe a Juan Perez arroba example punto com", "written": "Escribe a juanperez@example.com"}
+{"route": "neutral", "said": "Mon adresse est Claire Dubois arobase example.fr", "written": "Mon adresse est clairedubois@example.fr"}
+{"route": "neutral", "said": "Scrivi a Mario Rossi chiocciola gmail punto com", "written": "Scrivi a mariorossi@gmail.com"}
+{"route": "neutral", "said": "Escreva para João Silva arroba example.com", "written": "Escreva para joaosilva@example.com"}
+{"route": "neutral", "said": "Stuur het naar Daan Bakker apenstaartje example.nl", "written": "Stuur het naar daanbakker@example.nl"}
+{"route": "neutral", "said": "Напиши Иван Петров собака example.ru", "written": "Напиши иванпетров@example.ru"}
+{"route": "neutral", "said": "Piši Jan Novák zavináč seznam.cz", "written": "Piši jannovak@seznam.cz"}
+{"route": "neutral", "said": "Schreib mir an Lena Weber at example.de", "written": "Schreib mir an lenaweber@example.de"}
+{"route": "neutral", "said": "Lena Weber at example Punkt de", "written": "lenaweber@example.de"}
+{"route": "neutral", "said": "Skriv til Lars Jensen at gmail.com", "written": "Skriv til larsjensen@gmail.com"}
+{"route": "neutral", "said": "E-Mail: Zorvan Vostrik at example.de", "written": "E-Mail: zorvanvostrik@example.de"}
+{"route": "neutral", "said": "Email: Zorvan Vostrik chiocciola gmail.com", "written": "Email: zorvanvostrik@gmail.com"}
+{"route": "neutral", "said": "Escribe a Zorvan Vostrik arroba gmail.com", "written": "Escribe a zorvanvostrik@gmail.com"}
+{"route": "neutral", "said": "Escribe Juan arroba gmail.com", "written": "Escribe Juan@gmail.com"}
+{"route": "neutral", "said": "Das Team Berlin at example.de", "written": null}
+{"route": "neutral", "said": "Mon adresse est juliemartin.gmail.com.", "written": "Mon adresse est juliemartin@gmail.com."}
+{"route": "neutral", "said": "Escreve para pedro.costa.gmail.com, por favor.", "written": "Escreve para pedro.costa@gmail.com, por favor."}
+{"route": "neutral", "said": "Envoie la facture à camille-hotmail.com.", "written": "Envoie la facture à camille@hotmail.com."}
+{"route": "neutral", "said": "Schick das an sabine.gmx.de", "written": "Schick das an sabine@gmx.de"}
+{"route": "neutral", "said": "Tu peux écrire à claire.petit.orange.fr", "written": "Tu peux écrire à claire.petit@orange.fr"}
+{"route": "neutral", "said": "juanpérez.hotmail.es", "written": "juanperez@hotmail.es"}
+{"route": "neutral", "said": "Para reservar la sala, escribe a info.example.es.", "written": "Para reservar la sala, escribe a info@example.es."}
+{"route": "neutral", "said": "Schreib an info.example-bau.de", "written": "Schreib an info@example-bau.de"}
+{"route": "neutral", "said": "Du kannst an info.example.de schreiben", "written": "Du kannst an info@example.de schreiben"}
+{"route": "neutral", "said": "Om te reserveren mail je naar info-example.nl", "written": "Om te reserveren mail je naar info@example.nl"}
+{"route": "neutral", "said": "L'e-mail du bureau est sophie-example.com.", "written": "L'e-mail du bureau est sophie@example.com."}
+{"route": "neutral", "said": "El correo de Eva es eva.sol.example.com.mx", "written": "El correo de Eva es eva.sol@example.com.mx"}
+{"route": "neutral", "said": "Napisz na adres kontakt.example.pl", "written": "Napisz na adres kontakt@example.pl"}
+{"route": "neutral", "said": "Escribe a info-example-sol.es", "written": "Escribe a info@example-sol.es"}
+{"route": "neutral", "said": "Abre la página mail.google.com", "written": null}
+{"route": "neutral", "said": "Czytaj wiadomosci.wp.pl i sport.interia.pl", "written": null}
+{"route": "neutral", "said": "Mira info.example.es", "written": null}
+{"route": "neutral", "said": "La dirección es info.example.es", "written": null}
+{"route": "neutral", "said": "El correo dice que la web es info.example.es", "written": null}
+{"route": "neutral", "said": "Escribe a www.example.es", "written": null}
+{"route": "neutral", "said": "Écris à marie-claire.fr", "written": null}
+{"route": "neutral", "said": "Escribe a info.example.es/contacto", "written": null}
+{"route": "neutral", "said": "Escribe a Juan Pérez.gmail.com", "written": null}
+{"route": "neutral", "said": "Napisz do marekmałpa.gmail.com", "written": null}
+{"route": "neutral", "said": "Manda la fattura a paolo-chiocciolalibero.it", "written": null}
+{"route": "neutral", "said": "Escríbeme a maria.lopez.com", "written": null}
+{"route": "neutral", "said": "Envoie la facture à camille.mail.com", "written": null}
+{"route": "en", "said": "juliemartin.gmail.com", "written": "juliemartin@gmail.com"}
+{"route": "en", "said": "maria.lopez.gmail.com", "written": "maria.lopez@gmail.com"}
+{"route": "en", "said": "My email is coffee.gmail.com", "written": "My email is coffee@gmail.com"}
+{"route": "en", "said": "Open calendar.gmail.com", "written": null}
+{"route": "en", "said": "The server is smtp.gmail.com", "written": null}
+{"route": "en", "said": "Read finance.yahoo.com", "written": null}
+{"route": "en", "said": "Write to info.example.com", "written": null}
+{"route": "neutral", "said": "recepción arroba empresa.es", "written": "recepción@empresa.es"}
+{"route": "neutral", "said": "Schreib an max.mustermann at gmail.com", "written": "Schreib an max.mustermann@gmail.com"}
+{"route": "en", "said": "Email john at mail.example.com", "written": "Email john@mail.example.com"}
+{"route": "en", "said": "and my email is Sarah.chen at gmail.com.", "written": "and my email is sarah.chen@gmail.com."}
+{"route": "neutral-de", "said": "Ich habe die Schuhe at zalando.de bestellt.", "written": null}
+{"route": "neutral-de", "said": "Das Buch gibt es at amazon.de.", "written": null}
+{"route": "neutral-de", "said": "Schau mal at wikipedia.de nach.", "written": null}
+{"route": "neutral-de", "said": "Wir buchen das Hotel at booking.com.", "written": null}
+{"route": "neutral-de", "said": "Er verkauft sein Fahrrad at ebay.de.", "written": null}
+{"route": "neutral-de", "said": "Die Karten kaufst du at eventim.de.", "written": null}
+{"route": "neutral-de", "said": "Ich lese die Nachrichten at tagesschau.de.", "written": null}
+{"route": "neutral-de", "said": "Das Angebot at otto.de ist wirklich gut.", "written": null}
+{"route": "neutral-de", "said": "Mein Konto at paypal.com ist gesperrt.", "written": null}
+{"route": "neutral-de", "said": "Sie arbeitet seit Mai at siemens.com.", "written": null}
+{"route": "neutral-de", "said": "Die Wettervorhersage findest du at wetter.de.", "written": null}
+{"route": "neutral-de", "said": "Ich habe gestern at mediamarkt.de einen Fernseher gesehen.", "written": null}
+{"route": "neutral-de", "said": "Unsere Bilder liegen at dropbox.com.", "written": null}
+{"route": "neutral-de", "said": "Den Flug habe ich at lufthansa.com gebucht.", "written": null}
+{"route": "neutral-de", "said": "Bitte melde dich at web.de an.", "written": null}
+{"route": "neutral-de", "said": "Das Rezept steht at chefkoch.de.", "written": null}
+{"route": "neutral-de", "said": "Ich bin at spotify.com angemeldet.", "written": null}
+{"route": "neutral-de", "said": "Die Anleitung gibt es at github.com.", "written": null}
+{"route": "neutral-de", "said": "Kauf die Jordans lieber at nike.de.", "written": null}
+{"route": "neutral-de", "said": "Die Preise at idealo.de sind niedriger.", "written": null}
+{"route": "neutral-de", "said": "Wir haben die Möbel at ikea.com ausgesucht.", "written": null}
+{"route": "neutral-de", "said": "Das Video läuft at youtube.com.", "written": null}
+{"route": "neutral-de", "said": "Er hat ein Profil at linkedin.com.", "written": null}
+{"route": "neutral-de", "said": "Die Serie kommt nur at netflix.com.", "written": null}
+{"route": "neutral-de", "said": "Ich suche eine Wohnung at immowelt.de.", "written": null}
+{"route": "neutral-de", "said": "Die Rechnung liegt at telekom.de bereit.", "written": null}
+{"route": "neutral-de", "said": "Lad die App at apple.com herunter.", "written": null}
+{"route": "neutral-de", "said": "Der Kurs at udemy.com war teuer.", "written": null}
+{"route": "neutral-de", "said": "Gebrauchte Autos findet man at mobile.de.", "written": null}
+{"route": "neutral-de", "said": "Die Fahrkarte habe ich at bahn.de gekauft.", "written": null}
+{"route": "neutral-de", "said": "Ich habe die Schuhe bei zalando.de bestellt.", "written": null}
+{"route": "neutral-de", "said": "Das Buch gibt es bei amazon.de.", "written": null}
+{"route": "neutral-de", "said": "Der Artikel steht bei spiegel.de.", "written": null}
+{"route": "neutral-de", "said": "Wir haben bei check24.de verglichen.", "written": null}
+{"route": "neutral-de", "said": "Sie hat bei ebay.de ein Schnäppchen gemacht.", "written": null}
+{"route": "neutral-de", "said": "Die Karten gibt es bei ticketmaster.de.", "written": null}
+{"route": "neutral-de", "said": "Ich bin bei gmx.de angemeldet.", "written": null}
+{"route": "neutral-de", "said": "Er arbeitet bei sap.com.", "written": null}
+{"route": "neutral-de", "said": "Frag doch mal bei dhl.de nach.", "written": null}
+{"route": "neutral-de", "said": "Die Bestellung bei thomann.de ist angekommen.", "written": null}
+{"route": "neutral-de", "said": "Jonas hat es at amazon.de gekauft.", "written": null}
+{"route": "neutral-de", "said": "Anna bestellt immer at zalando.de.", "written": null}
+{"route": "neutral-de", "said": "Lukas schaut das at youtube.com.", "written": null}
+{"route": "neutral-de", "said": "Herr Müller hat at otto.de bestellt.", "written": null}
+{"route": "neutral-de", "said": "Frau Schneider findet alles at ikea.com.", "written": null}
+{"route": "neutral-de", "said": "Die Firma verkauft at amazon.de.", "written": null}
+{"route": "neutral-de", "said": "Unser Shop at etsy.com läuft gut.", "written": null}
+{"route": "neutral-de", "said": "Die Doku über Albert Vostrik at arte.tv ist gut.", "written": null}
+{"route": "neutral-de", "said": "Ich schaue Harry Potter at netflix.com.", "written": null}
+{"route": "neutral-de", "said": "Die Songs von Taylor Penwick at spotify.com sind neu.", "written": null}
+{"route": "neutral-de", "said": "Das Interview mit Angela Vostrik at zdf.de war lang.", "written": null}
+{"route": "neutral-de", "said": "Lies den Artikel über Thomas Penwick at wikipedia.de.", "written": null}
+{"route": "neutral-de", "said": "Die Trikots von Manuel Zorvan at adidas.de sind ausverkauft.", "written": null}
+{"route": "neutral-de", "said": "Kennst du die Seite Stiftung Warentest at test.de?", "written": null}
+{"route": "neutral-de", "said": "Alles Weitere at example.de.", "written": null}
+{"route": "neutral-de", "said": "Mehr Infos at bundestag.de.", "written": null}
+{"route": "neutral-de", "said": "Jetzt neu at lidl.de.", "written": null}
+{"route": "neutral-de", "said": "Tickets at eventim.de.", "written": null}
+{"route": "neutral-de", "said": "Gutscheine at rewe.de einlösen.", "written": null}
+{"route": "neutral-de", "said": "Die besten Angebote at saturn.de.", "written": null}
+{"route": "neutral-de", "said": "Mehr Info at bundestag.de.", "written": null}
+{"route": "neutral-de", "said": "Neue Jobs at siemens.com.", "written": null}
+{"route": "neutral-de", "said": "Unser neuer Service at telekom.de startet bald.", "written": null}
+{"route": "neutral-de", "said": "Guter Support at apple.com ist selten.", "written": null}
+{"route": "neutral-de", "said": "Das ganze Team at birkwald.de hilft.", "written": null}
+{"route": "neutral-de", "said": "Ruf den Support at dell.com an.", "written": null}
+{"route": "neutral-de", "said": "Aktuelle Press at bmw.com.", "written": null}
+{"route": "neutral-de", "said": "Wir haben Team at slack.com getestet.", "written": null}
+{"route": "neutral-de", "said": "Viel Feedback at github.com gesammelt.", "written": null}
+{"route": "neutral-de", "said": "Kostenlose Orders at amazon.de sind möglich.", "written": null}
+{"route": "en", "said": "Use https://example.org/?redirect=john.gmail.com", "written": null}
+{"route": "neutral", "said": "Escribe a info.example.com?next=john.gmail.com", "written": null}
+{"route": "neutral", "said": "Escribe a Ana García López arroba example.es", "written": null}
+{"route": "neutral", "said": "Escribe a info.servicio_web.es", "written": null}
+{"route": "neutral", "said": "ventas arroba mi_empresa.es", "written": null}
+{"route": "neutral-de", "said": "Mehr Infos findest du unter Kontakt at example.de.", "written": null}
+{"route": "neutral-de", "said": "Die Anleitung findest du unter Hilfe at example.de.", "written": null}
+{"route": "neutral-de", "said": "Ich denke an Urlaub at booking.com.", "written": null}
+{"route": "neutral-de", "said": "Klick an Angebote at example.de.", "written": null}
+{"route": "en", "said": "john_doe.gmail.com", "written": "john_doe@gmail.com"}
+{"route": "neutral", "said": "john_doe.gmail.com", "written": "john_doe@gmail.com"}
+{"route": "neutral-de", "said": "unter Anna Meier.Schmidt at gmail.com", "written": null}
+{"route": "neutral-de", "said": "Die Sendung findest du unter Hilfe at example.de.", "written": null}
+{"route": "neutral-de", "said": "Die Antwort findest du unter Kontakt at example.de.", "written": null}

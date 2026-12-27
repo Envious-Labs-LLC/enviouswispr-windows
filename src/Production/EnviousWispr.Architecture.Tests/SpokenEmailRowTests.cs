@@ -17,6 +17,11 @@ public sealed class SpokenEmailRowTests
     public void TheOtherLanguagesWriteAnAddressOnlyWhereOneWasSaid() =>
         AssertRows("neutral", InverseTextNormalizer.NormalizeLanguageNeutral);
 
+    // German names a website with "auf" or "unter", so there "at" says address.
+    [Fact]
+    public void GermanWritesAnAddressOnlyWhereOneWasSaid() =>
+        AssertRows("neutral-de", said => InverseTextNormalizer.Normalize(said, new LanguageRuleSet("de")));
+
     [Fact]
     public void EnglishWritesAFullNameAddressOnlyWhereOneWasSaid() =>
         AssertRows("en", said => InverseTextNormalizer.Normalize(said));

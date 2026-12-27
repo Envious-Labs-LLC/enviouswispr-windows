@@ -408,6 +408,7 @@ public static partial class InverseTextNormalizer
         working = NormalizeUrls(working);
         // Again: the link pass writes the dot of a host said as words.
         working = JoinedAddresses(working, OrdinaryEnglishWords.Shared);
+        working = LostAtSignAddresses(working, english: true, german: false, OrdinaryEnglishWords.Shared);
         var dotPart = $@"(?:{DigitWordAlternation}|\d[\d,]*)(?:\s+(?:{DigitWordAlternation}|\d[\d,]*))*";
         working = Protect(
             working,

@@ -84,11 +84,9 @@ public static partial class InverseTextNormalizer
 
     private static string BuildFullNamePattern()
     {
-        var endings = Alternation(NeutralBaseEmailTlds!.Concat(NeutralExtraTlds).Concat(SpokenTldWords.Keys).Concat(JoinedAddressEndings)
-            .OrderByDescending(static ending => ending.Length));
         return $@"(?<![\p{{L}}\p{{M}}\p{{N}}_.@+'’/-])(?<first>{FullNameWord})(?:(?<=[^\p{{L}}\p{{M}}]\p{{L}})\.)?" +
             $@"\s+(?<last>{FullNameWord})\s+(?<atw>at(?:\s+the\s+rate(?:\s+of)?)?|{NeutralAddressAtAlt})" +
-            $@"\s+(?<host>(?:{ULabel}(?:\.|\s+(?:{NeutralAddressDotAlt})\s+)){{1,6}}(?<tld>{endings}))" +
+            $@"\s+(?<host>(?:{ULabel}(?:\.|\s+(?:{NeutralAddressDotAlt})\s+)){{1,6}}(?<tld>{NeutralDottedTldAlt}))" +
             @"(?![\p{L}\p{M}\p{N}_@-]|\.[\p{L}\p{N}])";
     }
 
@@ -122,13 +120,24 @@ public static partial class InverseTextNormalizer
         Address,
     }
 
-    private readonly record struct WordBefore(string Text, int Start, bool OpensSentence, bool IsAfterPunctuation);
+    private readonly record struct WordBefore(
+        string Text, int Start, bool OpensSentence, bool IsAfterPunctuation, bool EndsSentence);
 
-    /// <param name="input">The text, on the English route.</param>
-    /// <param name="protectedSpans">Where a refused surname is shielded until the last rule has run.</param>
+    /// <param name="input">The text.</param>
+    /// <param name="protectedSpans">Where a refused surname is shielded until the last address rule has run.</param>
     /// <param name="words">The ordinary-word list, read only when a full-name shape is found.</param>
-    internal static string FullNameAddresses(string input, List<string> protectedSpans, Lazy<HashSet<string>?> words)
+    /// <param name="english">The take is on the English route, where a word that is not ordinary English may be a name
+    /// too. On the others a name must be on the list, because German writes every noun with a capital.</param>
+    /// <param name="german">The take is on the German route, so "ü" in a mailbox is "ue".</param>
+    internal static string FullNameAddresses(
+        string input, List<string> protectedSpans, Lazy<HashSet<string>?> words, bool english = true, bool german = false)
     {
+        // Most dictations hold no at-word: a cheap search spares them the pattern below.
+        if (!Compiled($@"\s(?:at|{NeutralAddressAtAlt})\s", ignoreCase: true).IsMatch(input))
+        {
+            return input;
+        }
+
         var output = new StringBuilder();
         var copied = 0;
         foreach (Match match in Compiled(FullNamePattern, ignoreCase: true).Matches(input))
@@ -137,7 +146,7 @@ public static partial class InverseTextNormalizer
 
             // Without the list no answer is safe, so the words stay as said.
             var (reading, address, start) = words.Value is { } list
-                ? ReadFullName(input, match, list)
+                ? ReadFullName(input, match, list, english, german)
                 : (FullNameReading.Refused, string.Empty, match.Index);
             if (reading == FullNameReading.Refused)
             {
@@ -154,12 +163,14 @@ public static partial class InverseTextNormalizer
         return copied == 0 ? input : output.Append(input, copied, input.Length - copied).ToString();
     }
 
-    private static (FullNameReading, string Address, int Start) ReadFullName(string text, Match match, HashSet<string> words)
+    private static (FullNameReading, string Address, int Start) ReadFullName(
+        string text, Match match, HashSet<string> words, bool english, bool german)
     {
         var notAName = (FullNameReading.NotAName, string.Empty, match.Index);
         var refused = (FullNameReading.Refused, string.Empty, match.Index);
         var first = match.Groups["first"].Value;
         var last = match.Groups["last"].Value;
+        var atWord = match.Groups["atw"].Value.ToLowerInvariant();
         bool IsOrdinary(string word) => OrdinaryEnglishWords.Contains(words, word);
         static bool IsListed(string word) => FirstNames.Contains(word);
 
@@ -167,16 +178,16 @@ public static partial class InverseTextNormalizer
 
         // "John Q. Smith at", "Vincent van Gogh at": not read, and never the surname alone.
         if (IsInsideName(first) && char.IsUpper(last[0]) && GivenName(text, match.Index) is { } given &&
-            (IsListed(given) || !IsOrdinary(given)))
+            (IsListed(given) || (english && !IsOrdinary(given))))
         {
             return refused;
         }
 
         var start = match.Index;
-        var isCued = AddressCueStands(text, start);
+        var isCued = english && AddressCueStands(text, start);
 
         // "Cc Priya at": the first word is the end of the cue.
-        bool FirstEndsCue() => !IsListed(first) && AddressCueStands(text, match.Groups["last"].Index);
+        bool FirstEndsCue() => english && !IsListed(first) && AddressCueStands(text, match.Groups["last"].Index);
 
         // A name right after an address cue that this rule cannot read ("my email: al taylor at"). The other
         // rules would write only its surname.
@@ -195,8 +206,15 @@ public static partial class InverseTextNormalizer
         var previous = WordBeforeStart(text, start);
         if (isCapitalised)
         {
+            // Not on the list. These languages write no noun with a capital, so a capital inside the sentence is a
+            // name. German does, so there an address cue must stand before it.
+            var isNameByCapital = !english && !IsRefusedLanguageWord(atWord, first) && !IsAddressWord(first) &&
+                (AtWordsNeverNamingAWebsite.Contains(atWord)
+                    ? previous is { EndsSentence: false }
+                    : GermanCueStands(text, start));
+
             // After an address cue the two words are the mailbox, whatever they are ("email Customer Care at").
-            if (!(IsListed(first) || isCued || !IsOrdinary(first)) || FirstEndsCue())
+            if (!(IsListed(first) || isNameByCapital || (english && (isCued || !IsOrdinary(first)))) || FirstEndsCue())
             {
                 return notAName;
             }
@@ -204,13 +222,13 @@ public static partial class InverseTextNormalizer
             var opensAfterPunctuation = previous?.IsAfterPunctuation ?? true;
 
             // "Venmo Priya at gmail.com": the first word of the sentence is no name here.
-            if (!isCued && !IsListed(first) && IsListed(last) && opensAfterPunctuation)
+            if (english && !isCued && !IsListed(first) && IsListed(last) && opensAfterPunctuation)
             {
                 return refused;
             }
 
             // "Mark Priya at northwind.com as done": the first word is a verb here.
-            if (!isCued && opensAfterPunctuation && IsListed(last) &&
+            if (english && !isCued && opensAfterPunctuation && IsListed(last) &&
                 !last.Equals("smith", StringComparison.OrdinalIgnoreCase) && NameVerbs.Contains(first) &&
                 (previous is not null || !NothingFollows(text, match)))
             {
@@ -220,24 +238,26 @@ public static partial class InverseTextNormalizer
             // Whether the word before is more of the name. "the CEO John Smith" and "Will John Smith" are not.
             bool IsMoreOfTheName(WordBefore? before) =>
                 before is { IsAfterPunctuation: false } word && char.IsUpper(word.Text[0]) && !IsAllCapitals(word.Text) &&
-                (IsListed(word.Text) || !IsOrdinary(word.Text)) &&
+                (IsListed(word.Text) || (english && !IsOrdinary(word.Text))) &&
                 !(word.OpensSentence && IsOrdinary(word.Text) && (!IsListed(word.Text) || NamesAfterCue.Contains(word.Text)));
 
             if (previous is { } middle && IsMoreOfTheName(previous))
             {
-                if (!(IsListed(middle.Text) && IsListed(first)))
+                if (IsListed(middle.Text) && IsListed(first))
+                {
+                    // A middle name ("Mary Jane Watson").
+                    start = middle.Start;
+                    names.Insert(0, middle.Text);
+                    previous = WordBeforeStart(text, start);
+                    isCued = english && AddressCueStands(text, start);
+                    if (IsMoreOfTheName(previous))
+                    {
+                        return refused;
+                    }
+                }
+                else
                 {
                     // A longer name than this rule reads ("John Dodd Smith").
-                    return refused;
-                }
-
-                // A middle name ("Mary Jane Watson").
-                start = middle.Start;
-                names.Insert(0, middle.Text);
-                previous = WordBeforeStart(text, start);
-                isCued = AddressCueStands(text, start);
-                if (IsMoreOfTheName(previous))
-                {
                     return refused;
                 }
             }
@@ -269,8 +289,8 @@ public static partial class InverseTextNormalizer
         }
 
         var mailbox = PlainLetters(string.Concat(names).ToLowerInvariant()
-            .Replace("'", string.Empty, StringComparison.Ordinal).Replace("’", string.Empty, StringComparison.Ordinal));
-        if (!isCued && !PersonalMailHosts.Contains(host))
+            .Replace("'", string.Empty, StringComparison.Ordinal).Replace("’", string.Empty, StringComparison.Ordinal), german);
+        if (english && !isCued && !PersonalMailHosts.Contains(host))
         {
             // A company host: not the person's own website, a work or a brand.
             var labels = host.Split('.');
@@ -282,6 +302,15 @@ public static partial class InverseTextNormalizer
             {
                 return refused;
             }
+        }
+
+        // A company website with its dot after "at" is often only named ("... Harry Potter at netflix.com"), so these
+        // routes want a cue before the name, or nothing but the address. The macOS rule joins it anywhere.
+        if (!english && atWord == "at" && !PersonalMailHosts.Contains(host) &&
+            !match.Groups["host"].Value.Any(char.IsWhiteSpace) && !GermanCueStands(text, start) &&
+            !(previous is null && NothingFollows(text, match)))
+        {
+            return refused;
         }
 
         return (FullNameReading.Address, mailbox + "@" + host, start);
@@ -303,10 +332,7 @@ public static partial class InverseTextNormalizer
         var host = Replace(spoken[..^tld.Length], $@"\s+(?:{NeutralAddressDotAlt})\s+", _ => ".").ToLowerInvariant() +
             WrittenTld(tld.ToLowerInvariant());
         var label = host[..host.IndexOf('.', StringComparison.Ordinal)];
-        var end = match.Index + match.Length;
-        var tail = text.Substring(end, Math.Min(30, text.Length - end));
-        return ProseHostWords.Contains(label) || host.Contains('_') || RefusesJoinedHost(host, tail) ||
-               NeutralEmailFollowedBySlash(text, end) || HasFurtherSpokenLabel(text, end)
+        return ProseHostWords.Contains(label) || host.Contains('_') || RefusesNeutralHost(host, text, match.Index + match.Length)
             ? null
             : host;
     }
@@ -359,7 +385,9 @@ public static partial class InverseTextNormalizer
 
         var opensSentence = WordEndingBefore(text, from) is not var (earlier, earlierLength) ||
             ".!?:".Contains(text[earlier + earlierLength - 1], StringComparison.Ordinal);
-        return new WordBefore(text.Substring(from, length), from, opensSentence, !char.IsLetter(text[from + length - 1]));
+        var final = text[from + length - 1];
+        return new WordBefore(
+            text.Substring(from, length), from, opensSentence, !char.IsLetter(final), ".!?".Contains(final, StringComparison.Ordinal));
     }
 
     // Whether a cue phrase, or "cc" opening a sentence, stands right before `end`. An address just joined
@@ -382,9 +410,16 @@ public static partial class InverseTextNormalizer
     }
 
     // Without accents: a mailbox almost never has one. Text that is not in Latin letters stays.
-    private static string PlainLetters(string mailbox)
+    private static string PlainLetters(string mailbox, bool german)
     {
-        var text = mailbox.Normalize(NormalizationForm.FormC)
+        var composed = mailbox.Normalize(NormalizationForm.FormC);
+        if (german)
+        {
+            composed = composed.Replace("ä", "ae", StringComparison.Ordinal).Replace("ö", "oe", StringComparison.Ordinal)
+                .Replace("ü", "ue", StringComparison.Ordinal);
+        }
+
+        var text = composed
             .Replace("ß", "ss", StringComparison.Ordinal).Replace("ø", "o", StringComparison.Ordinal)
             .Replace("æ", "ae", StringComparison.Ordinal).Replace("œ", "oe", StringComparison.Ordinal)
             .Replace("ł", "l", StringComparison.Ordinal);

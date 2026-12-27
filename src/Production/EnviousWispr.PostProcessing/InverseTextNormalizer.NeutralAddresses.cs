@@ -53,11 +53,12 @@ public static partial class InverseTextNormalizer
         ["собака"] = new(["точка"], StringComparer.OrdinalIgnoreCase),
         ["сабака"] = new(["кропка"], StringComparer.OrdinalIgnoreCase),
         ["малпа"] = new(["кропка"], StringComparer.OrdinalIgnoreCase),
-        ["собачка"] = new(["крапка"], StringComparer.OrdinalIgnoreCase),
+        ["собачка"] = new(["крапка", "точка"], StringComparer.OrdinalIgnoreCase),
         ["равлик"] = new(["крапка"], StringComparer.OrdinalIgnoreCase),
         ["snabel-a"] = new(["punkt", "punktum"], StringComparer.OrdinalIgnoreCase),
         ["snabela"] = new(["punkt", "punktum"], StringComparer.OrdinalIgnoreCase),
         ["krøllalfa"] = new(["punktum", "prikk"], StringComparer.OrdinalIgnoreCase),
+        ["zavináč"] = new(["tečka", "bodka"], StringComparer.OrdinalIgnoreCase),
         ["kukac"] = new(["pont"], StringComparer.OrdinalIgnoreCase),
         ["arobase"] = new(["point"], StringComparer.OrdinalIgnoreCase),
         ["ät"] = new(["piste"], StringComparer.OrdinalIgnoreCase),
@@ -102,6 +103,10 @@ public static partial class InverseTextNormalizer
         deze als uit over ook adres woord
         """);
     private static readonly HashSet<string> PolishTalkWords = WordSet("wpisz napisz dodaj najpierw potem znak symbol");
+    private static readonly HashSet<string> CzechTalkWords = WordSet("""
+        napiš napište zadej přidej chybí nejdřív pak symbol znak bez je v ve k ke pro s se přes můj
+        moje adresa slovo
+        """);
     private static readonly HashSet<string> RussianTalkWords = WordSet("""
         напиши введи поставь добавь забыл нет сначала потом символ знак значок без не моя твоя
         наша ваша эта та мой твой наш ваш у от с по как адрес почта почту слово
@@ -126,12 +131,62 @@ public static partial class InverseTextNormalizer
         ["собака"] = RussianTalkWords,
         ["собачка"] = RussianTalkWords,
         ["sobaka"] = RussianTalkWords,
+        ["zavináč"] = CzechTalkWords,
     };
 
     private static readonly HashSet<string> NameParticles = WordSet(
         "de di da del della dello dei degli du des do dos das van von zu der den dem la las los le el al bin ibn af av");
 
     private static readonly string[] AddressWordStems = ["mail", "adres", "indiriz", "corre", "conta", "konta", "почт", "пошт"];
+
+    // At-words that speakers do not use to name a website, so a capitalised name before one is a mailbox unless it is
+    // refused. The others still need an address word there.
+    private static readonly HashSet<string> AtWordsNeverNamingAWebsite = WordSet(
+        "arroba arobase chiocciola apenstaartje apestaartje собака собачка zavináč");
+
+    // Every ending read on a website part that already has its dot. Built on first use: it reads fields of other
+    // files.
+    private static string? neutralDottedTldAlt;
+
+    private static string NeutralDottedTldAlt => neutralDottedTldAlt ??= Alternation(
+        NeutralBaseEmailTlds!.Concat(NeutralExtraTlds).Concat(SpokenTldWords.Keys).Concat(JoinedAddressEndings));
+
+    private static bool IsEmailTld(string tld) =>
+        NeutralBaseEmailTlds!.Contains(tld, StringComparer.OrdinalIgnoreCase) ||
+        NeutralExtraTlds.Contains(tld, StringComparer.OrdinalIgnoreCase) || SpokenTldWords.ContainsKey(tld);
+
+    // "Correo", "Mailadresse", "Indirizzo": a word for the address and not a name.
+    private static bool IsAddressWord(string word) =>
+        AddressWordStems.Any(stem => word.Contains(stem, StringComparison.OrdinalIgnoreCase));
+
+    // A word of a command or of talk about the sign, in the at-word's language. `arroba` is Spanish and Portuguese.
+    private static bool IsRefusedLanguageWord(string atWord, string word) =>
+        atWord.Equals("arroba", StringComparison.OrdinalIgnoreCase)
+            ? SpanishTalkWords.Contains(word) || PortugueseTalkWords.Contains(word) || PortugueseNameRefusedWords.Contains(word)
+            : TalkWords.TryGetValue(atWord, out var talk) && talk.Contains(word);
+
+    // The word before `index`, past at most two particles of a surname ("van der Berg", "de la Cruz").
+    private static string? WordBeforeParticles(string text, int index)
+    {
+        var previous = string.Empty;
+        var end = index;
+        for (var step = 0; step < 3; step++)
+        {
+            if (WordEndingBefore(text, end) is not var (from, length))
+            {
+                return null;
+            }
+
+            end = from;
+            previous = text.Substring(from, length);
+            if (!NameParticles.Contains(previous))
+            {
+                break;
+            }
+        }
+
+        return previous;
+    }
 
     private static HashSet<string> WordSet(string words, IEnumerable<string>? more = null)
     {
@@ -223,7 +278,7 @@ public static partial class InverseTextNormalizer
     private static readonly string[] NeutralAtWordList = NeutralAddressWordPairs.Keys.ToArray();
     private static readonly string[] NeutralGluedAtWordList =
     [
-        "apenstaartje", "apestaartje", "chiocciola", "arroba", "собака", "małpa", "malpa", "sobaka",
+        "apenstaartje", "apestaartje", "chiocciola", "arroba", "собака", "małpa", "malpa", "sobaka", "zavináč",
     ];
     private static readonly string[] NeutralUrlSlashWords =
         NeutralSpokenUrlWords.SelectMany(static w => w.Slash).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -400,15 +455,32 @@ public static partial class InverseTextNormalizer
     public static string NormalizeLanguageNeutral(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        return NeutralSubset(text, german: false);
+    }
+
+    // `german`: the take is on the German route, which reads "at" and "ät" its own way.
+    private static string NeutralSubset(string text, bool german)
+    {
         if (string.IsNullOrEmpty(text))
         {
             return text;
         }
 
-        var t = NeutralAsciiEmails(text);
+        // First, or a rule below writes only the last word of a full name.
+        var protectedSpans = new List<string>();
+        var t = FullNameAddresses(text, protectedSpans, OrdinaryEnglishWords.Shared, english: false, german);
+        t = NeutralAsciiEmails(t);
         t = NeutralUnicodeEmails(t);
         t = NeutralGluedAtWordEmails(t);
+        t = JoinedNeutralAddresses(t, german, OrdinaryEnglishWords.Shared);
+        for (var index = 0; index < protectedSpans.Count; index++)
+        {
+            t = t.Replace(Placeholder(index), protectedSpans[index], StringComparison.Ordinal);
+        }
+
         t = NeutralUrlSchemes(t);
+        // After the spoken links, which it would take the host from.
+        t = LostAtSignAddresses(t, english: false, german, OrdinaryEnglishWords.Shared);
         t = NeutralUrlPaths(t);
         t = NeutralWwwHosts(t);
         t = NeutralLocalhostPorts(t);
@@ -421,7 +493,7 @@ public static partial class InverseTextNormalizer
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(ruleSet);
-        return NormalizeLanguageNeutral(text);
+        return NeutralSubset(text, german: ruleSet.BaseCode == "de");
     }
 
     private static string BuildPhraseAlternation(IEnumerable<string> phrases) => string.Join(
@@ -503,52 +575,14 @@ public static partial class InverseTextNormalizer
     private static bool EndsFullName(string text, int index, string name, string atWord)
     {
         // A name with a dot, an underscore or a digit is a whole mailbox ("Invia Marco42"), not a surname.
-        if (name.Length == 0 || !char.IsUpper(name[0]) || name.Any(static c => c is '.' or '_' || char.IsDigit(c)))
+        if (name.Length == 0 || !char.IsUpper(name[0]) || name.Any(static c => c is '.' or '_' || char.IsDigit(c)) ||
+            WordBeforeParticles(text, index) is not { } previous)
         {
             return false;
         }
 
-        var previous = string.Empty;
-        var end = index;
-
-        // At most two particles stand in a row ("van der Berg", "de la Cruz").
-        for (var step = 0; step < 3; step++)
-        {
-            var upper = end;
-            while (upper > 0 && char.IsWhiteSpace(text[upper - 1]))
-            {
-                upper--;
-            }
-
-            end = upper;
-            while (end > 0 && !char.IsWhiteSpace(text[end - 1]))
-            {
-                end--;
-            }
-
-            if (end == upper)
-            {
-                return false;
-            }
-
-            previous = text[end..upper];
-            if (!NameParticles.Contains(previous))
-            {
-                break;
-            }
-        }
-
-        if (!char.IsUpper(previous[0]) || !char.IsLetter(previous[^1]) || NeutralNameRefusedWords.Contains(previous))
-        {
-            return false;
-        }
-
-        var refused = atWord.Equals("arroba", StringComparison.OrdinalIgnoreCase)
-            ? SpanishTalkWords.Contains(previous) || PortugueseTalkWords.Contains(previous) || PortugueseNameRefusedWords.Contains(previous)
-            : TalkWords.TryGetValue(atWord, out var talk) && talk.Contains(previous);
-
-        // "Correo", "Mailadresse", "Indirizzo": a word for the address and not a name.
-        return !refused && !AddressWordStems.Any(stem => previous.Contains(stem, StringComparison.OrdinalIgnoreCase));
+        return char.IsUpper(previous[0]) && char.IsLetter(previous[^1]) && !NeutralNameRefusedWords.Contains(previous) &&
+            !IsRefusedLanguageWord(atWord, previous) && !IsAddressWord(previous);
     }
 
     private static string NeutralAsciiEmails(string t)
@@ -648,7 +682,7 @@ public static partial class InverseTextNormalizer
         var dash = $@"\s+(?:{NeutralDashWordAlt})\s+";
         var sep = $@"(?:\.|{dot}|{dash})";
         var pattern =
-            $@"(?<![\p{{L}}\p{{M}}\p{{N}}_.@-])(?<name>{ULabel}(?:{sep}{ULabel}){{0,5}})\s+(?<atw>{NeutralAddressAtAlt})(?<comma>,)?\s+(?<dom>{ULabel}(?:{sep}{ULabel}){{0,5}}){sep}(?<tld>{NeutralEmailTldAlt})(?![\p{{L}}\p{{M}}\p{{N}}_-]|\.[\p{{L}}\p{{N}}])";
+            $@"(?<![\p{{L}}\p{{M}}\p{{N}}_.@-])(?<name>{ULabel}(?:{sep}{ULabel}){{0,5}})\s+(?<atw>{NeutralAddressAtAlt})(?<comma>,)?\s+(?<dom>{ULabel}(?:{sep}{ULabel}){{0,5}}){sep}(?<tld>{NeutralDottedTldAlt})(?![\p{{L}}\p{{M}}\p{{N}}_-]|\.[\p{{L}}\p{{N}}])";
 
         return Replace(t, pattern, match =>
         {
@@ -673,6 +707,18 @@ public static partial class InverseTextNormalizer
                 return match.Value;
             }
 
+            // An at-word that names no website needs no address word before a host that already has its dot.
+            var name = match.Groups["name"].Value;
+            var joinsUnlessRefused = !spokenDomainDot && t[match.Index..match.Groups["tld"].Index].EndsWith('.') &&
+                AtWordsNeverNamingAWebsite.Contains(atw) &&
+                !RefusesNeutralHost((dom + "." + WrittenTld(tld)).ToLowerInvariant(), t, match.Index + match.Length);
+
+            // The wider endings are read only on that shape.
+            if (!joinsUnlessRefused && !IsEmailTld(tld))
+            {
+                return match.Value;
+            }
+
             var allAscii = (match.Value[..^tld.Length] + WrittenTld(tld)).All(char.IsAscii);
             var spokenDash = NeutralUnicodeDashRegex.IsMatch(match.Value);
             if (allAscii && spokenDomainDot && !spokenDash)
@@ -680,9 +726,8 @@ public static partial class InverseTextNormalizer
                 return match.Value;
             }
 
-            var name = match.Groups["name"].Value;
             var sepRegex = NeutralUnicodeSepRegex;
-            if (!spokenDomainDot)
+            if (!spokenDomainDot && !joinsUnlessRefused)
             {
                 var nameIsCompound = NeutralUnicodeNameCompoundSepRegex.Split(name).Length > 1;
                 var newCue = NeutralGluedCueAtWords.Contains(atw) && HasCue(t, match.Index, NeutralGluedAtWordCuePattern);
@@ -704,6 +749,16 @@ public static partial class InverseTextNormalizer
             }
 
             var nameLabels = sepRegex.Split(name);
+
+            // One letter or a number alone is the end of a name ("juan 23 arroba gmail.com"), and so is the last
+            // word of a full name.
+            if (joinsUnlessRefused &&
+                ((nameLabels.Length == 1 && (name.Length == 1 || name.All(char.IsDigit))) ||
+                 EndsFullName(t, match.Index, name, atw)))
+            {
+                return match.Value;
+            }
+
             if (IsRefusedNeutralName(nameLabels, atw, dots))
             {
                 return match.Value;
@@ -787,11 +842,22 @@ public static partial class InverseTextNormalizer
 
         outText = ReplaceGluedAtWord(
             outText,
-            $@"{start}(?<name>[\p{{L}}\p{{N}}][\p{{L}}\p{{M}}\p{{N}}_.-]{{0,63}}?)(?<![cC])[ \t]?(?<atw>chiocciola)\s?{dom}{end}",
+            // The word names no website, so with one side glued no address word is needed.
+            $@"{start}(?<name>[\p{{L}}\p{{N}}][\p{{L}}\p{{M}}\p{{N}}_.-]{{0,63}}?)(?<before>[ \t]|(?<![cC]))(?<atw>chiocciola)(?<after>\s?){dom}{end}",
             TalkWords["chiocciola"],
             pluralS: false,
             refusedOnlyAfter: null,
             requireCompoundName: false);
+
+        // Czech, glued on one side or both. The separate form is the at-word rule's.
+        outText = ReplaceGluedAtWord(
+            outText,
+            $@"{start}(?<name>[\p{{L}}\p{{N}}][\p{{L}}\p{{M}}\p{{N}}_.-]{{1,63}}?)(?:(?<atw>zavináč)[ \t]?|[ \t](?<atw>zavináč)){dom}\.(?<tld>{NeutralDottedTldAlt})(?![\p{{L}}\p{{M}}\p{{N}}_-]|\.[\p{{L}}\p{{N}}])",
+            CzechTalkWords,
+            pluralS: false,
+            refusedOnlyAfter: null,
+            requireCompoundName: false,
+            needsCue: false);
 
         outText = ReplaceGluedAtWord(
             outText,
@@ -832,13 +898,27 @@ public static partial class InverseTextNormalizer
         HashSet<string> refused,
         bool pluralS,
         string? refusedOnlyAfter,
-        bool requireCompoundName)
+        bool requireCompoundName,
+        bool needsCue = true)
     {
         return Replace(t, pattern, match =>
         {
             var name = match.Groups["name"].Value;
             var dom = match.Groups["dom"].Value;
             var tld = match.Groups["tld"].Value;
+            var end = match.Index + match.Length;
+
+            // `before` and `after` are read for `chiocciola` only: one of them empty, not both.
+            var cueNeeded = needsCue && !(match.Groups["before"].Success &&
+                match.Groups["before"].Length == 0 != (match.Groups["after"].Length == 0));
+
+            // With no cue to license it, the host and the name get the checks of a dotted shape.
+            if (!cueNeeded &&
+                (RefusesNeutralHost((dom + "." + WrittenTld(tld)).ToLowerInvariant(), t, end) ||
+                 (name.Contains('.') && DottedNameRefusedSuffixes.Contains(name[(name.LastIndexOf('.') + 1)..]))))
+            {
+                return match.Value;
+            }
 
             if (requireCompoundName)
             {
@@ -879,8 +959,7 @@ public static partial class InverseTextNormalizer
                 return match.Value;
             }
 
-            var end = match.Index + match.Length;
-            if (!(HasAddressCue(t, match.Index) || HasCue(t, match.Index, NeutralGluedAtWordCuePattern)) ||
+            if ((cueNeeded && !(HasAddressCue(t, match.Index) || HasCue(t, match.Index, NeutralGluedAtWordCuePattern))) ||
                 NeutralEmailFollowedBySlash(t, end) ||
                 StartsAfterSpokenDot(t, match.Index) ||
                 StartsAfterSpokenDash(t, match.Index) ||
