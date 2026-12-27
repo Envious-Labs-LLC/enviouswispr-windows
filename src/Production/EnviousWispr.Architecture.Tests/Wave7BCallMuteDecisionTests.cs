@@ -117,7 +117,9 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
             visibleWindows: () => windows
                 .Select((w, i) => new WindowsVisibleWindowSource.EnumeratedWindowInfo(i + 1, 100 + Array.IndexOf(onMicrophone, w.Program), w.Program, w.Title))
                 .ToList(),
-            inspectWindow: (hwnd, _) => windows[(int)hwnd - 1].Button);
+            inspectWindow: (hwnd, _) => windows[(int)hwnd - 1].Button,
+            // The decision is under test, not the live time limit, which a busy machine can overrun.
+            readBudget: TimeSpan.FromSeconds(30));
         return (await reader.ReadSelfMuteAsync(call)).State;
     }
 
