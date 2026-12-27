@@ -63,8 +63,6 @@ public static partial class InverseTextNormalizer
     [GeneratedRegex(@"^(?:19|20)[0-9]{2}$", RegexOptions.CultureInvariant, RecognizerRegexTimeoutMilliseconds)]
     private static partial Regex GermanYear();
 
-    private static string GermanNumberPasses(string text) => HalfClockTimes(GermanNumberStyle(text), GermanClock);
-
     // "48 Prozent" to "48%", and "10.115 Berlin" after a street address to "10115 Berlin".
     private static string GermanNumberStyle(string text)
     {

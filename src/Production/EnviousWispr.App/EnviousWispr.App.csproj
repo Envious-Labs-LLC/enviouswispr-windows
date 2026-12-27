@@ -95,6 +95,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Read only when a phone number was said; precompiled it is past the size a package may gain for it. -->
+    <PublishReadyToRunExclude Include="PhoneNumbers.dll" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\EnviousWispr.Analyzers\EnviousWispr.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="..\EnviousWispr.Audio\EnviousWispr.Audio.csproj" />
     <ProjectReference Include="..\EnviousWispr.ASR\EnviousWispr.ASR.csproj" />

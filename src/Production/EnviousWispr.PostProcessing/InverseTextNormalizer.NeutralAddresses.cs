@@ -501,10 +501,16 @@ public static partial class InverseTextNormalizer
         ArgumentNullException.ThrowIfNull(ruleSet);
         var german = ruleSet.BaseCode == "de";
         var written = NeutralSubset(text, german, savedAddresses ?? SavedEmailAddresses.None);
-        // Clock times after the address rules; German also writes percent and postcodes.
+        // After the address rules, in the macOS order: German percent and postcodes, phone numbers, clock times.
+        if (german)
+        {
+            written = GermanNumberStyle(written);
+        }
+
+        written = SpokenPhoneNumbers(written, ruleSet.BaseCode);
         return ruleSet.BaseCode switch
         {
-            "de" => GermanNumberPasses(written),
+            "de" => HalfClockTimes(written, GermanClock),
             "nl" => HalfClockTimes(written, DutchClock),
             "fr" or "es" or "it" or "pt" => HourFirstClockTimes(written, ruleSet.BaseCode),
             _ => written,
