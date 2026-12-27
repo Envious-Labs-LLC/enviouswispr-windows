@@ -54,4 +54,10 @@ public interface ISalvageableWorkerEngine : ITranscriptionEngine, IRuntimeWorker
 public interface IPreloadableTranscriptionEngine
 {
     Task PreloadAsync();
+
+    /// <summary>
+    /// Null when the model is loaded; otherwise the load last started for it, which may already be over. Reading
+    /// it starts nothing. Ref: #755.
+    /// </summary>
+    Task? Loading => null;
 }

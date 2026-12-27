@@ -36,11 +36,13 @@
                         </Border>
                     </controls:WrapPanel>
                     <TextBlock x:Name="ActiveEngineDescriptionText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Fast local speech recognition for 25 languages (638 MB) that runs smoothly on most PCs." TextWrapping="Wrap" />
+                    <TextBlock x:Name="ActiveEngineLoadText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                     <Border x:Name="ActiveEngineStatusBadge" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipStyle}">
                         <TextBlock x:Name="ActiveEngineStatusText" x:FieldModifier="internal" Style="{StaticResource BrandAccentChipTextStyle}" Text="Checking..." />
                     </Border>
+                    <Button x:Name="RetrySpeechEngineButton" x:FieldModifier="internal" Click="RetrySpeechEngineButton_Click" Content="Try again" AutomationProperties.HelpText="Load the speech model again." Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
                     <Button x:Name="ChangeEngineButton" x:FieldModifier="internal" Click="ChangeEngineButton_Click" Content="Change" AutomationProperties.HelpText="Show or hide transcription engine choices." Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                 </StackPanel>
             </controls:SettingRow>

@@ -442,6 +442,11 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
+        if (status.OnlyOver is { } replaced && _overlayWindow.ShownStatus?.Text != replaced)
+        {
+            return;
+        }
+
         // A DOWNLOAD SUMMARY OR A PROVIDER CHECK NEVER COVERS A MESSAGE (#699). The tray and setup still get
         // it, except that the tray keeps showing a dictation that is running. "Ready" gives way to it.
         if (status.LeavesThePill && _overlayWindow.IsActiveNonPreview &&

@@ -895,6 +895,7 @@ public partial class App
         }
 
         var percent = Math.Clamp(100.0 * deliveryEvent.CompletedBytes.Value / deliveryEvent.TotalBytes.Value, 0, 100);
+        var checking = ModelDownloadWords.IsChecking(deliveryEvent.CompletedBytes.Value, deliveryEvent.TotalBytes.Value);
         var completedMb = Megabytes(deliveryEvent.CompletedBytes.Value);
         var totalMb = Megabytes(deliveryEvent.TotalBytes.Value);
         PostToLiveWindow(window =>
@@ -905,9 +906,11 @@ public partial class App
             if (_modelDownload is not null && !_isSilentParakeetUpgrade)
             {
                 var presentation = new ModelDeliveryPresentation(
-                    lineLost
-                        ? ModelDownloadWords.ConnectionLost
-                        : $"Downloading… {completedMb} of {totalMb} MB, verified as it arrives.",
+                    checking
+                        ? ModelDownloadWords.Checking
+                        : lineLost
+                            ? ModelDownloadWords.ConnectionLost
+                            : $"Downloading… {completedMb} of {totalMb} MB, verified as it arrives.",
                     Percent: percent,
                     CanCancel: true,
                     Stage: SpeechModelDelivery.Downloading);

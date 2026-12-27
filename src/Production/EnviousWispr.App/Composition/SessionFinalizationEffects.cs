@@ -4,7 +4,9 @@ using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Sessions;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 
 namespace EnviousWispr.App.Composition;
@@ -67,8 +69,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             ElapsedMilliseconds: elapsedMilliseconds,
             ErrorCode: errorCode));
 
-    public void ShowTranscribing() =>
-        _view.ShowStatus(DictationStatus.Processing("Transcribing locally..."));
+    public void ShowTranscribing() => ShowWorking(parts);
 
     public void ShowTranscribing(bool maxDurationReached)
     {
@@ -78,7 +79,44 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             return;
         }
 
-        _view.ShowStatus(DictationStatus.Processing("Transcribing locally..."));
+        ShowWorking(parts);
+    }
+
+    /// <summary>The working pill. While the speech model still loads it says so, and changes by itself (#755).</summary>
+    /// <remarks>
+    /// ONLY THE WORDS DIFFER: nothing here waits, and no step moves. The later line replaces the loading line and
+    /// nothing else, so a failure, a cancel or a result that got there first stays.
+    /// </remarks>
+    internal static void ShowWorking(SessionCompositionParts parts)
+    {
+        var view = parts.Shell.View;
+        var working = DictationStatus.Processing("Transcribing locally...");
+        var engine = parts.Shell.Engine() as IPreloadableTranscriptionEngine;
+        var load = engine?.Loading;
+        if (load is null && parts.Runtime.IsColdStartEngineInitializing?.Invoke() != true)
+        {
+            view.ShowStatus(working);
+            return;
+        }
+
+        var name = SpeechModels.For(parts.Shell.Dictation().FinalEngine).Name;
+        var warming = DictationStatus.Processing($"Transcribing in a moment, {name} is warming up");
+        view.ShowStatus(warming);
+        if (engine is not null && load is not null)
+        {
+            _ = SayWhenLoadedAsync(view, engine, load, working.ReplacingOnly(warming.Text));
+        }
+    }
+
+    private static async Task SayWhenLoadedAsync(
+        ISessionView view, IPreloadableTranscriptionEngine engine, Task load, DictationStatus working)
+    {
+        // Back on the caller's thread, which is the window's: the load itself runs beside the take.
+        await load.ConfigureAwait(true);
+        if (engine.Loading is null)
+        {
+            view.ShowStatus(working);
+        }
     }
 
     public void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null) =>

@@ -248,6 +248,35 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         }
     }
 
+    /// <inheritdoc />
+    public Task? Loading
+    {
+        get
+        {
+            // A card the processor took over answers from the stand-in, so its state is the one that counts.
+            ITranscriptionEngine? standIn;
+            lock (_fallbackLock)
+            {
+                standIn = _fallbackEngine;
+            }
+
+            if (standIn is not null)
+            {
+                return (standIn as IPreloadableTranscriptionEngine)?.Loading;
+            }
+
+            if (_supervisor.State == RuntimeWorkerState.Ready)
+            {
+                return null;
+            }
+
+            lock (_preloadLock)
+            {
+                return _preload;
+            }
+        }
+    }
+
     private bool IsAcceleratorTaken() =>
         _resourceKind == RuntimeResourceKind.Accelerator &&
         _resourceAdmission is RuntimeResourceArbiter arbiter &&

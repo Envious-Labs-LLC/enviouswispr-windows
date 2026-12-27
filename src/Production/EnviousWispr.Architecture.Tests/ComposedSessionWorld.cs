@@ -93,6 +93,11 @@ internal sealed class ComposedSessionWorld
     /// <summary>The engine the shell would hand over; replaceable between commands, as a reload is.</summary>
     public ITranscriptionEngine EngineRef { get; set; } = null!;
 
+    /// <summary>A speech model still loading: the shell says so, and the take waits for it.</summary>
+    public TaskCompletionSource? EngineLoad { get; set; }
+
+    public TaskCompletionSource EngineLoadAwaited { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     /// <summary>The capture the shell would sample; replaceable between commands, as a hook restart is.</summary>
     public IAudioSnapshotSource Audio { get; set; } = null!;
 
@@ -183,7 +188,18 @@ internal sealed class ComposedSessionWorld
                     world!.ClipboardReads++;
                     return Task.FromResult(world.ClipboardHolds);
                 },
-                CapturePressRefusal: () => () => world!.RefusedPresses++),
+                CapturePressRefusal: () => () => world!.RefusedPresses++,
+                WaitForColdStartEngineAsync: cancellationToken =>
+                {
+                    if (world!.EngineLoad is not { } load)
+                    {
+                        return Task.CompletedTask;
+                    }
+
+                    world.EngineLoadAwaited.TrySetResult();
+                    return load.Task.WaitAsync(cancellationToken);
+                },
+                IsColdStartEngineInitializing: () => world!.EngineLoad is { Task.IsCompleted: false }),
             clock,
             RecoverySpoolStore: spoolStore,
             AttachCaptureSpoolSink: spoolSink,
@@ -473,7 +489,17 @@ internal sealed class FakeView : ISessionView
 
     public int MainWindowShown { get; private set; }
 
-    public void ShowStatus(DictationStatus status) => Statuses.Add(status);
+    /// <summary>The first word that replaces an earlier one about the same wait.</summary>
+    public TaskCompletionSource<DictationStatus> LaterWord { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void ShowStatus(DictationStatus status)
+    {
+        Statuses.Add(status);
+        if (status.OnlyOver is not null)
+        {
+            LaterWord.TrySetResult(status);
+        }
+    }
 
     public void ShowNotice(string title, string message, bool isError = false) => Notices.Add((title, message, isError));
 
