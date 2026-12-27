@@ -36,7 +36,9 @@ public sealed record HistoryRetranscriptionUndo(
 public sealed record HistoryRetranscriptionResult(
     HistoryRetranscriptionStatus Status,
     HistoryRetranscriptionUndo? Undo = null,
-    bool PolishFellBack = false,
+    bool WasPolished = false,
+    // The file run's own sentence when AI Polish was asked for and did not do all of it.
+    string? PolishReason = null,
     SessionHoldAttempt? Refusal = null,
     AppFailureCategory FailureCategory = AppFailureCategory.None,
     AppErrorCode? ErrorCode = null);
@@ -203,7 +205,8 @@ public sealed class HistoryRetranscriptionService(
         return new(
             HistoryRetranscriptionStatus.Replaced,
             new HistoryRetranscriptionUndo(before, after, oldTiming),
-            PolishFellBack: result.PolishFallbackReason is not null);
+            WasPolished: result.WasPolished,
+            PolishReason: result.PolishFallbackReason);
     }
 
     /// <summary>Puts the whole old entry back, unless it changed since the rerun.</summary>

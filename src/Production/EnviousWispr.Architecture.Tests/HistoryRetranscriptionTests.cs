@@ -306,6 +306,26 @@ public sealed class HistoryRetranscriptionTests : IDisposable
         Assert.Null(HistoryRetranscriptionPresentation.EngineOf("file-transcription"));
     }
 
+    [Theory]
+    [InlineData(true, null, "Transcribed again with Whisper.")]
+    [InlineData(true, "Some sections could not be polished and keep their original wording.",
+        "Transcribed again with Whisper. Some sections could not be polished and keep their original wording.")]
+    [InlineData(false, "AI Polish could not run, so your original transcript was kept.",
+        "Transcribed again with Whisper. AI Polish didn't run, so the new text is unpolished.")]
+    public async Task TheDoneLineSaysHowMuchAiPolishDid(bool wasPolished, string? reason, string line)
+    {
+        var store = Store(sqlite: true);
+        var entry = await Added(store, FileEntry());
+
+        var result = await Service(store).RunAsync(
+            entry.Id,
+            FinalAsrEngine.Whisper,
+            (_, _, _) => Task.FromResult(Completed("new words") with { WasPolished = wasPolished, PolishFallbackReason = reason }),
+            CancellationToken.None);
+
+        Assert.Equal(line, HistoryRetranscriptionPresentation.DoneLine("Whisper", result.WasPolished, result.PolishReason));
+    }
+
     private IHistoryStore Store(bool sqlite)
     {
         IHistoryStore store = sqlite
