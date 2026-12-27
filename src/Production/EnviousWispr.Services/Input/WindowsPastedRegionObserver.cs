@@ -189,6 +189,8 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
 
             PastedRegionTarget? captured = null;
             int[]? capturedRuntimeId = null;
+            AutomationElement? capturedBox = null;
+            string? capturedTitle = null;
             PastedRegionEndReason? endReason = null;
             string? skipReason = null;
             var captureDeadline = Environment.TickCount64 + PastedRegionTiming.CaptureGraceMs;
@@ -200,6 +202,8 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                 {
                     captured = attempt.Captured;
                     capturedRuntimeId = attempt.RuntimeId;
+                    capturedBox = attempt.Box;
+                    capturedTitle = WindowTitle(target);
                     break;
                 }
 
@@ -249,6 +253,7 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                 _tracker = tracker;
             }
 
+            var looked = false;
             while (IsCurrent(gen, token) && !tracker.HasEnded)
             {
                 await Task.Delay(PastedRegionTiming.PollMs, token).ConfigureAwait(false);
@@ -257,7 +262,15 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                     return;
                 }
 
-                var snapshot = ReadLiveSnapshot(target, capturedRuntimeId);
+                var snapshot = ReadLiveSnapshot(target, capturedRuntimeId, capturedBox, capturedTitle, out var looksSent);
+                // Asked twice, one poll apart: opening another chat swaps the box a moment before the window's title
+                // changes, so one look can take it for a send (#758).
+                if (looksSent && looked)
+                {
+                    snapshot = snapshot with { ElementAlive = false };
+                }
+
+                looked = looksSent;
                 IReadOnlyList<PastedRegionEvent> events;
                 lock (_sync)
                 {
@@ -320,7 +333,8 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
         string? FatalSkipReason,
         PastedRegionEndReason? EndReason,
         string? RetryableSkipReason = null,
-        int[]? RuntimeId = null);
+        int[]? RuntimeId = null,
+        AutomationElement? Box = null);
 
     private static CaptureAttempt TryCaptureOnce(
         PasteCompletedEvent paste,
@@ -394,14 +408,20 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                 out var captured,
                 out var endReason))
         {
-            return new CaptureAttempt(captured, null, null, RuntimeId: runtimeId);
+            return new CaptureAttempt(captured, null, null, RuntimeId: runtimeId, Box: focused);
         }
 
         return new CaptureAttempt(null, null, endReason);
     }
 
-    private static PastedRegionTracker.ReadSnapshot ReadLiveSnapshot(TargetWindowId target, int[]? capturedRuntimeId)
+    private static PastedRegionTracker.ReadSnapshot ReadLiveSnapshot(
+        TargetWindowId target,
+        int[]? capturedRuntimeId,
+        AutomationElement? capturedBox,
+        string? capturedTitle,
+        out bool looksSent)
     {
+        looksSent = false;
         if (!IsWindow(target.Value))
         {
             return new PastedRegionTracker.ReadSnapshot(false, null, null, false, false, ElementAlive: false);
@@ -454,6 +474,16 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
                 var focusedRuntimeId = TryGetRuntimeId(focused);
                 if (focusedRuntimeId is null || !capturedRuntimeId.AsSpan().SequenceEqual(focusedRuntimeId))
                 {
+                    // A sent chat message often leaves a new, empty box and no old one: the watched box is destroyed,
+                    // not merely left, so a correction typed just before counts in full (#758).
+                    var isTextBox = isSameElementFocus && current.ControlType == ControlType.Edit;
+                    looksSent = isTextBox && PastedRegionTracker.IsReplacedByEmptyBox(
+                        IsGone(capturedBox),
+                        capturedTitle,
+                        WindowTitle(target),
+                        ReadTextAndCaret(focused).Text,
+                        current.Name,
+                        current.HelpText);
                     return new PastedRegionTracker.ReadSnapshot(
                         false, null, null, SameApplicationFocus: true, SameElementFocus: false, ElementAlive: true);
                 }
@@ -473,6 +503,29 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
             SameElementFocus: isSameElementFocus && read.Readable,
             ElementAlive: true,
             TooLong: read.TooLong);
+    }
+
+    private static bool IsGone(AutomationElement? box)
+    {
+        try
+        {
+            _ = box?.Current.ControlType;
+            return false;
+        }
+        catch (ElementNotAvailableException)
+        {
+            return true;
+        }
+        catch (Exception exception) when (IsExpectedUiaException(exception))
+        {
+            return false;
+        }
+    }
+
+    private static string WindowTitle(TargetWindowId target)
+    {
+        var buffer = new char[512];
+        return new string(buffer, 0, GetWindowText(target.Value, buffer, buffer.Length));
     }
 
     private static int[]? TryGetRuntimeId(AutomationElement element)
@@ -555,6 +608,9 @@ public sealed class WindowsPastedRegionObserver : IPastedRegionObserver, IDispos
 
     private static bool IsExpectedUiaException(Exception exception) =>
         exception is ElementNotAvailableException or InvalidOperationException or COMException or NotSupportedException or UnauthorizedAccessException or Win32Exception;
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(nint hWnd, [Out] char[] text, int count);
 
     [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();

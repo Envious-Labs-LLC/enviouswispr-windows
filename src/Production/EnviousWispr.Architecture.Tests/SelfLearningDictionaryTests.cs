@@ -47,6 +47,22 @@ public sealed class SelfLearningDictionaryTests : IDisposable
 
     // ── 1. EditAlignment ─────────────────────────────────────────────────────
 
+    /// <summary>A sent chat box rebuilt empty counted a typed fix only weakly, so the word was not learned (#758).</summary>
+    [Theory]
+    [InlineData(true, "Chat", "Chat", "", "", true)]
+    [InlineData(true, "Chat", "Chat", "\n", "", true)] // a block composer with one empty line
+    [InlineData(true, "Chat", "Chat", "\uFFFC", "Write a message", true)]
+    [InlineData(true, "Chat", "Chat", "Message the team\n", "Message the team", true)] // the placeholder as content
+    [InlineData(false, "Chat", "Chat", "", "", false)] // the person emptied it and moved on: the old box is still there
+    [InlineData(true, "Chat", "Other chat", "", "", false)]
+    [InlineData(true, "", "", "", "", false)]
+    [InlineData(true, "Chat", "Chat", "a draft", "Write a message", false)]
+    [InlineData(true, "Chat", "Chat", null, "", false)] // focus is not on a text box
+    public void OnlyAnEmptyBoxInPlaceOfAGoneOneCountsAsSent(
+        bool watchedBoxGone, string titleAtStart, string titleNow, string? boxText, string placeholder, bool expected) =>
+        Assert.Equal(expected, PastedRegionTracker.IsReplacedByEmptyBox(
+            watchedBoxGone, titleAtStart, titleNow, boxText, placeholder, boxHelpText: string.Empty));
+
     [Fact]
     public void EditAlignmentIsolatesSubstitutionWithCoreLexemesAndTokens()
     {

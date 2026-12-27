@@ -191,6 +191,37 @@ public sealed class PastedRegionTracker
         return new PastedRegionAnchors(before, after);
     }
 
+    /// <summary>
+    /// A chat box rebuilt empty after Send: the watched box is gone and focus sits on an empty text box of the same
+    /// window, whose title has not changed. Anything short of all of that is only a move of focus.
+    /// </summary>
+    /// <param name="boxText">The focused text box's content, or null when focus is not on a text box of that window.</param>
+    /// <remarks>
+    /// EMPTY includes a box that shows its placeholder as its content and says so in its name or help text. A
+    /// placeholder drawn only by a page's style sheet reads as typed text and cannot be told apart. Ref: #758, and
+    /// the same rule on macOS.
+    /// </remarks>
+    public static bool IsReplacedByEmptyBox(
+        bool watchedBoxGone,
+        string? titleAtStart,
+        string? titleNow,
+        string? boxText,
+        string? boxName,
+        string? boxHelpText)
+    {
+        if (!watchedBoxGone || boxText is null ||
+            string.IsNullOrEmpty(titleAtStart) || !string.Equals(titleAtStart, titleNow, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // A line break or an object mark is all an empty box holds.
+        var shown = boxText.Trim('\r', '\n', '\uFFFC');
+        return shown.Length == 0 ||
+            string.Equals(shown, boxName, StringComparison.Ordinal) ||
+            string.Equals(shown, boxHelpText, StringComparison.Ordinal);
+    }
+
     public static LocateResult LocateRegion(string fieldText, PastedRegionTarget target, int editDistanceLimit)
     {
         if (string.IsNullOrWhiteSpace(fieldText))
