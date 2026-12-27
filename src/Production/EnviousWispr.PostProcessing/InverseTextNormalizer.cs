@@ -404,7 +404,10 @@ public static partial class InverseTextNormalizer
         // First, or the email rule writes only the surname of a full name.
         working = FullNameAddresses(working, protectedSpans, OrdinaryEnglishWords.Shared);
         working = NormalizeEmails(working);
+        working = JoinedAddresses(working, OrdinaryEnglishWords.Shared);
         working = NormalizeUrls(working);
+        // Again: the link pass writes the dot of a host said as words.
+        working = JoinedAddresses(working, OrdinaryEnglishWords.Shared);
         var dotPart = $@"(?:{DigitWordAlternation}|\d[\d,]*)(?:\s+(?:{DigitWordAlternation}|\d[\d,]*))*";
         working = Protect(
             working,

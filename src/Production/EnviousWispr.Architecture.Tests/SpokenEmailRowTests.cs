@@ -67,6 +67,17 @@ public sealed class SpokenEmailRowTests
         Assert.Equal(Said, held.Replace("\uE0000\uE001", shielded.Single(), StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void WithoutTheWordListOnlyACueJoinsOneWord()
+    {
+        var none = new Lazy<HashSet<string>?>(() => null);
+
+        Assert.Equal(" and priya at example.com ", InverseTextNormalizer.JoinedAddresses(" and priya at example.com ", none));
+        Assert.Equal(
+            " my email is priya@example.com ",
+            InverseTextNormalizer.JoinedAddresses(" my email is priya at example.com ", none));
+    }
+
     // The list is 118,000 words: a start-up that reads it makes every user wait for a rule few dictations need.
     [Fact]
     public void WarmingUpDoesNotReadTheWordList()

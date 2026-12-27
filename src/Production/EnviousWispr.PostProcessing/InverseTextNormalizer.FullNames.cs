@@ -55,8 +55,7 @@ public static partial class InverseTextNormalizer
 
     // Words before a full name that make it a work or a subject, at a host that is not a mail service.
     private static readonly HashSet<string> FullNameRefusedBefore = WordSet(
-        "by about starring featuring watched watching streamed streaming bought buying ordered reading " +
-        "movie film novel show series song album game episode documentary video podcast trailer", WebVerbs);
+        "by about starring featuring watched watching streamed streaming bought buying ordered reading", WebVerbs);
 
     // The same, where the first name is on no list ("free returns on Nike Jordans at ...").
     private static readonly HashSet<string> UnlistedNameRefusedBefore = WordSet("on in into");
@@ -278,7 +277,7 @@ public static partial class InverseTextNormalizer
             var isCompanyHost = labels.Length == (TwoLabelEndings.Contains(string.Join('.', labels.TakeLast(2))) ? 3 : 2);
             var before = previous?.Text ?? string.Empty;
             if (labels[0].Replace("-", string.Empty, StringComparison.Ordinal).Contains((first + last).ToLowerInvariant(), StringComparison.Ordinal) ||
-                FullNameRefusedBefore.Contains(before) ||
+                FullNameRefusedBefore.Contains(before) || WorkNouns.Contains(before) ||
                 !(IsListed(first) || (isCompanyHost && !IsOrdinary(last) && !UnlistedNameRefusedBefore.Contains(before))))
             {
                 return refused;
@@ -306,9 +305,7 @@ public static partial class InverseTextNormalizer
         var label = host[..host.IndexOf('.', StringComparison.Ordinal)];
         var end = match.Index + match.Length;
         var tail = text.Substring(end, Math.Min(30, text.Length - end));
-        return ProseHostWords.Contains(label) || label == "www" || label.StartsWith("therate", StringComparison.Ordinal) ||
-               host.Contains('_') ||
-               Compiled(@"\A(?:/|[?#:]\w|['’]\w|\s+slash\s+\w|\s+(?:dot|underscore)\s+\w)", ignoreCase: true).IsMatch(tail) ||
+        return ProseHostWords.Contains(label) || host.Contains('_') || RefusesJoinedHost(host, tail) ||
                NeutralEmailFollowedBySlash(text, end) || HasFurtherSpokenLabel(text, end)
             ? null
             : host;
@@ -365,8 +362,9 @@ public static partial class InverseTextNormalizer
         return new WordBefore(text.Substring(from, length), from, opensSentence, !char.IsLetter(text[from + length - 1]));
     }
 
-    // Whether a cue phrase, or "cc" opening a sentence, stands right before `end`.
-    private static bool AddressCueStands(string text, int end)
+    // Whether a cue phrase, or "cc" opening a sentence, stands right before `end`. An address just joined
+    // passes its cue along a list ("cc priya at northwind.com and kamil at northwind.com").
+    private static bool AddressCueStands(string text, int end, int previousJoinEnd = -1)
     {
         var start = end;
         for (var step = 0; step < AddressCueWindowWords && WordEndingBefore(text, start) is var (from, _); step++)
@@ -378,7 +376,9 @@ public static partial class InverseTextNormalizer
         return (AddressCueTriggers.Any(trigger => before.Contains(trigger, StringComparison.OrdinalIgnoreCase)) &&
                 Compiled(AddressCuePattern, ignoreCase: true).IsMatch(before)) ||
             (before.Contains('c', StringComparison.OrdinalIgnoreCase) &&
-             Compiled(@"(?:\A\s*|[.!?]\s*)c\s?c\s+\z", ignoreCase: true).IsMatch(before));
+             Compiled(@"(?:\A\s*|[.!?]\s*)c\s?c\s+\z", ignoreCase: true).IsMatch(before)) ||
+            (previousJoinEnd >= start &&
+             Compiled(@"\A\s*(?:,|and|or|,\s*and|,\s*or)\s+\z", ignoreCase: true).IsMatch(text[previousJoinEnd..end]));
     }
 
     // Without accents: a mailbox almost never has one. Text that is not in Latin letters stays.

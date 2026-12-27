@@ -109,7 +109,7 @@
 {"route": "en", "said": "John Dodd Smith at example.com", "written": null}
 {"route": "en", "said": "Jan van der Berg at example.com", "written": null}
 {"route": "en", "said": "I met John Smith at example", "written": null}
-{"route": "en", "said": "mark at gmail.com", "written": null}
+{"route": "en", "said": "mark at gmail.com", "written": "mark@gmail.com"}
 {"route": "en", "said": "will at example.com", "written": null}
 {"route": "en", "said": "meet me at gmail.com", "written": null}
 {"route": "en", "said": "IT WAS MINUS POINT TWO FIVE.", "written": "IT WAS NEGATIVE 0.25."}
@@ -119,3 +119,57 @@
 {"route": "en", "said": "Dr. John Smith at gmail.com", "written": "Dr. johnsmith@gmail.com"}
 {"route": "en", "said": "Email John Smith at sales_east.example.com", "written": null}
 {"route": "en", "said": "John Smith at gmail.com SLASH team", "written": null}
+{"route": "en", "said": "my email is priya at example.com?", "written": "my email is priya@example.com?"}
+{"route": "en", "said": "my email is priya at example.com/careers", "written": null}
+{"route": "en", "said": "my email is priya, at example.com", "written": null}
+{"route": "en", "said": "my email is priya at the.example.com", "written": null}
+{"route": "en", "said": "my email is john smith at example.com", "written": "my email is johnsmith@example.com"}
+{"route": "en", "said": "Charlie Brown at gmail.com", "written": "charliebrown@gmail.com"}
+{"route": "en", "said": "my email is will smith at gmail.com", "written": "my email is willsmith@gmail.com"}
+{"route": "en", "said": "my email is grace hope smith at gmail.com", "written": null}
+{"route": "en", "said": "my email is Vincent van Walnut at gmail.com", "written": null}
+{"route": "en", "said": "my email is now priya at example.com", "written": "my email is now priya@example.com"}
+{"route": "en", "said": "my email is priya at the rate example.com", "written": "my email is priya@example.com"}
+{"route": "en", "said": "priya at the rate example.com", "written": null}
+{"route": "en", "said": "my email is will at example.com", "written": "my email is will@example.com"}
+{"route": "en", "said": "my email is this at example.com", "written": null}
+{"route": "en", "said": "download the style.css at example.com", "written": null}
+{"route": "en", "said": "and gmail at gmail.com", "written": null}
+{"route": "en", "said": "and priya.shah at example.com", "written": "and priya.shah@example.com"}
+{"route": "en", "said": "my email is priya at example.com", "written": "my email is priya@example.com"}
+{"route": "en", "said": "my email is listed at example.com", "written": null}
+{"route": "en", "said": "priya at mail.example.com", "written": null}
+{"route": "en", "said": "priya at example.com", "written": "priya@example.com"}
+{"route": "en", "said": "login at example.com", "written": null}
+{"route": "en", "said": "Download at example.com", "written": null}
+{"route": "en", "said": "Apply at example.com.", "written": null}
+{"route": "en", "said": "mark at example.com", "written": "mark@example.com"}
+{"route": "en", "said": "privacy at example.com", "written": "privacy@example.com"}
+{"route": "en", "said": "we are at priya at example.com", "written": "we are at priya@example.com"}
+{"route": "en", "said": "we are at walnut at example.com", "written": null}
+{"route": "en", "said": "and hello at example.co", "written": "and hello@example.co"}
+{"route": "en", "said": "say hello at example.co", "written": null}
+{"route": "en", "said": "and nina88 at example.com", "written": "and nina88@example.com"}
+{"route": "en", "said": "the nina88 at example.com", "written": null}
+{"route": "en", "said": "and noreply at example.com", "written": "and noreply@example.com"}
+{"route": "en", "said": "the noreply at example.com", "written": null}
+{"route": "en", "said": "we met priya at example.com", "written": null}
+{"route": "en", "said": "and walnut at gmail.com", "written": "and walnut@gmail.com"}
+{"route": "en", "said": "the walnut at gmail.com", "written": null}
+{"route": "en", "said": "you can search at gmail.com", "written": null}
+{"route": "en", "said": "is there walnut at gmail.com", "written": null}
+{"route": "en", "said": "want more? walnut at gmail.com", "written": "want more? Walnut@gmail.com"}
+{"route": "en", "said": "and priya at example.com", "written": "and priya@example.com"}
+{"route": "en", "said": "more about nestor at example.com", "written": null}
+{"route": "en", "said": "and walnut at example.com", "written": null}
+{"route": "en", "said": "cc priya at example.com and kamil at example.com", "written": "cc priya@example.com and kamil@example.com"}
+{"route": "en", "said": "and John underscoresmith at example.com", "written": "and john_smith@example.com"}
+{"route": "en", "said": "Priya at example.com", "written": "priya@example.com"}
+{"route": "en", "said": "my email is priya at mail dot example dot com", "written": "my email is priya@mail.example.com"}
+{"route": "en", "said": "john underscore smith at gmail dot com", "written": "john_smith@gmail.com"}
+{"route": "en", "said": "the underscores at gmail dot com", "written": "the underscores@gmail.com"}
+{"route": "en", "said": "Email Priya at gmail.com", "written": "Email priya@gmail.com"}
+{"route": "en", "said": "CC Priya at example.com", "written": "CC priya@example.com"}
+{"route": "en", "said": "Watch the movie Zorvan at example.com", "written": null}
+{"route": "en", "said": "the underscores at gmail.com", "written": null}
+{"route": "en", "said": "ask mark at gmail.com", "written": null}
