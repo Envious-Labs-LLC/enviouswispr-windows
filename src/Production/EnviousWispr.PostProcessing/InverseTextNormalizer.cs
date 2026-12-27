@@ -418,7 +418,7 @@ public static partial class InverseTextNormalizer
 
         // First, or the email rule writes only the surname of a full name.
         working = FullNameAddresses(working, protectedSpans, OrdinaryEnglishWords.Shared, saved);
-        working = NormalizeEmails(working);
+        working = NormalizeEmails(working, saved);
         working = JoinedAddresses(working, OrdinaryEnglishWords.Shared, saved);
         working = NormalizeUrls(working);
         // Again: the link pass writes the dot of a host said as words.
@@ -433,7 +433,12 @@ public static partial class InverseTextNormalizer
             working = Protect(working, DottedCandidate, protectedSpans);
         }
 
+        // Before the decimal, year and cardinal rules, which would read parts of these on their own.
+        working = TwoPartVersions(working);
         working = NormalizeDecimals(working);
+        working = DashedDates(working, englishWords: true);
+        working = DashedCodes(working, englishWords: true);
+        working = LocalhostPorts(working);
         working = NormalizeMoneyAndPercent(working);
         working = NormalizeTimes(working);
         working = NormalizeDates(working);
@@ -651,36 +656,64 @@ public static partial class InverseTextNormalizer
         @"|au|nz|za|jp|cn|kr|mx|ar|sg|hk|tw|il|tr|ca)\b" +
         @"(?![.-][a-z0-9]|\s+dot\s+[a-z0-9])";
 
-    private static string NormalizeEmails(string input) => Replace(input, EmailPattern, match =>
+    private static string NormalizeEmails(string input, IReadOnlySet<string> saved) => Replace(input, EmailPattern, match =>
     {
         var name = Replace(match.Groups["name"].Value, @"\s+underscore\s+", _ => "_");
         name = Replace(name, @"\s+dot\s+", _ => ".");
         var site = Replace(match.Groups["site"].Value, @"\s+dot\s+", _ => ".");
         // An address the engine already wrote ("at gmail.com") stays: somewhere after "at" a dot must be spoken.
         var afterAt = match.Value[(match.Groups["site"].Index - match.Index)..];
-        return !Regex.IsMatch(afterAt, @"\sdot\s", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)) ||
+        var address = $"{name}@{site.ToLowerInvariant()}.{match.Groups["tld"].Value.ToLowerInvariant()}";
+        // "Read the docs at docs dot example dot com" is a website: a one-word name before a site of two or more
+        // parts is an address only after an address cue ("email", "write to"). A saved address still wins.
+        // Ref: macOS emails, which takes "email" alone as the cue.
+        var website = site.Contains('.') && !name.Contains('.') && name == match.Groups["name"].Value &&
+            !saved.Contains(address.ToLowerInvariant()) && !AddressCueStands(input, match.Index);
+        return website || !Regex.IsMatch(afterAt, @"\sdot\s", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)) ||
                IsProseSite(site.Split('.')[0]) || IsNoAddressName(input[..match.Index], name)
             ? match.Value
-            : $"{name}@{site.ToLowerInvariant()}.{match.Groups["tld"].Value.ToLowerInvariant()}";
+            : address;
     });
 
+    // A site said as words ("www dot example dot com slash help"), and a written site with a spoken path. The
+    // whole address is written or none of it. Ref: macOS urls.
     private static string NormalizeUrls(string input)
     {
+        var protocol = SpokenProtocolPrefix(input);
         var result = Replace(
-            input,
-            @"(?<![@a-z0-9.-])\b(?<host>[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)\s+dot\s+(?<tld>com|org|io|co|dev|me|net)\b(?<path>(?:\s+slash\s+[a-z0-9-]+)*)",
-            match => IsProsePhrase(input[..match.Index], match.Groups["host"].Value) ||
-                     ShouldDeclineUrl(input, match, checkSpokenAt: false)
-                ? match.Value
-                : BuildUrl(
-                    match.Groups["host"].Value + "." + match.Groups["tld"].Value,
-                    match.Groups["path"].Value));
+            protocol,
+            $@"(?<![@a-z0-9.-])\b(?<host>{HostLabel}(?:(?:\.|[^\S\r\n]+dot[^\S\r\n]+){HostLabel})*)\s+dot\s+(?<tld>{EmailTldAlt})\b(?<path>(?:\s+slash\s+[a-z0-9-]+)*)(?<stop>\.\s*$)?",
+            match =>
+            {
+                var labels = HostLabels(match.Groups["host"].Value);
+                var tld = match.Groups["tld"].Value;
+                // "w w w dot example dot com": the host began in the letters before, so only part of it was read.
+                var spelledOn = labels.Length > 1 && labels[0].Length == 1 &&
+                    Regex.IsMatch(
+                        protocol.AsSpan(Math.Max(0, match.Index - 8), Math.Min(8, match.Index)),
+                        @"\b\p{L}\s+$", RegexOptions.CultureInvariant, RegexTimeout);
+                if (spelledOn ||
+                    (labels.Length == 1 && (!IsCommonTld(tld) || IsProsePhrase(protocol[..match.Index], labels[0]))) ||
+                    SpokenAddressGoesOn(protocol, match, labels.Length) ||
+                    ShouldDeclineUrl(protocol, match, checkSpokenAt: false, severalLabels: labels.Length > 1))
+                {
+                    return match.Value;
+                }
+
+                // The engine hears a spoken "w w w" as one "W".
+                if (labels.Length > 1 && labels[0].Equals("w", StringComparison.OrdinalIgnoreCase))
+                {
+                    labels[0] = "www";
+                }
+
+                return BuildUrl(string.Join('.', labels) + "." + tld, match.Groups["path"].Value) + AddressStop(protocol, match);
+            });
         return Replace(
             result,
-            @"(?<![@a-z0-9.-])\b(?<host>(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|io|co|dev|me|net|ai|app|xyz))\b(?<path>(?:\s+slash\s+[a-z0-9-]+)+)",
-            match => ShouldDeclineUrl(result, match, checkSpokenAt: true)
+            @"(?<![@a-z0-9.-])\b(?<host>(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|io|co|dev|me|net|ai|app|xyz))\b(?<path>(?:\s+slash\s+[a-z0-9-]+)+)(?<stop>\.\s*$)?",
+            match => ShouldDeclineUrl(result, match, checkSpokenAt: true, severalLabels: false)
                 ? match.Value
-                : BuildUrl(match.Groups["host"].Value, match.Groups["path"].Value));
+                : BuildUrl(match.Groups["host"].Value, match.Groups["path"].Value) + AddressStop(result, match));
     }
 
     // macOS `englishProseDomainWords`: "he stared at the dot net" and "the dot com bubble" are sentences.
@@ -745,7 +778,7 @@ public static partial class InverseTextNormalizer
          name.EndsWith("ed", StringComparison.OrdinalIgnoreCase)) &&
         OrdinaryWords.AllOrdinary(name, languageCode: null);
 
-    private static bool ShouldDeclineUrl(string source, Match match, bool checkSpokenAt)
+    private static bool ShouldDeclineUrl(string source, Match match, bool checkSpokenAt, bool severalLabels)
     {
         var beforeStart = Math.Max(0, match.Index - 30);
         var before = source[beforeStart..match.Index];
@@ -767,7 +800,8 @@ public static partial class InverseTextNormalizer
         }
 
         var after = source[(match.Index + match.Length)..];
-        return match.Groups["path"].Success && match.Groups["path"].Value.Length > 0 && Regex.IsMatch(
+        // A lone site with no path is whole, whatever follows; a path or a longer host may have been cut.
+        return (severalLabels || match.Groups["path"].Value.Length > 0) && Regex.IsMatch(
             after,
             @"^\s+(?:dot|dash|hyphen|underscore|colon|question\s+mark|equals|ampersand|percent|tilde|hash|pound|slash)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -1797,6 +1831,7 @@ public static partial class InverseTextNormalizer
     {
         RunWarmPasses(
             () => _ = Normalize(WarmRepresentative),
+            () => _ = Normalize(WarmCodesRepresentative),
             () => _ = Normalize(WarmSpokenPunctuationRepresentative, spokenPunctuation: true, spokenSymbols: true, out _),
             () => _ = NormalizeLanguageNeutral(WarmNeutralRepresentative));
         return true;
@@ -1833,6 +1868,9 @@ public static partial class InverseTextNormalizer
 
     private const string WarmRepresentative =
         "one point five dollars and two cents at half past three on the fourth of july nineteen ninety nine version two point five point zero";
+
+    private const string WarmCodesRepresentative =
+        "Python three point twelve GPT dash four twenty twenty six dash nine dash six localhost colon three thousand https colon slash slash www dot example dot com slash help";
 
     private const string WarmSpokenPunctuationRepresentative =
         WarmRepresentative + " Mr. comma J. comma U.S. comma hello. comma, comma period. period new line. wait, new paragraph. open paren alpha close paren slash beta";
