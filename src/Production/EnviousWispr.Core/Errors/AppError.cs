@@ -82,6 +82,9 @@ public enum AppErrorCode
 
     /// <summary>The running Ollama is too old for a summary, or does not say which version it is.</summary>
     PolishServerOutdated,
+
+    /// <summary>The microphone driver did not answer in time (#724).</summary>
+    AudioDeviceNotResponding,
 }
 
 public enum AppErrorStage

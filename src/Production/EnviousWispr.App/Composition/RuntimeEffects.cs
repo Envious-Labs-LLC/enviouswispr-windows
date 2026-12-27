@@ -1,3 +1,4 @@
+using EnviousWispr.ASR;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
@@ -13,9 +14,18 @@ using EnviousWispr.PostProcessing;
 namespace EnviousWispr.App.Composition;
 
 /// <summary>The shell's half of the recording timers: the capture, the command entry, and the timeout.</summary>
-internal sealed class RecordingTimerEffects(RuntimeShell shell, SessionQueue queue) : IRecordingTimerEffects
+internal sealed class RecordingTimerEffects(
+    RuntimeShell shell,
+    SessionQueue queue,
+    Func<Task<SpeechPresenceCheck?>>? loadVoiceModel) : IRecordingTimerEffects
 {
+    // Loaded only when auto-stop first watches a recording, and kept for the life of the app.
+    private readonly VoiceListener _voice = new(loadVoiceModel ?? (() => Task.Run(() => SpeechPresenceCheck.TryLoad(
+        Path.Combine(AppContext.BaseDirectory, SpeechPresenceCheck.RelativeModelPath)))));
+
     public IAudioSnapshotSource? Audio => shell.Audio();
+
+    public bool? HearsVoice(ReadOnlyMemory<float> samples) => _voice.HearsVoice(samples.Span);
 
     public void Post(PushToTalkSignal signal, DictationSessionId forSession) => _ = queue.HandAsync(signal, forSession);
 

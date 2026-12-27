@@ -307,6 +307,10 @@ public sealed class WasapiDeviceCatalog : IAudioDeviceCatalog
         }
     }
 
+    /// <summary>The Windows default microphone as last listed, without asking the driver again.</summary>
+    internal static string? CachedDefaultCaptureId() =>
+        Volatile.Read(ref _latestCaptureSnapshot)?.FirstOrDefault(info => info.IsDefault)?.Id.Value;
+
     internal static bool TryResolveIsBluetoothFromSnapshot(
         AudioDeviceInfo[]? snapshot,
         AudioDeviceId? deviceId,

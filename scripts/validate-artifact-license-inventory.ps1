@@ -52,6 +52,7 @@ $requiredIds = @(
     'nvidia-cudnn-runtime',
     'minds14-public-uat-fixtures',
     'british-spelling-table',
+    'ordinary-english-words',
     'seam-casing-hunspell-dictionaries',
     'seam-casing-and-langid-models')
 $expectedEvidence = @{
@@ -91,6 +92,9 @@ $expectedEvidence = @{
     'british-spelling-table' = @(
         'LicenseRef-VarCon',
         'https://wordlist.aspell.net/varcon/')
+    'ordinary-english-words' = @(
+        'LicenseRef-SCOWL',
+        'https://wordlist.aspell.net/')
     'seam-casing-hunspell-dictionaries' = @(
         'MULTI-PERMISSIVE-GPL3-COMPATIBLE-LGPL-2.1-DA-FLAGGED',
         'https://github.com/wooorm/dictionaries')

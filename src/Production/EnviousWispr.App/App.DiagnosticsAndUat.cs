@@ -211,6 +211,10 @@ public partial class App
                 "Please connect one.",
                 new PillAction("How to fix", PillActionKind.OpenMicrophoneSettings, "Open microphone settings"),
                 RichErrorVariant.MicNotResponding),
+            // The shipped mapping, so the picture cannot show words the app does not say (#724).
+            "rich-error-mic-stuck" => SessionEffects.SessionStatus(new SessionTransitionResult(
+                SessionTransitionKind.Failed,
+                Error: new AppError(AppErrorCode.AudioDeviceNotResponding, AppErrorStage.AudioCapture, CanRetry: true))),
             "bluetooth-card" => DictationStatus.BluetoothCard(),
             "polish-setup-card" => DictationStatus.PolishSetupCard("Choose a model for Claude.", "Select a new cloud model"),
             "remote-desktop-card" => DictationStatus.RemoteDesktopDiscovery("Remote Desktop"),
