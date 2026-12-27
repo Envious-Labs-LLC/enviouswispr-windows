@@ -61,6 +61,22 @@ public sealed class ContextAwareTextDeliveryTests
         Assert.Null(adapter.LastCopied);
     }
 
+    /// <summary>A break-only take refused after the field was read ends quietly: no notice, nothing to recover.</summary>
+    [Fact]
+    public async Task ATakeThatIsOnlyABreakAndIsRefusedLateEndsQuietly()
+    {
+        var context = AvailableContext(left: "", right: "");
+        var adapter = new FakeTargetAdapter(
+            context with { Context = context.Context! with { KeptEdgeBreaks = TextEdges.Both } },
+            new TextCommitResult(TextDeliveryRoute.None, false, false, false, TextDeliveryRefusalReason.TargetChanged));
+        var delivery = new ContextAwareTextDelivery(adapter);
+
+        var result = await delivery.DeliverAsync(Request("\n"));
+
+        Assert.True(result.NothingToWrite);
+        Assert.Null(delivery.RecoveryText);
+    }
+
     /// <summary>
     /// A TAKE THAT EXPANDED A SNIPPET IS NOT REPAIRED: the words are committed as the fallback payload,
     /// with no seam space added before them and nothing re-cased, while the target is still read and

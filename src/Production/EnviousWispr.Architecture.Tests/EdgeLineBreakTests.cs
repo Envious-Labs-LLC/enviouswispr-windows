@@ -37,6 +37,18 @@ public sealed class EdgeLineBreakTests
         Assert.Equal(inserted, repair.Insertion.Text);
     }
 
+    [Fact]
+    public void APeriodOnTheLineAboveABreakIsNotTakenForADoubledOne()
+    {
+        var target = new TargetWindowId(1, 2, FocusedElementId: "box");
+        var context = new CaretContext(target, "box", TextTargetKind.StandardEdit, "", ".", "", true, true);
+
+        var repair = CursorInsertionRepair.Apply(
+            new ProcessedText(new DictationSessionId(Guid.NewGuid()), "Thanks.\n"), context, "en");
+
+        Assert.Equal("Thanks.\n", repair.Insertion.Text);
+    }
+
     [Theory]
     // Where a break would run a line, move a cell, not show, or lose the take: neither end.
     [InlineData(TextTargetKind.Terminal, "WindowsTerminal", "TermControl", "", "XAML", null, TextEdges.None)]

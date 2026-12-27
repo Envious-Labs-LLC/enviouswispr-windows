@@ -275,7 +275,9 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var keystroke = isRemoteDesktopSend
             ? PasteKeystrokeKind.CtrlV
             : ResolveCommitKeystroke(currentContext, commitRule);
-        var restoreClipboard = !isRemoteDesktopSend && request.Options.RestoreClipboardAfterPaste;
+        // A bare line break never takes the place of what the person had copied (#770).
+        var restoreClipboard = !isRemoteDesktopSend &&
+            (request.Options.RestoreClipboardAfterPaste || string.IsNullOrWhiteSpace(request.FallbackText.Text));
         var settleFloor = TimeSpan.FromMilliseconds(commitRule.MinimumPasteSettleMilliseconds);
         var settleDelay = _revealPatience.GetSettleDelay(processName, settleFloor);
         var dispatchToken = _revealPatience.RecordDispatch(processName);

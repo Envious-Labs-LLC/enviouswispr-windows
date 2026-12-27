@@ -64,8 +64,13 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
         ArgumentNullException.ThrowIfNull(request);
         // A take that is only "new line" is written into the box; a copy of a bare break would only replace
         // what the person had copied (#770).
-        if (EdgeLineBreaks.IsNothing(request.Text.Text) ||
-            (request.Options.CopyInsteadOfPaste && string.IsNullOrWhiteSpace(request.Text.Text)))
+        if (request.Options.CopyInsteadOfPaste &&
+            string.IsNullOrWhiteSpace(request.Text.Text) && !EdgeLineBreaks.IsNothing(request.Text.Text))
+        {
+            return NothingWritten(request);
+        }
+
+        if (EdgeLineBreaks.IsNothing(request.Text.Text))
         {
             return new DeliveryResult(
                 request.Text.SessionId,
@@ -289,6 +294,12 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                 repair.LowercasedFirst,
                 repair.CaseDecision,
                 repair.CandidateDeletesDictatedText);
+        }
+
+        // Only line breaks, refused late: nothing was written and nothing is on the clipboard (#770).
+        if (string.IsNullOrWhiteSpace(words.Text) && !commit.Delivered && !commit.ClipboardFallback)
+        {
+            return NothingWritten(request);
         }
 
         if (commit.Delivered || commit.ClipboardFallback)

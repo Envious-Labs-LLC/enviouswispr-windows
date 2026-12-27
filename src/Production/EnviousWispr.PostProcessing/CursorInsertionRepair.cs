@@ -641,6 +641,12 @@ public static class CursorInsertionRepair
         while (end > 0)
         {
             var rune = DecodePrevious(text, end, out var width);
+            // A period on the line above is not doubled by one that follows the break (#770).
+            if (rune.Value is '\n' or '\r')
+            {
+                return false;
+            }
+
             if (!Rune.IsWhiteSpace(rune) && !IsInvisibleFormat(rune))
             {
                 if (rune.Value != '.')
