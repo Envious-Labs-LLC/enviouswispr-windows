@@ -1102,7 +1102,14 @@ public partial class App
                         // clipboard instead of firing Ctrl+V back at RecordToolbarButton.
                         startContext = startContext with
                         {
-                            DeliveryOptions = startContext.DeliveryOptions with { CopyInsteadOfPaste = true },
+                            DeliveryOptions = startContext.DeliveryOptions with
+                            {
+                                CopyInsteadOfPaste = true,
+                                // Unless copy-only mode was already on, this copy is our choice and waits for
+                                // the person, so clipboard history keeps it (#715).
+                                ExcludeFromClipboardHistory = startContext.DeliveryOptions.CopyInsteadOfPaste
+                                    && startContext.DeliveryOptions.ExcludeFromClipboardHistory,
+                            },
                         };
                     }
                 }
