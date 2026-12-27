@@ -37,7 +37,8 @@ public static partial class InverseTextNormalizer
             "pile tapantes à en lundi mardi mercredi jeudi vendredi samedi dimanche tous toutes chaque sauf depuis " +
             "après avant pendant puisque lorsque car s'il aussi alors sinon",
             "de du", "l'après-midi matin matinée soir soirée nuit journée midi", "et ou", "ment",
-            "pied vélo cheval moto voiture train avion bus métro bateau"),
+            "pied vélo cheval moto voiture train avion bus métro bateau transport transports tram tramway rer ter " +
+            "tgv taxi ferry navette trottinette scooter car autobus nord sud est ouest large"),
         ["it"] = Followers(
             "e o in con per ma che a al alla da dal dalla sul sulla su domani ieri oggi stasera stamattina il lo la i " +
             "gli le noi voi io tu lui lei ci vi mi ti si non se perché quando come davanti dietro vicino presso circa " +
@@ -149,7 +150,8 @@ public static partial class InverseTextNormalizer
 
         var joint = words[hour.Next].Folded;
         var tail = hour.Next + 1;
-        if (tail >= words.Count || words[tail].Leads || (joint != clock.Connector && joint != clock.Minus))
+        if (tail >= words.Count || words[tail].Leads || !words[hour.Next].SameLineAfter ||
+            (joint != clock.Connector && joint != clock.Minus))
         {
             return null;
         }
@@ -229,6 +231,10 @@ public static partial class InverseTextNormalizer
         edits.Add((start, word.End, $"{prefix}{written}{clock.Separator}{minutes:00}"));
     }
 
+    private static bool StartsAnHour(HourFirstClock clock, List<ClockWord> words, int at) =>
+        clock.HourAnchors.Any(anchor => at + anchor.Length < words.Count && Says(words, at, anchor) &&
+            HourAt(clock, words, at + anchor.Length, clock.HourAnchors) is not null);
+
     private static bool IsAdverb(TimeFollowers followers, string word) =>
         word.Length >= 8 && word.EndsWith(followers.AdverbEnding, StringComparison.Ordinal);
 
@@ -246,6 +252,12 @@ public static partial class InverseTextNormalizer
             return words.Skip(at + 1).Take(2).Any(word => followers.TimesOfDay.Contains(word.Folded));
         }
 
+        // "de las ocho y media a las nueve": a second time is a follower too.
+        if (StartsAnHour(clock, words, at))
+        {
+            return true;
+        }
+
         if (!followers.MayFollow.Contains(next.Folded) && !IsAdverb(followers, next.Folded))
         {
             return false;
@@ -260,6 +272,6 @@ public static partial class InverseTextNormalizer
         // "y cinco" goes on counting; "en voiture" says how far something is.
         return !(followers.Joining.Contains(next.Folded) &&
                  (after.Chunk.Any(char.IsDigit) || clock.Hours.ContainsKey(after.Folded))) &&
-            !(next.Folded is "à" or "en" && followers.MeansOfTravel.Contains(after.Folded));
+            !(next.Folded is "à" or "en" or "au" && followers.MeansOfTravel.Contains(after.Folded));
     }
 }

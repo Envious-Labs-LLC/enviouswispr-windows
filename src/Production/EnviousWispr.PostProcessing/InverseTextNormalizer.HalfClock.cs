@@ -233,7 +233,7 @@ public static partial class InverseTextNormalizer
         for (var at = from; at < Math.Min(from + 3, words.Count); at++)
         {
             var word = words[at];
-            if (clock.ClockOpeners.Contains(word.Folded))
+            if (clock.ClockOpeners.Contains(word.Folded) || StartsWithMinutes(clock, words, at))
             {
                 return false;
             }
@@ -251,6 +251,13 @@ public static partial class InverseTextNormalizer
 
         return false;
     }
+
+    // "tot tien voor acht" is a second time, not a count of ten.
+    private static bool StartsWithMinutes(HalfClock clock, List<ClockWord> words, int at) =>
+        (SmallNumber(words[at].Core) ?? clock.Cardinal(words[at].Folded)) is { } minute and >= 1 &&
+        clock.Templates.Any(template => minute <= template.LastMinute &&
+            SaidTogether(words, at, template.Tokens.Length + 2) && Says(words, at + 1, template.Tokens) &&
+            HalfClockHour(clock, words[at + 1 + template.Tokens.Length]) is not null);
 
     private static bool UnitFollows(HalfClock clock, List<ClockWord> words, int hourAt) =>
         AfterTheHour(clock, words, hourAt) is { At: var at, SameLine: true } && ClockUnitWords.Contains(words[at].Folded);
