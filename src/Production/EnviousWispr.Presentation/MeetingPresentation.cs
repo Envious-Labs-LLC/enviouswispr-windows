@@ -357,7 +357,8 @@ public static class MeetingMuteCopy
 
     public const string FollowingCallMute = "Following call mute";
 
-    public const string CallMuteUnavailable = "Call mute unavailable (recording mic)";
+    public const string CallMuteUnavailable =
+        "EnviousMeet can't see your mute button, so your voice is being recorded.";
 
     public static string? FormatStatusBadge(MeetingMuteFollowState state) => state switch
     {

@@ -1,5 +1,4 @@
-using System.ComponentModel;
-using System.Diagnostics;
+using EnviousWispr.Services.Shell;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
@@ -395,18 +394,5 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void LaunchBrowserUri(string uri)
-    {
-        try
-        {
-            var process = Process.Start(new ProcessStartInfo(uri)
-            {
-                UseShellExecute = true,
-            });
-            process?.Dispose();
-        }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
-        {
-        }
-    }
+    private static void LaunchBrowserUri(string uri) => _ = DesktopWebLink.OpenAsync(new Uri(uri));
 }
