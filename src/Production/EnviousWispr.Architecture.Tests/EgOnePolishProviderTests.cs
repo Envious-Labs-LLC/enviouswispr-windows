@@ -75,6 +75,10 @@ public sealed class EgOnePolishProviderTests
         Assert.True(sleepIndex >= 0);
         Assert.Equal("10", sleepArguments[sleepIndex + 1]);
 
+        // Without this the server keeps up to 8 GB of old prompts. Ref: #794.
+        Assert.Equal("256", arguments[arguments.ToList().IndexOf("--cache-ram") + 1]);
+        Assert.Equal("256", sleepArguments[sleepArguments.ToList().IndexOf("--cache-ram") + 1]);
+
         Assert.Throws<ArgumentOutOfRangeException>(() => new EgOneServerManager(
             options with { SleepIdleSeconds = 0 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new EgOneServerManager(

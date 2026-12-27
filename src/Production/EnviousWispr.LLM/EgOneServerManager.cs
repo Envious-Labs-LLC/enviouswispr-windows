@@ -365,6 +365,12 @@ public sealed class EgOneServerManager : IEgOneRuntime
             "-fa", "on",
             "--cache-type-k", "q8_0",
             "--cache-type-v", "q8_0",
+            // Old prompts the server may keep in the PC's memory; its own default is 8 GB, and a dictation
+            // never comes back to one (#794). Not 0: the learned-word check asks this server just before a
+            // polish, and with nothing kept that polish reads its instructions again, most of a second more
+            // on Mini without a graphics card. The 256 MiB is what that costs in memory. Full's saved prompt
+            // is too big for it and is read again, which costs nothing on a graphics card.
+            "--cache-ram", "256",
         };
         if (options.GpuLayers is { } gpuLayers)
         {
