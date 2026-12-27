@@ -335,6 +335,19 @@ public sealed class DistributionTests
     }
 
     [Fact]
+    public void UninstallingKeepsTheDataFolderTheAppSaysItKeeps()
+    {
+        var document = XDocument.Load(Path.Combine(
+            FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "Package.appxmanifest"));
+        XNamespace virtualization = "http://schemas.microsoft.com/appx/manifest/virtualization/windows10";
+
+        // Without this the Store package's writes go into the package's own store, which uninstalling removes. #759.
+        var excluded = document.Descendants(virtualization + "ExcludedDirectory").Select(entry => entry.Value).ToArray();
+        Assert.Equal([@"$(KnownFolder:LocalAppData)\Envious Labs\EnviousWispr"], excluded);
+        Assert.Contains(document.Descendants(), element => (string?)element.Attribute("Name") == "unvirtualizedResources");
+    }
+
+    [Fact]
     public void PackageManifestRequiresTheVisualCppRuntimeTheNativeEnginesNeed()
     {
         var document = XDocument.Load(Path.Combine(

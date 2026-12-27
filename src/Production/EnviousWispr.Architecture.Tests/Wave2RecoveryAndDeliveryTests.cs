@@ -1688,11 +1688,7 @@ public sealed class Wave2RecoveryAndDeliveryTests
     private static ApplicationLifetime BuildExitLifetime(TestHarness harness, TimeProvider clock)
     {
         var parts = new LifetimeParts(
-            CloseAdmission: () =>
-            {
-                harness.Runtime.Persistence.SetExitPreservationMode(true);
-                harness.Coordinator.CloseForExitPreservation();
-            },
+            CloseAdmission: () => ExitSteps.CloseAdmission(harness.Runtime.Persistence, harness.Coordinator),
             DrainPresentation: () => Task.CompletedTask,
             ShellClosing: () => { },
             AbortPolishRuntime: () => { },
@@ -1712,7 +1708,8 @@ public sealed class Wave2RecoveryAndDeliveryTests
             CompleteRun: (_, _) => Task.FromResult(true),
             CloseRunState: () => { },
             DisposeLogger: () => Task.CompletedTask,
-            PreserveInFlightDictation: window => harness.Coordinator.WaitForInFlightOnExitAsync(window));
+            PreserveInFlightDictation: window => ExitSteps.PreserveInFlightDictationAsync(
+                harness.Coordinator, _ => Task.CompletedTask, harness.Runtime.Persistence, window));
 
         return new ApplicationLifetime(parts, harness.Logger, clock, new StubTerminator());
     }

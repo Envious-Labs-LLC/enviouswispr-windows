@@ -481,6 +481,5 @@ public sealed class FluentShellTests
         Assert.Contains("SeamCasingOracleRuntime.Shared.Prewarm();", appCs, StringComparison.Ordinal);
         Assert.Contains("WindowsElsLanguageDetector", runtimeCs, StringComparison.Ordinal);
         Assert.Contains("osLanguageDetector: _elsLanguageDetector", runtimeCs, StringComparison.Ordinal);
-        Assert.Contains("SmartInsertionEnabled = _settings.Preferences.SmartInsertionEnabled", runtimeCs, StringComparison.Ordinal);
     }
 }

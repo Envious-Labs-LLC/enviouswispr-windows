@@ -228,8 +228,8 @@ public sealed class LastDictationShortcutTests
     }
 
     /// <summary>
-    /// Z held for Paste Last, then Right Ctrl held as the recording key: the repeating Z is ordinary typing under
-    /// Right Ctrl, so no recording starts after the hold threshold.
+    /// A letter Paste Last uses is held, then Right Ctrl is pressed to stop a hands-free take: the repeating letter
+    /// makes that Ctrl plus a letter, not a stop.
     /// </summary>
     [Fact]
     public void ARepeatingOneShotKeyStillDisqualifiesAPendingModifierGesture()
@@ -239,17 +239,24 @@ public sealed class LastDictationShortcutTests
             new HotkeyBinding(rightControl, HotkeyModifiers.None),
             new HotkeyBinding(Escape, HotkeyModifiers.None),
             new HotkeyBinding('W', HotkeyModifiers.Control | HotkeyModifiers.Alt),
-            DictationRecordingMode.PushToTalk,
+            DictationRecordingMode.Toggle,
             typesCharacter: (_, _) => false,
             pasteLast: new HotkeyBinding(LetterZ, AltShift));
+        // Held past the multi-tap window, so each release decides at once.
+        var held = HotkeyGesturePolicy.MultiTapWindow + TimeSpan.FromMilliseconds(20);
+        var started = tracker.Process(rightControl, isKeyDown: true, HotkeyModifiers.None);
+        Thread.Sleep(held);
+        tracker.Process(rightControl, isKeyDown: false, HotkeyModifiers.Control);
+        tracker.SetRecordingActive(true);
 
-        tracker.Process(LetterZ, isKeyDown: true, AltShift);
+        tracker.Process(LetterZ, isKeyDown: true, HotkeyModifiers.None);
         tracker.Process(rightControl, isKeyDown: true, HotkeyModifiers.None);
         tracker.Process(LetterZ, isKeyDown: true, HotkeyModifiers.Control);
-        Thread.Sleep(HotkeyGesturePolicy.ModifierHoldThreshold + TimeSpan.FromMilliseconds(60));
-        var afterThreshold = tracker.Tick();
+        Thread.Sleep(held);
+        var tapped = tracker.Process(rightControl, isKeyDown: false, HotkeyModifiers.Control);
 
-        Assert.NotEqual(PushToTalkSignal.Pressed, afterThreshold);
+        Assert.Equal(PushToTalkSignal.Pressed, started.Signal);
+        Assert.Null(tapped.Signal);
     }
 
     /// <summary>A damaged version-16 file is refused as invalid, not thrown on by the migration.</summary>

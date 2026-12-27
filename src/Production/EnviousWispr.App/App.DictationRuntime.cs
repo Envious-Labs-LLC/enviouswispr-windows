@@ -535,12 +535,7 @@ public partial class App
             new ContextAwareTextDelivery(
                 _textTargetAdapter,
                 osLanguageDetector: _elsLanguageDetector),
-            () => TextDeliveryOptions.Default with
-            {
-                SmartInsertionEnabled = _settings.Preferences.SmartInsertionEnabled,
-                ExcludeFromClipboardHistory = _settings.Preferences.ExcludeDictationsFromClipboardHistory,
-                RemoteDesktopPasteMode = _settings.Preferences.RemoteDesktopPasteMode,
-            },
+            () => SessionSettings.ReuseDeliveryOptions(_settings.Preferences),
             (window, cancellation) => WindowsForegroundTargetProvider.ReacquireAsync(
                 window,
                 TimeSpan.FromMilliseconds(1000),
@@ -568,12 +563,7 @@ public partial class App
             new ContextAwareTextDelivery(
                 _textTargetAdapter,
                 osLanguageDetector: _elsLanguageDetector),
-            () => TextDeliveryOptions.Default with
-            {
-                SmartInsertionEnabled = _settings.Preferences.SmartInsertionEnabled,
-                ExcludeFromClipboardHistory = _settings.Preferences.ExcludeDictationsFromClipboardHistory,
-                RemoteDesktopPasteMode = _settings.Preferences.RemoteDesktopPasteMode,
-            },
+            () => SessionSettings.ReuseDeliveryOptions(_settings.Preferences),
             (window, cancellation) => WindowsForegroundTargetProvider.ReacquireAsync(
                 window,
                 TimeSpan.FromMilliseconds(1000),
@@ -584,22 +574,12 @@ public partial class App
                 _enabledVocabularyPackIds,
                 _vocabularyPackOverrides)));
         RefreshLastDictationPreview();
-        _sessionController = new PushToTalkSessionController(
+        _sessionController = SessionSettings.CreateController(
             audioCapture,
             new WindowsForegroundTargetProvider(),
-            minimumHoldDuration: audioCapture is PublicFixtureAudioCapture ? TimeSpan.Zero : null,
-            deliveryOptions: () => TextDeliveryOptions.Default with
-            {
-                CopyInsteadOfPaste = _settings.Preferences.CopyInsteadOfPaste,
-                TargetMode = _settings.Preferences.PasteTargetMode,
-                SmartInsertionEnabled = _settings.Preferences.SmartInsertionEnabled,
-                ExcludeFromClipboardHistory = _settings.Preferences.ExcludeDictationsFromClipboardHistory,
-                RemoteDesktopPasteMode = _settings.Preferences.RemoteDesktopPasteMode,
-            },
-            preferredAudioDevice: string.IsNullOrWhiteSpace(_settings.PreferredMicrophoneId)
-                ? null
-                : new EnviousWispr.Core.Audio.AudioDeviceId(_settings.PreferredMicrophoneId),
-            resolveAudioDevice: ResolveCaptureAudioDeviceAsync);
+            audioCapture is PublicFixtureAudioCapture ? TimeSpan.Zero : null,
+            () => _settings.Preferences,
+            ResolveCaptureAudioDeviceAsync);
         // THE COORDINATOR OWNS THE SESSION. The watchdog's timeout and Windows locking or suspending
         // are commands on its queue; the update check holds the session through it; shutdown stops it
         // and needs no gate of its own. Built beside the controller so a press captures its target and
@@ -786,14 +766,7 @@ public partial class App
             _recoveryReplayCoordinator?.RequestYieldBetweenItems();
         }
 
-        var polishIntent = args.Signal == PushToTalkSignal.Pressed
-            ? args.RecordRole switch
-            {
-                DictationRecordRole.RecordUnpolished => EnviousWispr.Core.Dictation.DictationPolishIntent.SkipPolish,
-                DictationRecordRole.RecordTranslate => EnviousWispr.Core.Dictation.DictationPolishIntent.Translate,
-                _ => EnviousWispr.Core.Dictation.DictationPolishIntent.Configured,
-            }
-            : EnviousWispr.Core.Dictation.DictationPolishIntent.Configured;
+        var polishIntent = SessionSettings.PolishIntent(args.Signal, args.RecordRole);
 
         if (_runtime is null)
         {
