@@ -70,6 +70,7 @@ public sealed class PillMessageTests
     [InlineData("DictationOverlayWindow.xaml.cs", "_underNote.Forget();")]
     [InlineData("DictationOverlayWindow.xaml.cs", "_underNote.Take() is { } working")]
     [InlineData("DictationOverlayWindow.xaml.cs", "OverlayPillCatalog.NoticeAfterRedraw(")]
+    [InlineData("DictationOverlayWindow.xaml.cs", "_recordingNotice = _isPreviewSession ? RecordingNoticeKind.None : _recordingNotice;")]
     [InlineData("App.DictationRuntime.cs", "window.ShowPassingNote(DictationStatus.Warning(")]
     [InlineData("App.ModelDelivery.Onboarding.cs", "DictationStatus.Quiet(pillSummary).BehindWhatIsOnThePill()")]
     [InlineData("App.Polish.cs", "OllamaHealthStatus(health.Health).BehindWhatIsOnThePill()")]

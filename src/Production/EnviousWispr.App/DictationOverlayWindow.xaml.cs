@@ -299,6 +299,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     /// <summary>Puts one live dictation status on screen.</summary>
     public void ShowState(DictationStatus status)
     {
+        // A SAMPLE'S WARNING IS NOT CARRIED INTO A LIVE TAKE (#699).
+        _recordingNotice = _isPreviewSession ? RecordingNoticeKind.None : _recordingNotice;
+        _autoCapNoticeShown &= !_isPreviewSession;
         _isPreviewSession = false;
         _previewHoldOpen = false;
         _previewDesignOverride = null;
