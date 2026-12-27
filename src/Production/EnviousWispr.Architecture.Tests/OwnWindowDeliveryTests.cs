@@ -143,16 +143,17 @@ public sealed class OwnWindowDeliveryTests
 
         public async Task<DeliveryResult> DeliverAsync(string text, string? programName = null)
         {
-            // The paste keys go to whatever is in front, so nothing is delivered unless that is this window.
-            if (GetForegroundWindow() != _handle)
+            // The paste keys go to the captured window, so nothing is delivered unless that is this one.
+            var captured = new WindowsForegroundTargetProvider().CaptureForegroundTarget();
+            if (captured is not { } target || target.Value != _handle)
             {
                 Dispose();
                 _ = GetWindowThreadProcessId(GetForegroundWindow(), out var other);
                 Assert.Fail($"The test window could not take the front (process {other} has it), so nothing was delivered.");
+                return null!;
             }
 
             using var adapter = new WindowsTextTargetAdapter();
-            var target = new WindowsForegroundTargetProvider().CaptureForegroundTarget()!.Value;
             var result = await new ContextAwareTextDelivery(adapter).DeliverAsync(new TextDeliveryRequest(
                 new ProcessedText(DictationSessionId.Create(), text),
                 programName is null ? target : target with { ProcessName = programName },
