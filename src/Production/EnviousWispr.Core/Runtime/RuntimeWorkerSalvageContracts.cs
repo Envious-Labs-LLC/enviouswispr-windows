@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Runtime;
 
@@ -56,8 +57,11 @@ public interface IPreloadableTranscriptionEngine
     Task PreloadAsync();
 
     /// <summary>
-    /// Null when the model is loaded; otherwise the load last started for it, which may already be over. Reading
-    /// it starts nothing. Ref: #755.
+    /// Null when the model is loaded; otherwise done when it next is, whoever loads it. Reading it starts
+    /// nothing. Ref: #755.
     /// </summary>
     Task? Loading => null;
+
+    /// <summary>The model this engine runs, which is not the chosen one while another stands in for it.</summary>
+    FinalAsrEngine? Model => null;
 }

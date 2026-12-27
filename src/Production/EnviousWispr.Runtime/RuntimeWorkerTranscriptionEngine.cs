@@ -87,6 +87,9 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
     private readonly object _preloadLock = new();
     private CancellationTokenSource? _preloadCancellation;
     private Task _preload = Task.CompletedTask;
+
+    // Done when a worker next comes up ready, whether a preload started it or a take did (#755).
+    private TaskCompletionSource _nextReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _lastUsedUtcTicks;
     private long _takesStarted;
     private int _activeTranscriptions;
@@ -137,6 +140,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
             options.MaximumWorkerRestarts,
             options.WorkerPriority,
             clock: options.Clock);
+        _supervisor.BecameReady += OnWorkerReady;
 
         if (_resourceProbe is not null || options.IdleCheckInterval is not null)
         {
@@ -167,6 +171,7 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
         ArgumentNullException.ThrowIfNull(supervisor);
         ArgumentException.ThrowIfNullOrWhiteSpace(engineId);
         _supervisor = supervisor;
+        _supervisor.BecameReady += OnWorkerReady;
         _language = language ?? (static () => null);
         EngineId = engineId;
         _engine = engine;
@@ -265,17 +270,17 @@ public sealed partial class RuntimeWorkerTranscriptionEngine : IWorkerTranscript
                 return (standIn as IPreloadableTranscriptionEngine)?.Loading;
             }
 
-            if (_supervisor.State == RuntimeWorkerState.Ready)
-            {
-                return null;
-            }
-
-            lock (_preloadLock)
-            {
-                return _preload;
-            }
+            // Taken before the state is read, so a start that ends between the two still completes it.
+            var next = Volatile.Read(ref _nextReady).Task;
+            return _supervisor.State == RuntimeWorkerState.Ready ? null : next;
         }
     }
+
+    /// <inheritdoc />
+    FinalAsrEngine? IPreloadableTranscriptionEngine.Model => _engine;
+
+    private void OnWorkerReady() =>
+        Interlocked.Exchange(ref _nextReady, new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
 
     private bool IsAcceleratorTaken() =>
         _resourceKind == RuntimeResourceKind.Accelerator &&

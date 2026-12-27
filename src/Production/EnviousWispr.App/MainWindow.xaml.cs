@@ -444,6 +444,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         if (status.OnlyOver is { } replaced && _overlayWindow.ShownStatus?.Text != replaced)
         {
+            _overlayWindow.ReplaceUnderNote(status);
             return;
         }
 

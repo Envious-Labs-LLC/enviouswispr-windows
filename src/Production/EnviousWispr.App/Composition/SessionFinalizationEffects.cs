@@ -99,24 +99,21 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             return;
         }
 
-        var name = SpeechModels.For(parts.Shell.Dictation().FinalEngine).Name;
+        // The engine's own model: another may be standing in for the chosen one. Not known before there is one.
+        var name = engine?.Model is { } model ? SpeechModels.For(model).Name : "the speech model";
         var warming = DictationStatus.Processing($"Transcribing in a moment, {name} is warming up");
         view.ShowStatus(warming);
-        if (engine is not null && load is not null)
+        if (load is not null)
         {
-            _ = SayWhenLoadedAsync(view, engine, load, working.ReplacingOnly(warming.Text));
+            _ = SayWhenLoadedAsync(view, load, working.ReplacingOnly(warming.Text));
         }
     }
 
-    private static async Task SayWhenLoadedAsync(
-        ISessionView view, IPreloadableTranscriptionEngine engine, Task load, DictationStatus working)
+    private static async Task SayWhenLoadedAsync(ISessionView view, Task load, DictationStatus working)
     {
         // Back on the caller's thread, which is the window's: the load itself runs beside the take.
         await load.ConfigureAwait(true);
-        if (engine.Loading is null)
-        {
-            view.ShowStatus(working);
-        }
+        view.ShowStatus(working);
     }
 
     public void RecordTranscriptionStarted(long? sinceRecordingEndedMilliseconds = null) =>

@@ -161,6 +161,25 @@ public sealed class RuntimeEnginePreloadTests
         await held.Lease!.DisposeAsync();
     }
 
+    [Fact]
+    public async Task ALoadTheTakeStartsItselfIsStillHeardOf()
+    {
+        // The preload stands aside for polish, so the take loads the model: the pill has to hear of that (#755).
+        using var arbiter = new RuntimeResourceArbiter();
+        var held = await arbiter.AcquireAsync(
+            RuntimeResourceKind.Accelerator, RuntimeWorkloadKind.LocalPolish, TimeSpan.Zero);
+        await using var engine = Engine(Supervisor(), arbiter: arbiter);
+        await engine.PreloadAsync().WaitAsync(Patience);
+
+        var loaded = ((IPreloadableTranscriptionEngine)engine).Loading;
+        Assert.False(loaded!.IsCompleted);
+
+        await held.Lease!.DisposeAsync();
+        await engine.TranscribeAsync(Take()).WaitAsync(Patience);
+        await loaded.WaitAsync(Patience);
+        Assert.Null(((IPreloadableTranscriptionEngine)engine).Loading);
+    }
+
     private static CapturedAudio Take()
     {
         var speech = new float[1600];

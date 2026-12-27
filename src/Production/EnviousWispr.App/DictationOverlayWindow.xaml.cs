@@ -316,6 +316,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     /// <summary>Puts a short note over the pill; a working pill under it comes back when it ends. Ref: #699.</summary>
     public void ShowPassingNote(DictationStatus note) => _underNote.Cover(ShownStatus, () => ShowState(note));
 
+    public void ReplaceUnderNote(DictationStatus later) => _underNote.Replace(later);
+
     public void SetPreview(string? text)
     {
         _previewText = string.IsNullOrWhiteSpace(text) ? null : text.Trim();

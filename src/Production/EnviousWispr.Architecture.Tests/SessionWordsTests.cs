@@ -41,7 +41,8 @@ public sealed class SessionWordsTests
         var release = world.Coordinator.SubmitAsync(PushToTalkSignal.Released);
         await world.Engine.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         var warming = world.View.Statuses[^1].Text;
-        Assert.Contains("is warming up", warming, StringComparison.Ordinal);
+        // The model that is loading, which is not the chosen one while another stands in.
+        Assert.Contains($"{SpeechModels.For(FinalAsrEngine.CohereSmall).Name} is warming up", warming, StringComparison.Ordinal);
 
         engine.Loaded = true;
         load.SetResult();
@@ -58,6 +59,8 @@ public sealed class SessionWordsTests
         public string EngineId => inner.EngineId;
 
         public Task? Loading => Loaded ? null : load;
+
+        public FinalAsrEngine? Model => FinalAsrEngine.CohereSmall;
 
         public Task PreloadAsync() => load;
 

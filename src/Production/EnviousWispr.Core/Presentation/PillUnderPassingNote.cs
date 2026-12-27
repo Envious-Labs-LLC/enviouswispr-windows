@@ -44,6 +44,15 @@ public sealed class PillUnderPassingNote
         }
     }
 
+    /// <summary>A later line for the pill under the note: it waits there, and the note stays up (#755).</summary>
+    public void Replace(DictationStatus later)
+    {
+        if (IsCovering && later.OnlyOver == _covered.Text)
+        {
+            _covered = later.InItsPlace();
+        }
+    }
+
     /// <summary>What to show as the note ends, once.</summary>
     public DictationStatus? Take()
     {
