@@ -1270,11 +1270,17 @@ public sealed partial class MainWindow
     /// stored, a transform rather than a record - all of that is SettingsPresenter and its tests.
     /// This is the window's side: the settings it holds and the app it tells.
     /// </remarks>
-    private async Task<bool> UpdateSettingsAsync(Func<AppSettings, AppSettings> change)
+    /// <param name="say">A person asked for this change, so a refusal is said.</param>
+    private async Task<bool> UpdateSettingsAsync(Func<AppSettings, AppSettings> change, bool say = false)
     {
         var result = await _session.Settings.SaveAsync(change).ConfigureAwait(true);
         if (!result.Saved)
         {
+            if (say && result.Refusal is { } refusal)
+            {
+                ShowSettingsRefusal(refusal);
+            }
+
             return false;
         }
 

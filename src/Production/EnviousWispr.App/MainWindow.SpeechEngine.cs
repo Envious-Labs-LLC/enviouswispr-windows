@@ -1141,7 +1141,7 @@ public sealed partial class MainWindow
             pickerCode,
             SelectedEnglishSpelling());
 
-        if (await UpdateSettingsAsync(current => current with
+        if (await UpdateSettingsAsync(say: true, change: current => current with
         {
             RecentLanguages = LanguageCatalog.RecordRecentLanguage(current.RecentLanguages, pickerCode),
             Preferences = current.Preferences with
@@ -1156,10 +1156,6 @@ public sealed partial class MainWindow
         {
             _selectedWhisperLanguage = newLanguage;
             ApplySettingsToControls();
-        }
-        else
-        {
-            ExplainNotSaved();
         }
     }
 

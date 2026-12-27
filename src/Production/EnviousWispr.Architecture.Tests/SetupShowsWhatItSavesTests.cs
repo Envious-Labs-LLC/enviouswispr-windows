@@ -168,6 +168,7 @@ public sealed class SetupShowsWhatItSavesTests
     [InlineData("MainWindow.Settings.cs", "private void ApplySettingsToControls", "_isApplyingSettings = true", true)]
     [InlineData("MainWindow.Settings.cs", "private void ApplySettingsToControls", "pickModels: !afterRefusal", true)]
     [InlineData("MainWindow.Onboarding.Steps.cs", "private async Task AdvanceFromPolishChoiceAsync", "if (!saved || _onboarding.Choices != asked)", true)]
+    [InlineData("MainWindow.SpeechEngine.cs", "private async Task ApplyPickedLanguageAsync", "say: true", true)]
     [InlineData("MainWindow.xaml.cs", "public MainWindow(", "SetOnboardingReliabilityNotice(savedFiles.Title", true)]
     [InlineData("MainWindow.Onboarding.cs", "private bool HeldForSetup", "_pendingOnboardingReliabilityNotice is null", true)]
     public void TheHandlerDoesWhatThePersonSees(string file, string method, string text, bool present)

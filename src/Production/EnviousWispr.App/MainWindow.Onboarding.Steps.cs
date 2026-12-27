@@ -1055,7 +1055,7 @@ public sealed partial class MainWindow
             }
         }
 
-        await UpdateSettingsAsync(current => current with { PreferredMicrophoneId = choice.Id }).ConfigureAwait(true);
+        await UpdateSettingsAsync(say: true, change: current => current with { PreferredMicrophoneId = choice.Id }).ConfigureAwait(true);
     }
 
     private void OnboardingClosingDot_Click(object sender, RoutedEventArgs e)
