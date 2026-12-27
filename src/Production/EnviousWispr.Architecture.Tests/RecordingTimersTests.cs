@@ -1,9 +1,11 @@
+using EnviousWispr.ASR;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
+using EnviousWispr.Services.Runtime;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -195,6 +197,58 @@ public sealed class RecordingTimersTests
         Assert.Empty(world.Effects.Posted);
         Assert.Equal(Poll, world.Clock.NextDue);
         await world.AutoStop.StopAsync();
+    }
+
+    [Fact]
+    public async Task OneClickInSilenceIsNotSomeoneSpeaking()
+    {
+        var world = World.Build();
+        world.Effects.Voice = HearWithTheShippedModel;
+        world.Audio.Samples = Build((false, 1000), (true, 5), (false, 500));
+
+        world.AutoStop.Start(world.Session, Toggle(silenceSeconds: 2.0));
+        // The click is in the newest second, where the voice model hears it and says it is no voice.
+        world.Clock.Advance(Poll);
+        await world.Audio.WhenSampled(1).WaitAsync(Patience);
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
+        world.Audio.Samples = Build((false, 1000), (true, 5), (false, 3000));
+        world.Clock.Advance(Poll);
+        // Either the loop asks for its next poll, or it has ended the recording and is over.
+        await Task.WhenAny(world.Clock.WhenRegistered(3), world.AutoStop.Loop!).WaitAsync(Patience);
+
+        Assert.Empty(world.Effects.Posted);
+        await world.AutoStop.StopAsync();
+    }
+
+    [Fact]
+    public async Task RecordedWordsFollowedBySilenceStillEndTheRecording()
+    {
+        var recording = KnownSpeech.Load().Audio.Samples.ToArray();
+        // Ending on a word, not on the recording's own trailing quiet, and short enough that the words and the
+        // silence after them make the four seconds the real capture hands over.
+        var end = Array.FindLastIndex(recording, sample => Math.Abs(sample) > 0.05f) + 1;
+        var words = recording[(end - (SampleRate * 18 / 10))..end];
+        var world = World.Build();
+        world.Effects.Voice = HearWithTheShippedModel;
+        world.Audio.Samples = words;
+        world.AutoStop.Start(world.Session, Toggle(silenceSeconds: 2.0));
+        world.Clock.Advance(Poll);
+        await world.Audio.WhenSampled(1).WaitAsync(Patience);
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
+        Assert.Empty(world.Effects.Posted);
+
+        world.Audio.Samples = [.. words, .. Build((false, 2200))];
+        world.Clock.Advance(Poll);
+        await world.AutoStop.Loop!.WaitAsync(Patience);
+
+        Assert.Equal([PushToTalkSignal.Released], world.Effects.Posted);
+    }
+
+    private static bool? HearWithTheShippedModel(ReadOnlyMemory<float> samples)
+    {
+        using var model = SpeechPresenceCheck.TryLoad(
+            Path.Combine(AppContext.BaseDirectory, SpeechPresenceCheck.RelativeModelPath));
+        return new VoiceListener(() => Task.FromResult(model)).HearsVoice(samples.Span);
     }
 
     [Fact]
@@ -437,6 +491,10 @@ public sealed class RecordingTimersTests
         private readonly Deterministic.Milestone _submittedMilestone = new();
 
         public IAudioSnapshotSource? Audio { get; set; }
+
+        public Func<ReadOnlyMemory<float>, bool?>? Voice { get; set; }
+
+        public bool? HearsVoice(ReadOnlyMemory<float> samples) => Voice?.Invoke(samples);
 
         /// <summary>When set, a posted signal goes to this coordinator the way the shell's entry sends it, and the answer is kept.</summary>
         public DictationSessionCoordinator? PostTo { get; set; }

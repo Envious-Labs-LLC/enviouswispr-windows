@@ -23,6 +23,9 @@ public interface IRecordingTimerEffects
     /// <summary>The take so far, or null when the capture in force cannot be sampled.</summary>
     IAudioSnapshotSource? Audio { get; }
 
+    /// <summary>Whether a voice is in these samples, or null when it cannot be told and loudness decides (#724).</summary>
+    bool? HearsVoice(ReadOnlyMemory<float> samples) => null;
+
     /// <summary>Posts a push-to-talk signal and returns; the caller does not wait for it to run.</summary>
     /// <summary>A signal on the recording's behalf; the queue ignores it if that recording has ended by the time it runs.</summary>
     void Post(PushToTalkSignal signal, DictationSessionId forSession);
@@ -300,7 +303,8 @@ public sealed class AutoStopMonitor : IAsyncDisposable
         // Comfortably more than the threshold, so the window can always hold enough silence to
         // answer the question being asked of it.
         var window = required + required;
-        var heardSpeech = false;
+        var loudEnough = false;
+        var voiceHeard = false;
         double? observedNoiseFloor = null;
 
         try
@@ -325,12 +329,18 @@ public sealed class AutoStopMonitor : IAsyncDisposable
                         : nonZeroWindowFloor;
                 }
 
-                heardSpeech |= segments.Any(segment => segment.IsSpeech);
+                // LOUD IS NOT SPEAKING (#724): somebody has spoken only when the loudness rule and the voice
+                // model have both heard it, so a click is not a word. Each latches on its own: the loudness
+                // rule often hears words said without a pause only once the pause comes. The model is asked at
+                // every poll until it has heard a voice, and listens to the newest second.
+                loudEnough |= segments.Any(segment => segment.IsSpeech);
+                voiceHeard = voiceHeard ||
+                    (_effects.HearsVoice(snapshot.Samples) ?? true);
 
                 var decision = AutoStopPolicy.Decide(
                     dictation.AutoStopEnabled,
                     isHandsFreeOrToggle: true,
-                    heardSpeech,
+                    loudEnough && voiceHeard,
                     segmenter.TrailingSilence(samples, observedNoiseFloor),
                     required);
                 if (decision != AutoStopDecision.Stop)

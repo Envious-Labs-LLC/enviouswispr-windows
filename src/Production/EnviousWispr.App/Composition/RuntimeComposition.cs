@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.ASR;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
@@ -95,7 +96,8 @@ public sealed record RuntimeCompositionParts(
     IRecoverySpoolStore? RecoverySpoolStore = null,
     IApplicationRunStateStore? RunStateStore = null,
     Func<Guid?>? RunId = null,
-    Func<Action<Action<ReadOnlyMemory<float>>?>?>? AttachCaptureSpoolSink = null);
+    Func<Action<Action<ReadOnlyMemory<float>>?>?>? AttachCaptureSpoolSink = null,
+    Func<Task<SpeechPresenceCheck?>>? LoadVoiceModel = null);
 
 /// <summary>The shared queue as the hook and the timers reach it: one method to submit a key, one for the watchdog's timeout.</summary>
 internal sealed class SessionQueue(RuntimeShell shell, IAppLogger logger)
@@ -309,7 +311,7 @@ public static class RuntimeComposition
             parts.Logger,
             parts.Clock);
         var queue = new SessionQueue(parts.Shell, parts.Logger);
-        var timers = new RecordingTimerEffects(parts.Shell, queue);
+        var timers = new RecordingTimerEffects(parts.Shell, queue, parts.LoadVoiceModel);
         var silentMic = new SilentMicMonitor(
             new SilentMicNoticeEffects(parts.Shell),
             () => parts.Shell.Audio() as ISilentMicSampleSource,

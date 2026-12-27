@@ -1,4 +1,5 @@
 using EnviousWispr.App.Composition;
+using EnviousWispr.ASR;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
@@ -185,7 +186,10 @@ internal sealed class ComposedSessionWorld
                 CapturePressRefusal: () => () => world!.RefusedPresses++),
             clock,
             RecoverySpoolStore: spoolStore,
-            AttachCaptureSpoolSink: spoolSink));
+            AttachCaptureSpoolSink: spoolSink,
+            // No voice model here: these takes are tones, which it rightly calls no voice. The loudness rule
+            // decides, as it does when the model will not load.
+            LoadVoiceModel: () => Task.FromResult<SpeechPresenceCheck?>(null)));
 
         var coordinator = SessionComposition.Compose(new SessionCompositionParts(
             controller,

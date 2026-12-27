@@ -19,7 +19,8 @@ public static class AppFailureCategories
         AppErrorCode.TargetUnavailable => AppFailureCategory.TargetUnavailable,
         AppErrorCode.AccessDenied when error?.Stage == AppErrorStage.AudioCapture =>
             AppFailureCategory.AudioUnavailable,
-        AppErrorCode.AudioDeviceUnavailable or AppErrorCode.AudioDeviceLost or AppErrorCode.AudioDeviceNotFound =>
+        AppErrorCode.AudioDeviceUnavailable or AppErrorCode.AudioDeviceLost or AppErrorCode.AudioDeviceNotFound or
+            AppErrorCode.AudioDeviceNotResponding =>
             AppFailureCategory.AudioUnavailable,
         AppErrorCode.RuntimeProviderUnavailable or AppErrorCode.RuntimeProviderIncompatible =>
             AppFailureCategory.RuntimeProvider,

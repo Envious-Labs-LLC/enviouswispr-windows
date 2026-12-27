@@ -40,6 +40,11 @@ public sealed class SpeechPresenceCheck : IDisposable
     // end of a breath after the last words pass the bar above, and Whisper writes a line over them (#609).
     private const float ClearVoiceScore = 0.5f;
 
+    // What auto-stop counts as somebody speaking: 96 ms at 0.3, above what a mouse click, typing or a knock
+    // scores and below the words of public recordings. A cough can still pass (#724).
+    private const float VoiceScore = 0.3f;
+    private const int VoiceFrames = 3;
+
     // The second look: a copy turned up until its loud frames reach this level, at most this many times.
     private const double LoudFrameTarget = 0.1;
     private const double MaximumGain = 100;
@@ -116,6 +121,24 @@ public sealed class SpeechPresenceCheck : IDisposable
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
             return new SpeechPresence(HasSpeech: true, HighestScore: 0, Failed: true);
+        }
+    }
+
+    /// <summary>Whether a voice is heard in these samples, or null when the model broke and cannot tell.</summary>
+    public bool? HearsVoice(ReadOnlySpan<float> samples)
+    {
+        if (samples.Length < Frame * VoiceFrames)
+        {
+            return false;
+        }
+
+        try
+        {
+            return Listen(samples, (VoiceScore, VoiceFrames)).HasSpeech;
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            return null;
         }
     }
 
@@ -235,5 +258,34 @@ public sealed class SpeechPresenceCheck : IDisposable
         }
 
         return false;
+    }
+}
+
+/// <summary>The voice model as auto-stop asks it: loaded on the first question, away from the caller (#724).</summary>
+/// <param name="load">Starts loading the model; it gives null when it will not load.</param>
+public sealed class VoiceListener(Func<Task<SpeechPresenceCheck?>> load)
+{
+    private const int NewestSecond = 16_000;
+
+    private Task<SpeechPresenceCheck?>? _loading;
+    private bool _unheard;
+
+    /// <summary>
+    /// Whether the newest second of the take holds a voice. False while the model is loading, because nobody
+    /// is known to have spoken yet; the first answer after that looks at all it is given, so a word said
+    /// meanwhile is still heard. Null when it cannot tell, so the caller keeps its own rule.
+    /// </summary>
+    public bool? HearsVoice(ReadOnlySpan<float> take)
+    {
+        _loading ??= load();
+        if (!_loading.IsCompleted)
+        {
+            _unheard = true;
+            return false;
+        }
+
+        var ask = _unheard ? take : take[Math.Max(0, take.Length - NewestSecond)..];
+        _unheard = false;
+        return _loading.IsCompletedSuccessfully ? _loading.Result?.HearsVoice(ask) : null;
     }
 }
