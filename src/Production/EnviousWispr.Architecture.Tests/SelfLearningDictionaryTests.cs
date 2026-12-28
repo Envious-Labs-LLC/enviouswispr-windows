@@ -211,22 +211,14 @@ public sealed partial class SelfLearningDictionaryTests : IDisposable
         var caps = await judge.GetCapabilitiesAsync();
         Assert.True(caps.CanRunOnThisDevice);
 
-        var req1 = new CorrectionJudgeRequest(
-            [
-                new CorrectionCandidate(1, "saurab", "Saurabh"),
-                new CorrectionCandidate(2, "jay son", "JSON"),
-                new CorrectionCandidate(3, "coober netties", "Kubernetes"),
-            ],
-            "context",
-            "en");
-        var req2 = new CorrectionJudgeRequest(
-            [
-                new CorrectionCandidate(1, "children", "child"),
-                new CorrectionCandidate(2, "quickly", "tomorrow"),
-                new CorrectionCandidate(3, "hello there", "see you later"),
-            ],
-            "context",
-            "en");
+        var req1 = Request(
+            new CorrectionCandidate(1, "saurab", "Saurabh"),
+            new CorrectionCandidate(2, "jay son", "JSON"),
+            new CorrectionCandidate(3, "coober netties", "Kubernetes"));
+        var req2 = Request(
+            new CorrectionCandidate(1, "children", "child"),
+            new CorrectionCandidate(2, "quickly", "tomorrow"),
+            new CorrectionCandidate(3, "hello there", "see you later"));
 
         var outcome1 = await judge.JudgeAsync(req1);
         var outcome2 = await judge.JudgeAsync(req2);
@@ -242,6 +234,13 @@ public sealed partial class SelfLearningDictionaryTests : IDisposable
         Assert.False(d2[2].IsVocabularyCorrection());
         Assert.False(d2[3].IsVocabularyCorrection());
     }
+
+    /// <summary>The rules judge reads only the candidates; each still carries a question.</summary>
+    private static CorrectionJudgeRequest Request(params CorrectionCandidate[] candidates) => new(
+        candidates,
+        [.. candidates.Select(c => new LearnedWordCheckQuestion(
+            c.Id, c.Original, 0, c.Original.Length, 0, c.Original.Length, c.Replacement))],
+        "en");
 
     // ── 5. JsonLearnMemoryStore ──────────────────────────────────────────────
 

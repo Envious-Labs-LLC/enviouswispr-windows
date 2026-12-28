@@ -1,0 +1,65 @@
+The dictionary model of EnviousWispr (small-models/dictionary-dj1.*)
+====================================================================
+
+1. multilingual-e5-small by Microsoft Corporation
+   (base of dictionary-dj1.onnx and dictionary-dj1.pieces.unigram)
+   License: MIT
+   Source:  https://huggingface.co/intfloat/multilingual-e5-small
+
+   Envious Labs changed multilingual-e5-small for this model: its tokenizer has
+   fewer word pieces, the model is trained to decide whether a corrected word is
+   one to learn and whether a learned word was meant, its weights are stored in
+   8 bits and it is converted to ONNX.
+
+The MIT License (MIT)
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+2. dictionary-dj1.words.bin, the word frequency list of the model
+   License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+   Source:  https://github.com/rspeer/wordfreq
+            https://www.wikipedia.org
+
+The list is made from word frequency data of the Python package wordfreq
+(https://github.com/rspeer/wordfreq, data under CC BY-SA 4.0, by Robyn Speer and
+the contributors named there) and from word counts of Wikipedia articles
+(CC BY-SA 4.0, by the Wikipedia contributors).
+
+Changes: Envious Labs changed the data. It joined the counts, left out rare
+words, rounded the counts and stored a hash in place of each word. The list
+itself is licensed under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/).
+
+wordfreq is Copyright 2022 Robyn Speer. Its notice file gives these credits
+for its data:
+  - Google Books Ngrams (http://books.google.com/ngrams) and Google Books
+    Syntactic Ngrams
+    (http://commondatastorage.googleapis.com/books/syntactic-ngrams/index.html)
+  - The Leeds Internet Corpus, from the University of Leeds Centre for
+    Translation Studies (http://corpus.leeds.ac.uk/list.html)
+  - Wikipedia, the free encyclopedia (http://www.wikipedia.org)
+  - ParaCrawl, a multilingual Web crawl (https://paracrawl.eu)
+  - OPUS OpenSubtitles 2018 (http://opus.nlpl.eu/OpenSubtitles.php), whose data
+    originates from the OpenSubtitles project (http://www.opensubtitles.org/)
+  - SUBTLEX-US, SUBTLEX-UK, SUBTLEX-CH, SUBTLEX-DE and SUBTLEX-NL, created by
+    Marc Brysbaert et al. and available at
+    http://crr.ugent.be/programs-data/subtitle-frequencies. SUBTLEX is freely
+    available data.

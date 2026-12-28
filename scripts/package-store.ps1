@@ -281,7 +281,11 @@ try {
         'runtimes/transcribe/licenses/LICENSE',
         'runtimes/transcribe/licenses/unicode/LICENSE',
         'speech-check/silero_vad.onnx',
-        'speech-check/LICENSE.txt'
+        'speech-check/LICENSE.txt',
+        'small-models/dictionary-dj1.onnx',
+        'small-models/dictionary-dj1.pieces.unigram',
+        'small-models/dictionary-dj1.words.bin',
+        'licenses/dictionary-model-LICENSE.txt'
     )
     $casingResources = Join-Path $repoRoot 'src\Production\EnviousWispr.PostProcessing\Resources\Casing'
     foreach ($dictionary in Get-ChildItem -LiteralPath $casingResources -Filter '*.dic.br' -File) {

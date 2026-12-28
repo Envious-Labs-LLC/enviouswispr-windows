@@ -39,6 +39,8 @@ venv/
 *.onnx.data
 *.mlmodel*
 *.bin
+# Except the small on-device models (#810): kept in the code, each pinned by size and hash in a test.
+!src/Production/EnviousWispr.LLM/SmallModels/Files/*
 
 # Editor and OS noise
 .vscode/

@@ -16,10 +16,11 @@ public sealed partial class ParakeetThreadWaitingTests
     {
         var sources = ProductionSources();
 
-        // The speech engine, and the check that runs before it (#552): each builds its options once.
+        // The speech engine, the check that runs before it (#552) and the dictionary model (#810): each builds
+        // its options once.
         var builders = sources.Where(source => NewSessionOptions().IsMatch(source.Text)).ToArray();
         Assert.Equal(
-            ["ParakeetTranscriptionEngine.cs", "SpeechPresenceCheck.cs"],
+            ["DictionaryModel.cs", "ParakeetTranscriptionEngine.cs", "SpeechPresenceCheck.cs"],
             builders.Select(source => source.Name).Order(StringComparer.Ordinal));
 
         // The eight spaces are the method body's own indentation: nothing decides whether this line runs.

@@ -538,4 +538,7 @@ public enum AppEventCode
 
     /// <summary>Reading the window failed; the dictation goes on without it. Local only.</summary>
     ScreenReadFailed,
+
+    /// <summary>The dictionary model could not be loaded; the plain rules decide for this run. Local only.</summary>
+    DictionaryCheckUnavailable,
 }

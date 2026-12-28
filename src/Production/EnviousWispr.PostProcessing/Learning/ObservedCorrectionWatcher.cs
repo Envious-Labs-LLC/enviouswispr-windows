@@ -15,7 +15,7 @@ public sealed class ObservedCorrectionWatcher
 {
     public const int MaxJudgeCallsPerPaste = 2;
     public const int MaxLookAlikeLookupsPerPaste = 2;
-    public const double WeakEvidenceThreshold = 0.95;
+    public static readonly double WeakEvidenceThreshold = CorrectionScores.LearnWeakEvidenceProbability;
 
     private sealed record LookAlikeEvidence(
         LookAlikeWitnessBaseline Baseline,
@@ -559,7 +559,17 @@ public sealed class ObservedCorrectionWatcher
             return;
         }
 
-        var prepared = CorrectionCandidateFilter.Prepare(judgedPool);
+        // Each pair carries its own question: its place in the PASTED text, because the judge was trained on
+        // the sentence as it was dictated and the edit reaches it only as the new word. A pair is asked once,
+        // about its first place (a second edit of the same pair is the same correction, as on macOS), and a
+        // pair whose place is not found is not asked.
+        var places = new Dictionary<string, (int Start, int Length)>(StringComparer.Ordinal);
+        var askable = judgedPool
+            .Where(item => !places.ContainsKey(item.PairKey)
+                && EditAlignment.CoreSpan(item.Run, paste.PastedText) is { } place
+                && places.TryAdd(item.PairKey, place))
+            .ToList();
+        var prepared = CorrectionCandidateFilter.Prepare(askable);
         if (prepared.Candidates.Count == 0)
         {
             return;
@@ -582,9 +592,16 @@ public sealed class ObservedCorrectionWatcher
             }
         }
 
-        var focusRun = prepared.ById[prepared.Candidates[0].Id].Run;
-        var context = BuildContextExcerpt(region, focusRun.EditedStart, focusRun.EditedEnd);
-        var request = new CorrectionJudgeRequest(prepared.Candidates, context, paste.LanguageCode);
+        var questions = prepared.Candidates
+            .Select(candidate =>
+            {
+                var (start, length) = places[prepared.ById[candidate.Id].PairKey];
+                var (contextStart, contextLength) = LearnedWordCandidates.SentenceWindow(paste.PastedText, start, length);
+                return new LearnedWordCheckQuestion(
+                    candidate.Id, paste.PastedText, start, length, contextStart, contextLength, candidate.Replacement);
+            })
+            .ToList();
+        var request = new CorrectionJudgeRequest(prepared.Candidates, questions, paste.LanguageCode);
         _ = Task.Run(() => AskJudgeAsync(judge, request, prepared, region, evidence, gen, revision, judgeToken));
     }
 
@@ -1013,102 +1030,6 @@ public sealed class ObservedCorrectionWatcher
         }
 
         return double.IsFinite(p) && p >= WeakEvidenceThreshold && p <= 1.0;
-    }
-
-    internal static string BuildContextExcerpt(
-        string region,
-        int focusEditedTokenStart = 0,
-        int focusEditedTokenEnd = 0,
-        int maxContextUtf16 = CorrectionJudgeRequest.MaxContextUtf16)
-    {
-        if (string.IsNullOrEmpty(region) || region.Length <= maxContextUtf16)
-        {
-            return region;
-        }
-
-        var start = 0;
-        if (focusEditedTokenEnd > focusEditedTokenStart &&
-            TryFindTokenSpan(region, focusEditedTokenStart, focusEditedTokenEnd, out var hitStart, out var hitEnd))
-        {
-            var hitLength = hitEnd - hitStart;
-            start = Math.Max(0, hitStart - (maxContextUtf16 - Math.Min(hitLength, maxContextUtf16)) / 2);
-            start = Math.Min(start, Math.Max(0, region.Length - maxContextUtf16));
-            if (start > 0 && char.IsLowSurrogate(region[start]))
-            {
-                start++;
-            }
-
-            var alignedStart = start;
-            while (alignedStart > 0 && alignedStart < region.Length && !char.IsWhiteSpace(region[alignedStart - 1]))
-            {
-                alignedStart++;
-            }
-
-            if (alignedStart <= hitStart && region.Length - alignedStart >= Math.Min(hitLength, maxContextUtf16))
-            {
-                start = alignedStart;
-            }
-        }
-
-        var end = Math.Min(region.Length, start + maxContextUtf16);
-        if (end < region.Length && end > start && char.IsLowSurrogate(region[end]))
-        {
-            end--;
-        }
-
-        return region[start..end];
-    }
-
-    private static bool TryFindTokenSpan(
-        string text,
-        int tokenStart,
-        int tokenEnd,
-        out int charStart,
-        out int charEnd)
-    {
-        charStart = 0;
-        charEnd = 0;
-        if (tokenStart < 0 || tokenEnd <= tokenStart)
-        {
-            return false;
-        }
-
-        var index = 0;
-        var tokenIndex = -1;
-        var foundStart = false;
-        while (index < text.Length)
-        {
-            while (index < text.Length && char.IsWhiteSpace(text[index]))
-            {
-                index++;
-            }
-
-            if (index >= text.Length)
-            {
-                break;
-            }
-
-            var wordStart = index;
-            while (index < text.Length && !char.IsWhiteSpace(text[index]))
-            {
-                index++;
-            }
-
-            tokenIndex++;
-            if (tokenIndex == tokenStart)
-            {
-                charStart = wordStart;
-                foundStart = true;
-            }
-
-            if (tokenIndex + 1 == tokenEnd && foundStart)
-            {
-                charEnd = index;
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private void Log(AppEventCode code) =>

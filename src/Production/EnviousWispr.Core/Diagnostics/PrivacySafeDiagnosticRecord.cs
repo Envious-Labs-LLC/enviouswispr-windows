@@ -12,6 +12,7 @@ public enum DiagnosticProvider
     OpenAi,
     Anthropic,
     Gemini,
+    DictionaryModel,
 }
 
 public static class DiagnosticProviderIds
@@ -24,6 +25,7 @@ public static class DiagnosticProviderIds
             "openai" => DiagnosticProvider.OpenAi,
             "anthropic" => DiagnosticProvider.Anthropic,
             "gemini" => DiagnosticProvider.Gemini,
+            "dictionary-judge" => DiagnosticProvider.DictionaryModel,
             _ => null,
         };
 }

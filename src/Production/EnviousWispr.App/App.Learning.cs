@@ -15,7 +15,7 @@ public partial class App
 {
     private JsonLearnMemoryStore? _learnMemoryStore;
     private RulesCorrectionJudge? _rulesCorrectionJudge;
-    private EgOneCorrectionJudge? _egOneCorrectionJudge;
+    private DictionaryJudge? _dictionaryJudge;
     private FallbackCorrectionJudge? _correctionJudge;
     private ILearnedWordChecker? _learnedWordChecker;
     private LearnedWordCheckStep? _learnedWordCheckStep;
@@ -34,14 +34,8 @@ public partial class App
         var memoryPath = Path.Combine(_dataDirectory, JsonLearnMemoryStore.FileName);
         var memoryStore = new JsonLearnMemoryStore(memoryPath);
         var rulesJudge = new RulesCorrectionJudge();
-        var egOneJudge = new EgOneCorrectionJudge(
-            () => _polishProvider as EgOnePolishProvider,
-            canRun: () => !IsSpeechEngineBusy && !Leaving,
-            resourceAdmission: _resourceArbiter,
-            resourceKind: () => _polishProvider is { } provider
-                ? EffectivePolishResource(provider)
-                : _polishResource);
-        var judge = new FallbackCorrectionJudge(() => egOneJudge, rulesJudge);
+        var dictionaryJudge = EnsureDictionaryJudge();
+        var judge = new FallbackCorrectionJudge(() => dictionaryJudge, rulesJudge);
         var observer = new WindowsPastedRegionObserver();
         var coordinator = new LearnedCorrectionCoordinator(
             _presentation.Vocabulary,
@@ -66,7 +60,6 @@ public partial class App
 
         _learnMemoryStore = memoryStore;
         _rulesCorrectionJudge = rulesJudge;
-        _egOneCorrectionJudge = egOneJudge;
         _correctionJudge = judge;
         _pastedRegionObserver = observer;
         _learnedCoordinator = coordinator;
@@ -79,13 +72,18 @@ public partial class App
 
     private ILearnedWordChecker EnsureLearnedWordChecker() =>
         _learnedWordChecker ??= new FallbackLearnedWordChecker(
-            () => new EgOneLearnedWordChecker(
-                () => !Leaving ? _polishProvider as EgOnePolishProvider : null,
-                resourceAdmission: _resourceArbiter,
-                resourceKind: () => _polishProvider is { } provider
-                    ? EffectivePolishResource(provider)
-                    : _polishResource),
+            EnsureDictionaryJudge,
             new DeterministicLearnedWordChecker());
+
+    /// <summary>The one dictionary model of the app: it learns words and checks where they were meant.</summary>
+    private DictionaryJudge EnsureDictionaryJudge() =>
+        _dictionaryJudge ??= new DictionaryJudge(
+            unavailable: _ => _logger.Write(
+                new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.DictionaryCheckUnavailable)));
+
+    /// <summary>Whether a switch uses the model: learning, or fixing learned words.</summary>
+    private static bool UsesDictionaryJudge(DictationPreferences dictation) =>
+        dictation.LearnFromEditsEnabled || (dictation.WordCorrectionEnabled && dictation.FixLearnedWordsEnabled);
 
     private WindowVocabularyHost BuildVocabularyHostContract() =>
         new(
@@ -213,9 +211,20 @@ public partial class App
 
     private void OnSelfLearningRecordingChanged(bool active)
     {
-        if (active)
+        if (!active)
         {
-            _correctionWatcher?.OnRecordingStarted();
+            return;
+        }
+
+        _correctionWatcher?.OnRecordingStarted();
+
+        // Loaded beside the recording, so the take's words can be checked inside their time limit. A custom
+        // word alone does not load it: the rare built-in word with checked spellings loads it at its question.
+        var dictation = _settings.Preferences.Dictation;
+        if (dictation.WordCorrectionEnabled && dictation.FixLearnedWordsEnabled &&
+            _customWords.Any(word => word.IsAutoLearned))
+        {
+            EnsureDictionaryJudge().Prepare();
         }
     }
 
@@ -231,6 +240,7 @@ public partial class App
 
         _correctionWatcher?.OnLearnFromEditsChanged(false);
         _pastedRegionObserver?.Dispose();
+        _dictionaryJudge?.Dispose();
     }
 
     private sealed class OverlayLearnedCorrectionPresenter(

@@ -88,7 +88,11 @@ try {
         'runtimes\transcribe\licenses\LICENSE',
         'runtimes\transcribe\licenses\unicode\LICENSE',
         'speech-check\silero_vad.onnx',
-        'speech-check\LICENSE.txt'
+        'speech-check\LICENSE.txt',
+        'small-models\dictionary-dj1.onnx',
+        'small-models\dictionary-dj1.pieces.unigram',
+        'small-models\dictionary-dj1.words.bin',
+        'licenses\dictionary-model-LICENSE.txt'
     )
     $missing = @($requiredFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $publishDirectory $_) -PathType Leaf) })
     if ($missing.Count -gt 0) {

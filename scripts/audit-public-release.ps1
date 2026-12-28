@@ -237,13 +237,20 @@ try {
         throw "The reviewed graphics check clip is missing or has changed: $checkClip"
     }
 
-    # The one model the app carries: the check that nobody is speaking (#552). Silero VAD v6.0, MIT,
-    # pinned so it cannot be swapped for another file; the app checks the same hash before loading it.
-    $speechCheckModel = 'src/Production/EnviousWispr.ASR/Assets/silero_vad.onnx'
-    if ($tracked -cnotcontains $speechCheckModel -or
-        (Get-FileHash -LiteralPath (Join-Path $repoRoot $speechCheckModel) -Algorithm SHA256).Hash.ToLowerInvariant() -cne
-        '597d30b3ec076608d059477bb14cfeffdf951bf5cae370d38f65d33bbfe82004') {
-        throw "The reviewed speech check model is missing or has changed: $speechCheckModel"
+    # The models the code carries, each pinned so it cannot be swapped for another file; the app checks the
+    # same hash before loading it. The speech check is Silero VAD v6.0, MIT (#552). The files in
+    # SmallModels/Files are Envious Labs' own, made from open models named in the licence texts beside them (#810).
+    $reviewedModels = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    $reviewedModels.Add('src/Production/EnviousWispr.ASR/Assets/silero_vad.onnx',
+        '597d30b3ec076608d059477bb14cfeffdf951bf5cae370d38f65d33bbfe82004')
+    $reviewedModels.Add('src/Production/EnviousWispr.LLM/SmallModels/Files/dictionary-dj1.onnx',
+        '002a810a3374df1856f7ce7879602ee079f6e07d61ca7f08b1ab7418df61acba')
+    foreach ($model in $reviewedModels.Keys) {
+        if ($tracked -cnotcontains $model -or
+            (Get-FileHash -LiteralPath (Join-Path $repoRoot $model) -Algorithm SHA256).Hash.ToLowerInvariant() -cne
+            $reviewedModels[$model]) {
+            throw "A reviewed model is missing or has changed: $model"
+        }
     }
 
     $forbiddenExtensions = @('.gguf', '.onnx', '.ort', '.wav', '.mp3', '.pfx', '.p12', '.pem', '.key')
@@ -251,7 +258,7 @@ try {
         $extension = [IO.Path]::GetExtension($_).ToLowerInvariant()
         $isReviewedAudio = $extension -eq '.wav' -and
             ($reviewedFixturePaths.Contains($_) -or $reviewedSoundPaths.Contains($_) -or $_ -ceq $checkClip)
-        $forbiddenExtensions -contains $extension -and -not $isReviewedAudio -and $_ -cne $speechCheckModel
+        $forbiddenExtensions -contains $extension -and -not $isReviewedAudio -and -not $reviewedModels.ContainsKey($_)
     })
     if ($forbiddenTracked.Count -gt 0) {
         throw "Forbidden model/audio/key material is tracked: $($forbiddenTracked -join ', ')"

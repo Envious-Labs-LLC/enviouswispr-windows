@@ -15,6 +15,8 @@ public static class LearnedWordCandidates
 {
     public const int DefaultMaxSpots = 16;
     public const int MaxContextUtf16 = 400;
+    private const int ContextSideUtf16 = 200;
+    private const int MaxBoundaryOverhang = 20;
     public static readonly TimeSpan DefaultSearchBudget = TimeSpan.FromSeconds(5); // 200 ms ran out on a busy PC (#582); dictation passes its own time
 
     private readonly record struct RawCandidate(
@@ -235,11 +237,7 @@ public static class LearnedWordCandidates
         for (var i = 0; i < count; i++)
         {
             var candidate = raw[i];
-            var (contextStart, contextLength) = BuildContextWindow(
-                text,
-                candidate.RangeStart,
-                candidate.RangeLength,
-                MaxContextUtf16);
+            var (contextStart, contextLength) = SentenceWindow(text, candidate.RangeStart, candidate.RangeLength);
             questions.Add(new LearnedWordCheckQuestion(
                 id: i + 1,
                 sentence: text,
@@ -256,66 +254,96 @@ public static class LearnedWordCandidates
         return questions;
     }
 
-    internal static (int ContextStart, int ContextLength) BuildContextWindow(
-        string text,
-        int rangeStart,
-        int rangeLength,
-        int maxContextUtf16 = MaxContextUtf16)
+    /// <summary>
+    /// The sentence around the words at <paramref name="rangeStart"/>, the text every word check reads: the
+    /// dictionary model learned on sentences. A sentence longer than <see cref="MaxContextUtf16"/> is cut to
+    /// 200 characters on each side of the words, then out to whole words. Mirrors macOS
+    /// <c>LearnedWordCandidates.contextRange</c>.
+    /// </summary>
+    internal static (int ContextStart, int ContextLength) SentenceWindow(string text, int rangeStart, int rangeLength)
     {
-        if (text.Length <= maxContextUtf16)
-        {
-            return (0, text.Length);
-        }
-
         var rangeEnd = rangeStart + rangeLength;
-        var spanLen = Math.Min(rangeLength, maxContextUtf16);
-        var start = Math.Max(0, rangeStart - (maxContextUtf16 - spanLen) / 2);
-        start = Math.Min(start, Math.Max(0, text.Length - maxContextUtf16));
-        if (start > 0 && char.IsLowSurrogate(text[start]))
+        var lower = 0;
+        for (var index = 0; index < rangeStart; index++)
         {
-            start++;
+            if (IsSentenceEnd(text, index))
+            {
+                lower = index + 1;
+            }
         }
 
-        var alignedStart = start;
-        while (alignedStart < rangeStart && alignedStart < text.Length && !char.IsWhiteSpace(text[alignedStart]))
+        var upper = text.Length;
+        for (var index = rangeEnd; index < text.Length; index++)
         {
-            if (alignedStart == 0 || char.IsWhiteSpace(text[alignedStart - 1]))
+            if (IsSentenceEnd(text, index))
             {
+                upper = text[index] is '\n' or '\r' ? index : index + 1;
                 break;
             }
-
-            alignedStart++;
         }
 
-        while (alignedStart < rangeStart && alignedStart < text.Length && char.IsWhiteSpace(text[alignedStart]))
+        while (lower < rangeStart && char.IsWhiteSpace(text[lower]))
         {
-            alignedStart++;
+            lower++;
         }
 
-        if (alignedStart <= rangeStart && text.Length - alignedStart >= spanLen)
+        while (upper > rangeEnd && char.IsWhiteSpace(text[upper - 1]))
         {
-            start = alignedStart;
+            upper--;
         }
 
-        var end = Math.Min(text.Length, start + maxContextUtf16);
-        if (end < rangeEnd)
+        if (upper - lower <= MaxContextUtf16)
         {
-            start = Math.Max(0, rangeEnd - maxContextUtf16);
-            if (start > 0 && char.IsLowSurrogate(text[start]))
-            {
-                start++;
-            }
-
-            end = Math.Min(text.Length, Math.Max(rangeEnd, start + maxContextUtf16));
+            return (lower, upper - lower);
         }
 
-        if (end < text.Length && end > rangeEnd && char.IsLowSurrogate(text[end]))
+        var available = Math.Max(0, MaxContextUtf16 - rangeLength);
+        var leftCount = Math.Min(ContextSideUtf16, available / 2);
+        var rightCount = Math.Min(ContextSideUtf16, available - leftCount);
+        var left = Math.Max(lower, rangeStart - leftCount);
+        var right = Math.Min(upper, rangeEnd + rightCount);
+        if (left > 0 && char.IsLowSurrogate(text[left]))
         {
-            end--;
+            left++;
         }
 
-        return (start, end - start);
+        if (right < text.Length && char.IsLowSurrogate(text[right]))
+        {
+            right--;
+        }
+
+        var cutLeft = left;
+        var cutRight = right;
+        // Whole edge words, when a cut lands inside one.
+        while (left > lower && left < rangeStart && IsWordCharacter(text[left]) && IsWordCharacter(text[left - 1]))
+        {
+            left--;
+        }
+
+        while (right < upper && right > rangeEnd && IsWordCharacter(text[right]) && IsWordCharacter(text[right - 1]))
+        {
+            right++;
+        }
+
+        // One very long token has no word boundary near: keep the bounded window.
+        return right - left > MaxContextUtf16 + MaxBoundaryOverhang
+            ? (cutLeft, cutRight - cutLeft)
+            : (left, right - left);
     }
+
+    private static bool IsSentenceEnd(string text, int index) => text[index] switch
+    {
+        '\n' or '\r' => true,
+        '.' => IsSentencePeriod(text, index),
+        '!' or '?' or '\u2026' => index + 1 == text.Length || char.IsWhiteSpace(text[index + 1]),
+        _ => false,
+    };
+
+    private static bool IsWordCharacter(char value) =>
+        char.IsSurrogate(value)
+        || char.GetUnicodeCategory(value)
+            is System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark
+        || IsWordScalar(new Rune(value));
 
     private static bool ContainsAllSurfaceTokens(string text, string surface)
     {

@@ -28,20 +28,6 @@ public sealed record EgOnePolishOptions(
     public TimeSpan EffectiveInferenceTimeout => InferenceTimeout ?? TimeSpan.FromSeconds(15);
 }
 
-internal enum EgOneJudgeCallStatus
-{
-    Completed,
-    Unavailable,
-    NotGranted,
-    Deadline,
-    Cancelled,
-    Failed,
-}
-
-internal readonly record struct EgOneJudgeCallResult(
-    EgOneJudgeCallStatus Status,
-    string? Content);
-
 public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
 {
     public bool SupportsTranslation => false;
@@ -51,9 +37,6 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
     private readonly string _modelId;
     private readonly TimeSpan _inferenceTimeout;
     private readonly SemaphoreSlim _slotGate = new(1, 1);
-    private readonly Lock _judgeSlotLock = new();
-    private CancellationTokenSource? _activeJudgeCts;
-    private int _polishInFlight;
     private bool _disposed;
 
     public EgOnePolishProvider(
@@ -158,148 +141,140 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
         }
 
         var timer = Stopwatch.StartNew();
-        EnterCriticalSlotPriority();
-        try
+        var endpoint = await _runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        if (endpoint is null)
         {
-            var endpoint = await _runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
-            if (endpoint is null)
-            {
-                return Fallback(
-                    input,
-                    PolishAttemptStatus.Unavailable,
-                    AppErrorCode.PolishProviderUnavailable,
-                    timer);
-            }
+            return Fallback(
+                input,
+                PolishAttemptStatus.Unavailable,
+                AppErrorCode.PolishProviderUnavailable,
+                timer);
+        }
 
-            var expectedLanguage = request.DetectedLanguage ?? request.RecognitionLanguage;
-            var systemPrompt = EgOnePrompt.BuildSystemPrompt(request.NameLanguage ? expectedLanguage : null);
-            var userMessage = EgOnePrompt.BuildUserMessage(input.Text);
-            var maximumOutputTokens = Math.Max(input.Text.Length, 256);
-            if (FitsContext(endpoint.ContextTokens, systemPrompt, userMessage, maximumOutputTokens) &&
-                PolishChunker.CountWords(input.Text.AsSpan()) <= PolishChunker.MaximumLocalWordsPerChunk &&
-                System.Text.Encoding.UTF8.GetByteCount(input.Text) <=
-                    PolishChunker.MaximumBytesForWords(PolishChunker.MaximumLocalWordsPerChunk))
+        var expectedLanguage = request.DetectedLanguage ?? request.RecognitionLanguage;
+        var systemPrompt = EgOnePrompt.BuildSystemPrompt(request.NameLanguage ? expectedLanguage : null);
+        var userMessage = EgOnePrompt.BuildUserMessage(input.Text);
+        var maximumOutputTokens = Math.Max(input.Text.Length, 256);
+        if (FitsContext(endpoint.ContextTokens, systemPrompt, userMessage, maximumOutputTokens) &&
+            PolishChunker.CountWords(input.Text.AsSpan()) <= PolishChunker.MaximumLocalWordsPerChunk &&
+            System.Text.Encoding.UTF8.GetByteCount(input.Text) <=
+                PolishChunker.MaximumBytesForWords(PolishChunker.MaximumLocalWordsPerChunk))
+        {
+            var single = await PolishSingleWithSlotAsync(
+                endpoint,
+                input,
+                systemPrompt,
+                userMessage,
+                maximumOutputTokens,
+                timer,
+                cancellationToken).ConfigureAwait(false);
+            if (!single.UsedFallback)
             {
-                var single = await PolishSingleWithSlotAsync(
-                    endpoint,
-                    input,
-                    systemPrompt,
-                    userMessage,
-                    maximumOutputTokens,
-                    timer,
-                    cancellationToken).ConfigureAwait(false);
-                if (!single.UsedFallback)
+                var repaired = LeadingMarkerRepair.Repair(input.Text, single.Output.Text, expectedLanguage);
+                if (!string.Equals(repaired, single.Output.Text, StringComparison.Ordinal) &&
+                    IsSafeOutput(input.Text, repaired))
                 {
-                    var repaired = LeadingMarkerRepair.Repair(input.Text, single.Output.Text, expectedLanguage);
-                    if (!string.Equals(repaired, single.Output.Text, StringComparison.Ordinal) &&
-                        IsSafeOutput(input.Text, repaired))
-                    {
-                        single = new PolishResult(
-                            new ProcessedText(input.SessionId, repaired),
-                            string.Equals(input.Text, repaired, StringComparison.Ordinal)
-                                ? PolishAttemptStatus.Unchanged
-                                : PolishAttemptStatus.Polished,
-                            ElapsedMilliseconds: timer.ElapsedMilliseconds);
-                    }
+                    single = new PolishResult(
+                        new ProcessedText(input.SessionId, repaired),
+                        string.Equals(input.Text, repaired, StringComparison.Ordinal)
+                            ? PolishAttemptStatus.Unchanged
+                            : PolishAttemptStatus.Polished,
+                        ElapsedMilliseconds: timer.ElapsedMilliseconds);
                 }
-
-                timer.Stop();
-                return single;
-            }
-
-            var chunkBudget = ResolveChunkCharacterBudget(endpoint.ContextTokens, systemPrompt.Length);
-            if (chunkBudget <= 0)
-            {
-                return Fallback(
-                    input,
-                    PolishAttemptStatus.InputTooLarge,
-                    AppErrorCode.PolishInputTooLarge,
-                    timer,
-                    canRetry: false);
-            }
-
-            var pieces = PolishChunker.Split(
-                input.Text,
-                chunkBudget,
-                PolishChunker.MaximumLocalWordsPerChunk,
-                PolishChunker.MaximumBytesForWords(PolishChunker.MaximumLocalWordsPerChunk));
-            if (pieces.Count <= 1 && !FitsContext(endpoint.ContextTokens, systemPrompt, userMessage, maximumOutputTokens))
-            {
-                return Fallback(
-                    input,
-                    PolishAttemptStatus.InputTooLarge,
-                    AppErrorCode.PolishInputTooLarge,
-                    timer,
-                    canRetry: false);
-            }
-
-            var assembled = new System.Text.StringBuilder(input.Text.Length);
-            foreach (var piece in pieces)
-            {
-                if (string.IsNullOrWhiteSpace(piece.Text))
-                {
-                    assembled.Append(piece.Text).Append(piece.SeparatorAfter);
-                    continue;
-                }
-
-                var pieceMessage = EgOnePrompt.BuildUserMessage(piece.Text);
-                var pieceOutputTokens = Math.Max(piece.Text.Length, 256);
-                if (!FitsContext(endpoint.ContextTokens, systemPrompt, pieceMessage, pieceOutputTokens))
-                {
-                    return Fallback(
-                        input,
-                        PolishAttemptStatus.InputTooLarge,
-                        AppErrorCode.PolishInputTooLarge,
-                        timer,
-                        canRetry: false);
-                }
-
-                var pieceInput = new ProcessedText(input.SessionId, piece.Text);
-                var pieceResult = await PolishSingleWithSlotAsync(
-                    endpoint,
-                    pieceInput,
-                    systemPrompt,
-                    pieceMessage,
-                    pieceOutputTokens,
-                    timer,
-                    cancellationToken).ConfigureAwait(false);
-                if (pieceResult.UsedFallback)
-                {
-                    return Fallback(
-                        input,
-                        pieceResult.Status,
-                        pieceResult.Error?.Code ?? AppErrorCode.PolishFailed,
-                        timer,
-                        pieceResult.Error?.CanRetry ?? true);
-                }
-
-                assembled.Append(pieceResult.Output.Text).Append(piece.SeparatorAfter);
             }
 
             timer.Stop();
-            var finalText = LeadingMarkerRepair.Repair(input.Text, assembled.ToString(), expectedLanguage);
-            if (!IsSafeOutput(input.Text, finalText))
+            return single;
+        }
+
+        var chunkBudget = ResolveChunkCharacterBudget(endpoint.ContextTokens, systemPrompt.Length);
+        if (chunkBudget <= 0)
+        {
+            return Fallback(
+                input,
+                PolishAttemptStatus.InputTooLarge,
+                AppErrorCode.PolishInputTooLarge,
+                timer,
+                canRetry: false);
+        }
+
+        var pieces = PolishChunker.Split(
+            input.Text,
+            chunkBudget,
+            PolishChunker.MaximumLocalWordsPerChunk,
+            PolishChunker.MaximumBytesForWords(PolishChunker.MaximumLocalWordsPerChunk));
+        if (pieces.Count <= 1 && !FitsContext(endpoint.ContextTokens, systemPrompt, userMessage, maximumOutputTokens))
+        {
+            return Fallback(
+                input,
+                PolishAttemptStatus.InputTooLarge,
+                AppErrorCode.PolishInputTooLarge,
+                timer,
+                canRetry: false);
+        }
+
+        var assembled = new System.Text.StringBuilder(input.Text.Length);
+        foreach (var piece in pieces)
+        {
+            if (string.IsNullOrWhiteSpace(piece.Text))
+            {
+                assembled.Append(piece.Text).Append(piece.SeparatorAfter);
+                continue;
+            }
+
+            var pieceMessage = EgOnePrompt.BuildUserMessage(piece.Text);
+            var pieceOutputTokens = Math.Max(piece.Text.Length, 256);
+            if (!FitsContext(endpoint.ContextTokens, systemPrompt, pieceMessage, pieceOutputTokens))
             {
                 return Fallback(
                     input,
-                    PolishAttemptStatus.Failed,
-                    AppErrorCode.PolishFailed,
+                    PolishAttemptStatus.InputTooLarge,
+                    AppErrorCode.PolishInputTooLarge,
                     timer,
                     canRetry: false);
             }
 
-            var overallStatus = string.Equals(input.Text, finalText, StringComparison.Ordinal)
-                ? PolishAttemptStatus.Unchanged
-                : PolishAttemptStatus.Polished;
-            return new PolishResult(
-                new ProcessedText(input.SessionId, finalText),
-                overallStatus,
-                ElapsedMilliseconds: timer.ElapsedMilliseconds);
+            var pieceInput = new ProcessedText(input.SessionId, piece.Text);
+            var pieceResult = await PolishSingleWithSlotAsync(
+                endpoint,
+                pieceInput,
+                systemPrompt,
+                pieceMessage,
+                pieceOutputTokens,
+                timer,
+                cancellationToken).ConfigureAwait(false);
+            if (pieceResult.UsedFallback)
+            {
+                return Fallback(
+                    input,
+                    pieceResult.Status,
+                    pieceResult.Error?.Code ?? AppErrorCode.PolishFailed,
+                    timer,
+                    pieceResult.Error?.CanRetry ?? true);
+            }
+
+            assembled.Append(pieceResult.Output.Text).Append(piece.SeparatorAfter);
         }
-        finally
+
+        timer.Stop();
+        var finalText = LeadingMarkerRepair.Repair(input.Text, assembled.ToString(), expectedLanguage);
+        if (!IsSafeOutput(input.Text, finalText))
         {
-            Interlocked.Decrement(ref _polishInFlight);
+            return Fallback(
+                input,
+                PolishAttemptStatus.Failed,
+                AppErrorCode.PolishFailed,
+                timer,
+                canRetry: false);
         }
+
+        var overallStatus = string.Equals(input.Text, finalText, StringComparison.Ordinal)
+            ? PolishAttemptStatus.Unchanged
+            : PolishAttemptStatus.Polished;
+        return new PolishResult(
+            new ProcessedText(input.SessionId, finalText),
+            overallStatus,
+            ElapsedMilliseconds: timer.ElapsedMilliseconds);
     }
 
     internal static int ResolveChunkCharacterBudget(int contextTokens, int systemPromptCharacters)
@@ -520,7 +495,6 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
             return MishearingAdvice.None(MishearingAdviceStatus.NothingUsable);
         }
 
-        EnterCriticalSlotPriority();
         var slotAcquired = false;
         string? reply;
         try
@@ -565,8 +539,6 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
             {
                 _slotGate.Release();
             }
-
-            Interlocked.Decrement(ref _polishInFlight);
         }
 
         if (reply is null)
@@ -578,174 +550,6 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
         return suggestions.Count == 0
             ? MishearingAdvice.None(MishearingAdviceStatus.NothingUsable)
             : new MishearingAdvice(MishearingAdviceStatus.Suggested, suggestions);
-    }
-
-    internal async Task<EgOneJudgeCallResult> TryCompleteJudgeJsonAsync(
-        string systemPrompt,
-        string userMessage,
-        object responseFormat,
-        int maximumOutputTokens,
-        TimeSpan deadline,
-        CancellationToken cancellationToken)
-    {
-        if (_disposed)
-        {
-            return new EgOneJudgeCallResult(EgOneJudgeCallStatus.Unavailable, null);
-        }
-
-        if (Volatile.Read(ref _polishInFlight) > 0)
-        {
-            return new EgOneJudgeCallResult(EgOneJudgeCallStatus.NotGranted, null);
-        }
-
-        if (_runtime.TryGetReadyEndpoint() is not { } endpoint)
-        {
-            return new EgOneJudgeCallResult(EgOneJudgeCallStatus.Unavailable, null);
-        }
-
-        if (!_slotGate.Wait(0, CancellationToken.None))
-        {
-            return new EgOneJudgeCallResult(EgOneJudgeCallStatus.NotGranted, null);
-        }
-
-        CancellationTokenSource? timeoutCts = null;
-        try
-        {
-            timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            lock (_judgeSlotLock)
-            {
-                if (_disposed || Volatile.Read(ref _polishInFlight) > 0)
-                {
-                    return new EgOneJudgeCallResult(EgOneJudgeCallStatus.NotGranted, null);
-                }
-
-                _activeJudgeCts = timeoutCts;
-            }
-
-            timeoutCts.CancelAfter(deadline);
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint.ChatCompletionsUri);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", endpoint.AuthToken);
-            request.Content = JsonContent.Create(new
-            {
-                model = _modelId,
-                messages = new object[]
-                {
-                    new { role = "system", content = systemPrompt },
-                    new { role = "user", content = userMessage },
-                },
-                max_tokens = maximumOutputTokens,
-                temperature = 0,
-                cache_prompt = false,
-                id_slot = 0,
-                response_format = responseFormat,
-            });
-            _runtime.BeginModelRequest();
-            try
-            {
-                using var response = await _httpClient.SendAsync(
-                    request,
-                    HttpCompletionOption.ResponseHeadersRead,
-                    timeoutCts.Token).ConfigureAwait(false);
-                if (response.StatusCode != HttpStatusCode.OK)
-                {
-                    return new EgOneJudgeCallResult(EgOneJudgeCallStatus.Failed, null);
-                }
-
-                await using var stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token)
-                    .ConfigureAwait(false);
-                using var document = await JsonDocument.ParseAsync(
-                    stream,
-                    cancellationToken: timeoutCts.Token).ConfigureAwait(false);
-                if (!document.RootElement.TryGetProperty("choices", out var choices) ||
-                    choices.ValueKind != JsonValueKind.Array ||
-                    choices.GetArrayLength() == 0)
-                {
-                    return new EgOneJudgeCallResult(EgOneJudgeCallStatus.Failed, null);
-                }
-
-                var choice = choices[0];
-                if (choice.TryGetProperty("finish_reason", out var finishReason) &&
-                    string.Equals(finishReason.GetString(), "length", StringComparison.Ordinal))
-                {
-                    return new EgOneJudgeCallResult(EgOneJudgeCallStatus.Failed, null);
-                }
-
-                if (!choice.TryGetProperty("message", out var message) ||
-                    !message.TryGetProperty("content", out var content))
-                {
-                    return new EgOneJudgeCallResult(EgOneJudgeCallStatus.Failed, null);
-                }
-
-                var raw = content.GetString()?.Trim();
-                return string.IsNullOrWhiteSpace(raw)
-                    ? new EgOneJudgeCallResult(EgOneJudgeCallStatus.Failed, null)
-                    : new EgOneJudgeCallResult(EgOneJudgeCallStatus.Completed, raw);
-            }
-            finally
-            {
-                _runtime.EndModelRequest();
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return new EgOneJudgeCallResult(EgOneJudgeCallStatus.Cancelled, null);
-        }
-        catch (OperationCanceledException) when (Volatile.Read(ref _polishInFlight) > 0)
-        {
-            return new EgOneJudgeCallResult(EgOneJudgeCallStatus.NotGranted, null);
-        }
-        catch (OperationCanceledException)
-        {
-            return new EgOneJudgeCallResult(EgOneJudgeCallStatus.Deadline, null);
-        }
-        catch (ObjectDisposedException)
-        {
-            return new EgOneJudgeCallResult(EgOneJudgeCallStatus.Unavailable, null);
-        }
-        catch (Exception exception) when (
-            exception is HttpRequestException or JsonException or IOException or InvalidOperationException)
-        {
-            return new EgOneJudgeCallResult(EgOneJudgeCallStatus.Failed, null);
-        }
-        finally
-        {
-            lock (_judgeSlotLock)
-            {
-                if (timeoutCts is not null && ReferenceEquals(_activeJudgeCts, timeoutCts))
-                {
-                    _activeJudgeCts = null;
-                }
-            }
-
-            timeoutCts?.Dispose();
-            _slotGate.Release();
-        }
-    }
-
-    private void EnterCriticalSlotPriority()
-    {
-        Interlocked.Increment(ref _polishInFlight);
-        CancelActiveJudge();
-    }
-
-    private void CancelActiveJudge()
-    {
-        CancellationTokenSource? judgeCts;
-        lock (_judgeSlotLock)
-        {
-            judgeCts = _activeJudgeCts;
-        }
-
-        if (judgeCts is not null)
-        {
-            try
-            {
-                judgeCts.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-        }
     }
 
     /// <summary>
@@ -882,7 +686,6 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
         }
 
         _disposed = true;
-        CancelActiveJudge();
         _httpClient.Dispose();
         await _runtime.DisposeAsync().ConfigureAwait(false);
         GC.SuppressFinalize(this);

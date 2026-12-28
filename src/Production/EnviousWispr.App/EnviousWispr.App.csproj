@@ -192,6 +192,24 @@
     <Error Condition="!Exists('$(EnviousWisprTranscribeRuntimeDir)\transcribe.dll')" Text="The transcribe.cpp folder '$(EnviousWisprTranscribeRuntimeDir)' does not contain transcribe.dll." />
   </Target>
 
+  <!--
+    The small on-device models that check words, kept in the code. The app looks for them in small-models
+    beside itself; without them it decides by its plain rules. Ref #810.
+  -->
+  <ItemGroup>
+    <_SmallModelFile Include="..\EnviousWispr.LLM\SmallModels\Files\*" />
+  </ItemGroup>
+
+  <Target Name="CopySmallModelsToBuildOutput" AfterTargets="Build">
+    <Copy SourceFiles="@(_SmallModelFile)" DestinationFolder="$(OutDir)small-models" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="AddSmallModelsToReleasePayload" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(_SmallModelFile)" RelativePath="small-models\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="CopyUnpackagedWinUiResourcesForPublish" AfterTargets="Publish" Condition="'$(EnviousWisprPackaged)' != 'true'">
     <ItemGroup>
       <UnpackagedWinUiXbf Include="$(TargetDir)**\*.xbf" />

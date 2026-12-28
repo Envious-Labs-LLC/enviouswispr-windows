@@ -48,6 +48,7 @@ $requiredIds = @(
     'transcribe-cpp-windows',
     'cohere-transcribe-models',
     'silero-vad-speech-check',
+    'dictionary-model',
     'nvidia-cuda-runtime',
     'nvidia-cudnn-runtime',
     'minds14-public-uat-fixtures',
@@ -82,6 +83,9 @@ $expectedEvidence = @{
     'silero-vad-speech-check' = @(
         'MIT',
         'https://github.com/snakers4/silero-vad/blob/v6.0/LICENSE')
+    'dictionary-model' = @(
+        'MIT AND CC-BY-SA-4.0',
+        'https://huggingface.co/intfloat/multilingual-e5-small')
     'nvidia-cuda-runtime' = @(
         'LicenseRef-NVIDIA-CUDA-EULA',
         'https://docs.nvidia.com/cuda/eula/')
