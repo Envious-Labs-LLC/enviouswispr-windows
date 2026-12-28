@@ -291,9 +291,10 @@ public sealed class PolishExecutor
             return polished;
         }
 
-        // A translation is in another language than the take, so there the written words decide.
+        // A translation is in another language than the take, so there the written words decide. UNSURE LEAVES THE
+        // TEXT: "Hi Tom, alles klar" must not be read as English.
         var code = (context.IsTranslationRequested ? null : context.SourceLanguageHint) ??
-            LanguageIdentifier.Shared?.IdentifyHybrid(polished).TopHypothesis;
+            LanguageIdentifier.Shared?.IdentifyHybrid(polished).AcceptedLanguage;
         return EmailEnvelope.TryLanguage(code, out var language)
             ? EmailEnvelope.CapitalizeAfterGreeting(polished, language)
             : polished;

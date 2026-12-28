@@ -157,6 +157,8 @@ public sealed class EmailEnvelopeTests
     [InlineData("en", "Hi Maria,\n\nwould Friday work for you?", "Hi Maria,\n\nWould Friday work for you?")]
     [InlineData(null, "Hi Maria,\nwould Friday work for you?", "Hi Maria,\nWould Friday work for you?")]
     [InlineData("de", "Hallo Maria,\n\nkönnen wir das verschieben?", "Hallo Maria,\n\nkönnen wir das verschieben?")]
+    // Too short to be sure of: German keeps its lower case.
+    [InlineData(null, "Hi Tom,\n\nalles klar.", "Hi Tom,\n\nalles klar.")]
     [InlineData("en", "Hi Maria,\n\niPhone orders are in.", "Hi Maria,\n\niPhone orders are in.")]
     [InlineData("en", "Hi Maria, would Friday work?\n\nwe can do Monday.", "Hi Maria, would Friday work?\n\nwe can do Monday.")]
     public void APolishedGreetingLineIsFollowedByACapital(string? language, string wrote, string delivered)
