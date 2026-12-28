@@ -38,8 +38,15 @@ public sealed class ScreenCodeNamesTests
     // The words belong to two sentences, or only sound alike across a comma.
     [InlineData("let retryCount = 3", "It was a retry. Count them.", "It was a retry. Count them.")]
     [InlineData("func fetchUser() {", "First fetch, usher them in.", "First fetch, usher them in.")]
-    // "Caf" is not a word here.
+    // "Caf" is not a word here, also when the accent is written as its own sign.
     [InlineData("let cafMenu = 1", "Read the Café menu aloud.", "Read the Café menu aloud.")]
+    [InlineData("let cafeMenu = 1", "Read the cafe\u0301 menu aloud.", "Read the cafe\u0301 menu aloud.")]
+    [InlineData("let retryCount = 3", "Set the retry count\u0301 now.", "Set the retry count\u0301 now.")]
+    // A sum, a path and two lines are not one name.
+    [InlineData("let retryCount = 3", "Set retry + count to five.", "Set retry + count to five.")]
+    [InlineData("let retryCount = 3", "Set retry (count) to five.", "Set retry (count) to five.")]
+    [InlineData("let retryCount = 3", "Set retry\ncount to five.", "Set retry\ncount to five.")]
+    [InlineData("let retryCount = 3", "Set retry\u2028count to five.", "Set retry\u2028count to five.")]
     // Two names share "retry": the longer place wins.
     [InlineData("maxRetry(retryCount)", "Set the max retry count.", "Set the max retryCount.")]
     // Two names in one text.
@@ -79,6 +86,7 @@ public sealed class ScreenCodeNamesTests
     [InlineData("let youTube = 1", "open youtube", "Open YouTube.", "Open YouTube.")]
     // Part of a path.
     [InlineData("func startUpload()", "a start upload", "a/StartUpload", "a/StartUpload")]
+    [InlineData("let retryCount = 3", "open retry slash count", "Open retry/count.", "Open retry/count.")]
     // The window has both.
     [InlineData("startUpload(StartUpload)", "start upload", "StartUpload", "StartUpload")]
     public void WhenTheAiPolishJoinsTheWordsItsOwnWayTheWindowDecides(string window, string before, string polished, string written) =>

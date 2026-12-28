@@ -210,7 +210,7 @@ public sealed partial class ScreenCodeNames
             var hasComma = false;
             for (var last = first; last < Math.Min(first + 8, pieces.Count); last++)
             {
-                if (last > first && pieces[last].IsNewSentence)
+                if (last > first && (pieces[last].IsNewSentence || pieces[last].IsAfterSign))
                 {
                     break;
                 }
@@ -261,6 +261,7 @@ public sealed partial class ScreenCodeNames
         foreach (Match match in PieceRegex().Matches(text))
         {
             var gap = text.AsSpan(end, match.Index - end);
+            var isNewLine = ScreenText.HoldsLineBreak(text, new ScreenSpan(end, match.Index));
             end = match.Index + match.Length;
             var cut = match.Value.IndexOfAny(['\'', '’']);
             var word = cut < 0 ? match.Value : match.Value[..cut];
@@ -269,11 +270,27 @@ public sealed partial class ScreenCodeNames
                 HeardAs(word.ToLowerInvariant()),
                 cut >= 0,
                 !gap.IsEmpty,
-                gap.ContainsAny(".?!;") || gap.ContainsAny('\r', '\n'),
-                gap.ContainsAny(",:")));
+                gap.ContainsAny(".?!;") || isNewLine,
+                gap.ContainsAny(",:"),
+                HoldsSign(gap)));
         }
 
         return pieces;
+    }
+
+    // "retry + count" is a sum and "retry/count" a path: only a space, a hyphen or the marks of a sentence can stand
+    // between the words of one name. Windows is stricter than macOS here.
+    private static bool HoldsSign(ReadOnlySpan<char> gap)
+    {
+        foreach (var character in gap)
+        {
+            if (!char.IsWhiteSpace(character) && !".?!;,:-_'’".Contains(character, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Every run of letters and numbers, with whether it holds a letter or number beyond ASCII.
@@ -294,6 +311,11 @@ public sealed partial class ScreenCodeNames
 
                 beyond |= !rune.IsAscii;
             }
+            else if (start >= 0 && IsMark(rune))
+            {
+                // An accent written as its own sign belongs to the letter before it.
+                beyond = true;
+            }
             else if (start >= 0)
             {
                 yield return (new ScreenSpan(start, index), beyond);
@@ -308,6 +330,9 @@ public sealed partial class ScreenCodeNames
             yield return (new ScreenSpan(start, index), beyond);
         }
     }
+
+    private static bool IsMark(Rune rune) => Rune.GetUnicodeCategory(rune) is
+        UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
     // The text already has the name, or the place stands inside a piece of code.
     private bool IsWritten(ScreenSpan span, string text) =>
@@ -682,7 +707,8 @@ public sealed partial class ScreenCodeNames
     }
 
     private readonly record struct Piece(
-        ScreenSpan Span, string Heard, bool HasEnding, bool IsNewWord, bool IsNewSentence, bool IsAfterComma);
+        ScreenSpan Span, string Heard, bool HasEnding, bool IsNewWord, bool IsNewSentence, bool IsAfterComma,
+        bool IsAfterSign);
 
     private sealed record Place(Name Name, List<Piece> Pieces, ScreenSpan Span, double Likeness, int Length);
 
