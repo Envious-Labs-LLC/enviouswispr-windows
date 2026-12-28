@@ -98,6 +98,25 @@ public sealed class ScreenNameStepTests
     private static ScreenNameStep Step(ILearnedWordChecker? checker, Func<string, bool>? isBlocked = null) =>
         new(checker, () => ScreenSpellingTests.Sample, isBlocked);
 
+    [Theory]
+    // In an app that shows code the name in the code is written; anywhere else the words stay.
+    [InlineData(true, new[] { "retryCount" })]
+    [InlineData(false, new string[0])]
+    public async Task ACodeNameIsWrittenOnlyWhereTheWindowShowsCode(bool showsCode, string[] written)
+    {
+        var step = new ScreenNameStep(checker: null, () => ScreenSpellingTests.Sample, codeChecker: new Checker(Yes));
+        var take = new ScreenTake(new TargetWindowId(1), "1", IsMailBody: false, [new ScreenItem(ScreenPart.Text, "let retryCount = 3")]);
+
+        var found = await step.FindAsync(
+            "Set the retry count to five.", take, saved: [], kept: [], codingApp: true,
+            code: showsCode ? new ScreenCodeRequest(Before: null) : null);
+
+        Assert.Equal(written, found.Edits.Select(edit => edit.Shown));
+        Assert.Equal(written.Length, found.CodeNames);
+        // A code name is never put in the Dictionary.
+        Assert.Null(found.ToLearn);
+    }
+
     private static Task<ScreenNameChanges> Find(ScreenNameStep step) =>
         step.FindAsync(Said, Take, saved: [], kept: [], codingApp: false);
 

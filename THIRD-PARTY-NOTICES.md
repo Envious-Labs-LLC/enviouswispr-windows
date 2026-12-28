@@ -91,6 +91,13 @@ model in `small-models`. Envious Labs made it from ELECTRA small by Google (Apac
 uncased word piece list by Google (Apache-2.0): trained for this question, 8-bit weights, converted to ONNX. The
 full credits and license text ship in `licenses`, as `screen-name-model-LICENSE.txt`.
 
+## Code name model
+
+In code editors, terminals and coding agent apps, a second small model in `small-models` decides whether a code
+name visible on screen was the name said. Envious Labs made it from DeBERTa v3 xsmall by Microsoft (MIT): trained
+for this question, 32,000 of its word pieces kept, 8-bit weights, converted to ONNX. The full credits and license
+text ship in `licenses`, as `code-name-model-LICENSE.txt`.
+
 ## Number words
 
 The rules that write German and Dutch times use number word lists generated from Unicode CLDR 48.2

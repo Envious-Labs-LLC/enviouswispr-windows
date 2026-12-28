@@ -547,4 +547,7 @@ public enum AppEventCode
 
     /// <summary>The name model could not be loaded; only the sure names change for this run. Local only.</summary>
     ScreenNameCheckUnavailable,
+
+    /// <summary>The code-name model could not be loaded; only the sure code names change for this run. Local only.</summary>
+    CodeNameCheckUnavailable,
 }

@@ -5,9 +5,10 @@ using System.Text;
 namespace EnviousWispr.LLM.SmallModels;
 
 /// <summary>
-/// The SentencePiece Unigram tokenizer of the dictionary model, read from <c>pieces.unigram</c>. A port
-/// of the macOS <c>UnigramTokenizer</c>: the model learned on these ids, so a library that splits the
-/// same vocabulary another way would change its answers.
+/// The SentencePiece Unigram tokenizer of the small models, read from a <c>pieces.unigram</c> file. A port
+/// of the macOS <c>UnigramTokenizer</c>: a model learned on these ids, so a library that splits the
+/// same vocabulary another way would change its answers. The code-name model's list asks for a plain
+/// normalizer instead of a precompiled table (flag 2): collapsed white space, NFC, no space at the end.
 ///
 /// Pipeline: literal special tokens are split off; the rest is normalized with the file's precompiled
 /// SentencePiece table, one grapheme cluster at a time; words are cut at spaces; every word gets a
@@ -30,6 +31,7 @@ internal sealed class UnigramTokenizer
     private readonly int _unknownId;
     private readonly double _unknownScore;
     private readonly (int Id, byte[] Bytes)[] _added;
+    private readonly bool _plain;
 
     public int BeginId { get; }
 
@@ -107,6 +109,7 @@ internal sealed class UnigramTokenizer
 
         _unknownScore = lowest - UnknownPenalty;
         _added = added;
+        _plain = (flags & 2) == 2;
     }
 
     /// <summary>The model's score (a log probability) of one piece id.</summary>
@@ -192,6 +195,11 @@ internal sealed class UnigramTokenizer
     /// </summary>
     internal string Normalize(string text)
     {
+        if (_plain)
+        {
+            return PlainNormalize(text);
+        }
+
         var output = new List<byte>(text.Length * 2);
         Span<byte> scalar = stackalloc byte[4];
         var clusters = StringInfo.GetTextElementEnumerator(text);
@@ -215,6 +223,33 @@ internal sealed class UnigramTokenizer
         }
 
         return Encoding.UTF8.GetString(output.ToArray());
+    }
+
+    // As Hugging Face: runs of white space and every new line or tab become one space, then NFC, then no space at
+    // the end.
+    private static string PlainNormalize(string text)
+    {
+        var collapsed = new StringBuilder(text.Length);
+        for (var index = 0; index < text.Length;)
+        {
+            if (!char.IsWhiteSpace(text[index]))
+            {
+                collapsed.Append(text[index++]);
+                continue;
+            }
+
+            var end = index;
+            while (end < text.Length && char.IsWhiteSpace(text[end]))
+            {
+                end++;
+            }
+
+            var single = end - index == 1 && text[index] is not ('\n' or '\r' or '\t');
+            collapsed.Append(single ? text[index] : ' ');
+            index = end;
+        }
+
+        return collapsed.ToString().Normalize(NormalizationForm.FormC).TrimEnd();
     }
 
     private bool TryTransform(ReadOnlySpan<byte> key, List<byte> output)

@@ -167,7 +167,8 @@ public sealed class PrivacySafeObservabilityLogger : IAppLogger, IAsyncDisposabl
             or AppEventCode.TextDeliveryWaitedForKeys or AppEventCode.OverlayCaptureExclusionRefused
             or AppEventCode.ScreenReadFinished or AppEventCode.ScreenReadFailed
             or AppEventCode.DictionaryCheckUnavailable
-            or AppEventCode.ScreenNamesFinished or AppEventCode.ScreenNameCheckUnavailable)
+            or AppEventCode.ScreenNamesFinished or AppEventCode.ScreenNameCheckUnavailable
+            or AppEventCode.CodeNameCheckUnavailable)
         {
             return;
         }

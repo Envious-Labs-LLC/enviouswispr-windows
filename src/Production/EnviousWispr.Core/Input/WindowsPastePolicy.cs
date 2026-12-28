@@ -90,6 +90,10 @@ public static class WindowsPastePolicy
         "excel",
     };
 
+    /// <summary>Whether this program is a terminal, by the name of its process.</summary>
+    public static bool IsTerminalProcess(string? processName) =>
+        TerminalProcesses.Contains(NormalizeProcessName(processName));
+
     /// <summary>Whether a line break at an end of a take is kept out of this program whatever its box (#770).</summary>
     public static bool TakesNoEdgeBreak(string? processName) =>
         NoEdgeBreakProcesses.Contains(NormalizeProcessName(processName));

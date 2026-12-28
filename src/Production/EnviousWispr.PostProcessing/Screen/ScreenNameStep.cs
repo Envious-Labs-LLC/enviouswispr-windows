@@ -13,20 +13,32 @@ public enum ScreenNameCheckState
     Unavailable,
 }
 
+/// <summary>The window's code, as the names step needs it.</summary>
+/// <param name="Before">The words before the AI polish, which can write a code name in its own way.</param>
+public sealed record ScreenCodeRequest(string? Before);
+
 /// <summary>The names of one paste, as the window writes them.</summary>
 /// <param name="Edits">The changes, in the places of the text that was given, from left to right.</param>
 /// <param name="Questions">How many places were asked about.</param>
-/// <param name="ToLearn">The first change that is worth a place in the Dictionary, or null.</param>
+/// <param name="ToLearn">The first change that is worth a place in the Dictionary, or null. Never a code name.</param>
 public sealed record ScreenNameChanges(
     IReadOnlyList<ScreenNameEdit> Edits,
     int Questions,
     ScreenNameCheckState Check,
-    ScreenNameEdit? ToLearn);
+    ScreenNameEdit? ToLearn)
+{
+    /// <summary>How many of the edits are code names.</summary>
+    public int CodeNames { get; init; }
+
+    public int CodeQuestions { get; init; }
+
+    public ScreenNameCheckState CodeCheck { get; init; }
+}
 
 /// <summary>
 /// Spells the names of one paste as the window shows them, within a time limit: the paste never waits longer. What
-/// is sure by then stays, and the rest stays as it was said. A port of the names step of macOS
-/// <c>ScreenNameEdits</c>.
+/// is sure by then stays, and the rest stays as it was said. Code names first, then the other names: a place that is
+/// taken stays taken. A port of the names steps of macOS <c>ScreenNameEdits</c>.
 /// </summary>
 public sealed class ScreenNameStep
 {
@@ -34,6 +46,7 @@ public sealed class ScreenNameStep
     public static readonly TimeSpan Limit = TimeSpan.FromMilliseconds(800);
 
     private readonly ILearnedWordChecker? _checker;
+    private readonly ILearnedWordChecker? _codeChecker;
     private readonly Func<ScreenWordKnowledge?> _words;
     private readonly Func<string, bool> _isBlocked;
     private readonly Action<ScreenNameChanges, TimeSpan>? _report;
@@ -42,14 +55,17 @@ public sealed class ScreenNameStep
     /// <param name="words">What the app knows about English words. Without it no name changes.</param>
     /// <param name="isBlocked">Whether the person refused to learn this pair (its <see cref="CorrectionPairKey"/>).</param>
     /// <param name="report">Told how each paste went, for the local log: it must write counts and times only.</param>
+    /// <param name="codeChecker">Answers whether a code name was meant. Without it only a name the AI polish wrote in its own way changes.</param>
     public ScreenNameStep(
         ILearnedWordChecker? checker,
         Func<ScreenWordKnowledge?> words,
         Func<string, bool>? isBlocked = null,
-        Action<ScreenNameChanges, TimeSpan>? report = null)
+        Action<ScreenNameChanges, TimeSpan>? report = null,
+        ILearnedWordChecker? codeChecker = null)
     {
         ArgumentNullException.ThrowIfNull(words);
         _checker = checker;
+        _codeChecker = codeChecker;
         _words = words;
         _isBlocked = isBlocked ?? (_ => false);
         _report = report;
@@ -63,19 +79,29 @@ public sealed class ScreenNameStep
     /// <param name="saved">The words the user added. A name on screen never replaces one.</param>
     /// <param name="kept">Places another step already changes (file names).</param>
     /// <param name="codingApp">The window belongs to a code editor.</param>
+    /// <param name="code">Set when the window shows code, so its code names are looked for too.</param>
     public async Task<ScreenNameChanges> FindAsync(
         string text,
         ScreenTake take,
         IReadOnlyCollection<string>? saved,
         IReadOnlyList<ScreenSpan> kept,
         bool codingApp,
+        ScreenCodeRequest? code = null,
         CancellationToken cancellationToken = default)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         ScreenNameChanges changes;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(Limit);
+        var found = code is null
+            ? new CodeNames([], 0, ScreenNameCheckState.None)
+            : await FindCodeNamesAsync(text, take, code, saved, kept, deadline.Token, cancellationToken)
+                .ConfigureAwait(false);
         try
         {
-            changes = await FindWithinAsync(text, take, saved, kept, codingApp, cancellationToken).ConfigureAwait(false);
+            changes = await FindWithinAsync(
+                text, take, saved, [.. kept, .. found.Edits.Select(edit => edit.Span)], codingApp, deadline.Token,
+                cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
         {
@@ -84,8 +110,56 @@ public sealed class ScreenNameStep
             changes = new ScreenNameChanges([], 0, ScreenNameCheckState.Unavailable, null);
         }
 
+        changes = changes with
+        {
+            Edits = [.. found.Edits.Concat(changes.Edits).OrderBy(edit => edit.Span.Start)],
+            CodeNames = found.Edits.Count,
+            CodeQuestions = found.Questions,
+            CodeCheck = found.Check,
+        };
+
         _report?.Invoke(changes, System.Diagnostics.Stopwatch.GetElapsedTime(started));
         return changes;
+    }
+
+    private sealed record CodeNames(IReadOnlyList<ScreenNameEdit> Edits, int Questions, ScreenNameCheckState Check);
+
+    private async Task<CodeNames> FindCodeNamesAsync(
+        string text,
+        ScreenTake take,
+        ScreenCodeRequest code,
+        IReadOnlyCollection<string>? saved,
+        IReadOnlyList<ScreenSpan> kept,
+        CancellationToken deadline,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var draft = await Task.Run(
+                () =>
+                {
+                    var names = new ScreenCodeNames(take.Items);
+                    return names.IsEmpty ? null : names.Draft(text, code.Before, saved, kept);
+                },
+                CancellationToken.None).WaitAsync(deadline).ConfigureAwait(false);
+            if (draft is null)
+            {
+                return new CodeNames([], 0, ScreenNameCheckState.None);
+            }
+
+            var (decisions, check) = await DecideAsync(_codeChecker, draft.Questions, deadline, cancellationToken)
+                .ConfigureAwait(false);
+            return new CodeNames(ScreenCodeNames.Finish(draft, decisions), draft.Questions.Count, check);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new CodeNames([], 0, ScreenNameCheckState.Late);
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            // A limb: the code stays as said. No error text is kept, it can hold the words.
+            return new CodeNames([], 0, ScreenNameCheckState.Unavailable);
+        }
     }
 
     private async Task<ScreenNameChanges> FindWithinAsync(
@@ -94,13 +168,12 @@ public sealed class ScreenNameStep
         IReadOnlyCollection<string>? saved,
         IReadOnlyList<ScreenSpan> kept,
         bool codingApp,
+        CancellationToken deadline,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(take);
         ArgumentNullException.ThrowIfNull(kept);
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(Limit);
         ScreenSpelling? spelling = null;
         ScreenNameDraft? draft = null;
         ScreenWordKnowledge? words = null;
@@ -119,7 +192,7 @@ public sealed class ScreenNameStep
                     var built = new ScreenSpelling(take.Items, codingApp, known);
                     return (known, built, built.IsEmpty ? null : built.Draft(text, saved, kept));
                 },
-                CancellationToken.None).WaitAsync(deadline.Token).ConfigureAwait(false);
+                CancellationToken.None).WaitAsync(deadline).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -131,7 +204,8 @@ public sealed class ScreenNameStep
             return new ScreenNameChanges([], 0, ScreenNameCheckState.None, null);
         }
 
-        var (decisions, check) = await DecideAsync(draft.Questions, deadline.Token, cancellationToken).ConfigureAwait(false);
+        var (decisions, check) = await DecideAsync(_checker, draft.Questions, deadline, cancellationToken)
+            .ConfigureAwait(false);
         var edits = spelling.Finish(draft, decisions)
             .Where(edit => !_isBlocked(CorrectionPairKey.Make(edit.Heard, edit.Shown)))
             .ToList();
@@ -141,22 +215,25 @@ public sealed class ScreenNameStep
 
     // No decision counts unless every question has exactly one: a checker that mixes up its answers would put a name
     // in the wrong place.
-    private async Task<(IReadOnlyList<LearnedWordCheckDecision> Decisions, ScreenNameCheckState Check)> DecideAsync(
-        IReadOnlyList<LearnedWordCheckQuestion> questions, CancellationToken deadline, CancellationToken cancellationToken)
+    private static async Task<(IReadOnlyList<LearnedWordCheckDecision> Decisions, ScreenNameCheckState Check)> DecideAsync(
+        ILearnedWordChecker? checker,
+        IReadOnlyList<LearnedWordCheckQuestion> questions,
+        CancellationToken deadline,
+        CancellationToken cancellationToken)
     {
         if (questions.Count == 0)
         {
             return ([], ScreenNameCheckState.None);
         }
 
-        if (_checker is null)
+        if (checker is null)
         {
             return ([], ScreenNameCheckState.Unavailable);
         }
 
         try
         {
-            var result = await _checker.DecideAsync(questions, "en", deadline).WaitAsync(deadline).ConfigureAwait(false);
+            var result = await checker.DecideAsync(questions, "en", deadline).WaitAsync(deadline).ConfigureAwait(false);
             return result is not null &&
                 result.Decisions.Select(decision => decision.QuestionId).Order()
                     .SequenceEqual(questions.Select(question => question.Id).Order())
