@@ -532,4 +532,10 @@ public enum AppEventCode
 
     /// <summary>Windows would not leave a call card out of screen captures; SystemError says why. Once a run (#707).</summary>
     OverlayCaptureExclusionRefused,
+
+    /// <summary>The window a take started in was read: how long, and whether a text box was found. No text. Local only.</summary>
+    ScreenReadFinished,
+
+    /// <summary>Reading the window failed; the dictation goes on without it. Local only.</summary>
+    ScreenReadFailed,
 }

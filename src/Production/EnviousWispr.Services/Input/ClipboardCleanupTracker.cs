@@ -42,6 +42,12 @@ public sealed class PendingPostPasteCleanup
 
     public required Func<Task<(bool Rewritten, bool SequenceMatched)>> RewriteUnmarkedFallbackAsync { get; init; }
 
+    /// <summary>
+    /// Puts the words as said on a clipboard that keeps the pasted text, when that text carries changes read
+    /// from the screen. Null for every other paste.
+    /// </summary>
+    public Func<Task>? ReplaceScreenTextAsync { get; init; }
+
     public Action<ClipboardCleanupOutcome>? OnCompleted { get; init; }
 }
 
@@ -202,6 +208,10 @@ public sealed class ClipboardCleanupTracker
                     {
                         (restored, uncertain) = await _work.RestoreClipboardAsync().ConfigureAwait(false);
                     }
+                    else
+                    {
+                        await ReplaceScreenTextIfOursAsync().ConfigureAwait(false);
+                    }
                 }
                 finally
                 {
@@ -236,6 +246,15 @@ public sealed class ClipboardCleanupTracker
             catch (TimeoutException)
             {
                 return false;
+            }
+        }
+
+        // A clipboard somebody else has written since is left alone.
+        private async Task ReplaceScreenTextIfOursAsync()
+        {
+            if (_work.ReplaceScreenTextAsync is { } replace && _work.IsSequenceStillOurs())
+            {
+                await replace().ConfigureAwait(false);
             }
         }
 
@@ -304,6 +323,10 @@ public sealed class ClipboardCleanupTracker
                 if (_work.Request.Options.RestoreClipboardAfterPaste && _work.SnapshotPresent)
                 {
                     (restored, uncertain) = await _work.RestoreClipboardAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    await ReplaceScreenTextIfOursAsync().ConfigureAwait(false);
                 }
 
                 NotifyOnce(new ClipboardCleanupOutcome(

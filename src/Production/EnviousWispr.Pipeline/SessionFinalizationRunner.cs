@@ -9,6 +9,7 @@ using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Screen;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Pipeline;
@@ -53,6 +54,9 @@ public interface ISessionFinalizationEffects
 {
     /// <summary>The speech engine in force, or null when none is loaded.</summary>
     ITranscriptionEngine? Engine { get; }
+
+    /// <summary>What has been read from the window this take started in, or null.</summary>
+    ScreenTake? CurrentScreenTake(DictationSessionId sessionId) => null;
 
     /// <summary>Awaits in-flight cold-start engine initialization if an engine has not settled yet.</summary>
     Task WaitUntilEngineReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -675,7 +679,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                             SnippetExpanded: finalized.SnippetsExpanded > 0,
                             ProtectedWords: protectedWords,
                             LockedLanguageCode: lockedLanguage,
-                            EngineDetectsLanguage: engineDetectsLanguage),
+                            EngineDetectsLanguage: engineDetectsLanguage,
+                            Screen: _effects.CurrentScreenTake(sessionId),
+                            TextBeforePolish: finalized.Processed.DeterministicText),
                         cancellationToken).ConfigureAwait(false);
                     deliveryTimer.Stop();
                     _phaseJournal?.Record(UatRuntimePhase.DeliveryReturned, sessionId.Value);
@@ -725,6 +731,8 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     if (result.Delivered &&
                         result.Route is TextDeliveryRoute.ClipboardPaste or TextDeliveryRoute.UiAutomationValue &&
                         result.ArrivalStatus != PasteArrivalStatus.Unreadable &&
+                        // A spelling taken from the screen is not a word the person corrects back.
+                        !result.ScreenSpellingApplied &&
                         !string.IsNullOrWhiteSpace(processed.Output.Text))
                     {
                         // Watched without its edge breaks: a box need not show them as they were sent (#770).

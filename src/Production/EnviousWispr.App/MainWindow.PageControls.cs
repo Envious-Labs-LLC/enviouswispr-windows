@@ -768,6 +768,13 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch SmartInsertionToggle => _settingsPageView?.ClipboardSectionView?.SmartInsertionToggle;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SmartInsertionDescriptionText => _settingsPageView?.ClipboardSectionView?.SmartInsertionDescriptionText;
     private global::Microsoft.UI.Xaml.Controls.TextBlock SmartInsertionPausedText => _settingsPageView?.ClipboardSectionView?.SmartInsertionPausedText;
+    private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ScreenAwarenessToggle => _settingsPageView?.ClipboardSectionView?.ScreenAwarenessToggle;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock ScreenAwarenessDescriptionText => _settingsPageView?.ClipboardSectionView?.ScreenAwarenessDescriptionText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock ScreenAwarenessPausedText => _settingsPageView?.ClipboardSectionView?.ScreenAwarenessPausedText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock ScreenAwarenessNeedsPolishText => _settingsPageView?.ClipboardSectionView?.ScreenAwarenessNeedsPolishText;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel ScreenSkippedAppsPanel => _settingsPageView?.ClipboardSectionView?.ScreenSkippedAppsPanel;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel ScreenSkippedAppsList => _settingsPageView?.ClipboardSectionView?.ScreenSkippedAppsList;
+    private global::Microsoft.UI.Xaml.Controls.Button ScreenAddSkippedAppButton => _settingsPageView?.ClipboardSectionView?.ScreenAddSkippedAppButton;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ExcludeFromClipboardHistoryToggle => _settingsPageView?.ClipboardSectionView?.ExcludeFromClipboardHistoryToggle;
     private global::Microsoft.UI.Xaml.Controls.ComboBox RemoteDesktopPasteModeComboBox => _settingsPageView?.ClipboardSectionView?.RemoteDesktopPasteModeComboBox;
     private global::Microsoft.UI.Xaml.Controls.TextBlock RemoteDesktopDescriptionText => _settingsPageView?.ClipboardSectionView?.RemoteDesktopDescriptionText;

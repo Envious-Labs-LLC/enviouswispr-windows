@@ -296,7 +296,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             cancellationToken,
             onPasteDispatched: () => dispatchedWatch = Stopwatch.StartNew(),
             boardOwnership: _boardOwnership,
-            excludeFromClipboardHistory: request.Options.ExcludeFromClipboardHistory,
+            // Text shaped from the screen is never kept in clipboard history.
+            excludeFromClipboardHistory: request.Options.ExcludeFromClipboardHistory || request.ScreenShaped,
             noted: noted).ConfigureAwait(false);
 
         if (!dispatch.Result.Delivered || dispatch.Result.Route != TextDeliveryRoute.ClipboardPaste)
@@ -345,6 +346,10 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 dispatch.OwnedSequence is { } seq
                     ? WindowsClipboardPaste.RewriteUnmarkedWhileOursOnStaAsync(dispatch.FallbackText, seq, CancellationToken.None)
                     : Task.FromResult((false, false)),
+            ReplaceScreenTextAsync = request.ScreenShaped && dispatch.OwnedSequence is { } shapedSequence
+                ? () => WindowsClipboardPaste.RewriteTransientWhileOursOnStaAsync(
+                    dispatch.FallbackText, request.Options.ExcludeFromClipboardHistory, shapedSequence, CancellationToken.None)
+                : null,
             OnCompleted = outcome => RecordDeferredCleanupOutcome(request, outcome, snapshotPresent: dispatch.Snapshot is not null),
         });
 

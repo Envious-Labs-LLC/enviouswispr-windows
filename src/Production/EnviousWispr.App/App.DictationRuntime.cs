@@ -15,6 +15,7 @@ using EnviousWispr.Presentation;
 using EnviousWispr.Services.Input;
 using EnviousWispr.Services.Lifecycle;
 using EnviousWispr.Services.Runtime;
+using EnviousWispr.Services.Screen;
 
 namespace EnviousWispr.App;
 
@@ -516,6 +517,7 @@ public partial class App
         _elsLanguageDetector?.Dispose();
         _elsLanguageDetector = new WindowsElsLanguageDetector();
         var pasteKeyGate = new PasteKeyGate();
+        _screenReader = new WindowsScreenReader(_logger);
         _textTargetAdapter = new WindowsTextTargetAdapter(
             _logger,
             () => PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.RetainedPaste())),
@@ -615,6 +617,7 @@ public partial class App
                     _pushToTalkHook?.SetRecordingActive(active);
                     OnSelfLearningRecordingChanged(active);
                     OnOtherAudioRecordingChanged(active);
+                    OnScreenRecordingChanged(active);
                 },
                 CancelArmed: armed => _pushToTalkHook?.SetCancelArmed(armed),
                 PasteWaitArmed: armed => _pushToTalkHook?.SetPasteWaitArmed(armed),
@@ -626,6 +629,11 @@ public partial class App
                 {
                     SetPolishSessionActive(active);
                     PostToLiveWindow(window => window.SetDictationActive(active));
+                    if (!active)
+                    {
+                        _screenReader?.Forget();
+                    }
+
                     if (!active && _pendingPushToTalkHookReconfiguration)
                     {
                         PostToLiveWindow(_ => FlushPendingPushToTalkHookReconfiguration());
@@ -636,7 +644,8 @@ public partial class App
                     _settings.Preferences.Dictation.AutoStopEnabled &&
                     (isHandsFree || _settings.Preferences.Dictation.RecordingMode == DictationRecordingMode.Toggle) &&
                     _audioCapture is not IAudioSnapshotSource,
-                CaptureTranslationTarget: CaptureSessionTranslationTarget),
+                CaptureTranslationTarget: CaptureSessionTranslationTarget,
+                ScreenTake: CurrentScreenTake),
             TimeProvider.System,
             pasteKeyGate));
         _sessionCoordinator.HoldReleased += () =>
