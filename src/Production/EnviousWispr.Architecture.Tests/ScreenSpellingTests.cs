@@ -62,39 +62,51 @@ public sealed class ScreenSpellingTests
 
     private static IEnumerable<int> Indices(ScreenNameDraft draft) => Enumerable.Range(0, draft.Questions.Count);
 
-    public static TheoryData<string, ScreenItem[], string, string> SureChangeCases() => new()
+    // Looked up by name, so every case is counted before the run.
+    private static readonly Dictionary<string, (ScreenItem[] Items, string Said, string Shown)> SureChanges = new(StringComparer.Ordinal)
     {
         // The greeted name is the receiver, also when it only sounds a little alike.
-        { "greeted", Chat("Mehwish Keller"), "Hi Mavis, are you free?", "Hi Mehwish, are you free?" },
+        ["greeted"] = (Chat("Mehwish Keller"), "Hi Mavis, are you free?", "Hi Mehwish, are you free?"),
         // Another real name was heard, but the engine cannot write the receiver's, and the two sound near.
-        { "unwritable", Chat("Ana\u00EFs Keller"), "Hi Agnes, are you free?", "Hi Ana\u00EFs, are you free?" },
+        ["unwritable"] = (Chat("Ana\u00EFs Keller"), "Hi Agnes, are you free?", "Hi Ana\u00EFs, are you free?"),
         // A group: its title is no person, so the people who wrote decide.
-        { "writers", Group("Chat | Launch Team", "Wojciech Nowak", "Bryan Keller"), "Hi Woytek, are you free?", "Hi Wojciech, are you free?" },
+        ["writers"] = (Group("Chat | Launch Team", "Wojciech Nowak", "Bryan Keller"), "Hi Woytek, are you free?", "Hi Wojciech, are you free?"),
         // The same sound, anywhere in the text.
-        { "same sound", Text("Bryan Keller"), "Ask Brian about lunch.", "Ask Bryan about lunch." },
-        { "brand", Text("The new HOKA shoes"), "My new Hoka shoes.", "My new HOKA shoes." },
-        { "digit name", Text("Look at k9s today"), "Open K nine s now.", "Open k9s now." },
+        ["same sound"] = (Text("Bryan Keller"), "Ask Brian about lunch.", "Ask Bryan about lunch."),
+        ["brand"] = (Text("The new HOKA shoes"), "My new Hoka shoes.", "My new HOKA shoes."),
+        ["digit name"] = (Text("Look at k9s today"), "Open K nine s now.", "Open k9s now."),
         // Three people in one message.
-        { "three", Text("Bryan Keller", "Siobhan Reyes", "Wojciech Nowak"), "Ask Brian, Shivon and Voychek about lunch.", "Ask Bryan, Siobhan and Wojciech about lunch." },
+        ["three"] = (Text("Bryan Keller", "Siobhan Reyes", "Wojciech Nowak"), "Ask Brian, Shivon and Voychek about lunch.", "Ask Bryan, Siobhan and Wojciech about lunch."),
         // A mail to two people.
-        { "two receivers", [new(ScreenPart.To, "Niamh Reyes, Bryan Keller")], "Hi Neve and Brian, are you free?", "Hi Niamh and Bryan, are you free?" },
+        ["two receivers"] = ([new(ScreenPart.To, "Niamh Reyes, Bryan Keller")], "Hi Neve and Brian, are you free?", "Hi Niamh and Bryan, are you free?"),
         // Two receivers with one sound: the last name says who is meant.
-        { "last name decides", [new(ScreenPart.To, "Sean Keller, Shaun Reyes")], "Hi Shawn Reyes, are you free?", "Hi Shaun Reyes, are you free?" },
+        ["last name decides"] = ([new(ScreenPart.To, "Sean Keller, Shaun Reyes")], "Hi Shawn Reyes, are you free?", "Hi Shaun Reyes, are you free?"),
         // The last name of a receiver, with and without a title. The title stays.
-        { "title mr", Mail("Vincenzo Cipollina"), "Dear Mr. Kipolina, are you free?", "Dear Mr. Cipollina, are you free?" },
-        { "title miss", Mail("Vincenzo Cipollina"), "Hi Miss Kipolina, are you free?", "Hi Miss Cipollina, are you free?" },
-        { "no title", Mail("Vincenzo Cipollina"), "Hi Kipolina, are you free?", "Hi Cipollina, are you free?" },
-        { "mister", Mail("Vincenzo Cipollina"), "I spoke with Mister Kipolina today.", "I spoke with Mister Cipollina today." },
+        ["title mr"] = (Mail("Vincenzo Cipollina"), "Dear Mr. Kipolina, are you free?", "Dear Mr. Cipollina, are you free?"),
+        ["title miss"] = (Mail("Vincenzo Cipollina"), "Hi Miss Kipolina, are you free?", "Hi Miss Cipollina, are you free?"),
+        ["no title"] = (Mail("Vincenzo Cipollina"), "Hi Kipolina, are you free?", "Hi Cipollina, are you free?"),
+        ["mister"] = (Mail("Vincenzo Cipollina"), "I spoke with Mister Kipolina today.", "I spoke with Mister Cipollina today."),
         // One half of the full name was said right.
-        { "first half right", Text("Rohan Datta"), "I spoke with Rohan Dada today.", "I spoke with Rohan Datta today." },
-        { "second half right", Mail("Leigh Anne Reyes"), "I spoke with Lee Reyes today.", "I spoke with Leigh Reyes today." },
+        ["first half right"] = (Text("Rohan Datta"), "I spoke with Rohan Dada today.", "I spoke with Rohan Datta today."),
+        ["second half right"] = (Mail("Leigh Anne Reyes"), "I spoke with Lee Reyes today.", "I spoke with Leigh Reyes today."),
     };
+
+    public static TheoryData<string> SureChangeCases()
+    {
+        var data = new TheoryData<string>();
+        foreach (var label in SureChanges.Keys)
+        {
+            data.Add(label);
+        }
+
+        return data;
+    }
 
     [Theory]
     [MemberData(nameof(SureChangeCases))]
-    public void ChangesThatNeedNoQuestion(string label, ScreenItem[] items, string said, string shown)
+    public void ChangesThatNeedNoQuestion(string label)
     {
-        _ = label;
+        var (items, said, shown) = SureChanges[label];
         var spelling = Spelling(items);
 
         var edits = spelling.Finish(spelling.Draft(said, []), []);
@@ -102,52 +114,64 @@ public sealed class ScreenSpellingTests
         Assert.Equal(shown, Written(said, edits));
     }
 
-    public static TheoryData<string, ScreenItem[], string, string[]> AsSaidCases() => new()
+    // Looked up by name, so every case is counted before the run.
+    private static readonly Dictionary<string, (ScreenItem[] Items, string Said, string[] Saved)> AsSaid = new(StringComparer.Ordinal)
     {
         // A saved word: not changed, not even when it is greeted or was heard with its number as a word, and not
         // asked about.
-        { "saved", Text("Bryan Keller"), "Ask Brian about lunch.", ["Brian"] },
-        { "saved greeted", Chat("Mehwish Keller"), "Hi Mavis, are you free?", ["Mavis"] },
-        { "saved digits", Text("Look at k9s today"), "Open K nine s now.", ["K9s"] },
-        { "saved close", Text("Joaquin Keller"), "Ask Joakim about lunch.", ["Joakim"] },
+        ["saved"] = (Text("Bryan Keller"), "Ask Brian about lunch.", ["Brian"]),
+        ["saved greeted"] = (Chat("Mehwish Keller"), "Hi Mavis, are you free?", ["Mavis"]),
+        ["saved digits"] = (Text("Look at k9s today"), "Open K nine s now.", ["K9s"]),
+        ["saved close"] = (Text("Joaquin Keller"), "Ask Joakim about lunch.", ["Joakim"]),
         // No part of a saved phrase either.
-        { "phrase greeted", Chat("Bryan Keller"), "Hi Brian Keller, are you free?", ["Brian Keller"] },
-        { "phrase same", Text("Bryan Kessler"), "Ask Brian Keller about lunch.", ["Brian Keller"] },
-        { "phrase alike", Text("Joaquin Reyes"), "Ask Joakim Keller about lunch.", ["Joakim Keller"] },
+        ["phrase greeted"] = (Chat("Bryan Keller"), "Hi Brian Keller, are you free?", ["Brian Keller"]),
+        ["phrase same"] = (Text("Bryan Kessler"), "Ask Brian Keller about lunch.", ["Brian Keller"]),
+        ["phrase alike"] = (Text("Joaquin Reyes"), "Ask Joakim Keller about lunch.", ["Joakim Keller"]),
         // Both spellings are visible, so the heard one may be meant.
-        { "both visible", Text("Bryan Keller", "Brian Reyes"), "Ask Brian about lunch.", [] },
+        ["both visible"] = (Text("Bryan Keller", "Brian Reyes"), "Ask Brian about lunch.", []),
         // Another real name is another person.
-        { "other person greeted", Chat("Danielle Reyes"), "Hi Daniela, are you free?", [] },
-        { "other person", Text("Danielle Reyes"), "I spoke with Daniela today.", [] },
-        { "other person far", Chat("Siobhan Reyes"), "Hi Sean, are you free?", [] },
+        ["other person greeted"] = (Chat("Danielle Reyes"), "Hi Daniela, are you free?", []),
+        ["other person"] = (Text("Danielle Reyes"), "I spoke with Daniela today.", []),
+        ["other person far"] = (Chat("Siobhan Reyes"), "Hi Sean, are you free?", []),
         // Also when the engine cannot write the receiver's name, but the two do not sound near.
-        { "not near", Chat("Niamh Reyes"), "Hi Naomi, are you free?", [] },
+        ["not near"] = (Chat("Niamh Reyes"), "Hi Naomi, are you free?", []),
         // Two people who wrote in the group fit.
-        { "two writers", Group("launch (Channel) - Acme - Slack", "Sean Keller", "Shaun Reyes"), "Hi Shawn, are you free?", [] },
+        ["two writers"] = (Group("launch (Channel) - Acme - Slack", "Sean Keller", "Shaun Reyes"), "Hi Shawn, are you free?", []),
         // Two receivers fit equally well.
-        { "two receivers", [new(ScreenPart.To, "Sean Keller, Shaun Reyes")], "Hi Shawn, are you free?", [] },
+        ["two receivers"] = ([new(ScreenPart.To, "Sean Keller, Shaun Reyes")], "Hi Shawn, are you free?", []),
         // "page 90" sounds like Paige, and a yes would delete the number.
-        { "page", Text("Paige Keller"), "I am on page 90, so ask me today.", [] },
-        { "90 page", Chat("Paige Keller"), "My new table, 90 page, is with you.", [] },
+        ["page"] = (Text("Paige Keller"), "I am on page 90, so ask me today.", []),
+        ["90 page"] = (Chat("Paige Keller"), "My new table, 90 page, is with you.", []),
         // A normal word in small letters, and more than one of a visible thing.
-        { "gale", Text("Gayle Keller"), "The gale was strong today.", [] },
-        { "hokas", Text("The new HOKA shoes"), "My new Hokas.", [] },
+        ["gale"] = (Text("Gayle Keller"), "The gale was strong today.", []),
+        ["hokas"] = (Text("The new HOKA shoes"), "My new Hokas.", []),
         // Somebody else, with a title.
-        { "miss brown", Mail("James Price"), "Hi Miss Brown, are you free?", [] },
-        { "mr rogers", Mail("Maria Keller"), "Dear Mr. Rogers, are you free?", [] },
+        ["miss brown"] = (Mail("James Price"), "Hi Miss Brown, are you free?", []),
+        ["mr rogers"] = (Mail("Maria Keller"), "Dear Mr. Rogers, are you free?", []),
         // One half was said right, but the other one is another person, a saved word, or fits two people.
-        { "half other", Text("Rohan Datta"), "I spoke with Rohan Keller today.", [] },
-        { "half saved", Text("Rohan Datta"), "I spoke with Rohan Dada today.", ["Dada"] },
-        { "half two", Text("Rohan Datta", "Rowan Dada"), "I spoke with Rohan Dada today.", [] },
-        { "half danielle", Text("Daniela Reyes"), "I spoke with Danielle Reyes today.", [] },
-        { "half shane", Text("Shawn Keller"), "I spoke with Shane Keller today.", [] },
+        ["half other"] = (Text("Rohan Datta"), "I spoke with Rohan Keller today.", []),
+        ["half saved"] = (Text("Rohan Datta"), "I spoke with Rohan Dada today.", ["Dada"]),
+        ["half two"] = (Text("Rohan Datta", "Rowan Dada"), "I spoke with Rohan Dada today.", []),
+        ["half danielle"] = (Text("Daniela Reyes"), "I spoke with Danielle Reyes today.", []),
+        ["half shane"] = (Text("Shawn Keller"), "I spoke with Shane Keller today.", []),
     };
+
+    public static TheoryData<string> AsSaidCases()
+    {
+        var data = new TheoryData<string>();
+        foreach (var label in AsSaid.Keys)
+        {
+            data.Add(label);
+        }
+
+        return data;
+    }
 
     [Theory]
     [MemberData(nameof(AsSaidCases))]
-    public void TheTextStaysAsSaidAndNothingIsAsked(string label, ScreenItem[] items, string said, string[] saved)
+    public void TheTextStaysAsSaidAndNothingIsAsked(string label)
     {
-        _ = label;
+        var (items, said, saved) = AsSaid[label];
         var spelling = Spelling(items);
 
         var draft = spelling.Draft(said, saved);
