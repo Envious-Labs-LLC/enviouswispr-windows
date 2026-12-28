@@ -16,8 +16,8 @@ public sealed partial class ParakeetThreadWaitingTests
     {
         var sources = ProductionSources();
 
-        // The speech engine, the check that runs before it (#552) and the dictionary model (#810): each builds
-        // its options once.
+        // The speech engine, the check that runs before it (#552) and the small models (#810): each builds its
+        // options once, and the two small models share theirs.
         var builders = sources.Where(source => NewSessionOptions().IsMatch(source.Text)).ToArray();
         Assert.Equal(
             ["DictionaryModel.cs", "ParakeetTranscriptionEngine.cs", "SpeechPresenceCheck.cs"],

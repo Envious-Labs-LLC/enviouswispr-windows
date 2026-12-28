@@ -18,81 +18,35 @@ public sealed class DictionaryJudge : ICorrectionJudge, ILearnedWordChecker, IDi
     public const string ProviderId = "dictionary-judge";
     public const string Revision = "dj-1";
 
-    private readonly Func<IDictionaryScoring> _load;
-    private readonly Func<bool> _isPresent;
-    private readonly Action<string>? _unavailable;
-    private readonly object _sync = new();
-    private Task<IDictionaryScoring?>? _loading;
-    private bool _disposed;
+    private readonly BackgroundModel<IDictionaryScoring> _model;
 
     /// <param name="modelDirectory">Where the model files ship: <c>small-models</c> beside the app.</param>
     /// <param name="unavailable">Told once why the model cannot be used, never with any words.</param>
     public DictionaryJudge(string? modelDirectory = null, Action<string>? unavailable = null)
     {
         var directory = modelDirectory ?? Path.Combine(AppContext.BaseDirectory, DictionaryModelPin.FolderName);
-        _load = () => DictionaryModel.Load(directory, DictionaryModelPin.Current);
-        _isPresent = () => File.Exists(Path.Combine(directory, DictionaryModelPin.Current.Model.Name));
-        _unavailable = unavailable;
+        _model = new BackgroundModel<IDictionaryScoring>(
+            () => DictionaryModel.Load(directory, DictionaryModelPin.Current),
+            () => File.Exists(Path.Combine(directory, DictionaryModelPin.Current.Model.Name)),
+            Reason,
+            unavailable);
     }
 
-    internal DictionaryJudge(Func<IDictionaryScoring> load, Action<string>? unavailable = null)
-    {
-        _load = load;
-        _isPresent = () => true;
-        _unavailable = unavailable;
-    }
+    internal DictionaryJudge(Func<IDictionaryScoring> load, Action<string>? unavailable = null) =>
+        _model = new BackgroundModel<IDictionaryScoring>(load, () => true, Reason, unavailable);
 
     public string ArmName => ProviderId;
 
     public bool ScoresAreComparable => true;
 
     /// <summary>Whether the model can still answer: its files are there and no load of it has failed.</summary>
-    public bool CanAnswer
-    {
-        get
-        {
-            lock (_sync)
-            {
-                if (_disposed || _loading is { IsCompletedSuccessfully: true, Result: null })
-                {
-                    return false;
-                }
-            }
-
-            return _isPresent();
-        }
-    }
+    public bool CanAnswer => _model.CanAnswer;
 
     /// <summary>Starts loading in the background and returns at once. Call it as often as you like.</summary>
-    public void Prepare()
-    {
-        if (_isPresent())
-        {
-            _ = Loading();
-        }
-    }
+    public void Prepare() => _model.Prepare();
 
     /// <summary>Drops the model; the next question loads it again. A failed load stays failed.</summary>
-    public void Release()
-    {
-        Task<IDictionaryScoring?>? dropped;
-        lock (_sync)
-        {
-            if (_loading is null or { IsCompletedSuccessfully: true, Result: null })
-            {
-                return;
-            }
-
-            dropped = _loading;
-            _loading = null;
-        }
-
-        _ = dropped.ContinueWith(
-            static loaded => loaded.Result?.Dispose(),
-            CancellationToken.None,
-            TaskContinuationOptions.OnlyOnRanToCompletion,
-            TaskScheduler.Default);
-    }
+    public void Release() => _model.Release();
 
     public ValueTask<CorrectionJudgeCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(new CorrectionJudgeCapabilities(
@@ -160,7 +114,7 @@ public sealed class DictionaryJudge : ICorrectionJudge, ILearnedWordChecker, IDi
             return [];
         }
 
-        var model = await Loading().WaitAsync(cancellationToken).ConfigureAwait(false);
+        var model = await _model.Loading().WaitAsync(cancellationToken).ConfigureAwait(false);
         if (model is null)
         {
             return null;
@@ -196,56 +150,8 @@ public sealed class DictionaryJudge : ICorrectionJudge, ILearnedWordChecker, IDi
         question.Sentence[(question.RangeStart + question.RangeLength)..(question.ContextStart + question.ContextLength)],
         question.Word);
 
-    private Task<IDictionaryScoring?> Loading()
-    {
-        lock (_sync)
-        {
-            if (_disposed)
-            {
-                return Task.FromResult<IDictionaryScoring?>(null);
-            }
+    private static string Reason(Exception exception) =>
+        (exception as DictionaryModelException)?.Failure.ToString() ?? DictionaryModelFailure.LoadFailed.ToString();
 
-            return _loading ??= Task.Run(Load);
-        }
-    }
-
-    private IDictionaryScoring? Load()
-    {
-        try
-        {
-            return _load();
-        }
-        catch (DictionaryModelException exception)
-        {
-            _unavailable?.Invoke(exception.Failure.ToString());
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            _unavailable?.Invoke(DictionaryModelFailure.LoadFailed.ToString());
-        }
-
-        return null;
-    }
-
-    public void Dispose()
-    {
-        Task<IDictionaryScoring?>? dropped;
-        lock (_sync)
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
-            dropped = _loading;
-            _loading = null;
-        }
-
-        _ = dropped?.ContinueWith(
-            static loaded => loaded.Result?.Dispose(),
-            CancellationToken.None,
-            TaskContinuationOptions.OnlyOnRanToCompletion,
-            TaskScheduler.Default);
-    }
+    public void Dispose() => _model.Dispose();
 }

@@ -98,8 +98,14 @@ internal static class ScreenText
             }
 
             var joined = new StringBuilder();
-            for (var last = first; last < tokens.Count && said[last].Length > 0; last++)
+            for (var last = first; last < tokens.Count; last++)
             {
+                // A word without letters, such as a number, is passed over and stays inside the place.
+                if (said[last].Length == 0)
+                {
+                    continue;
+                }
+
                 joined.Append(said[last]);
                 if (joined.Length > longest)
                 {

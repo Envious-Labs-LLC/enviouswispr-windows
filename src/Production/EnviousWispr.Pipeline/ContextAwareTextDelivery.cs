@@ -30,6 +30,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
     private readonly IOsLanguageDetector? _osLanguageDetector;
     private readonly LanguageIdentifier? _languageIdentifier;
     private readonly TimeSpan _oracleColdLoadBudget;
+    private readonly ScreenNameStep? _screenNames;
 
     public ContextAwareTextDelivery(ITextTargetAdapter targetAdapter)
         : this(targetAdapter, seamCasingOracle: null, osLanguageDetector: null, languageIdentifier: null, oracleColdLoadBudget: null)
@@ -41,8 +42,10 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
         ISeamCasingOracle? seamCasingOracle = null,
         IOsLanguageDetector? osLanguageDetector = null,
         LanguageIdentifier? languageIdentifier = null,
-        TimeSpan? oracleColdLoadBudget = null)
+        TimeSpan? oracleColdLoadBudget = null,
+        ScreenNameStep? screenNames = null)
     {
+        _screenNames = screenNames;
         ArgumentNullException.ThrowIfNull(targetAdapter);
         _targetAdapter = targetAdapter;
         _seamCasingOracle = seamCasingOracle ?? SeamCasingOracleRuntime.Shared;
@@ -270,9 +273,22 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
         }
 
         // WHAT THE SCREEN CHANGES goes into this box only; the clipboard copy and History keep the words as said.
-        var shaped = forcedRefusal == TextDeliveryRefusalReason.None
-            ? ShapeFromScreen(request, repairContext, resolution, repair.Insertion.Text)
-            : null;
+        var (shaped, nameToLearn) = forcedRefusal == TextDeliveryRefusalReason.None
+            ? await ShapeFromScreenAsync(request, repairContext, resolution, repair.Insertion.Text, cancellationToken)
+                .ConfigureAwait(false)
+            : (null, null);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Stopped(
+                request,
+                DeliveryStage.Commit,
+                new OperationCanceledException(cancellationToken),
+                cancellationToken,
+                repair.Disposition,
+                repair.LowercasedFirst,
+                repair.CaseDecision,
+                repair.CandidateDeletesDictatedText);
+        }
 
         // THE BOX'S OWN FORM OF A BREAK is written, and it is what correction learning then watches (#786).
         // The clipboard copy of a refused take keeps the breaks as they were said.
@@ -344,18 +360,20 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                 ?? (commit.RefusalReason == TextDeliveryRefusalReason.RemoteDesktopTarget
                     ? RemoteDesktopTargetCatalog.DescribeAppName(request.Target.ProcessName)
                     : null),
-            ScreenSpellingApplied: commit.Delivered && shaped?.SpellingChanged == true);
+            ScreenSpellingApplied: commit.Delivered && shaped?.SpellingChanged == true,
+            ScreenNameToLearn: commit.Delivered ? nameToLearn : null);
     }
 
     /// <summary>
     /// The text with what the screen changes in it, or null. Only for the box that was read, in the window the
     /// take started in; a snippet, or a box that was not read, is left as said.
     /// </summary>
-    private static ScreenShape? ShapeFromScreen(
+    private async Task<(ScreenShape? Shape, ScreenNamePair? ToLearn)> ShapeFromScreenAsync(
         TextDeliveryRequest request,
         CaretContext? context,
         DictationLanguageResolution resolution,
-        string text)
+        string text,
+        CancellationToken cancellationToken)
     {
         if (request.Screen is not { } take ||
             context is null ||
@@ -365,7 +383,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
             // A classic Windows box adds its window handle after the element's own id.
             context.FocusedElementId.Split('|')[0] != take.FocusedElementId)
         {
-            return null;
+            return (null, null);
         }
 
         var spoken = request.LockedLanguageCode ?? resolution.LearnLanguage ?? resolution.Language;
@@ -382,13 +400,27 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
             (context.Right.Length == 0 ? context.RightReachedDocumentEnd : context.Right[0] is '\n' or '\r');
         try
         {
-            return ScreenShaping.Apply(
-                text, take, request.TextBeforePolish, request.SavedWords, spellNames, layout, startsLine, endsLine);
+            // File names first, then the other names: a place that is taken stays taken.
+            var files = spellNames
+                ? ScreenShaping.FileNames(text, take, request.TextBeforePolish, request.SavedWords)
+                : [];
+            var names = spellNames && _screenNames is not null
+                ? await _screenNames.FindAsync(
+                    text,
+                    take,
+                    request.SavedWords,
+                    [.. files.Select(edit => edit.Span)],
+                    CodingApps.Contains(request.Target.ProcessName),
+                    cancellationToken).ConfigureAwait(false)
+                : null;
+            var shape = ScreenShaping.Apply(
+                text, [.. files, .. names?.Edits ?? []], take.IsMailBody, layout, startsLine, endsLine);
+            return (shape, names?.ToLearn is { } edit ? new ScreenNamePair(edit.Heard, edit.Shown) : null);
         }
         catch (Exception exception) when (IsNamed(exception))
         {
             // A limb: the take goes in as said.
-            return null;
+            return (null, null);
         }
     }
 

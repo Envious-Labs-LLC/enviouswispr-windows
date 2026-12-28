@@ -58,6 +58,9 @@ public interface ISessionFinalizationEffects
     /// <summary>What has been read from the window this take started in, or null.</summary>
     ScreenTake? CurrentScreenTake(DictationSessionId sessionId) => null;
 
+    /// <summary>A name read from the screen arrived in the box and is worth a place in the Dictionary.</summary>
+    void LearnScreenName(ScreenNamePair name) { }
+
     /// <summary>Awaits in-flight cold-start engine initialization if an engine has not settled yet.</summary>
     Task WaitUntilEngineReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -747,6 +750,14 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                             pendingSession.Target,
                             language,
                             _clock.GetUtcNow()));
+                    }
+
+                    // Only a name that was seen to arrive is learned: a paste read back, or a direct write that was verified.
+                    if (result is { Delivered: true, ScreenNameToLearn: { } name } &&
+                        (result.ArrivalStatus == PasteArrivalStatus.Confirmed ||
+                         result.Route == TextDeliveryRoute.UiAutomationValue))
+                    {
+                        _effects.LearnScreenName(name);
                     }
 
                     _persistence.QueueHistorySaveAndSpoolCleanup(

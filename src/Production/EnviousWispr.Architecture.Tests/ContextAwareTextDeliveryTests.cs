@@ -4,6 +4,7 @@ using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Screen;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
+using EnviousWispr.PostProcessing.Screen;
 using EnviousWispr.Presentation;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -128,7 +129,7 @@ public sealed class ContextAwareTextDeliveryTests
     public async Task TheBoxThatWasReadGetsTheSpellingAndTheEmailLayout()
     {
         var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
-        var take = new ScreenTake(Target, Target.FocusedElementId!, IsMailBody: true, ["SessionStore.swift"]);
+        var take = new ScreenTake(Target, Target.FocusedElementId!, IsMailBody: true, [new ScreenItem(ScreenPart.Text, "SessionStore.swift")]);
 
         var result = await new ContextAwareTextDelivery(adapter).DeliverAsync(
             Request("Hi Ana, please open session store dot swift.") with { Screen = take });
@@ -139,6 +140,27 @@ public sealed class ContextAwareTextDeliveryTests
         Assert.True(result.ScreenSpellingApplied);
     }
 
+    /// <summary>
+    /// A name the window spells is written and offered to the Dictionary; the clipboard copy keeps the words as
+    /// said (#810).
+    /// </summary>
+    [Fact]
+    public async Task ANameOnScreenIsWrittenAndOfferedToTheDictionary()
+    {
+        var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
+        var take = new ScreenTake(
+            Target, Target.FocusedElementId!, IsMailBody: false, [new ScreenItem(ScreenPart.To, "Vincenzo Cipollina")]);
+        var names = new ScreenNameStep(checker: null, () => ScreenSpellingTests.Sample);
+
+        var result = await new ContextAwareTextDelivery(adapter, screenNames: names).DeliverAsync(
+            Request("Hi Kipolina, are you free?") with { Screen = take });
+
+        Assert.Equal("Hi Cipollina, are you free? ", adapter.LastCommit?.Text.Text);
+        Assert.Equal("Hi Kipolina, are you free? ", adapter.LastCommit?.FallbackText.Text);
+        Assert.True(result.ScreenSpellingApplied);
+        Assert.Equal(new ScreenNamePair("Kipolina", "Cipollina"), result.ScreenNameToLearn);
+    }
+
     /// <summary>Another box, another window, a snippet: what was read is used in none of them.</summary>
     [Theory]
     [InlineData("9.9.9", 42, false)]
@@ -147,7 +169,7 @@ public sealed class ContextAwareTextDeliveryTests
     public async Task WhatWasReadIsUsedInNoOtherBoxAndNotOnASnippet(string box, int window, bool snippet)
     {
         var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
-        var take = new ScreenTake(Target with { Value = window }, box, IsMailBody: true, ["SessionStore.swift"]);
+        var take = new ScreenTake(Target with { Value = window }, box, IsMailBody: true, [new ScreenItem(ScreenPart.Text, "SessionStore.swift")]);
 
         var result = await new ContextAwareTextDelivery(adapter).DeliverAsync(
             Request("Hi Ana, please open session store dot swift.") with { Screen = take, SnippetExpanded = snippet });
@@ -164,7 +186,7 @@ public sealed class ContextAwareTextDeliveryTests
     public async Task ASavedWordIsNotReplacedByAFileNameOnScreen(string? saved, string written)
     {
         var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
-        var take = new ScreenTake(Target, Target.FocusedElementId!, IsMailBody: false, ["invoice_parser.go"]);
+        var take = new ScreenTake(Target, Target.FocusedElementId!, IsMailBody: false, [new ScreenItem(ScreenPart.Text, "invoice_parser.go")]);
 
         await new ContextAwareTextDelivery(adapter).DeliverAsync(
             Request("Open invoice pass at.go.") with { Screen = take, SavedWords = saved is null ? null : [saved] });
@@ -177,7 +199,7 @@ public sealed class ContextAwareTextDeliveryTests
     public async Task ALayoutAloneIsNotASpellingFromTheScreen()
     {
         var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
-        var take = new ScreenTake(Target, Target.FocusedElementId!, IsMailBody: true, ["SessionStore.swift"]);
+        var take = new ScreenTake(Target, Target.FocusedElementId!, IsMailBody: true, [new ScreenItem(ScreenPart.Text, "SessionStore.swift")]);
 
         var result = await new ContextAwareTextDelivery(adapter).DeliverAsync(
             Request("Hi Ana, please send it today.") with { Screen = take });

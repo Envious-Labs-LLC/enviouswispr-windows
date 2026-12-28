@@ -60,6 +60,7 @@
 
   <ItemGroup>
     <None Include="Fixtures\dictionary-judge-parity.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures\screen-name-pieces.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures\deterministic-parity.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures\macos-itn-parity.jsonl" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures\macos-itn-parity-holdout.jsonl" CopyToOutputDirectory="PreserveNewest" />

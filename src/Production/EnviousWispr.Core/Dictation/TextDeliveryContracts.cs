@@ -327,6 +327,9 @@ public sealed record TextCommitResult(
     PasteKeyDiagnostic? PasteKeys = null,
     bool PasteStopped = false);
 
+/// <summary>A name that was heard one way and written as the screen shows it.</summary>
+public sealed record ScreenNamePair(string Heard, string Shown);
+
 /// <param name="PasteStopped">Somebody else wrote to the clipboard, while a paste was being tried again (#499) or before the words could be left on it for the person (#555): nothing was sent, written or restored over theirs.</param>
 /// <param name="Fault">The defect that stopped the delivery, for <see cref="TextDeliveryRefusalReason.DeliveryFaulted"/> and <see cref="TextDeliveryRefusalReason.DeliveryDisposed"/>; null otherwise.</param>
 /// <param name="ClipboardUncertain">Carried from <see cref="TextCommitResult.ClipboardUncertain"/>: the clipboard could not be given back, and the person is told.</param>
@@ -354,7 +357,9 @@ public sealed record DeliveryResult(
     // A spelling read from the screen went into the box, so what happens to it there teaches nothing.
     bool ScreenSpellingApplied = false,
     // The take was only line breaks and this target takes none, so nothing was done (#770).
-    bool NothingToWrite = false);
+    bool NothingToWrite = false,
+    // A name read from the screen that is worth a place in the Dictionary; never logged.
+    ScreenNamePair? ScreenNameToLearn = null);
 
 public interface ITextTargetAdapter
 {

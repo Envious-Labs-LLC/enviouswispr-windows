@@ -37,6 +37,8 @@ public enum LearnVia
     Judge,
     Repeat,
     RepeatLookAlike,
+    /// <summary>A name the window on screen spelled, pasted and seen to arrive.</summary>
+    ScreenName,
 }
 
 public abstract record LearnedCorrectionOutcome

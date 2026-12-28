@@ -84,6 +84,13 @@ wordfreq by Robyn Speer and from Wikipedia word counts (CC BY-SA 4.0), with rare
 and rounded, and a hash stored in place of each word. The full credits and license texts ship in `licenses`,
 as `dictionary-model-LICENSE.txt`.
 
+## Name model
+
+With "Use what's on screen", the app decides whether a name visible on screen was the name said with a small
+model in `small-models`. Envious Labs made it from ELECTRA small by Google (Apache-2.0) and reads with the BERT
+uncased word piece list by Google (Apache-2.0): trained for this question, 8-bit weights, converted to ONNX. The
+full credits and license text ship in `licenses`, as `screen-name-model-LICENSE.txt`.
+
 ## Number words
 
 The rules that write German and Dutch times use number word lists generated from Unicode CLDR 48.2

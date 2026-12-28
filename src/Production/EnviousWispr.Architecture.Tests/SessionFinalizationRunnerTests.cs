@@ -102,7 +102,7 @@ public sealed class SessionFinalizationRunnerTests
     public async Task WhatWasReadReachesDeliveryAndAScreenSpellingIsNotWatched()
     {
         var world = await World.RecordingFinishedAsync("hello there");
-        var take = new ScreenTake(new TargetWindowId(101), "1.2", IsMailBody: false, ["Notes.txt"]);
+        var take = new ScreenTake(new TargetWindowId(101), "1.2", IsMailBody: false, [new ScreenItem(ScreenPart.Text, "Notes.txt")]);
         world.Effects.Screen = take;
         world.OptionsOverride = () => new FinalizationOptions(
             [
@@ -122,6 +122,26 @@ public sealed class SessionFinalizationRunnerTests
         Assert.Equal("hello there", request.TextBeforePolish);
         Assert.Equal(["invoice pass"], request.SavedWords);
         Assert.Null(world.Effects.Completed);
+    }
+
+    /// <summary>A name read from the screen is learned only when the words are known to be in the box (#810).</summary>
+    [Theory]
+    [InlineData(TextDeliveryRoute.ClipboardPaste, PasteArrivalStatus.Confirmed, true)]
+    [InlineData(TextDeliveryRoute.ClipboardPaste, PasteArrivalStatus.NotObserved, false)]
+    [InlineData(TextDeliveryRoute.ClipboardPaste, PasteArrivalStatus.Unreadable, false)]
+    [InlineData(TextDeliveryRoute.UiAutomationValue, PasteArrivalStatus.NotAttempted, true)]
+    public async Task ANameFromTheScreenIsLearnedOnlyWhenItArrived(
+        TextDeliveryRoute route, PasteArrivalStatus arrival, bool learned)
+    {
+        var world = await World.RecordingFinishedAsync("hello there");
+        var name = new ScreenNamePair("Kipolina", "Cipollina");
+        world.Delivery.Answer = (id, _) => new DeliveryResult(
+            id, Delivered: true, ClipboardFallback: false, route, ArrivalStatus: arrival,
+            ScreenSpellingApplied: true, ScreenNameToLearn: name);
+
+        await world.RunAsync();
+
+        Assert.Equal(learned ? name : null, world.Effects.LearnedName);
     }
 
     /// <summary>
@@ -723,6 +743,10 @@ public sealed class SessionFinalizationRunnerTests
         public ITextDelivery? Delivery => DeliveryRoute;
 
         public PasteCompletedEvent? Completed { get; private set; }
+
+        public ScreenNamePair? LearnedName { get; private set; }
+
+        public void LearnScreenName(ScreenNamePair name) => LearnedName = name;
 
         public ScreenTake? Screen { get; set; }
 

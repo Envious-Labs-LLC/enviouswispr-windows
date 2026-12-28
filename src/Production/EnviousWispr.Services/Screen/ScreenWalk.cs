@@ -1,10 +1,13 @@
+using System.Text.RegularExpressions;
+using EnviousWispr.Core.Screen;
+
 namespace EnviousWispr.Services.Screen;
 
 /// <summary>
 /// Reads the visible text of a window from the box outwards, nearest first, within fixed limits. Port of the
 /// macOS <c>ScreenWindow</c>.
 /// </summary>
-internal static class ScreenWalk
+internal static partial class ScreenWalk
 {
     internal const int MaxElements = 1_500;
     internal const int MaxCharacters = 20_000;
@@ -13,6 +16,27 @@ internal static class ScreenWalk
 
     // A one line box is under this; a message box is well over it. At 100 percent scaling.
     private const double MessageBoxHeight = 56;
+
+    private static readonly string[] ReceiverLabels =
+        ["to", "cc", "bcc", "to recipients", "cc recipients", "bcc recipients"];
+
+    // The browser puts its own name, and perhaps its profile, behind the page title.
+    [GeneratedRegex(
+        @"(?: and \d+ more pages?)?(?: - (?:Personal|Work|Profile \d+|InPrivate))? [-\u2014] (?:Google Chrome|Microsoft\u200B? Edge|Mozilla Firefox|Brave|Opera|Vivaldi)$",
+        RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex BrowserName();
+
+    // Gmail: while the person is in the message, each recipient is a line of its own above it.
+    [GeneratedRegex(@"^[^()@<>]+ [(<][^()@\s<>]+@[^()@\s<>]+[)>]$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex NameWithAddress();
+
+    /// <summary>The page title, without the browser's name behind it.</summary>
+    public static string PageTitle(string title) => BrowserName().Replace(title, "");
+
+    /// <summary>To, Cc and Bcc, by the label of the field.</summary>
+    private static bool IsReceiverField(IScreenElement element) =>
+        element.Kind is ScreenElementKind.Edit or ScreenElementKind.Document &&
+        ReceiverLabels.Contains(element.Name.Trim().TrimEnd(':'), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A box of several lines that can be written in.</summary>
     public static bool IsMessageBox(IScreenElement box, double scale) =>
@@ -56,10 +80,13 @@ internal static class ScreenWalk
     }
 
     /// <summary>Hands each new piece of text to <paramref name="add"/> until the window, a limit or <paramref name="stop"/> ends it.</summary>
-    public static void Read(IScreenElement box, IScreenElement window, Action<string> add, Func<bool> stop)
+    /// <param name="isMail">The window is an email, so its recipient fields are told apart.</param>
+    public static void Read(
+        IScreenElement box, IScreenElement window, bool isMail, Action<ScreenItem> add, Func<bool> stop)
     {
-        var reading = new Reading(add, stop);
-        reading.Take(window.Name);
+        var reading = new Reading(isMail, add, stop);
+        reading.Take(ScreenPart.Title, PageTitle(window.Name));
+        reading.Take(ScreenPart.BoxLabel, box.Name);
         reading.VisitBox(box);
         var current = box;
         for (var depth = 0; depth < MaxDepth && !reading.IsOver && current.RuntimeId != window.RuntimeId; depth++)
@@ -123,9 +150,9 @@ internal static class ScreenWalk
         }
     }
 
-    private sealed class Reading(Action<string> add, Func<bool> stop)
+    private sealed class Reading(bool isMail, Action<ScreenItem> add, Func<bool> stop)
     {
-        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+        private readonly HashSet<(ScreenPart, string)> _seen = [];
         private int _elements;
         private int _characters;
 
@@ -137,7 +164,7 @@ internal static class ScreenWalk
             _elements++;
             if (!box.IsPassword)
             {
-                TakeText(box);
+                TakeText(isMail && IsReceiverField(box) ? ScreenPart.To : ScreenPart.Text, box);
             }
         }
 
@@ -150,23 +177,47 @@ internal static class ScreenWalk
                 return;
             }
 
-            if (element.Kind is ScreenElementKind.Edit or ScreenElementKind.Document)
+            if (isMail && IsReceiverField(element))
             {
-                TakeText(element);
+                TakeText(ScreenPart.To, element);
+
+                // Each recipient can be a small part of its own inside the field.
+                foreach (var person in element.Descendants())
+                {
+                    if (IsOver)
+                    {
+                        return;
+                    }
+
+                    _elements++;
+                    if (!person.IsPassword && !person.IsOffscreen)
+                    {
+                        Take(ScreenPart.To, person.Name);
+                    }
+                }
+
                 return;
             }
 
-            Take(element.Name);
+            if (element.Kind is ScreenElementKind.Edit or ScreenElementKind.Document)
+            {
+                TakeText(ScreenPart.Text, element);
+                return;
+            }
+
+            var name = element.Name;
+            Take(isMail && NameWithAddress().IsMatch(name.Trim()) ? ScreenPart.To : ScreenPart.Text, name);
         }
 
-        private void TakeText(IScreenElement element) => Take(
+        private void TakeText(ScreenPart part, IScreenElement element) => Take(
+            part,
             element.VisibleText(MaxBoxCharacters) ??
             (element.Value() is { Length: <= MaxBoxCharacters } value ? value : null));
 
-        public void Take(string? text)
+        public void Take(ScreenPart part, string? text)
         {
             var trimmed = text?.Trim();
-            if (string.IsNullOrEmpty(trimmed) || _characters >= MaxCharacters || !_seen.Add(trimmed))
+            if (string.IsNullOrEmpty(trimmed) || _characters >= MaxCharacters || !_seen.Add((part, trimmed)))
             {
                 return;
             }
@@ -177,7 +228,7 @@ internal static class ScreenWalk
             }
 
             _characters += trimmed.Length;
-            add(trimmed);
+            add(new ScreenItem(part, trimmed));
         }
     }
 }

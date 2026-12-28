@@ -334,6 +334,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
 
     public ScreenTake? CurrentScreenTake(DictationSessionId sessionId) => parts.Shell.ScreenTake?.Invoke(sessionId);
 
+    public void LearnScreenName(ScreenNamePair name) => parts.Shell.LearnScreenName?.Invoke(name);
+
     public void NotifyPasteCompleted(PasteCompletedEvent paste) =>
         parts.Shell.OnPasteCompleted?.Invoke(paste);
 

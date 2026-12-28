@@ -17,6 +17,9 @@
     <EmbeddedResource Include="Resources\emoji-dictionary.json" />
     <EmbeddedResource Include="Resources\british-spelling.json" />
     <EmbeddedResource Include="Resources\ordinary-words.txt" />
+    <EmbeddedResource Include="Resources\screen-given-names.txt" />
+    <EmbeddedResource Include="Resources\screen-hard-names.txt" />
+    <EmbeddedResource Include="Resources\screen-short-names.txt" />
     <None Include="Resources\scowl-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\scowl-LICENSE.txt" />
     <EmbeddedResource Include="Resources\Casing\*.br">
       <WithCulture>false</WithCulture>
