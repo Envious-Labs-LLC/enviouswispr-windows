@@ -164,8 +164,23 @@ internal static partial class ScreenWalk
             _elements++;
             if (!box.IsPassword)
             {
-                TakeText(isMail && IsReceiverField(box) ? ScreenPart.To : ScreenPart.Text, box);
+                Take(isMail && IsReceiverField(box) ? ScreenPart.To : ScreenPart.Text, BoxText(box));
             }
+        }
+
+        // VS Code's editor calls only the cursor's line visible, or nothing, though the file is on screen. So an
+        // edit box that shows no more than a line is read around the cursor. A terminal or a document is not:
+        // what is above its cursor may have left the screen.
+        private static string? BoxText(IScreenElement box)
+        {
+            var visible = box.VisibleText(MaxBoxCharacters);
+            if (box.Kind == ScreenElementKind.Edit && visible?.Trim().Contains('\n') != true &&
+                box.TextAroundCursor(MaxBoxCharacters) is { } around && around.Length > (visible?.Length ?? 0))
+            {
+                return around;
+            }
+
+            return visible ?? (box.Value() is { Length: <= MaxBoxCharacters } value ? value : null);
         }
 
         public void Visit(IScreenElement element)

@@ -33,6 +33,22 @@ public sealed class ScreenReaderTests
     }
 
     [Theory]
+    [InlineData(ScreenElementKind.Edit, "// ", "int maxRetryCount;\n// ", "int maxRetryCount;\n//")]
+    [InlineData(ScreenElementKind.Edit, "", "int maxRetryCount;\n// ", "int maxRetryCount;\n//")]
+    [InlineData(ScreenElementKind.Edit, "on screen\nalso", "scrolled away\non screen\nalso", "on screen\nalso")]
+    [InlineData(ScreenElementKind.Document, "> ", "scrolled away\n> ", ">")]
+    public async Task AnEditorThatShowsOnlyItsCursorLineIsReadAroundTheCursor(
+        object kind, string visible, string around, string read)
+    {
+        var box = new Part((ScreenElementKind)kind, "1.2") { Text = visible, Around = around };
+        var root = new Part(ScreenElementKind.Other, "1.0").With(box);
+
+        var take = await ReadAsync(new Window(root, box));
+
+        Assert.Equal([read], take?.Texts);
+    }
+
+    [Theory]
     [InlineData("olk", null, 200, true)]
     [InlineData("olk", null, 30, false)]
     [InlineData("msedge", "https://mail.google.com/mail/u/0/#inbox", 200, true)]
@@ -291,6 +307,8 @@ public sealed class ScreenReaderTests
 
         public string? Address { get; init; }
 
+        public string? Around { get; init; }
+
         public bool IsPassword { get; init; }
 
         public bool IsOffscreen { get; init; }
@@ -325,6 +343,12 @@ public sealed class ScreenReaderTests
         {
             TextReads++;
             return Text;
+        }
+
+        public string? TextAroundCursor(int limit)
+        {
+            TextReads++;
+            return Around;
         }
 
         public IScreenElement? Parent() => _parent;

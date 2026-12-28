@@ -39,6 +39,9 @@ internal interface IScreenElement
     /// <summary>The text that is on screen, at most <paramref name="limit"/> characters.</summary>
     string? VisibleText(int limit);
 
+    /// <summary>The text before and after the cursor, at most <paramref name="limit"/> characters.</summary>
+    string? TextAroundCursor(int limit);
+
     IScreenElement? Parent();
 
     IReadOnlyList<IScreenElement> Children();
