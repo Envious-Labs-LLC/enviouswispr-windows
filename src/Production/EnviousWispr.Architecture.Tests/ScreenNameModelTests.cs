@@ -63,11 +63,11 @@ public sealed class ScreenNameModelTests
         Assert.Empty(wrong);
     }
 
-    [ScreenNameModelFact]
+    [Fact]
     public void ThePiecesAreThoseOfTheTrainingTokenizer()
     {
         var tokenizer = new WordPieceTokenizer(File.ReadAllBytes(
-            Path.Combine(SmallModelsFactAttribute.Directory, ScreenNameModelPin.Current.Vocabulary.Name)));
+            Path.Combine(SmallModelFiles.Directory, ScreenNameModelPin.Current.Vocabulary.Name)));
         using var document = JsonDocument.Parse(File.ReadAllText(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "screen-name-pieces.json")));
 
@@ -86,10 +86,10 @@ public sealed class ScreenNameModelTests
         Assert.Empty(wrong);
     }
 
-    [ScreenNameModelFact]
+    [Fact]
     public void TheShippedModelAnswersAsTheMacCopyDoes()
     {
-        using var model = ScreenNameModel.Load(SmallModelsFactAttribute.Directory, ScreenNameModelPin.Current);
+        using var model = ScreenNameModel.Load(SmallModelFiles.Directory, ScreenNameModelPin.Current);
 
         var wrong = new List<string>();
         foreach (var (row, index) in Trial.Select((row, index) => (row, index)))
@@ -104,7 +104,7 @@ public sealed class ScreenNameModelTests
         Assert.Empty(wrong);
     }
 
-    [ScreenNameModelTheory]
+    [Theory]
     [InlineData("Angela Zeqja", "Hi, Miss Zek Shaw. Thank you.", "Hi, Miss Zeqja. Thank you.")]
     [InlineData("Angela Zeqja", "I talked to Zek Shaw today.", "I talked to Zeqja today.")]
     // Somebody else, with the highest score that was seen.
@@ -113,7 +113,7 @@ public sealed class ScreenNameModelTests
     [InlineData("Angela Zeqja", "Hi Miss Zek Shaw,\n\nthank you for your help yesterday.", "Hi Miss Zeqja,\n\nthank you for your help yesterday.")]
     public async Task AReceiverOfAMailWhoWasHeardInTwoWords(string receiver, string said, string shown)
     {
-        using var judge = new ScreenNameJudge(Sound, SmallModelsFactAttribute.Directory);
+        using var judge = new ScreenNameJudge(Sound, SmallModelFiles.Directory);
         var names = new ScreenSpelling([new(ScreenPart.To, receiver)], codingApp: false, ScreenSpellingTests.Sample);
 
         var draft = names.Draft(said, []);
@@ -170,43 +170,9 @@ public sealed class ScreenNameModelTests
         Assert.Equal(["MissingFile"], reported);
     }
 
-    [Fact]
-    public void TheBuildFetchesExactlyTheNameModelFilesTheAppExpects()
-    {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(
-            Path.Combine(SmallModelsFactAttribute.RepositoryRoot, "scripts", "small-models.json")));
-        var fetched = manifest.RootElement.GetProperty("files").EnumerateArray()
-            .Select(file => new PinnedFile(
-                file.GetProperty("name").GetString()!,
-                file.GetProperty("size").GetInt64(),
-                file.GetProperty("sha256").GetString()!))
-            .ToList();
-        var pin = ScreenNameModelPin.Current;
-
-        Assert.All(new[] { pin.Model, pin.Vocabulary }, file => Assert.Contains(file, fetched));
-    }
-
     private static ScreenNameSignal Sound(string heard, string shown)
     {
         var sound = ScreenNameSound.Compare(heard, shown);
         return new ScreenNameSignal(sound.Likeness, sound.Heard, sound.Shown, sound.SameConsonants);
     }
-}
-
-/// <summary>A test that needs the fetched name model; skipped, and said so, where it is not there.</summary>
-internal sealed class ScreenNameModelFactAttribute : FactAttribute
-{
-    public ScreenNameModelFactAttribute()
-    {
-        if (!File.Exists(Path.Combine(SmallModelsFactAttribute.Directory, ScreenNameModelPin.Current.Model.Name)))
-        {
-            Skip = "Not run here: the name model is not fetched (scripts/fetch-small-models.ps1).";
-        }
-    }
-}
-
-/// <summary>The theory form of <see cref="ScreenNameModelFactAttribute"/>.</summary>
-internal sealed class ScreenNameModelTheoryAttribute : TheoryAttribute
-{
-    public ScreenNameModelTheoryAttribute() => Skip = new ScreenNameModelFactAttribute().Skip;
 }
