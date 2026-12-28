@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 
@@ -20,6 +21,13 @@ internal static class ScreenText
 
     internal static bool IsLetter(char c) =>
         char.IsLetter(c) || char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
+
+    private static readonly SearchValues<char> LineBreaks = SearchValues.Create("\n\r\v\f\u0085\u2028\u2029");
+
+    /// <summary>True when the place covers more than one line. A change there would delete a line break the user said
+    /// (on Windows every spoken break is kept, #788).</summary>
+    internal static bool HoldsLineBreak(string text, ScreenSpan span) =>
+        text.AsSpan(span.Start, span.End - span.Start).ContainsAny(LineBreaks);
 
     private static bool IsWordCharacter(char c) => IsLetter(c) || char.IsNumber(c) || c is '_' or '$';
 
@@ -98,8 +106,14 @@ internal static class ScreenText
             }
 
             var joined = new StringBuilder();
-            for (var last = first; last < tokens.Count && said[last].Length > 0; last++)
+            for (var last = first; last < tokens.Count; last++)
             {
+                // A word without letters, such as a number, is passed over and stays inside the place.
+                if (said[last].Length == 0)
+                {
+                    continue;
+                }
+
                 joined.Append(said[last]);
                 if (joined.Length > longest)
                 {

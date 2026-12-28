@@ -90,7 +90,7 @@ public sealed class WindowsScreenReader : IScreenReader
         lock (_gate)
         {
             return _current is { BoxId: { } box } read && read.Session == session
-                ? new ScreenTake(read.Target, box, read.IsMailBody, [.. read.Texts])
+                ? new ScreenTake(read.Target, box, read.IsMailBody, [.. read.Items])
                 : null;
         }
     }
@@ -175,9 +175,9 @@ public sealed class WindowsScreenReader : IScreenReader
         }
 
         // The page's address is looked at here and dropped.
-        var isMailBody = ScreenWalk.IsMessageBox(box, window.Scale) &&
-            (MailDestination.IsMailApp(read.Target.ProcessName) ||
-             MailDestination.IsMailPage(ScreenWalk.PageAddress(box)));
+        var isMail = MailDestination.IsMailApp(read.Target.ProcessName) ||
+            MailDestination.IsMailPage(ScreenWalk.PageAddress(box));
+        var isMailBody = isMail && ScreenWalk.IsMessageBox(box, window.Scale);
         lock (_gate)
         {
             if (read.IsDropped)
@@ -192,13 +192,14 @@ public sealed class WindowsScreenReader : IScreenReader
         ScreenWalk.Read(
             box,
             root,
-            text =>
+            isMail,
+            item =>
             {
                 lock (_gate)
                 {
                     if (!read.IsDropped)
                     {
-                        read.Texts.Add(text);
+                        read.Items.Add(item);
                     }
                 }
             },
@@ -219,14 +220,14 @@ public sealed class WindowsScreenReader : IScreenReader
 
         public bool IsMailBody { get; set; }
 
-        public List<string> Texts { get; } = [];
+        public List<ScreenItem> Items { get; } = [];
 
         public bool IsDropped => _dropped;
 
         public void Drop()
         {
             _dropped = true;
-            Texts.Clear();
+            Items.Clear();
             BoxId = null;
         }
     }

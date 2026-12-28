@@ -46,7 +46,8 @@ public sealed record SessionShell(
     Action<PasteCompletedEvent>? OnPasteCompleted = null,
     Func<bool, bool>? AutoStopUnavailable = null,
     Func<DictationPolishIntent, DictationTranslationTarget?>? CaptureTranslationTarget = null,
-    Func<DictationSessionId, ScreenTake?>? ScreenTake = null);
+    Func<DictationSessionId, ScreenTake?>? ScreenTake = null,
+    Action<ScreenNamePair>? LearnScreenName = null);
 
 /// <summary>Everything the session's production wiring is built from.</summary>
 /// <remarks>

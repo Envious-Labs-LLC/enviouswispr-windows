@@ -526,7 +526,8 @@ public partial class App
             pasteKeyGate);
         _textDelivery = new ContextAwareTextDelivery(
             _textTargetAdapter,
-            osLanguageDetector: _elsLanguageDetector);
+            osLanguageDetector: _elsLanguageDetector,
+            screenNames: CreateScreenNameStep());
         _lastDictation = new LastDictationReuse(new LastDictationEnvironment(
             _sessionPersistence.LoadReusableAsync,
             () => DateTimeOffset.UtcNow,
@@ -645,7 +646,8 @@ public partial class App
                     (isHandsFree || _settings.Preferences.Dictation.RecordingMode == DictationRecordingMode.Toggle) &&
                     _audioCapture is not IAudioSnapshotSource,
                 CaptureTranslationTarget: CaptureSessionTranslationTarget,
-                ScreenTake: CurrentScreenTake),
+                ScreenTake: CurrentScreenTake,
+                LearnScreenName: LearnScreenName),
             TimeProvider.System,
             pasteKeyGate));
         _sessionCoordinator.HoldReleased += () =>

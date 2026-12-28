@@ -541,4 +541,10 @@ public enum AppEventCode
 
     /// <summary>The dictionary model could not be loaded; the plain rules decide for this run. Local only.</summary>
     DictionaryCheckUnavailable,
+
+    /// <summary>A paste looked for names on screen: how long, and whether it changed any. No names. Local only.</summary>
+    ScreenNamesFinished,
+
+    /// <summary>The name model could not be loaded; only the sure names change for this run. Local only.</summary>
+    ScreenNameCheckUnavailable,
 }

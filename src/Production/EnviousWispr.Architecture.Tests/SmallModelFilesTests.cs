@@ -13,7 +13,8 @@ public sealed class SmallModelFilesTests
     public void TheCodeHoldsExactlyTheFilesTheAppExpects()
     {
         var dictionary = DictionaryModelPin.Current;
-        PinnedFile[] pinned = [dictionary.Model, dictionary.Pieces, dictionary.Words];
+        var name = ScreenNameModelPin.Current;
+        PinnedFile[] pinned = [dictionary.Model, dictionary.Pieces, dictionary.Words, name.Model, name.Vocabulary];
 
         var held = Directory.GetFiles(SmallModelFiles.Directory)
             .Select(path => new PinnedFile(

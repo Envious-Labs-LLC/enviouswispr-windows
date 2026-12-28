@@ -58,6 +58,9 @@ public interface ISessionFinalizationEffects
     /// <summary>What has been read from the window this take started in, or null.</summary>
     ScreenTake? CurrentScreenTake(DictationSessionId sessionId) => null;
 
+    /// <summary>A name read from the screen arrived in the box and is worth a place in the Dictionary.</summary>
+    void LearnScreenName(ScreenNamePair name) { }
+
     /// <summary>Awaits in-flight cold-start engine initialization if an engine has not settled yet.</summary>
     Task WaitUntilEngineReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -749,6 +752,11 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                             _clock.GetUtcNow()));
                     }
 
+                    if (result is { Delivered: true, ScreenNameToLearn: { } name })
+                    {
+                        _ = LearnOnceSeenAsync(result, name);
+                    }
+
                     _persistence.QueueHistorySaveAndSpoolCleanup(
                         sessionId,
                         async () =>
@@ -925,6 +933,19 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         {
             waitTimer.Stop();
             _effects.RecordDictationCompleted(waitTimer.ElapsedMilliseconds, accepted);
+        }
+    }
+
+    // Only a name that was seen to arrive is learned: a paste read back (after the paste call returns), or a direct
+    // write that was verified.
+    private async Task LearnOnceSeenAsync(DeliveryResult result, ScreenNamePair name)
+    {
+        var arrived = result.ArrivalStatus == PasteArrivalStatus.Confirmed ||
+            result.Route == TextDeliveryRoute.UiAutomationValue ||
+            (result.LaterArrival is { } later && await later.ConfigureAwait(false) == PasteArrivalStatus.Confirmed);
+        if (arrived)
+        {
+            _effects.LearnScreenName(name);
         }
     }
 

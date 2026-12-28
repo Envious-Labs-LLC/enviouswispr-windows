@@ -876,6 +876,12 @@ public partial class App : Application, IAsyncDisposable
             _dictionaryJudge?.Release();
         }
 
+        // The name model is let go when nothing is read from the screen.
+        if (!settings.Preferences.ScreenAwarenessEnabled)
+        {
+            _screenNameJudge?.Release();
+        }
+
         if (!string.Equals(previousPreferredMicrophoneId, settings.PreferredMicrophoneId, StringComparison.Ordinal) ||
             !AreInputChannelMapsEqual(previousInputChannels, settings.Preferences.InputChannelByDeviceId))
         {

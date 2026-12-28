@@ -59,8 +59,8 @@ internal sealed class DictionaryModel : IDictionaryScoring
         _words = words;
     }
 
-    /// <summary>Two threads, and none of them waiting busy for the next question (#548).</summary>
-    private static SessionOptions CreateSessionOptions()
+    /// <summary>Two threads, and none of them waiting busy for the next question (#548). The name model uses them too.</summary>
+    internal static SessionOptions CreateSessionOptions()
     {
         var sessionOptions = new SessionOptions { IntraOpNumThreads = 2, InterOpNumThreads = 1 };
         sessionOptions.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
