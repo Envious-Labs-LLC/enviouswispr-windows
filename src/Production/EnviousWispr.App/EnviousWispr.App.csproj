@@ -192,6 +192,26 @@
     <Error Condition="!Exists('$(EnviousWisprTranscribeRuntimeDir)\transcribe.dll')" Text="The transcribe.cpp folder '$(EnviousWisprTranscribeRuntimeDir)' does not contain transcribe.dll." />
   </Target>
 
+  <!--
+    The small on-device models that check words (scripts\fetch-small-models.ps1 fetches the pinned files and
+    names their folder). The app looks for them in small-models beside itself; without them it decides by its
+    plain rules. Ref #810.
+  -->
+  <Target Name="CopySmallModelsToBuildOutput" AfterTargets="Build" Condition="'$(EnviousWisprSmallModelsDir)' != ''">
+    <ItemGroup>
+      <_SmallModelBuildFile Include="$(EnviousWisprSmallModelsDir)\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SmallModelBuildFile)" DestinationFolder="$(OutDir)small-models" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="AddSmallModelsToReleasePayload" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(EnviousWisprSmallModelsDir)' != ''">
+    <ItemGroup>
+      <_SmallModelFile Include="$(EnviousWisprSmallModelsDir)\*" Exclude="$(EnviousWisprSmallModelsDir)\*.partial" />
+      <ResolvedFileToPublish Include="@(_SmallModelFile)" RelativePath="small-models\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(EnviousWisprSmallModelsDir)\dictionary-dj1.onnx')" Text="The small-models folder '$(EnviousWisprSmallModelsDir)' does not contain dictionary-dj1.onnx." />
+  </Target>
+
   <Target Name="CopyUnpackagedWinUiResourcesForPublish" AfterTargets="Publish" Condition="'$(EnviousWisprPackaged)' != 'true'">
     <ItemGroup>
       <UnpackagedWinUiXbf Include="$(TargetDir)**\*.xbf" />

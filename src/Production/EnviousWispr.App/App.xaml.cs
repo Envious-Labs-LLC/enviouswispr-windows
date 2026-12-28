@@ -870,6 +870,12 @@ public partial class App : Application, IAsyncDisposable
             OnSelfLearningSettingChanged(settings.Preferences.Dictation.LearnFromEditsEnabled);
         }
 
+        // The dictionary model is let go when no switch uses it any more.
+        if (!UsesDictionaryJudge(settings.Preferences.Dictation))
+        {
+            _dictionaryJudge?.Release();
+        }
+
         if (!string.Equals(previousPreferredMicrophoneId, settings.PreferredMicrophoneId, StringComparison.Ordinal) ||
             !AreInputChannelMapsEqual(previousInputChannels, settings.Preferences.InputChannelByDeviceId))
         {

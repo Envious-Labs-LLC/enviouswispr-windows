@@ -118,6 +118,21 @@
       ]
     },
     {
+      "id": "dictionary-model",
+      "artifactClass": "model",
+      "plannedPayload": "Dictionary model dj-1 (8-bit ONNX encoder, word pieces and word frequency list) shipped in both packages under small-models/ with licenses/dictionary-model-LICENSE.txt",
+      "upstreamIdentity": "intfloat/multilingual-e5-small by Microsoft, trained further by Envious Labs; word list from wordfreq (Robyn Speer) and Wikipedia word counts",
+      "observedLicense": "MIT AND CC-BY-SA-4.0",
+      "sourceUrl": "https://huggingface.co/intfloat/multilingual-e5-small",
+      "sourceRevision": "dj-1: dictionary-dj1.onnx 42443575 bytes, SHA-256 002a810a3374df1856f7ce7879602ee079f6e07d61ca7f08b1ab7418df61acba; dictionary-dj1.pieces.unigram 1323590 bytes, SHA-256 75f6956a760bd924a8102e6bf66963816887703e85dc6ecd9e2d189beb4ef924; dictionary-dj1.words.bin 6881893 bytes, SHA-256 c5108490dbdab87fff4c48375a094645345fc6957d68e358077b08740d8b8148 (pinned in scripts/small-models.json and DictionaryModelPin)",
+      "shipDisposition": "pending-review",
+      "approvedBy": null,
+      "approvedAt": null,
+      "openRequirements": [
+        "Founder approval of the dictionary model, its word list and their notices before a Store upload."
+      ]
+    },
+    {
       "id": "nvidia-cuda-runtime",
       "artifactClass": "native-runtime",
       "plannedPayload": "Separately delivered on-demand CUDA 13 runtime subset, never in a package: cublas64_13.dll, cublasLt64_13.dll, cudart64_13.dll and cufft64_12.dll. Earlier test builds downloaded it on NVIDIA PCs; no current build offers it",

@@ -446,6 +446,9 @@ try {
         Invoke-DotNet -Executable $dotnet10Exe -Arguments @("restore", "src/Production/EnviousWispr.App/EnviousWispr.App.csproj", "--nologo", "-p:Platform=x64")
     }
 
+    # The pinned small models: the app carries them and the tests run them, so both parts fetch them.
+    $smallModels = & (Join-Path $PSScriptRoot "fetch-small-models.ps1")
+
     if ($runApp) {
         if ($runLegacyProof) {
             Write-Host "Building EnviousWispr app ($Configuration)..."
@@ -459,7 +462,7 @@ try {
         $transcribeRuntime = & (Join-Path $PSScriptRoot "fetch-transcribe-runtime.ps1")
 
         Write-Host "Building production WinUI app and module graph ($Configuration, x64)..."
-        Invoke-DotNet -Executable $dotnet10Exe -Arguments @("build", "src/Production/EnviousWispr.App/EnviousWispr.App.csproj", "-c", $Configuration, "--nologo", "-p:Platform=x64", "-p:EnviousWisprTranscribeRuntimeDir=$transcribeRuntime")
+        Invoke-DotNet -Executable $dotnet10Exe -Arguments @("build", "src/Production/EnviousWispr.App/EnviousWispr.App.csproj", "-c", $Configuration, "--nologo", "-p:Platform=x64", "-p:EnviousWisprTranscribeRuntimeDir=$transcribeRuntime", "-p:EnviousWisprSmallModelsDir=$smallModels")
 
         Write-Host "Validating the WinUI-bundled runtime worker can launch..."
         $bundledWorker = Join-Path $repoRoot "src\Production\EnviousWispr.App\bin\x64\$Configuration\net10.0-windows10.0.26100.0\win-x64\EnviousWispr.RuntimeWorker.exe"
@@ -485,6 +488,7 @@ try {
         $solutionArguments = @("build", $solution, "-c", $Configuration, "--nologo")
         if ($runApp) {
             $solutionArguments += "-p:EnviousWisprTranscribeRuntimeDir=$transcribeRuntime"
+            $solutionArguments += "-p:EnviousWisprSmallModelsDir=$smallModels"
         }
         Invoke-DotNet -Executable $dotnet10Exe -Arguments $solutionArguments
     }

@@ -3,8 +3,8 @@ using EnviousWispr.Core.Learning;
 namespace EnviousWispr.PostProcessing.Learning;
 
 /// <summary>
-/// Prefers the primary on-device contextual checker (local EG-1) when warm and ready,
-/// falling back cleanly to the deterministic checker whenever the primary returns null or faults.
+/// Prefers the on-device dictionary model, falling back cleanly to the deterministic checker
+/// whenever the primary returns null or faults.
 /// </summary>
 public sealed class FallbackLearnedWordChecker : ILearnedWordChecker
 {

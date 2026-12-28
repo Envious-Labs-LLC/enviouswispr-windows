@@ -188,6 +188,15 @@ catch {
     exit 1
 }
 
+# The pinned small models that check words, beside the app, for the same reason.
+try {
+    $smallModels = & (Join-Path $PSScriptRoot 'fetch-small-models.ps1')
+}
+catch {
+    "STOPPING - the small word-check models could not be fetched: $($_.Exception.Message)"
+    exit 1
+}
+
 # ---- 1. nothing may be running in $RunFolder, or the build silently writes nothing -----------
 # A LOCKED DLL DOES NOT FAIL LOUDLY ENOUGH. MSBuild reports the copy failure among its output and the
 # previous binary stays in place, so the next launch tests the change that was never written. Killing
@@ -256,6 +265,7 @@ if ($isMainDailyDriver) {
 }
 # Quoted: Start-Process joins these with spaces, and a folder name may hold one.
 $dotnetArguments += "-p:EnviousWisprTranscribeRuntimeDir=`"$transcribeRuntime`""
+$dotnetArguments += "-p:EnviousWisprSmallModelsDir=`"$smallModels`""
 
 $log = Join-Path $env:TEMP 'one-build.log'
 # -p:Platform=x64 IS LOAD-BEARING. Without it the output lands in bin\Release while everything that

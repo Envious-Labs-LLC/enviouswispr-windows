@@ -38,6 +38,7 @@ $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 $dotnet10 = Resolve-DotNet10
 $resolvedLlamaDirectory = Resolve-LlamaRuntimeDirectory -ExplicitDirectory $LlamaRuntimeDirectory
 $resolvedTranscribeDirectory = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
+$resolvedSmallModelsDirectory = & (Join-Path $PSScriptRoot 'fetch-small-models.ps1')
 $scratchRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) "EnviousWisprDirect-$([Guid]::NewGuid().ToString('N'))"))
 $publishDirectory = Join-Path $scratchRoot 'publish'
 $packageDirectory = Join-Path $scratchRoot 'package'
@@ -55,6 +56,7 @@ try {
         '-p:EnviousWisprInstallOrigin=direct' `
         "-p:EnviousWisprLlamaRuntimeDir=$resolvedLlamaDirectory" `
         "-p:EnviousWisprTranscribeRuntimeDir=$resolvedTranscribeDirectory" `
+        "-p:EnviousWisprSmallModelsDir=$resolvedSmallModelsDirectory" `
         -o $publishDirectory
     if ($LASTEXITCODE -ne 0) {
         throw 'Self-contained publish failed.'
@@ -88,7 +90,11 @@ try {
         'runtimes\transcribe\licenses\LICENSE',
         'runtimes\transcribe\licenses\unicode\LICENSE',
         'speech-check\silero_vad.onnx',
-        'speech-check\LICENSE.txt'
+        'speech-check\LICENSE.txt',
+        'small-models\dictionary-dj1.onnx',
+        'small-models\dictionary-dj1.pieces.unigram',
+        'small-models\dictionary-dj1.words.bin',
+        'licenses\dictionary-model-LICENSE.txt'
     )
     $missing = @($requiredFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $publishDirectory $_) -PathType Leaf) })
     if ($missing.Count -gt 0) {

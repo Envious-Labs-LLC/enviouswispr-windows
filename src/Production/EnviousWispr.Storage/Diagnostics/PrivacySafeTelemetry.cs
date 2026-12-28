@@ -159,12 +159,14 @@ public sealed class PrivacySafeObservabilityLogger : IAppLogger, IAsyncDisposabl
         // THE TAKE'S OWN ENDING AND ITS UNCOUNTED WAIT STAY ON THIS PC (#498), and so do the speech check's
         // lines, which say how long a recording was (#552), and a paste's wait for held keys (#499): they reach
         // neither the HTTP queue nor the observer, and leave only in a diagnostic export the person asks for.
-        // So does a refused capture setting on a call card (#707), and a read of the screen (#810).
+        // So does a refused capture setting on a call card (#707), a read of the screen and a dictionary model
+        // that will not load (#810).
         if (record.Event is AppEventCode.DictationEnded or AppEventCode.DictationFinalizationWait
             or AppEventCode.SpeechCheckHeardNothing or AppEventCode.SpeechCheckUnavailable
             or AppEventCode.SpeechCheckLeftOutQuietEnding
             or AppEventCode.TextDeliveryWaitedForKeys or AppEventCode.OverlayCaptureExclusionRefused
-            or AppEventCode.ScreenReadFinished or AppEventCode.ScreenReadFailed)
+            or AppEventCode.ScreenReadFinished or AppEventCode.ScreenReadFailed
+            or AppEventCode.DictionaryCheckUnavailable)
         {
             return;
         }

@@ -206,6 +206,67 @@ public static class EditAlignment
         return null;
     }
 
+    /// <summary>
+    /// Where <paramref name="run"/>'s core original sits in the pasted text, without the punctuation around
+    /// it and without a shared possessive ending, or null when the text does not hold those words there.
+    /// Mirrors macOS <c>EditAlignment.coreSpan</c>.
+    /// </summary>
+    public static (int Start, int Length)? CoreSpan(Run run, string pasted)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pasted);
+        var tokens = new List<(int Start, string Text)>();
+        for (var index = 0; index < pasted.Length;)
+        {
+            if (char.IsWhiteSpace(pasted[index]))
+            {
+                index++;
+                continue;
+            }
+
+            var start = index;
+            while (index < pasted.Length && !char.IsWhiteSpace(pasted[index]))
+            {
+                index++;
+            }
+
+            tokens.Add((start, pasted[start..index]));
+        }
+
+        if (run.OriginalEnd <= run.OriginalStart || run.OriginalStart < 0 || run.OriginalEnd > tokens.Count)
+        {
+            return null;
+        }
+
+        var original = tokens.GetRange(run.OriginalStart, run.OriginalEnd - run.OriginalStart);
+        if (!string.Equals(string.Join(' ', original.Select(token => token.Text)), run.Original, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var words = new List<(int Start, int End)>();
+        foreach (var token in original)
+        {
+            var core = StripEdgePunctuation(token.Text);
+            if (core.Length == 0)
+            {
+                continue;
+            }
+
+            var start = token.Start + token.Text.IndexOf(core, StringComparison.Ordinal);
+            words.Add((start, start + core.Length));
+        }
+
+        if (words.Count == 0)
+        {
+            return null;
+        }
+
+        var possessive = LexicalCore(run.Original).Length - run.CoreOriginal.Length;
+        var length = words[^1].End - possessive - words[0].Start;
+        return length > 0 ? (words[0].Start, length) : null;
+    }
+
     public static string LexicalCore(string text)
     {
         if (string.IsNullOrWhiteSpace(text))

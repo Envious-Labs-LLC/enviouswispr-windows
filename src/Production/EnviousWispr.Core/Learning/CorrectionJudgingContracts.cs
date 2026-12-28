@@ -59,6 +59,19 @@ public sealed record CorrectionJudgeDecision(
     CorrectionJudgeClass Verdict,
     double? Probability = null);
 
+/// <summary>The scores of the dictionary model <c>dj-1</c> that more than one owner reads.</summary>
+public static class CorrectionScores
+{
+    /// <summary>The raw score an edit must reach to be learned on weak evidence.</summary>
+    public const double LearnWeakEvidence = 5.5;
+
+    /// <summary>The same as a probability.</summary>
+    public static readonly double LearnWeakEvidenceProbability = Probability(LearnWeakEvidence);
+
+    /// <summary>The sigmoid of a raw score, 0 to 1.</summary>
+    public static double Probability(double score) => 1 / (1 + Math.Exp(-score));
+}
+
 public enum CorrectionJudgeBypass
 {
     Unavailable,
@@ -109,21 +122,23 @@ public sealed record CorrectionJudgeCapabilities(
     bool CanRunOnThisDevice,
     IReadOnlyDictionary<string, string> ExecutionIdentity);
 
-/// <summary>Validated request passed to a correction judge.</summary>
+/// <summary>
+/// Validated request passed to a correction judge: up to <see cref="MaxCandidates"/> changed runs, each with
+/// its own question (the pasted text, the place of the heard words in it, and the word the person wrote).
+/// </summary>
 public sealed class CorrectionJudgeRequest
 {
     public const int MaxCandidates = 4;
-    public const int MaxContextUtf16 = 600;
 
     private static readonly char[] TrimmedInvisibleChars = ['\u200B', '\uFEFF'];
 
     public CorrectionJudgeRequest(
         IReadOnlyList<CorrectionCandidate> candidates,
-        string context,
+        IReadOnlyList<LearnedWordCheckQuestion> questions,
         string? language)
     {
         ArgumentNullException.ThrowIfNull(candidates);
-        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(questions);
         if (candidates.Count == 0)
         {
             throw new ArgumentException("At least one candidate is required.", nameof(candidates));
@@ -161,18 +176,21 @@ public sealed class CorrectionJudgeRequest
             }
         }
 
-        if (context.Length > MaxContextUtf16)
+        Candidates = candidates.OrderBy(c => c.Id).ToArray();
+        Questions = questions.OrderBy(q => q.Id).ToArray();
+        if (!Questions.Select(q => q.Id).SequenceEqual(Candidates.Select(c => c.Id)))
         {
-            throw new ArgumentOutOfRangeException(nameof(context), $"Context exceeds {MaxContextUtf16} UTF-16 chars.");
+            throw new ArgumentException("Each candidate needs exactly one question with its id.", nameof(questions));
         }
 
-        Candidates = candidates.OrderBy(c => c.Id).ToArray();
-        Context = context;
         Language = language;
     }
 
     public IReadOnlyList<CorrectionCandidate> Candidates { get; }
-    public string Context { get; }
+
+    /// <summary>One per candidate, in the same order and with the same id.</summary>
+    public IReadOnlyList<LearnedWordCheckQuestion> Questions { get; }
+
     public string? Language { get; }
 
     public static string RunText(string text)

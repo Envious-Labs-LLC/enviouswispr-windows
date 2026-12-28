@@ -1,0 +1,22 @@
+{
+  "files": [
+    {
+      "name": "dictionary-dj1.onnx",
+      "url": "https://models.enviouslabs.co/small-models/dj-1/dictionary-dj1.onnx",
+      "size": 42443575,
+      "sha256": "002a810a3374df1856f7ce7879602ee079f6e07d61ca7f08b1ab7418df61acba"
+    },
+    {
+      "name": "dictionary-dj1.pieces.unigram",
+      "url": "https://models.enviouslabs.co/small-models/dj-1/dictionary-dj1.pieces.unigram",
+      "size": 1323590,
+      "sha256": "75f6956a760bd924a8102e6bf66963816887703e85dc6ecd9e2d189beb4ef924"
+    },
+    {
+      "name": "dictionary-dj1.words.bin",
+      "url": "https://models.enviouslabs.co/small-models/dj-1/dictionary-dj1.words.bin",
+      "size": 6881893,
+      "sha256": "c5108490dbdab87fff4c48375a094645345fc6957d68e358077b08740d8b8148"
+    }
+  ]
+}

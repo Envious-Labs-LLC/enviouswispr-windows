@@ -5,4 +5,11 @@
   <ItemGroup>
     <ProjectReference Include="..\EnviousWispr.Core\EnviousWispr.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The dictionary model. Processor only, as the speech check is. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.29.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="SmallModels\dictionary-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\dictionary-model-LICENSE.txt" />
+  </ItemGroup>
 </Project>

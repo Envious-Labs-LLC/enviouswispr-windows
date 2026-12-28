@@ -13,6 +13,7 @@ public-test artifacts outside the production NuGet graph. The machine-readable s
 | transcribe.cpp Windows library (Whisper and Cohere models) | MIT; our fork's `ew-547-win-v0.6.0.1` release asset pinned by size and SHA-256 in `scripts/transcribe-runtime.json`, with the MIT notices of ggml, miniz and Silero VAD shipped beside it under `runtimes/transcribe/licenses/`, and those of openai-whisper and whisper.cpp (its Whisper word timing) under `licenses/` | Pending founder approval. Blocks a Store upload until approved. |
 | Cohere Transcribe 2.0 and 2.0 nano models | Apache-2.0; GGUF conversions by handy-computer pinned by revision, size and SHA-256 in `models/manifests/cohere-transcribe-*.json`; downloaded on request, not packaged | Pending founder approval. Blocks a Store upload until approved. |
 | Speech check model (Silero VAD v6.0) | MIT, Copyright (c) 2020-present Silero Team; `silero_vad.onnx` as published at tag `v6.0` of `snakers4/silero-vad`, 2,327,524 bytes, SHA-256 `597d30b3ec076608d059477bb14cfeffdf951bf5cae370d38f65d33bbfe82004`, shipped under `speech-check/` with its license text | Pending founder approval. Blocks a Store upload until approved. |
+| Dictionary model (dj-1) | MIT for `multilingual-e5-small` by Microsoft, which Envious Labs changed; CC BY-SA 4.0 for the word frequency list made from `wordfreq` and Wikipedia counts; three files pinned by size and SHA-256 in `scripts/small-models.json`, shipped under `small-models/` with `licenses/dictionary-model-LICENSE.txt` | Pending founder approval. Blocks a Store upload until approved. |
 | CUDA runtime subset | NVIDIA's CUDA EULA limits redistribution to identified distributable portions | Approved by Saurabh Vaish (2026-12-01) for on-demand mirror delivery outside the Store package. Four Attachment A files (cuBLAS, cuBLASLt, CUDA runtime, cuFFT from nvidia-cublas 13.6.0.2, nvidia-cuda-runtime 13.3.29, nvidia-cufft 12.3.0.29) are pinned by size and SHA-256, with NVIDIA notices, in the `cuda-runtime` manifest of the test builds that offered them. Current builds do not offer the download. |
 | cuDNN runtime subset | NVIDIA's cuDNN agreement identifies runtime `.dll` files as distributable subject to its requirements | Approved by Saurabh Vaish (2026-12-01) for on-demand mirror delivery outside the Store package. Eight `cudnn*64_9.dll` files from nvidia-cudnn-cu13 9.24.0.43 are pinned in the `cuda-runtime` manifest of the test builds that offered them, under the [cuDNN supplement](https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html#cudnn-supplement-to-software-license-agreement-for-nvidia-software-development-kits). |
 | MINDS-14 public UAT fixtures | PolyAI dataset is CC-BY-4.0 at the pinned fixture revision (`40ce77cb32a384e4d50a568e1ec39ac804019d33`, 12 reviewed WAV fixtures in `tools/whisper-uat/fixtures/manifest.json`) | Approved by Saurabh Vaish (2026-12-01) with checked-in attribution manifest. |
@@ -42,12 +43,12 @@ Run the structural gate at any time:
 pwsh -NoProfile -File .\scripts\validate-artifact-license-inventory.ps1
 ```
 
-The strict release gate passes only when every record is approved. It fails today: four of the 15 records are pending.
+The strict release gate passes only when every record is approved. It fails today: seven of the 18 records are pending.
 
 ```powershell
 pwsh -NoProfile -File .\scripts\validate-artifact-license-inventory.ps1 -RequireApproved
 ```
 
-Eleven of the 15 records were approved by Saurabh Vaish on 2026-12-01 (the two Whisper records share one row). The four marked Pending block a Store upload until approved. Each approval applies only to the exact
+Eleven of the 18 records were approved by Saurabh Vaish on 2026-12-01 (the two Whisper records share one row). The seven marked Pending block a Store upload until approved. Each approval applies only to the exact
 pinned payload, revision, and notice recorded above; a different model conversion, llama.cpp build, CUDA/cuDNN
 release, or file set requires a new review before release.

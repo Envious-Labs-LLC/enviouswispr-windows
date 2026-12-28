@@ -181,6 +181,7 @@ $dotnet10 = Resolve-DotNet10
 $msstoreCliVersion = Resolve-MsStoreCliVersion -Required:$ForStoreUpload
 $resolvedLlamaDirectory = Resolve-LlamaRuntimeDirectory -ExplicitDirectory $LlamaRuntimeDirectory
 $resolvedTranscribeDirectory = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
+$resolvedSmallModelsDirectory = & (Join-Path $PSScriptRoot 'fetch-small-models.ps1')
 
 $scratchRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) "EnviousWisprStore-$([Guid]::NewGuid().ToString('N'))"))
 $publishDirectory = Join-Path $scratchRoot 'publish'
@@ -219,6 +220,7 @@ try {
         "-p:AppxPackageDir=$packageDirectory",
         "-p:EnviousWisprLlamaRuntimeDir=$resolvedLlamaDirectory",
         "-p:EnviousWisprTranscribeRuntimeDir=$resolvedTranscribeDirectory",
+        "-p:EnviousWisprSmallModelsDir=$resolvedSmallModelsDirectory",
         '-o', $publishDirectory
     )
 
@@ -281,7 +283,11 @@ try {
         'runtimes/transcribe/licenses/LICENSE',
         'runtimes/transcribe/licenses/unicode/LICENSE',
         'speech-check/silero_vad.onnx',
-        'speech-check/LICENSE.txt'
+        'speech-check/LICENSE.txt',
+        'small-models/dictionary-dj1.onnx',
+        'small-models/dictionary-dj1.pieces.unigram',
+        'small-models/dictionary-dj1.words.bin',
+        'licenses/dictionary-model-LICENSE.txt'
     )
     $casingResources = Join-Path $repoRoot 'src\Production\EnviousWispr.PostProcessing\Resources\Casing'
     foreach ($dictionary in Get-ChildItem -LiteralPath $casingResources -Filter '*.dic.br' -File) {

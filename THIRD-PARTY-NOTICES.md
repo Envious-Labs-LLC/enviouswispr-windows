@@ -75,6 +75,15 @@ as `OpenAI-Whisper-MIT.txt` and `whisper.cpp-MIT.txt`.
 With Whisper, the app decides whether anyone is speaking with Silero VAD v6.0 (MIT, Copyright (c) 2020-present
 Silero Team), shipped unchanged as `speech-check/silero_vad.onnx` with its license text beside it.
 
+## Dictionary model
+
+The app decides whether a corrected word is one to learn, and whether a learned word was meant, with a small
+model in `small-models`. Envious Labs made it from multilingual-e5-small by Microsoft (MIT): fewer word pieces,
+trained for these two questions, 8-bit weights, converted to ONNX. Its word frequency list is made from
+wordfreq by Robyn Speer and from Wikipedia word counts (CC BY-SA 4.0), with rare words left out, counts joined
+and rounded, and a hash stored in place of each word. The full credits and license texts ship in `licenses`,
+as `dictionary-model-LICENSE.txt`.
+
 ## Number words
 
 The rules that write German and Dutch times use number word lists generated from Unicode CLDR 48.2

@@ -3,7 +3,7 @@ using EnviousWispr.Core.Learning;
 namespace EnviousWispr.PostProcessing.Learning;
 
 /// <summary>
-/// Combines an on-device LLM judge (e.g. local EG-1) with a deterministic rules fallback
+/// Combines the on-device dictionary model with a deterministic rules fallback
 /// whenever the primary judge is unavailable, deferred, timed out, or returns malformed output.
 /// Explicit cancellation propagates without falling back.
 /// </summary>
