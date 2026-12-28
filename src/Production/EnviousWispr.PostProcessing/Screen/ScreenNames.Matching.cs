@@ -104,6 +104,11 @@ internal sealed partial class ScreenNames
                 }
 
                 var span = ScreenText.Span(tokens, start, start + count - 1);
+                if (ScreenText.HoldsLineBreak(text, span))
+                {
+                    break;
+                }
+
                 if (kept.Any(place => place.Overlaps(span)) || (count == 1 && !CanBeName(tokens[start], plain[start])))
                 {
                     continue;

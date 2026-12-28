@@ -381,7 +381,8 @@ internal sealed partial class ScreenNames
             changes.Add(new Change(span, shown));
         }
 
-        bool IsOpen(int first, int count) => !taken.AsSpan(first, count).Contains(true);
+        bool IsOpen(int first, int count) => !taken.AsSpan(first, count).Contains(true) &&
+            !ScreenText.HoldsLineBreak(text, ScreenText.Span(tokens, first, first + count - 1));
 
         // The longest places first.
         void ApplyAll(int longest, Func<int, int, string?> match)

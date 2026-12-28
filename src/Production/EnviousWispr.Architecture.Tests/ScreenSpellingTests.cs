@@ -274,6 +274,31 @@ public sealed class ScreenSpellingTests
         Assert.DoesNotContain(draft.Questions, question => question.OriginalSpan.StartsWith("Hi", StringComparison.Ordinal));
     }
 
+    // A change over two lines would delete a break the user said; on Windows every spoken break is kept (#788).
+    [Theory]
+    [InlineData("Leanne Keller", "Please ask Lee\n\nAnne about it.")]
+    [InlineData("Siobhan Keller", "Please ask Shiv\non about it.")]
+    public void ANameIsNeverJoinedAcrossALineBreak(string visible, string said)
+    {
+        var spelling = Spelling(Text(visible));
+        var draft = spelling.Draft(said, []);
+
+        Assert.Equal(said, draft.Text);
+        Assert.Empty(draft.Questions);
+        Assert.Empty(spelling.Finish(draft, []));
+    }
+
+    [Fact]
+    public void AGreetedNameInPiecesStaysWhenALineBreakStandsBetweenThem()
+    {
+        const string said = "Happy to, may\nwish, I'll pick them up.";
+        var spelling = Spelling(Mail("Mehwish Keller"));
+        var draft = spelling.Draft(said, []);
+
+        Assert.DoesNotContain("Mehwish", draft.Text, StringComparison.Ordinal);
+        Assert.Empty(spelling.Finish(draft, []));
+    }
+
     [Fact]
     public void OneHalfWasSaidRightButTheOtherHalfStaysWithoutAYes()
     {

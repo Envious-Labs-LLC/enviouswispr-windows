@@ -264,7 +264,8 @@ internal sealed partial class ScreenReceiver
             return null;
         }
 
-        return _receivers.Count == 0 ? GreetedWriter(text, said) : GreetedReceiver(text, said);
+        var found = _receivers.Count == 0 ? GreetedWriter(text, said) : GreetedReceiver(text, said);
+        return found is { } change && ScreenText.HoldsLineBreak(text, change.Span) ? null : found;
     }
 
     // `said` are the words of the greeted name.
