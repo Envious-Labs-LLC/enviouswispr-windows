@@ -319,6 +319,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         var eligibleForRetention = !isRemoteDesktopSend &&
             request.ExpectedContext is { IsScreenDerived: false } &&
             request.TargetKind != TextTargetKind.Terminal;
+        // The arrival is read after this call returns; whoever needs it (a name to learn) can wait for it.
+        var laterArrival = new TaskCompletionSource<PasteArrivalStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
         _cleanupTracker.SchedulePostPaste(new PendingPostPasteCleanup
         {
             Request = request,
@@ -350,10 +352,14 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 ? () => WindowsClipboardPaste.RewriteTransientWhileOursOnStaAsync(
                     dispatch.FallbackText, request.Options.ExcludeFromClipboardHistory, shapedSequence, CancellationToken.None)
                 : null,
-            OnCompleted = outcome => RecordDeferredCleanupOutcome(request, outcome, snapshotPresent: dispatch.Snapshot is not null),
+            OnCompleted = outcome =>
+            {
+                laterArrival.TrySetResult(outcome.ArrivalStatus);
+                RecordDeferredCleanupOutcome(request, outcome, snapshotPresent: dispatch.Snapshot is not null);
+            },
         });
 
-        return dispatch.Result;
+        return dispatch.Result with { LaterArrival = laterArrival.Task };
     }
 
     /// <summary>What is in front, as a wait for held keys reads it.</summary>

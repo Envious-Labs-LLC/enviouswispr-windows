@@ -752,12 +752,9 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                             _clock.GetUtcNow()));
                     }
 
-                    // Only a name that was seen to arrive is learned: a paste read back, or a direct write that was verified.
-                    if (result is { Delivered: true, ScreenNameToLearn: { } name } &&
-                        (result.ArrivalStatus == PasteArrivalStatus.Confirmed ||
-                         result.Route == TextDeliveryRoute.UiAutomationValue))
+                    if (result is { Delivered: true, ScreenNameToLearn: { } name })
                     {
-                        _effects.LearnScreenName(name);
+                        _ = LearnOnceSeenAsync(result, name);
                     }
 
                     _persistence.QueueHistorySaveAndSpoolCleanup(
@@ -936,6 +933,19 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
         {
             waitTimer.Stop();
             _effects.RecordDictationCompleted(waitTimer.ElapsedMilliseconds, accepted);
+        }
+    }
+
+    // Only a name that was seen to arrive is learned: a paste read back (after the paste call returns), or a direct
+    // write that was verified.
+    private async Task LearnOnceSeenAsync(DeliveryResult result, ScreenNamePair name)
+    {
+        var arrived = result.ArrivalStatus == PasteArrivalStatus.Confirmed ||
+            result.Route == TextDeliveryRoute.UiAutomationValue ||
+            (result.LaterArrival is { } later && await later.ConfigureAwait(false) == PasteArrivalStatus.Confirmed);
+        if (arrived)
+        {
+            _effects.LearnScreenName(name);
         }
     }
 

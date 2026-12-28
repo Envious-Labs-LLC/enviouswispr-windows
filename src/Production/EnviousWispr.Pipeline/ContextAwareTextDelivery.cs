@@ -361,7 +361,10 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                     ? RemoteDesktopTargetCatalog.DescribeAppName(request.Target.ProcessName)
                     : null),
             ScreenSpellingApplied: commit.Delivered && shaped?.SpellingChanged == true,
-            ScreenNameToLearn: commit.Delivered ? nameToLearn : null);
+            ScreenNameToLearn: commit.Delivered ? nameToLearn : null)
+        {
+            LaterArrival = commit.LaterArrival,
+        };
     }
 
     /// <summary>

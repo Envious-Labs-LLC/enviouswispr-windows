@@ -144,6 +144,30 @@ public sealed class SessionFinalizationRunnerTests
         Assert.Equal(learned ? name : null, world.Effects.LearnedName);
     }
 
+    /// <summary>The real paste returns before its arrival is read, so the name waits for that answer.</summary>
+    [Theory]
+    [InlineData(PasteArrivalStatus.Confirmed, true)]
+    [InlineData(PasteArrivalStatus.NotObserved, false)]
+    public async Task ANameFromTheScreenWaitsForThePasteToBeSeen(PasteArrivalStatus seen, bool learned)
+    {
+        var world = await World.RecordingFinishedAsync("hello there");
+        var name = new ScreenNamePair("Kipolina", "Cipollina");
+        var arrival = new TaskCompletionSource<PasteArrivalStatus>();
+        world.Delivery.Answer = (id, _) => new DeliveryResult(
+            id, Delivered: true, ClipboardFallback: false, TextDeliveryRoute.ClipboardPaste,
+            ScreenSpellingApplied: true, ScreenNameToLearn: name)
+        {
+            LaterArrival = arrival.Task,
+        };
+
+        await world.RunAsync();
+        Assert.Null(world.Effects.LearnedName);
+        // Off the test's context, so what waits on the arrival has run when this returns.
+        await Task.Run(() => arrival.SetResult(seen));
+
+        Assert.Equal(learned ? name : null, world.Effects.LearnedName);
+    }
+
     /// <summary>
     /// A MULTI-LINE SNIPPET GOES THROUGH THE ORDINARY DELIVERY ROUTE WITH ITS LINE BREAKS, marked so the
     /// route leaves its words alone, and the recovery copy and History hold the saved text - never the

@@ -325,7 +325,11 @@ public sealed record TextCommitResult(
     bool ClipboardCleanupPending = false,
     string? RemoteDesktopAppName = null,
     PasteKeyDiagnostic? PasteKeys = null,
-    bool PasteStopped = false);
+    bool PasteStopped = false)
+{
+    /// <summary>For a paste whose arrival is read after the call returns: what was seen, once it is known.</summary>
+    public Task<PasteArrivalStatus>? LaterArrival { get; init; }
+}
 
 /// <summary>A name that was heard one way and written as the screen shows it.</summary>
 public sealed record ScreenNamePair(string Heard, string Shown);
@@ -359,7 +363,11 @@ public sealed record DeliveryResult(
     // The take was only line breaks and this target takes none, so nothing was done (#770).
     bool NothingToWrite = false,
     // A name read from the screen that is worth a place in the Dictionary; never logged.
-    ScreenNamePair? ScreenNameToLearn = null);
+    ScreenNamePair? ScreenNameToLearn = null)
+{
+    /// <summary>Carried from <see cref="TextCommitResult.LaterArrival"/>.</summary>
+    public Task<PasteArrivalStatus>? LaterArrival { get; init; }
+}
 
 public interface ITextTargetAdapter
 {
