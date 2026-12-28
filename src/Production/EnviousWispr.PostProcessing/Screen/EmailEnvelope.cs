@@ -121,6 +121,25 @@ public static partial class EmailEnvelope
 
     // Greeting.
 
+    /// <summary>
+    /// The first letter after a greeting that already has its own line: AI polish writes "Hi Maria," and may start
+    /// the next line in lower case. German keeps lower case after a comma. The macOS app leaves the polish as written.
+    /// </summary>
+    public static string CapitalizeAfterGreeting(string text, EmailLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var words = Phrases.Of(language);
+        var trimmed = text.TrimStart();
+        if (FindGreeting(trimmed, words) is not { } greeting ||
+            CountBreaks(trimmed[..^greeting.Rest.Length]) == 0 ||
+            (words.LowercasesAfterGreeting && greeting.Line.EndsWith(',')))
+        {
+            return text;
+        }
+
+        return string.Concat(text.AsSpan(0, text.Length - greeting.Rest.Length), Capitalized(greeting.Rest));
+    }
+
     private sealed record Greeting(string Line, string Rest, string? Name, bool IsAlreadySet);
 
     private static Greeting? FindGreeting(string text, Phrases words)

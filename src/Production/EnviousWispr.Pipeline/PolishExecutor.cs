@@ -4,6 +4,7 @@ using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
+using EnviousWispr.PostProcessing.Screen;
 
 namespace EnviousWispr.Pipeline;
 
@@ -273,10 +274,29 @@ public sealed class PolishExecutor
 
         var review = PolishOutputGuard.Review(input.Text, result.Output.Text, context);
 
-        // HERE BECAUSE EVERY ROUTE AND PROVIDER PASSES: live, Re-polish, files and Transcribe again. Ref: #804.
-        return review.Accepted
-            ? review with { Text = UnsaidCurrencySigns.Remove(input.Text, review.Text, context.SourceLanguageHint) }
-            : review;
+        // HERE BECAUSE EVERY ROUTE AND PROVIDER PASSES: live, Re-polish, files and Transcribe again. Ref: #804, #818.
+        if (!review.Accepted)
+        {
+            return review;
+        }
+
+        var text = UnsaidCurrencySigns.Remove(input.Text, review.Text, context.SourceLanguageHint);
+        return review with { Text = CapitalAfterGreeting(text, context) };
+    }
+
+    private static string CapitalAfterGreeting(string polished, PolishGuardContext context)
+    {
+        if (!polished.Contains('\n', StringComparison.Ordinal))
+        {
+            return polished;
+        }
+
+        // A translation is in another language than the take, so there the written words decide.
+        var code = (context.IsTranslationRequested ? null : context.SourceLanguageHint) ??
+            LanguageIdentifier.Shared?.IdentifyHybrid(polished).TopHypothesis;
+        return EmailEnvelope.TryLanguage(code, out var language)
+            ? EmailEnvelope.CapitalizeAfterGreeting(polished, language)
+            : polished;
     }
 
     private async Task<PolishGuardedResult?> ExecutePolishCoreAsync(

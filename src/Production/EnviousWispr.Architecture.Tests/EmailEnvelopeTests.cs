@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing.Screen;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -148,6 +150,24 @@ public sealed class EmailEnvelopeTests
         Assert.True(HasSignOff("it. Thanks, Elena"));
         Assert.Null(HasSignOff("Thanks, Elena"));
         Assert.False(EmailEnvelope.Layout("Hi Maria, see you at 5", EmailLanguage.English)?.HasSignOff);
+    }
+
+    // Through the review every polish passes. With no language from the engine, the written words decide.
+    [Theory]
+    [InlineData("en", "Hi Maria,\n\nwould Friday work for you?", "Hi Maria,\n\nWould Friday work for you?")]
+    [InlineData(null, "Hi Maria,\nwould Friday work for you?", "Hi Maria,\nWould Friday work for you?")]
+    [InlineData("de", "Hallo Maria,\n\nkönnen wir das verschieben?", "Hallo Maria,\n\nkönnen wir das verschieben?")]
+    [InlineData("en", "Hi Maria,\n\niPhone orders are in.", "Hi Maria,\n\niPhone orders are in.")]
+    [InlineData("en", "Hi Maria, would Friday work?\n\nwe can do Monday.", "Hi Maria, would Friday work?\n\nwe can do Monday.")]
+    public void APolishedGreetingLineIsFollowedByACapital(string? language, string wrote, string delivered)
+    {
+        var input = new ProcessedText(DictationSessionId.Create(), wrote.Replace('\n', ' '));
+        var review = PolishExecutor.ReviewResult(
+            input,
+            new PolishResult(input with { Text = wrote }, PolishAttemptStatus.Polished),
+            PolishExecutor.BuildGuardContext(language, recognitionLanguage: null, translationTarget: null));
+
+        Assert.Equal(delivered, review.Text);
     }
 
     private static EmailLayout? Lay(string code, string text)
