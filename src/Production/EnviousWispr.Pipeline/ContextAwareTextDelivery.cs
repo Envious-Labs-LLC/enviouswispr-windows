@@ -1,7 +1,9 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Screen;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
+using EnviousWispr.PostProcessing.Screen;
 
 namespace EnviousWispr.Pipeline;
 
@@ -267,11 +269,17 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                 repair.CandidateDeletesDictatedText);
         }
 
+        // WHAT THE SCREEN CHANGES goes into this box only; the clipboard copy and History keep the words as said.
+        var shaped = forcedRefusal == TextDeliveryRefusalReason.None
+            ? ShapeFromScreen(request, repairContext, resolution, repair.Insertion.Text)
+            : null;
+
         // THE BOX'S OWN FORM OF A BREAK is written, and it is what correction learning then watches (#786).
         // The clipboard copy of a refused take keeps the breaks as they were said.
         var insertion = repair.Insertion with
         {
-            Text = LineBreakForms.Apply(repair.Insertion.Text, capture.Context?.LineBreaks ?? LineBreakForm.AsWritten),
+            Text = LineBreakForms.Apply(
+                shaped?.Text ?? repair.Insertion.Text, capture.Context?.LineBreaks ?? LineBreakForm.AsWritten),
         };
         var targetKind = capture.Context?.TargetKind ?? TextTargetKind.Unknown;
         TextCommitResult commit;
@@ -286,7 +294,8 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                     targetKind,
                     request.Options,
                     forcedRefusal,
-                    repair.CandidateDeletesDictatedText),
+                    repair.CandidateDeletesDictatedText,
+                    ScreenShaped: shaped?.Changed == true),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsNamed(exception))
@@ -334,7 +343,53 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
             RemoteDesktopAppName: commit.RemoteDesktopAppName
                 ?? (commit.RefusalReason == TextDeliveryRefusalReason.RemoteDesktopTarget
                     ? RemoteDesktopTargetCatalog.DescribeAppName(request.Target.ProcessName)
-                    : null));
+                    : null),
+            ScreenSpellingApplied: commit.Delivered && shaped?.SpellingChanged == true);
+    }
+
+    /// <summary>
+    /// The text with what the screen changes in it, or null. Only for the box that was read, in the window the
+    /// take started in; a snippet, or a box that was not read, is left as said.
+    /// </summary>
+    private static ScreenShape? ShapeFromScreen(
+        TextDeliveryRequest request,
+        CaretContext? context,
+        DictationLanguageResolution resolution,
+        string text)
+    {
+        if (request.Screen is not { } take ||
+            context is null ||
+            take.Target.Value != request.Target.Value ||
+            take.Target.ProcessId != request.Target.ProcessId ||
+            take.FocusedElementId.Length == 0 ||
+            // A classic Windows box adds its window handle after the element's own id.
+            context.FocusedElementId.Split('|')[0] != take.FocusedElementId)
+        {
+            return null;
+        }
+
+        var spoken = request.LockedLanguageCode ?? resolution.LearnLanguage ?? resolution.Language;
+        var spellNames = !resolution.EnglishVeto &&
+            (spoken is null || SeamCasingPolicies.NormalizeBaseCode(spoken) == "en");
+        EmailLanguage? layout = EmailEnvelope.TryLanguage(
+            request.LockedLanguageCode ?? resolution.Language ?? resolution.LearnLanguage, out var found)
+            ? found
+            : null;
+        // An end that could not be read counts as the middle of a line.
+        var startsLine = context.HasTextContext &&
+            (context.Left.Length == 0 ? context.LeftReachedDocumentStart : context.Left[^1] is '\n' or '\r');
+        var endsLine = context.HasTextContext &&
+            (context.Right.Length == 0 ? context.RightReachedDocumentEnd : context.Right[0] is '\n' or '\r');
+        try
+        {
+            return ScreenShaping.Apply(
+                text, take, request.TextBeforePolish, request.SavedWords, spellNames, layout, startsLine, endsLine);
+        }
+        catch (Exception exception) when (IsNamed(exception))
+        {
+            // A limb: the take goes in as said.
+            return null;
+        }
     }
 
     private static TextDeliveryRefusalReason RefusalFor(TargetContextResult capture) =>

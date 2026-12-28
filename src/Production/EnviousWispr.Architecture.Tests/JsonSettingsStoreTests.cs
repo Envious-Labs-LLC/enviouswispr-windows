@@ -112,6 +112,29 @@ public sealed class JsonSettingsStoreTests
         });
     }
 
+    /// <summary>"Use what’s on screen" is on for a profile saved before it existed, and a saved choice stays (#810).</summary>
+    [Fact]
+    public async Task ScreenReadingIsOnForAnOlderFileAndASavedChoiceStays()
+    {
+        await WithTestDirectoryAsync(async directory =>
+        {
+            var path = Path.Combine(directory, "settings.json");
+            await File.WriteAllTextAsync(path, LegacyJson(launchCount: 1, hasCompletedOnboarding: true));
+            var store = new JsonSettingsStore(path);
+            var older = (await store.LoadAsync()).Settings;
+            Assert.True(older.Preferences.ScreenAwarenessEnabled);
+
+            await store.SaveAsync(older with
+            {
+                Preferences = older.Preferences with { ScreenAwarenessEnabled = false, ScreenSkippedApps = ["notepad"] },
+            });
+            var saved = (await store.LoadAsync()).Settings.Preferences;
+
+            Assert.False(saved.ScreenAwarenessEnabled);
+            Assert.Equal(["notepad"], saved.ScreenSkippedApps);
+        });
+    }
+
     /// <summary>History deletes nothing by age until a time is chosen, and a time already saved stays (#727).</summary>
     [Fact]
     public async Task ANewProfileKeepsHistoryUntilDeletedAndASavedTimeStays()

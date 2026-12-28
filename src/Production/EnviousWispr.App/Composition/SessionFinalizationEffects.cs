@@ -5,6 +5,7 @@ using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Screen;
 using EnviousWispr.Core.Sessions;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -330,6 +331,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
 
         _view.ShowStatus(status);
     }
+
+    public ScreenTake? CurrentScreenTake(DictationSessionId sessionId) => parts.Shell.ScreenTake?.Invoke(sessionId);
 
     public void NotifyPasteCompleted(PasteCompletedEvent paste) =>
         parts.Shell.OnPasteCompleted?.Invoke(paste);

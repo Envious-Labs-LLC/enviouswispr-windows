@@ -695,6 +695,50 @@ public sealed class Wave2RecoveryAndDeliveryTests
         }
     }
 
+    /// <summary>
+    /// A pasted text that carries changes read from the screen does not stay on the clipboard: the words as said
+    /// take its place. A window that has not answered still has to read it, so it is left there (#810).
+    /// </summary>
+    [Theory]
+    [InlineData(PasteArrivalStatus.Confirmed, false, 1)]
+    [InlineData(PasteArrivalStatus.Confirmed, true, 0)]
+    [InlineData(PasteArrivalStatus.TargetNotResponding, false, 0)]
+    public async Task AKeptClipboardDoesNotKeepWhatWasReadFromTheScreen(
+        PasteArrivalStatus arrival,
+        bool givenBack,
+        int replacements)
+    {
+        var clock = new ManualClock(new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.Zero));
+        var tracker = new ClipboardCleanupTracker(new ClipboardBoardOwnership(), clock);
+        var replaced = 0;
+
+        tracker.SchedulePostPaste(new PendingPostPasteCleanup
+        {
+            Request = DummyCommitRequest(TextTargetKind.StandardEdit, isScreenDerived: false),
+            EligibleForCheckedMissRetention = false,
+            SnapshotPresent = givenBack,
+            OwnedSequence = 7,
+            FallbackText = "words as said",
+            SettleDelay = TimeSpan.FromMilliseconds(200),
+            SettleFloor = TimeSpan.FromMilliseconds(200),
+            ObserveArrivalAsync = _ => Task.FromResult((arrival, 200)),
+            IsSequenceStillOurs = () => true,
+            RestoreClipboardAsync = () => Task.FromResult((true, false)),
+            RewriteUnmarkedFallbackAsync = () => Task.FromResult((false, false)),
+            ReplaceScreenTextAsync = () =>
+            {
+                replaced++;
+                return Task.CompletedTask;
+            },
+        });
+
+        await clock.WhenTimerRegisteredAsync().WaitAsync(TestTimeout);
+        clock.Advance(TimeSpan.FromMilliseconds(200));
+        Assert.True(await tracker.DrainAsync(TestTimeout));
+
+        Assert.Equal(replacements, replaced);
+    }
+
     [Fact]
     public async Task QuickAddBeginTakeoverPreemptsPendingCleanupRestoringSnapshotAndHoldsLease()
     {

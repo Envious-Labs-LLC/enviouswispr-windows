@@ -670,8 +670,15 @@ public sealed record UserPreferences(
     bool ShowTrayUpdateAlert = true,
     MeetingPreferences? Meetings = null,
     bool ShowBluetoothTips = true,
-    bool InstallUpdatesAutomatically = true)
+    bool InstallUpdatesAutomatically = true,
+    // Reads the window a dictation starts in: lays out emails and spells names as shown. Only with AI polish on.
+    bool ScreenAwarenessEnabled = true,
+    // Process names of apps whose windows are never read.
+    IReadOnlyList<string>? ScreenSkippedApps = null)
 {
+    /// <summary>The most apps the skip list holds.</summary>
+    public const int MaximumScreenSkippedApps = 100;
+
     [JsonIgnore]
     public MeetingPreferences EffectiveMeetings => Meetings ?? MeetingPreferences.Default;
 
@@ -697,5 +704,7 @@ public sealed record UserPreferences(
         ShowTrayUpdateAlert: true,
         Meetings: null,
         ShowBluetoothTips: true,
-        InstallUpdatesAutomatically: true);
+        InstallUpdatesAutomatically: true,
+        ScreenAwarenessEnabled: true,
+        ScreenSkippedApps: null);
 }

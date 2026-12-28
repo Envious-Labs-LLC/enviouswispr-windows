@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Screen;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Dictation;
@@ -244,6 +245,9 @@ public sealed record TextDeliveryOptions(
 /// the same routes as any other text, line breaks included. Stated at every call site rather than
 /// defaulted, so no caller can deliver a snippet through the repair by leaving it out.
 /// </param>
+/// <param name="Screen">What was read from the window of this take, or null. It changes only what goes into the box that was read.</param>
+/// <param name="TextBeforePolish">The same words before the AI polish, which may have taken a word out of a file name.</param>
+/// <param name="SavedWords">The spellings the user added, in any case. A name read from the screen never replaces one.</param>
 public sealed record TextDeliveryRequest(
     ProcessedText Text,
     TargetWindowId Target,
@@ -252,7 +256,10 @@ public sealed record TextDeliveryRequest(
     bool SnippetExpanded,
     IReadOnlyList<string>? ProtectedWords = null,
     string? LockedLanguageCode = null,
-    bool? EngineDetectsLanguage = null);
+    bool? EngineDetectsLanguage = null,
+    ScreenTake? Screen = null,
+    string? TextBeforePolish = null,
+    IReadOnlyList<string>? SavedWords = null);
 
 public sealed record CaretContext(
     TargetWindowId Target,
@@ -295,7 +302,10 @@ public sealed record TextCommitRequest(
     TextTargetKind TargetKind,
     TextDeliveryOptions Options,
     TextDeliveryRefusalReason ForcedRefusalReason = TextDeliveryRefusalReason.None,
-    bool CandidateDeletesDictatedText = false);
+    bool CandidateDeletesDictatedText = false,
+    // The text carries changes read from the screen: it stays out of clipboard history, and the plain words take its
+    // place on a clipboard that is not restored.
+    bool ScreenShaped = false);
 
 /// <param name="ClipboardRestored">The person's clipboard was put back after the paste borrowed it.</param>
 /// <param name="ClipboardUncertain">
@@ -341,6 +351,8 @@ public sealed record DeliveryResult(
     string? RemoteDesktopAppName = null,
     PasteKeyDiagnostic? PasteKeys = null,
     bool PasteStopped = false,
+    // A spelling read from the screen went into the box, so what happens to it there teaches nothing.
+    bool ScreenSpellingApplied = false,
     // The take was only line breaks and this target takes none, so nothing was done (#770).
     bool NothingToWrite = false);
 

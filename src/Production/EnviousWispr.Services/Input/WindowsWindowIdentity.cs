@@ -36,6 +36,28 @@ internal static class WindowsWindowIdentity
 
     internal static IDisposable ActivateFocusCache() => FocusFactsCacheRequest.Activate();
 
+    /// <summary>A sign-in, lock or credential screen of Windows itself.</summary>
+    internal static bool IsProtectedProcess(string processName) => ProtectedForegroundProcesses.Contains(processName);
+
+    /// <summary>The windows of one class inside a window, at any depth.</summary>
+    internal static IReadOnlyList<nint> ChildWindowsOfClass(nint window, string className)
+    {
+        var found = new List<nint>();
+        _ = EnumChildWindows(
+            window,
+            (child, _) =>
+            {
+                if (TryGetClassName(child) == className)
+                {
+                    found.Add(child);
+                }
+
+                return true;
+            },
+            0);
+        return found;
+    }
+
     private static readonly HashSet<string> ProtectedForegroundProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
         "consent",

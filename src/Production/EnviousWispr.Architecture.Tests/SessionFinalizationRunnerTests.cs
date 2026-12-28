@@ -10,6 +10,7 @@ using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Sessions;
+using EnviousWispr.Core.Screen;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
 using EnviousWispr.Pipeline;
@@ -91,6 +92,36 @@ public sealed class SessionFinalizationRunnerTests
         var watched = Assert.IsType<PasteCompletedEvent>(world.Effects.Completed).PastedText;
         Assert.True(PastedRegionTracker.TryCaptureTarget(
             "hello saurab\r\n", watched, processId: 1, windowHandle: 2, processName: "app", out _, out _));
+    }
+
+    /// <summary>
+    /// What was read goes to delivery with the words as they were before polish, and a spelling taken from the
+    /// screen is not watched as one the person may correct back (#810).
+    /// </summary>
+    [Fact]
+    public async Task WhatWasReadReachesDeliveryAndAScreenSpellingIsNotWatched()
+    {
+        var world = await World.RecordingFinishedAsync("hello there");
+        var take = new ScreenTake(new TargetWindowId(101), "1.2", IsMailBody: false, ["Notes.txt"]);
+        world.Effects.Screen = take;
+        world.OptionsOverride = () => new FinalizationOptions(
+            [
+                new CustomWordEntry("invoice pas", "invoice pass"),
+                new CustomWordEntry(["built in"], "BuiltIn", origin: CustomWordOrigin.Builtin),
+            ],
+            new DeterministicTextOptions(true, true, true, true),
+            SnippetVocabulary.Empty,
+            null);
+        world.Delivery.Answer = (id, _) => new DeliveryResult(
+            id, Delivered: true, ClipboardFallback: false, TextDeliveryRoute.ClipboardPaste, ScreenSpellingApplied: true);
+
+        await world.RunAsync();
+
+        var request = Assert.Single(world.Delivery.Requests);
+        Assert.Same(take, request.Screen);
+        Assert.Equal("hello there", request.TextBeforePolish);
+        Assert.Equal(["invoice pass"], request.SavedWords);
+        Assert.Null(world.Effects.Completed);
     }
 
     /// <summary>
@@ -692,6 +723,10 @@ public sealed class SessionFinalizationRunnerTests
         public ITextDelivery? Delivery => DeliveryRoute;
 
         public PasteCompletedEvent? Completed { get; private set; }
+
+        public ScreenTake? Screen { get; set; }
+
+        public ScreenTake? CurrentScreenTake(DictationSessionId sessionId) => Screen;
 
         public void NotifyPasteCompleted(PasteCompletedEvent paste) => Completed = paste;
 

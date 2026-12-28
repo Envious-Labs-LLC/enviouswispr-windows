@@ -90,6 +90,9 @@ public static class AppSettingsValidator
         preferences is not null &&
         preferences.Dictation is not null &&
         preferences.Polish is not null &&
+        (preferences.ScreenSkippedApps is null ||
+            (preferences.ScreenSkippedApps.Count <= UserPreferences.MaximumScreenSkippedApps &&
+             preferences.ScreenSkippedApps.All(app => !string.IsNullOrWhiteSpace(app) && app.Length <= 260))) &&
         preferences.History is not null &&
         Enum.IsDefined(preferences.Dictation.FinalEngine) &&
         LanguageCatalog.IsCanonicalStoredCode(preferences.Dictation.WhisperLanguage) &&

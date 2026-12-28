@@ -72,6 +72,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.OpenAiAuth.cs",
         "MainWindow.PageControls.cs",
         "MainWindow.Pages.cs",
+        "MainWindow.ScreenAwareness.cs",
         "MainWindow.Settings.cs",
         "MainWindow.SettingsSearch.cs",
         "MainWindow.SetupLeaveGuards.cs",

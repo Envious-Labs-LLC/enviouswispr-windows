@@ -145,6 +145,7 @@ public sealed record GeneralSettingsInput(
     bool LearnFromEdits = true,
     bool FixLearnedWords = true,
     bool SmartInsertionEnabled = true,
+    bool ScreenAwarenessEnabled = true,
     int WarmMicrophonePolicyIndex = (int)MicrophoneWarmPolicy.Seconds30,
     bool SilentMicWarningsEnabled = true,
     int OtherAudioBehaviorIndex = (int)OtherAudioBehavior.Off,
@@ -452,7 +453,8 @@ public sealed class SettingsPresenter : IDisposable
             ExcludeDictationsFromClipboardHistory: input.ExcludeDictationsFromClipboardHistory,
             ShowTrayUpdateAlert: input.ShowTrayUpdateAlert,
             ShowBluetoothTips: input.ShowBluetoothTips,
-            InstallUpdatesAutomatically: input.InstallUpdatesAutomatically);
+            InstallUpdatesAutomatically: input.InstallUpdatesAutomatically,
+            ScreenAwarenessEnabled: input.ScreenAwarenessEnabled);
 
         // THE VALUES WERE READ ON THE UI THREAD AND ARE APPLIED INSIDE THE GATE: the record above is
         // built now, from what was read; the transform below touches the two fields it replaces and
@@ -485,6 +487,7 @@ public sealed class SettingsPresenter : IDisposable
                     },
                     InputChannelByDeviceId = current.Preferences.InputChannelByDeviceId,
                     Meetings = current.Preferences.Meetings,
+                    ScreenSkippedApps = current.Preferences.ScreenSkippedApps,
                 },
                 Observability = observability,
             };
@@ -578,6 +581,23 @@ public sealed class SettingsPresenter : IDisposable
                     InputChannelByDeviceId = updatedChannels,
                 },
             };
+        });
+    }
+
+    /// <summary>Adds or removes one app on the list of apps whose windows are never read.</summary>
+    public Task<SettingsSaveResult> SaveScreenSkippedAppAsync(string processName, bool skip)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(processName);
+
+        return SaveAsync(current =>
+        {
+            var apps = (current.Preferences.ScreenSkippedApps ?? [])
+                .Where(app => !string.Equals(app, processName, StringComparison.OrdinalIgnoreCase));
+            var updated = (skip ? apps.Append(processName) : apps)
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .Take(UserPreferences.MaximumScreenSkippedApps)
+                .ToArray();
+            return current with { Preferences = current.Preferences with { ScreenSkippedApps = updated } };
         });
     }
 

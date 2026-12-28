@@ -5,6 +5,7 @@ using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Screen;
 using EnviousWispr.Core.Sessions;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -44,7 +45,8 @@ public sealed record SessionShell(
     Action<bool>? PasteWaitArmed = null,
     Action<PasteCompletedEvent>? OnPasteCompleted = null,
     Func<bool, bool>? AutoStopUnavailable = null,
-    Func<DictationPolishIntent, DictationTranslationTarget?>? CaptureTranslationTarget = null);
+    Func<DictationPolishIntent, DictationTranslationTarget?>? CaptureTranslationTarget = null,
+    Func<DictationSessionId, ScreenTake?>? ScreenTake = null);
 
 /// <summary>Everything the session's production wiring is built from.</summary>
 /// <remarks>

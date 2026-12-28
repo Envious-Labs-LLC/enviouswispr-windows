@@ -20,6 +20,23 @@ play them back (at most 100 recordings and 512 MB). Meetings keep their audio, t
 If a dictation is interrupted or fails before its words are saved, its recording stays encrypted on your PC
 until the words are recovered, you discard it, or you delete all data.
 
+## Use what’s on screen
+
+This setting is on by default and works only when AI polish is on and dictations are pasted. You can turn it off
+in Settings, under Clipboard, or leave single apps out under "Apps to skip".
+
+When you start a dictation, the app reads the window you are dictating into: the text box you are in, the
+window's title and visible text, and, when you are in a large text box on a web page, the address of that page.
+It uses this to put an email greeting and sign-off on their own lines and to spell a file name the way the screen
+shows it. The app takes no pictures of your screen.
+
+Reading and both changes happen on your PC, and the changes are made after any polish, so what was read is never
+part of a request to a polish provider and never reaches Envious Labs. It is held in memory and dropped when the
+dictation ends. It is not written to disk, history, or diagnostics; local diagnostics record only that a read
+happened or failed and how long it took. Password boxes, password managers, remote desktop and virtual machine
+windows, windows that run with higher rights than the app (such as an administrator window), EnviousWispr's own
+windows, and the apps you skip are not read.
+
 ## Optional cloud polish
 
 Cloud polish is off until you choose it. The choices are your own OpenAI, Anthropic, or Google Gemini API

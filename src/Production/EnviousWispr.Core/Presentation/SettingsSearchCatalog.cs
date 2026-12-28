@@ -553,6 +553,7 @@ public static class SettingsSearchCatalog
         new("dictation.clipboard.copy-only", "Copy instead of pasting", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "CopyInsteadOfPasteToggle", "ClipboardSection", "clipboard copy only manual paste no auto insert"),
         new("dictation.clipboard.return-window", "Return to start window", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "ReturnToStartWindowToggle", "ClipboardSection", "focus app window where dictation started"),
         new("dictation.clipboard.smart-insertion", "Smart insertion", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "SmartInsertionToggle", "ClipboardSection", "spacing capitalization punctuation around cursor context"),
+        new("dictation.clipboard.screen-awareness", "Use what’s on screen", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "ScreenAwarenessToggle", "ClipboardSection", "screen reading window text email greeting sign off file names apps to skip privacy"),
         new("dictation.clipboard.exclude-history", "Exclude from clipboard history", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "ExcludeFromClipboardHistoryToggle", "ClipboardSection", "windows clipboard history privacy clear"),
         new("dictation.clipboard.remote-desktop", "Remote desktop & VM apps", "Clipboard · Dictation Settings", "settings-dictation", "clipboard", "RemoteDesktopPasteModeComboBox", "ClipboardSection", "rdp vmware virtualbox citrix parsec mstsc paste mode"),
 

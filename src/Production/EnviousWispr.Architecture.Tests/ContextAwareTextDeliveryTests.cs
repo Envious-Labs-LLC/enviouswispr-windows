@@ -1,6 +1,7 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Screen;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
@@ -117,6 +118,73 @@ public sealed class ContextAwareTextDeliveryTests
         Assert.NotNull(adapter.LastCommit?.ExpectedContext);
         Assert.Equal(TextTargetKind.StandardEdit, adapter.LastCommit?.TargetKind);
         Assert.True(result.Delivered);
+    }
+
+    /// <summary>
+    /// What the screen changes goes into the box that was read: a file name is spelled as shown, an email gets its
+    /// lines, and the clipboard copy of a refused take keeps the words as said (#810).
+    /// </summary>
+    [Fact]
+    public async Task TheBoxThatWasReadGetsTheSpellingAndTheEmailLayout()
+    {
+        var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
+        var take = new ScreenTake(Target, Target.FocusedElementId!, IsMailBody: true, ["SessionStore.swift"]);
+
+        var result = await new ContextAwareTextDelivery(adapter).DeliverAsync(
+            Request("Hi Ana, please open session store dot swift.") with { Screen = take });
+
+        Assert.Equal("Hi Ana,\n\nPlease open SessionStore.swift. ", adapter.LastCommit?.Text.Text);
+        Assert.Equal("Hi Ana, please open session store dot swift. ", adapter.LastCommit?.FallbackText.Text);
+        Assert.True(adapter.LastCommit?.ScreenShaped);
+        Assert.True(result.ScreenSpellingApplied);
+    }
+
+    /// <summary>Another box, another window, a snippet: what was read is used in none of them.</summary>
+    [Theory]
+    [InlineData("9.9.9", 42, false)]
+    [InlineData("1.2.3", 43, false)]
+    [InlineData("1.2.3", 42, true)]
+    public async Task WhatWasReadIsUsedInNoOtherBoxAndNotOnASnippet(string box, int window, bool snippet)
+    {
+        var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
+        var take = new ScreenTake(Target with { Value = window }, box, IsMailBody: true, ["SessionStore.swift"]);
+
+        var result = await new ContextAwareTextDelivery(adapter).DeliverAsync(
+            Request("Hi Ana, please open session store dot swift.") with { Screen = take, SnippetExpanded = snippet });
+
+        Assert.Equal("Hi Ana, please open session store dot swift. ", adapter.LastCommit?.Text.Text);
+        Assert.False(adapter.LastCommit?.ScreenShaped);
+        Assert.False(result.ScreenSpellingApplied);
+    }
+
+    /// <summary>A word the person added stays as they wrote it, in any case; without it the file name is spelled.</summary>
+    [Theory]
+    [InlineData(null, "Open invoice_parser.go. ")]
+    [InlineData("invoice pass", "Open invoice pass at.go. ")]
+    public async Task ASavedWordIsNotReplacedByAFileNameOnScreen(string? saved, string written)
+    {
+        var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
+        var take = new ScreenTake(Target, Target.FocusedElementId!, IsMailBody: false, ["invoice_parser.go"]);
+
+        await new ContextAwareTextDelivery(adapter).DeliverAsync(
+            Request("Open invoice pass at.go.") with { Screen = take, SavedWords = saved is null ? null : [saved] });
+
+        Assert.Equal(written, adapter.LastCommit?.Text.Text);
+    }
+
+    /// <summary>File names are read in English only, and a layout alone is not a new spelling to skip learning for.</summary>
+    [Fact]
+    public async Task ALayoutAloneIsNotASpellingFromTheScreen()
+    {
+        var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
+        var take = new ScreenTake(Target, Target.FocusedElementId!, IsMailBody: true, ["SessionStore.swift"]);
+
+        var result = await new ContextAwareTextDelivery(adapter).DeliverAsync(
+            Request("Hi Ana, please send it today.") with { Screen = take });
+
+        Assert.Equal("Hi Ana,\n\nPlease send it today. ", adapter.LastCommit?.Text.Text);
+        Assert.True(adapter.LastCommit?.ScreenShaped);
+        Assert.False(result.ScreenSpellingApplied);
     }
 
     [Fact]

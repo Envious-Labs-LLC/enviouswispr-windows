@@ -600,11 +600,27 @@ internal static partial class WindowsClipboardPaste
         string text,
         uint ourSequence,
         CancellationToken cancellationToken = default) =>
+        RewriteWhileOursOnStaAsync(text, UnmarkedClipboardWriter, ourSequence, cancellationToken);
+
+    /// <summary>Puts other words on a clipboard still holding ours, marked as the paste's own were.</summary>
+    internal static Task<(bool Rewritten, bool SequenceMatched)> RewriteTransientWhileOursOnStaAsync(
+        string text,
+        bool excludeFromClipboardHistory,
+        uint ourSequence,
+        CancellationToken cancellationToken = default) =>
+        RewriteWhileOursOnStaAsync(
+            text, TemporaryClipboardWriter(excludeFromClipboardHistory), ourSequence, cancellationToken);
+
+    private static Task<(bool Rewritten, bool SequenceMatched)> RewriteWhileOursOnStaAsync(
+        string text,
+        ClipboardTextWriter writer,
+        uint ourSequence,
+        CancellationToken cancellationToken) =>
         RunStaAsync<(bool Rewritten, bool SequenceMatched)>(
             () =>
             {
                 using var window = TryCreateClipboardWindow();
-                var write = WriteClipboardText(window?.Handle ?? IntPtr.Zero, text, UnmarkedClipboardWriter, ourSequence);
+                var write = WriteClipboardText(window?.Handle ?? IntPtr.Zero, text, writer, ourSequence);
                 if (write.LeftSomebodyElses)
                 {
                     return (false, false);

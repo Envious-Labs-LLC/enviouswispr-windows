@@ -93,6 +93,7 @@ public sealed partial class MainWindow
             LearnFromEdits: LearnFromEditsToggle?.IsOn ?? dictation.LearnFromEditsEnabled,
             FixLearnedWords: FixLearnedWordsToggle?.IsOn ?? dictation.FixLearnedWordsEnabled,
             SmartInsertionEnabled: SmartInsertionToggle?.IsOn ?? prefs.SmartInsertionEnabled,
+            ScreenAwarenessEnabled: ScreenAwarenessToggle?.IsOn ?? prefs.ScreenAwarenessEnabled,
             WarmMicrophonePolicyIndex: _warmMicrophonePolicyIndex,
             SilentMicWarningsEnabled: SilentMicWarningsToggle?.IsOn ?? dictation.SilentMicWarningsEnabled,
             OtherAudioBehaviorIndex: _otherAudioBehaviorIndex,
@@ -649,6 +650,15 @@ public sealed partial class MainWindow
         }
         if (ReturnToStartWindowToggle is not null) ReturnToStartWindowToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
         if (SmartInsertionToggle is not null) SmartInsertionToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
+        if (ScreenAwarenessToggle is not null)
+        {
+            ScreenAwarenessToggle.Toggled += (_, _) =>
+            {
+                UpdateClipboardPasteRowsAvailability();
+                _ = TriggerAutoSaveAsync();
+            };
+        }
+        if (ScreenAddSkippedAppButton is not null) ScreenAddSkippedAppButton.Click += (_, _) => _ = AddScreenSkippedAppAsync();
         if (ExcludeFromClipboardHistoryToggle is not null) ExcludeFromClipboardHistoryToggle.Toggled += (_, _) => _ = TriggerAutoSaveAsync();
         if (RemoteDesktopPasteModeComboBox is not null) RemoteDesktopPasteModeComboBox.SelectionChanged += (_, _) => _ = TriggerAutoSaveAsync();
 
@@ -1185,6 +1195,8 @@ public sealed partial class MainWindow
             _settings.Preferences.PillDesignWithoutWords,
             _settings.Preferences.PillDesignWithWords);
         SettingsChanged?.Invoke(_settings);
+        // AI polish decides whether "Use what's on screen" can be used.
+        UpdateClipboardPasteRowsAvailability();
         // A changed microphone pick does not re-read the device list, so the line is redrawn here.
         RefreshMicrophonePassedOverNote();
         SyncAppliedWhisperLanguageStatus(
@@ -1648,6 +1660,8 @@ public sealed partial class MainWindow
         if (CopyInsteadOfPasteToggle is not null) CopyInsteadOfPasteToggle.IsOn = preferences.CopyInsteadOfPaste;
         if (ReturnToStartWindowToggle is not null) ReturnToStartWindowToggle.IsOn = preferences.PasteTargetMode == PasteTargetMode.WhereDictationStarted;
         if (SmartInsertionToggle is not null) SmartInsertionToggle.IsOn = preferences.SmartInsertionEnabled;
+        if (ScreenAwarenessToggle is not null) ScreenAwarenessToggle.IsOn = preferences.ScreenAwarenessEnabled;
+        ShowScreenSkippedApps(preferences.ScreenSkippedApps ?? []);
         if (ExcludeFromClipboardHistoryToggle is not null) ExcludeFromClipboardHistoryToggle.IsOn = preferences.ExcludeDictationsFromClipboardHistory;
         if (RemoteDesktopPasteModeComboBox is not null)
         {
@@ -1962,6 +1976,8 @@ public sealed partial class MainWindow
         {
             SmartInsertionToggle.IsEnabled = pasteEnabled;
         }
+
+        UpdateScreenAwarenessRow(pasteEnabled);
 
         if (RemoteDesktopPasteModeComboBox is not null)
         {
