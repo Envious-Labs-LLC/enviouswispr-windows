@@ -9,7 +9,7 @@ internal static class ScreenWalk
     internal const int MaxElements = 1_500;
     internal const int MaxCharacters = 20_000;
     internal const int MaxBoxCharacters = 4_000;
-    private const int MaxDepth = 80;
+    private const int MaxDepth = 200;
 
     // A one line box is under this; a message box is well over it. At 100 percent scaling.
     private const double MessageBoxHeight = 56;
@@ -19,6 +19,24 @@ internal static class ScreenWalk
         (box.Kind == ScreenElementKind.Document ||
          (box.Kind == ScreenElementKind.Edit && box.Height / Math.Max(scale, 1) >= MessageBoxHeight)) &&
         !box.IsReadOnly();
+
+    /// <summary>
+    /// Whether the box is a part of this window. The focus can move to another window of the same program while the
+    /// read starts, and a climb from a box over there would walk out onto the desktop and every program on it.
+    /// </summary>
+    public static bool IsInside(IScreenElement box, IScreenElement window)
+    {
+        var element = box;
+        for (var depth = 0; element is not null && depth < MaxDepth; depth++, element = element.Parent())
+        {
+            if (element.RuntimeId.Length > 0 && element.RuntimeId == window.RuntimeId)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>The address of the web page the box is on, or null.</summary>
     public static string? PageAddress(IScreenElement box)

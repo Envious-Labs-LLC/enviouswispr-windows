@@ -157,6 +157,21 @@ public sealed class ContextAwareTextDeliveryTests
         Assert.False(result.ScreenSpellingApplied);
     }
 
+    /// <summary>A word the person added stays as they wrote it, in any case; without it the file name is spelled.</summary>
+    [Theory]
+    [InlineData(null, "Open invoice_parser.go. ")]
+    [InlineData("invoice pass", "Open invoice pass at.go. ")]
+    public async Task ASavedWordIsNotReplacedByAFileNameOnScreen(string? saved, string written)
+    {
+        var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
+        var take = new ScreenTake(Target, Target.FocusedElementId!, IsMailBody: false, ["invoice_parser.go"]);
+
+        await new ContextAwareTextDelivery(adapter).DeliverAsync(
+            Request("Open invoice pass at.go.") with { Screen = take, SavedWords = saved is null ? null : [saved] });
+
+        Assert.Equal(written, adapter.LastCommit?.Text.Text);
+    }
+
     /// <summary>File names are read in English only, and a layout alone is not a new spelling to skip learning for.</summary>
     [Fact]
     public async Task ALayoutAloneIsNotASpellingFromTheScreen()

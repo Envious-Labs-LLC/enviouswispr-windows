@@ -383,7 +383,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
         try
         {
             return ScreenShaping.Apply(
-                text, take, request.TextBeforePolish, request.ProtectedWords, spellNames, layout, startsLine, endsLine);
+                text, take, request.TextBeforePolish, request.SavedWords, spellNames, layout, startsLine, endsLine);
         }
         catch (Exception exception) when (IsNamed(exception))
         {

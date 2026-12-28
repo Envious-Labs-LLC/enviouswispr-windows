@@ -247,6 +247,7 @@ public sealed record TextDeliveryOptions(
 /// </param>
 /// <param name="Screen">What was read from the window of this take, or null. It changes only what goes into the box that was read.</param>
 /// <param name="TextBeforePolish">The same words before the AI polish, which may have taken a word out of a file name.</param>
+/// <param name="SavedWords">The spellings the user added, in any case. A name read from the screen never replaces one.</param>
 public sealed record TextDeliveryRequest(
     ProcessedText Text,
     TargetWindowId Target,
@@ -257,7 +258,8 @@ public sealed record TextDeliveryRequest(
     string? LockedLanguageCode = null,
     bool? EngineDetectsLanguage = null,
     ScreenTake? Screen = null,
-    string? TextBeforePolish = null);
+    string? TextBeforePolish = null,
+    IReadOnlyList<string>? SavedWords = null);
 
 public sealed record CaretContext(
     TargetWindowId Target,

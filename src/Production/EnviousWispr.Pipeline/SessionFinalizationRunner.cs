@@ -681,7 +681,13 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                             LockedLanguageCode: lockedLanguage,
                             EngineDetectsLanguage: engineDetectsLanguage,
                             Screen: _effects.CurrentScreenTake(sessionId),
-                            TextBeforePolish: finalized.Processed.DeterministicText),
+                            TextBeforePolish: finalized.Processed.DeterministicText,
+                            SavedWords:
+                            [
+                                .. options.CustomWords
+                                    .Where(word => word.Origin == CustomWordOrigin.User)
+                                    .Select(word => word.Replacement),
+                            ]),
                         cancellationToken).ConfigureAwait(false);
                     deliveryTimer.Stop();
                     _phaseJournal?.Record(UatRuntimePhase.DeliveryReturned, sessionId.Value);

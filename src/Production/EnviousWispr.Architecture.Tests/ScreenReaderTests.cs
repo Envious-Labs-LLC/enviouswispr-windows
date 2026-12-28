@@ -109,6 +109,22 @@ public sealed class ScreenReaderTests
         Assert.Equal(0, box.TextReads);
     }
 
+    /// <summary>The focus moved to another window of the same program before the read got there.</summary>
+    [Fact]
+    public async Task ABoxInAnotherWindowIsNotReadAndNothingIsClimbedFromIt()
+    {
+        var box = new Part(ScreenElementKind.Edit, "2.2") { Text = "other window" };
+        var other = new Part(ScreenElementKind.Text, "2.1", "elsewhere");
+        _ = new Part(ScreenElementKind.Other, "0.0", "Desktop").With(
+            new Part(ScreenElementKind.Other, "2.0").With(other, box));
+        var root = new Part(ScreenElementKind.Other, "1.0", "Draft");
+
+        var take = await ReadAsync(new Window(root, box));
+
+        Assert.Null(take);
+        Assert.Equal(0, box.TextReads);
+    }
+
     [Fact]
     public async Task APasswordBoxBesideTheBoxIsNeverAskedForItsText()
     {

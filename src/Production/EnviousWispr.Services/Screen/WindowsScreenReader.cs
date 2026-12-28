@@ -169,6 +169,11 @@ public sealed class WindowsScreenReader : IScreenReader
             return;
         }
 
+        if (window.Root() is not { } root || !ScreenWalk.IsInside(box, root))
+        {
+            return;
+        }
+
         // The page's address is looked at here and dropped.
         var isMailBody = ScreenWalk.IsMessageBox(box, window.Scale) &&
             (MailDestination.IsMailApp(read.Target.ProcessName) ||
@@ -184,23 +189,20 @@ public sealed class WindowsScreenReader : IScreenReader
             read.IsMailBody = isMailBody;
         }
 
-        if (window.Root() is { } root)
-        {
-            ScreenWalk.Read(
-                box,
-                root,
-                text =>
+        ScreenWalk.Read(
+            box,
+            root,
+            text =>
+            {
+                lock (_gate)
                 {
-                    lock (_gate)
+                    if (!read.IsDropped)
                     {
-                        if (!read.IsDropped)
-                        {
-                            read.Texts.Add(text);
-                        }
+                        read.Texts.Add(text);
                     }
-                },
-                () => read.IsDropped || _clock.GetElapsedTime(started) > Limit);
-        }
+                }
+            },
+            () => read.IsDropped || _clock.GetElapsedTime(started) > Limit);
     }
 
     private sealed class Read(DictationSessionId session, TargetWindowId target, string[] skippedApps)
