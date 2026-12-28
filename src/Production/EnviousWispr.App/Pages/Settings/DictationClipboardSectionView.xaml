@@ -67,7 +67,7 @@
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind ScreenAwarenessToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="ScreenAwarenessToggle" x:FieldModifier="internal" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
                         </controls:SettingRow>
-                        <StackPanel x:Name="ScreenSkippedAppsPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Margin="{StaticResource BrandRowIconInset}">
+                        <StackPanel x:Name="ScreenSkippedAppsPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Margin="{StaticResource BrandRowTextIndent}">
                             <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Apps to skip" />
                             <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Password boxes and password apps are always skipped." TextWrapping="Wrap" />
                             <StackPanel x:Name="ScreenSkippedAppsList" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" />
