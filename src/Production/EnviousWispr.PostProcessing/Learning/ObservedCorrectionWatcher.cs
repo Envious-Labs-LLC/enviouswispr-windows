@@ -560,12 +560,14 @@ public sealed class ObservedCorrectionWatcher
         }
 
         // Each pair carries its own question: its place in the PASTED text, because the judge was trained on
-        // the sentence as it was dictated and the edit reaches it only as the new word. A pair whose place is
-        // not found is not asked.
+        // the sentence as it was dictated and the edit reaches it only as the new word. A pair is asked once,
+        // about its first place (a second edit of the same pair is the same correction, as on macOS), and a
+        // pair whose place is not found is not asked.
         var places = new Dictionary<string, (int Start, int Length)>(StringComparer.Ordinal);
         var askable = judgedPool
-            .Where(item => places.ContainsKey(item.PairKey)
-                || (EditAlignment.CoreSpan(item.Run, paste.PastedText) is { } place && places.TryAdd(item.PairKey, place)))
+            .Where(item => !places.ContainsKey(item.PairKey)
+                && EditAlignment.CoreSpan(item.Run, paste.PastedText) is { } place
+                && places.TryAdd(item.PairKey, place))
             .ToList();
         var prepared = CorrectionCandidateFilter.Prepare(askable);
         if (prepared.Candidates.Count == 0)

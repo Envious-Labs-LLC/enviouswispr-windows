@@ -233,6 +233,34 @@ public sealed class DictionaryJudgeTests : IDisposable
     }
 
     [Fact]
+    public async Task APairCorrectedTwiceIsAskedOnceAboutItsFirstSentence()
+    {
+        var store = new InMemorySettingsStore();
+        var vocabulary = new VocabularyPresenter(new SettingsPresenter(store, AppSettings.Default));
+        var memory = new StoreLearnMemory(Path.Combine(CreateTempDir(), StoreLearnMemory.FileName));
+        var coordinator = new LearnedCorrectionCoordinator(vocabulary, memory, () => [], new CapturingLogger([]));
+        var asked = new TaskCompletionSource<CorrectionJudgeRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var judge = new DelegateJudge((request, _) =>
+        {
+            asked.TrySetResult(request);
+            return Task.FromResult<CorrectionJudgeOutcome>(
+                new CorrectionJudgeOutcome.Bypass(CorrectionJudgeBypass.Unavailable));
+        });
+        var observer = new FakeObserver();
+        var watcher = new ObservedCorrectionWatcher(
+            () => true, () => judge, observer, () => [], () => [], coordinator, memory, new CapturingLogger([]));
+
+        watcher.OnPasteCompleted(new PasteCompletedEvent(
+            "Ask saurab today. Then saurab leaves.", new TargetWindowId(1, 2, "notepad"), "en", DateTimeOffset.UtcNow));
+        await observer.Started.Task.WaitAsync(Patience);
+        observer.Emit(new PastedRegionEvent.Settled("Ask Saurabh today. Then Saurabh leaves.", SettleEvidence.Strong));
+        var request = await asked.Task.WaitAsync(Patience);
+
+        var question = Assert.Single(request.Questions);
+        Assert.Equal("Ask saurab today.", question.ContextText);
+    }
+
+    [Fact]
     public void TheHeardWordsAreFoundWithoutTheirPunctuationOrPossessive()
     {
         AssertSpan("Ask \"quentin's\" team.", "Ask \"qwen's\" team.", "quentin's");
