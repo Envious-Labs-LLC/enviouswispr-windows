@@ -121,6 +121,21 @@ internal sealed class UiaScreenElement : IScreenElement
             return text.ToString();
         });
 
+    public string? TextAroundCursor(int limit) =>
+        Answer(() =>
+        {
+            if (!_element.TryGetCurrentPattern(TextPattern.Pattern, out var found) || found is not TextPattern pattern ||
+                pattern.GetSelection() is not { Length: > 0 } selection)
+            {
+                return null;
+            }
+
+            var range = selection[0].Clone();
+            range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, -limit / 2);
+            range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, limit / 2);
+            return range.GetText(limit);
+        });
+
     public IScreenElement? Parent() =>
         Answer(() => TreeWalker.ControlViewWalker.GetParent(_element, Facts) is { } parent
             ? new UiaScreenElement(parent, string.Join('.', parent.GetRuntimeId() ?? []))
