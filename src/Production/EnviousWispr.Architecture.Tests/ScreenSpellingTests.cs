@@ -298,6 +298,30 @@ public sealed class ScreenSpellingTests
         Assert.DoesNotContain(draft.Questions, question => question.OriginalSpan.StartsWith("Hi", StringComparison.Ordinal));
     }
 
+    // Real ordinary words: a subject or a button with such a heading once put its capitals on the spoken words.
+    [Theory]
+    [InlineData("Re: Your Weekly Check-In", "Thank you for the check-in.")]
+    [InlineData("Re: Your Weekly Check-In", "Thank you for the check in.")]
+    [InlineData("Sign-In", "Please sign-in again.")]
+    public void AHeadingOfOrdinaryWordsJoinedByAHyphenIsNoName(string shown, string said)
+    {
+        var spelling = new ScreenSpelling(Text(shown), codingApp: false, ScreenWordKnowledge.English(word => word == "table")!);
+        var draft = spelling.Draft(said, []);
+
+        Assert.Equal(said, Written(said, spelling.Finish(draft, [])));
+    }
+
+    [Fact]
+    public void AHyphenatedNameIsStillWrittenAsShown()
+    {
+        const string said = "I spoke with mei-ling today.";
+        var spelling = new ScreenSpelling(
+            Text("Mei-Ling Reyes"), codingApp: false, ScreenWordKnowledge.English(word => word == "table")!);
+        var draft = spelling.Draft(said, []);
+
+        Assert.Equal("I spoke with Mei-Ling today.", Written(said, spelling.Finish(draft, [])));
+    }
+
     // A change over two lines would delete a break the user said; on Windows every spoken break is kept (#788).
     [Theory]
     [InlineData("Leanne Keller", "Please ask Lee\n\nAnne about it.")]

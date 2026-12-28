@@ -163,7 +163,7 @@ internal sealed partial class ScreenNames
             return Kind.Other;
         }
 
-        if (isBrand && IsCodeWord(word, line))
+        if (isBrand && (IsCodeWord(word, line) || IsHeadingCompound(word)))
         {
             return Kind.Other;
         }
@@ -197,6 +197,16 @@ internal sealed partial class ScreenNames
             word.Split('-', StringSplitOptions.RemoveEmptyEntries).All(part => char.IsUpper(part[0]));
         var parts = Parts(word);
         return (parts.Count > 2 || (line.IsCode && !isDouble)) && parts.All(_words.IsOrdinary);
+    }
+
+    // "Follow-Up" in a subject is ordinary words written as a heading: the spoken word keeps its own capitals. The
+    // macOS app copies the heading's capitals here.
+    private bool IsHeadingCompound(string word)
+    {
+        var parts = word.Split('-');
+        return parts.Length > 1 && parts.All(part => part.Length > 0 && char.IsUpper(part[0]) &&
+            !part.Skip(1).Any(char.IsUpper) && _words.IsOrdinary(part.ToLowerInvariant()) &&
+            !ScreenGivenNames.Contains(part));
     }
 
     // Names side by side are one full name.
