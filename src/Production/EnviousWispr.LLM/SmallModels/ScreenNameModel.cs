@@ -1,7 +1,5 @@
-using System.Security.Cryptography;
 using EnviousWispr.Core.Learning;
 using Microsoft.ML.OnnxRuntime;
-using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace EnviousWispr.LLM.SmallModels;
 
@@ -42,14 +40,12 @@ internal sealed record ScreenNameModelPin(PinnedFile Model, PinnedFile Vocabular
 /// </summary>
 internal sealed class ScreenNameModel : IScreenNameScoring
 {
-    private readonly InferenceSession _session;
+    private readonly SmallYesModel _model;
     private readonly WordPieceTokenizer _tokenizer;
-    private readonly object _gate = new();
-    private bool _disposed;
 
-    private ScreenNameModel(InferenceSession session, WordPieceTokenizer tokenizer)
+    private ScreenNameModel(SmallYesModel model, WordPieceTokenizer tokenizer)
     {
-        _session = session;
+        _model = model;
         _tokenizer = tokenizer;
     }
 
@@ -57,22 +53,18 @@ internal sealed class ScreenNameModel : IScreenNameScoring
     {
         ArgumentException.ThrowIfNullOrEmpty(directory);
         ArgumentNullException.ThrowIfNull(pin);
-        var model = ReadPinned(directory, pin.Model);
+        var model = SmallYesModel.ReadPinned(directory, pin.Model);
         WordPieceTokenizer tokenizer;
-        InferenceSession session;
         try
         {
-            tokenizer = new WordPieceTokenizer(ReadPinned(directory, pin.Vocabulary));
-            using var sessionOptions = DictionaryModel.CreateSessionOptions();
-            session = new InferenceSession(model, sessionOptions);
+            tokenizer = new WordPieceTokenizer(SmallYesModel.ReadPinned(directory, pin.Vocabulary));
         }
-        catch (Exception exception) when (exception is InvalidDataException or OnnxRuntimeException or DllNotFoundException
-            or TypeInitializationException or BadImageFormatException or EntryPointNotFoundException)
+        catch (Exception exception) when (SmallYesModel.IsLoadFailure(exception))
         {
             throw new SmallModelException(SmallModelFailure.LoadFailed);
         }
 
-        var loaded = new ScreenNameModel(session, tokenizer);
+        var loaded = new ScreenNameModel(SmallYesModel.Load(model, ScreenNameInput.Length, tokenizer.Padding), tokenizer);
         try
         {
             loaded.SelfTest();
@@ -90,54 +82,12 @@ internal sealed class ScreenNameModel : IScreenNameScoring
     internal SmallModelInput? Input(LearnedWordCheckQuestion question, ScreenNameSignal sound) =>
         ScreenNameInput.Create(question, sound, _tokenizer.Encode, _tokenizer.Start, _tokenizer.Separator);
 
-    public double Score(LearnedWordCheckQuestion question, ScreenNameSignal sound)
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            // A question that does not fit has no answer: the word stays as heard.
-            return Input(question, sound) is { } input ? Run(input) : 0;
-        }
-    }
+    // A question that does not fit has no answer: the word stays as heard.
+    public double Score(LearnedWordCheckQuestion question, ScreenNameSignal sound) =>
+        Input(question, sound) is { } input ? Run(input) : 0;
 
     /// <summary>The model run on one input. For the parity test too.</summary>
-    internal double Run(SmallModelInput input)
-    {
-        var length = ScreenNameInput.Length;
-        var ids = new int[length];
-        var mask = new int[length];
-        var place = new float[length];
-        var name = new float[length];
-        Array.Fill(ids, _tokenizer.Padding);
-        var (placeStart, placeCount) = input.Place.GetOffsetAndLength(int.MaxValue);
-        var (nameStart, nameCount) = input.Name.GetOffsetAndLength(int.MaxValue);
-        for (var index = 0; index < input.Ids.Length; index++)
-        {
-            ids[index] = input.Ids[index];
-            mask[index] = 1;
-            place[index] = index >= placeStart && index < placeStart + placeCount ? 1 : 0;
-            name[index] = index >= nameStart && index < nameStart + nameCount ? 1 : 0;
-        }
-
-        var numbers = input.Numbers.Select(value => (float)value).ToArray();
-        int[] shape = [1, length];
-        NamedOnnxValue[] feed =
-        [
-            NamedOnnxValue.CreateFromTensor("ids", new DenseTensor<int>(ids, shape)),
-            NamedOnnxValue.CreateFromTensor("mask", new DenseTensor<int>(mask, shape)),
-            NamedOnnxValue.CreateFromTensor("place", new DenseTensor<float>(place, shape)),
-            NamedOnnxValue.CreateFromTensor("name", new DenseTensor<float>(name, shape)),
-            NamedOnnxValue.CreateFromTensor("num", new DenseTensor<float>(numbers, [1, numbers.Length])),
-        ];
-        using var answer = _session.Run(feed);
-        var yes = answer.First(value => value.Name == "yes").AsEnumerable<float>().ToArray();
-        if (yes.Length != 1 || !float.IsFinite(yes[0]) || yes[0] < 0 || yes[0] > 1)
-        {
-            throw new SmallModelException(SmallModelFailure.LoadFailed);
-        }
-
-        return yes[0];
-    }
+    internal double Run(SmallModelInput input) => _model.Run(input);
 
     /// <summary>A made-up question. The macOS copy answers 0.892; a broken model or a wrong number is far off.</summary>
     private void SelfTest()
@@ -160,49 +110,5 @@ internal sealed class ScreenNameModel : IScreenNameScoring
         }
     }
 
-    private static byte[] ReadPinned(string directory, PinnedFile file)
-    {
-        var path = Path.Combine(directory, file.Name);
-        byte[] data;
-        try
-        {
-            var info = new FileInfo(path);
-            if (!info.Exists)
-            {
-                throw new SmallModelException(SmallModelFailure.MissingFile);
-            }
-
-            if (info.Length != file.Size)
-            {
-                throw new SmallModelException(SmallModelFailure.DamagedFile);
-            }
-
-            data = File.ReadAllBytes(path);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            throw new SmallModelException(SmallModelFailure.MissingFile);
-        }
-
-        if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(data)), file.Sha256, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new SmallModelException(SmallModelFailure.DamagedFile);
-        }
-
-        return data;
-    }
-
-    public void Dispose()
-    {
-        lock (_gate)
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
-            _session.Dispose();
-        }
-    }
+    public void Dispose() => _model.Dispose();
 }

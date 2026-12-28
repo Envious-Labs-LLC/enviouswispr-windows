@@ -18,6 +18,13 @@ public sealed record LearnedWord(
     public IReadOnlyList<string> ShippedMisspellings { get; init; } = [];
 }
 
+/// <summary>What the code-name model reads about one name in code.</summary>
+/// <param name="Words">The name as words: "retry count".</param>
+/// <param name="Line">The line of the window that shows it.</param>
+/// <param name="Note">How the name is written, and how both sound when they differ.</param>
+/// <param name="Numbers">The model's fourteen facts about the place.</param>
+public sealed record CodeNameFacts(string Words, string Line, string Note, IReadOnlyList<double> Numbers);
+
 /// <summary>
 /// One occurrence of an observed misspelling in post-processed text, paired with bounded context
 /// for runtime contextual verification before applying <see cref="Word"/>.
@@ -27,6 +34,9 @@ public sealed class LearnedWordCheckQuestion
 {
     /// <summary>Whether the person typed or taught the heard form. False for a form we ship.</summary>
     public bool Taught { get; init; }
+
+    /// <summary>The facts about a name in code, only for the code-name check.</summary>
+    public CodeNameFacts? Code { get; init; }
 
     public LearnedWordCheckQuestion(
         int id,

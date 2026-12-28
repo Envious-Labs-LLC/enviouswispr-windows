@@ -242,6 +242,7 @@ public partial class App
         _pastedRegionObserver?.Dispose();
         _dictionaryJudge?.Dispose();
         _screenNameJudge?.Dispose();
+        _codeNameJudge?.Dispose();
     }
 
     private sealed class OverlayLearnedCorrectionPresenter(

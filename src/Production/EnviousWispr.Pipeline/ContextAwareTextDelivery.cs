@@ -403,7 +403,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
             (context.Right.Length == 0 ? context.RightReachedDocumentEnd : context.Right[0] is '\n' or '\r');
         try
         {
-            // File names first, then the other names: a place that is taken stays taken.
+            // File names first, then code names, then the other names: a place that is taken stays taken.
             var files = spellNames
                 ? ScreenShaping.FileNames(text, take, request.TextBeforePolish, request.SavedWords)
                 : [];
@@ -414,6 +414,9 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                     request.SavedWords,
                     [.. files.Select(edit => edit.Span)],
                     CodingApps.Contains(request.Target.ProcessName),
+                    CodingApps.ShowsCode(request.Target.ProcessName)
+                        ? new ScreenCodeRequest(request.TextBeforePolish)
+                        : null,
                     cancellationToken).ConfigureAwait(false)
                 : null;
             var shape = ScreenShaping.Apply(

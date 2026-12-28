@@ -17,12 +17,13 @@ public partial class App
 {
     private WindowsScreenReader? _screenReader;
     private ScreenNameJudge? _screenNameJudge;
+    private CodeNameJudge? _codeNameJudge;
 
     // The English dictionary loads on first use, off the paste's clock.
     private readonly Lazy<ScreenWordKnowledge?> _screenWords =
         new(ScreenWordKnowledge.Bundled, LazyThreadSafetyMode.PublicationOnly);
 
-    /// <summary>The names step of a dictation's paste: its own model, the English words and the pairs the person blocked.</summary>
+    /// <summary>The names step of a dictation's paste: its own models, the English words and the pairs the person blocked.</summary>
     private ScreenNameStep CreateScreenNameStep() => new(
         EnsureScreenNameJudge(),
         () => _screenWords.Value,
@@ -31,7 +32,8 @@ public partial class App
             DateTimeOffset.UtcNow,
             AppEventCode.ScreenNamesFinished,
             ElapsedMilliseconds: (long)elapsed.TotalMilliseconds,
-            Changed: changes.Edits.Count > 0)));
+            Changed: changes.Edits.Count > 0)),
+        EnsureCodeNameJudge());
 
     private ScreenNameJudge EnsureScreenNameJudge() =>
         _screenNameJudge ??= new ScreenNameJudge(
@@ -42,6 +44,11 @@ public partial class App
             },
             unavailable: _ => _logger.Write(
                 new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ScreenNameCheckUnavailable)));
+
+    private CodeNameJudge EnsureCodeNameJudge() =>
+        _codeNameJudge ??= new CodeNameJudge(
+            unavailable: _ => _logger.Write(
+                new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.CodeNameCheckUnavailable)));
 
     /// <summary>Saves a name the window spelled, with the same "Undo" as a learned correction.</summary>
     private void LearnScreenName(ScreenNamePair name)
@@ -95,6 +102,11 @@ public partial class App
         if (reads)
         {
             EnsureScreenNameJudge().Prepare();
+            if (CodingApps.ShowsCode(session.Target.ProcessName))
+            {
+                EnsureCodeNameJudge().Prepare();
+            }
+
             _ = Task.Run(() => _screenWords.Value);
         }
     }

@@ -12,5 +12,6 @@
   <ItemGroup>
     <None Include="SmallModels\dictionary-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\dictionary-model-LICENSE.txt" />
     <None Include="SmallModels\screen-name-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\screen-name-model-LICENSE.txt" />
+    <None Include="SmallModels\code-name-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="licenses\code-name-model-LICENSE.txt" />
   </ItemGroup>
 </Project>
