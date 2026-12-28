@@ -27,15 +27,20 @@ in Settings, under Clipboard, or leave single apps out under "Apps to skip".
 
 When you start a dictation, the app reads the window you are dictating into: the text box you are in, the
 window's title and visible text, and, when you are in a large text box on a web page, the address of that page.
-It uses this to put an email greeting and sign-off on their own lines and to spell a file name the way the screen
-shows it. The app takes no pictures of your screen.
+It uses this to put an email greeting and sign-off on their own lines and, when you dictate in English, to spell
+file names and the names of people, companies and products the way the screen shows them. In code editors,
+terminals and coding agent apps it writes names from your code that way too. Small models that come with the app
+help decide whether a name on screen is the one you said. The app takes no pictures of your screen.
 
-Reading and both changes happen on your PC, and the changes are made after any polish, so what was read is never
-part of a request to a polish provider and never reaches Envious Labs. It is held in memory and dropped when the
-dictation ends. It is not written to disk, history, or diagnostics; local diagnostics record only that a read
-happened or failed and how long it took. Password boxes, password managers, remote desktop and virtual machine
-windows, windows that run with higher rights than the app (such as an administrator window), EnviousWispr's own
-windows, and the apps you skip are not read.
+Reading and these changes happen on your PC, and the changes are made after any polish, so the window's text is
+never part of a request to a polish provider and never reaches Envious Labs. What was read is held in memory and
+dropped when the dictation ends. It is not written to disk, history, or diagnostics, with one exception: when the
+app fixes a misspelled name and "Learn new words" is on, it can save that name in your Dictionary on this PC,
+together with the way it was heard. A saved name is then used like any other word in your Dictionary, so it can be
+part of later text, including text a polish provider receives. Local diagnostics record only facts such as whether
+a read worked, how long it took and whether it changed anything. Password boxes, password managers, remote
+desktop and virtual machine windows, windows that run with higher rights than the app (such as an administrator
+window), EnviousWispr's own windows, and the apps you skip are not read.
 
 ## Optional cloud polish
 
