@@ -4,8 +4,8 @@ namespace EnviousWispr.LLM.SmallModels;
 internal sealed record PinnedFile(string Name, long Size, string Sha256);
 
 /// <summary>
-/// The files of the dictionary model <c>dj-1</c>. <c>scripts/small-models.json</c> pins the same names,
-/// sizes and hashes for the build that fetches them; a test keeps the two equal.
+/// The files of the dictionary model <c>dj-1</c>, kept in <c>SmallModels/Files</c>. A test holds that folder
+/// to the names, sizes and hashes here.
 /// </summary>
 internal sealed record DictionaryModelPin(PinnedFile Model, PinnedFile Pieces, PinnedFile Words)
 {

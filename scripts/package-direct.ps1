@@ -38,7 +38,6 @@ $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 $dotnet10 = Resolve-DotNet10
 $resolvedLlamaDirectory = Resolve-LlamaRuntimeDirectory -ExplicitDirectory $LlamaRuntimeDirectory
 $resolvedTranscribeDirectory = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
-$resolvedSmallModelsDirectory = & (Join-Path $PSScriptRoot 'fetch-small-models.ps1')
 $scratchRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) "EnviousWisprDirect-$([Guid]::NewGuid().ToString('N'))"))
 $publishDirectory = Join-Path $scratchRoot 'publish'
 $packageDirectory = Join-Path $scratchRoot 'package'
@@ -56,7 +55,6 @@ try {
         '-p:EnviousWisprInstallOrigin=direct' `
         "-p:EnviousWisprLlamaRuntimeDir=$resolvedLlamaDirectory" `
         "-p:EnviousWisprTranscribeRuntimeDir=$resolvedTranscribeDirectory" `
-        "-p:EnviousWisprSmallModelsDir=$resolvedSmallModelsDirectory" `
         -o $publishDirectory
     if ($LASTEXITCODE -ne 0) {
         throw 'Self-contained publish failed.'

@@ -39,6 +39,8 @@ venv/
 *.onnx.data
 *.mlmodel*
 *.bin
+# Except the small on-device models (#810): kept in the code, each pinned by size and hash in a test.
+!src/Production/EnviousWispr.LLM/SmallModels/Files/*
 
 # Editor and OS noise
 .vscode/
@@ -72,8 +74,6 @@ spikes/s1/audio/*.flac
 tools/llama.cpp/
 # The pinned transcribe.cpp build, fetched by scripts/fetch-transcribe-runtime.ps1
 tools/transcribe.cpp/
-# The pinned small on-device models, fetched by scripts/fetch-small-models.ps1
-tools/small-models/
 
 # Only code is public. Agent instructions, working notes, internal plans and runbooks, and anything
 # holding dictated content live beside the checkout and are never committed.

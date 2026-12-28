@@ -20,7 +20,7 @@ Cloud review outcome for the final HEAD: qualifying verdict, findings resolved w
 
 For product/runtime changes, list task-specific tests and native Windows paths observed. Include evidence that failure and cancellation preserve the last valid result and that hardware/model changes retain a safe fallback. Name unobserved conditions and absent-model skips. Workflow-only changes cite the modified workflow run instead of dictation UAT. Model-dependent validation uses `-Configuration Release -IncludeLocalRuntime`.
 
-- [ ] No secrets, model weights, user content, private machine paths or transcripts were committed
+- [ ] No secrets, unreviewed model files, user content, private machine paths or transcripts were committed
 - [ ] Logs and telemetry remain content-free
 
 Remaining risks or deliberate validation gaps:

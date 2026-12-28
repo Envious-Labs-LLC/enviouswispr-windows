@@ -14,7 +14,7 @@ public sealed class DictionaryModelParityTests
     /// <summary>The farthest the shrunk Windows model was measured from the Mac's answers is 0.18.</summary>
     private const double ScoreTolerance = 0.2;
 
-    [SmallModelsFact]
+    [Fact]
     public void TheQuestionIsWrittenExactlyAsTheModelLearnedIt()
     {
         var pin = DictionaryModelPin.Current;
@@ -42,10 +42,10 @@ public sealed class DictionaryModelParityTests
     }
 
     // About 15 s: every row is one run of the model, and a shrunk copy can move an answer across a cutoff.
-    [SmallModelsFact]
+    [Fact]
     public void TheShippedModelDecidesAsTheMacModelDoesOnEveryRow()
     {
-        using var model = DictionaryModel.Load(SmallModelsFactAttribute.Directory, DictionaryModelPin.Current);
+        using var model = DictionaryModel.Load(SmallModelFiles.Directory, DictionaryModelPin.Current);
         var wrong = new List<string>();
         foreach (var row in Rows())
         {
@@ -62,14 +62,14 @@ public sealed class DictionaryModelParityTests
         Assert.Empty(wrong);
     }
 
-    [SmallModelsFact]
+    [Fact]
     public void AFileThatIsNotThePinnedOneIsRefused()
     {
         var pin = DictionaryModelPin.Current;
         var changed = pin with { Words = pin.Words with { Sha256 = new string('0', 64) } };
 
         var refused = Assert.Throws<DictionaryModelException>(
-            () => DictionaryModel.Load(SmallModelsFactAttribute.Directory, changed));
+            () => DictionaryModel.Load(SmallModelFiles.Directory, changed));
 
         Assert.Equal(DictionaryModelFailure.DamagedFile, refused.Failure);
     }
@@ -85,24 +85,8 @@ public sealed class DictionaryModelParityTests
         Assert.Equal(DictionaryModelFailure.MissingFile, refused.Failure);
     }
 
-    [Fact]
-    public void TheBuildFetchesExactlyTheFilesTheAppExpects()
-    {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(
-            Path.Combine(SmallModelsFactAttribute.RepositoryRoot, "scripts", "small-models.json")));
-        var fetched = manifest.RootElement.GetProperty("files").EnumerateArray()
-            .Select(file => new PinnedFile(
-                file.GetProperty("name").GetString()!,
-                file.GetProperty("size").GetInt64(),
-                file.GetProperty("sha256").GetString()!))
-            .ToList();
-        var pin = DictionaryModelPin.Current;
-
-        Assert.All(new[] { pin.Model, pin.Pieces, pin.Words }, file => Assert.Contains(file, fetched));
-    }
-
     private static byte[] Read(PinnedFile file) =>
-        File.ReadAllBytes(Path.Combine(SmallModelsFactAttribute.Directory, file.Name));
+        File.ReadAllBytes(Path.Combine(SmallModelFiles.Directory, file.Name));
 
     private sealed record Row(
         int Index, DictionaryQuestion Question, int[] Ids, int[] Place, int[] Name, double[] Numbers, double Learn, double Meant);
@@ -136,32 +120,4 @@ public sealed class DictionaryModelParityTests
     }
 
     private static string Text(IEnumerable<Rune> scalars) => string.Concat(scalars.Select(rune => rune.ToString()));
-}
-
-/// <summary>A test that needs the fetched model files; skipped, and said so, where they are not there.</summary>
-internal sealed class SmallModelsFactAttribute : FactAttribute
-{
-    public SmallModelsFactAttribute()
-    {
-        if (!File.Exists(Path.Combine(Directory, DictionaryModelPin.Current.Model.Name)))
-        {
-            Skip = "Not run here: the small models are not fetched (scripts/fetch-small-models.ps1).";
-        }
-    }
-
-    public static string RepositoryRoot
-    {
-        get
-        {
-            var directory = new DirectoryInfo(AppContext.BaseDirectory);
-            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "EnviousWispr.Windows.slnx")))
-            {
-                directory = directory.Parent;
-            }
-
-            return directory?.FullName ?? throw new InvalidOperationException("The repository root was not found.");
-        }
-    }
-
-    public static string Directory => Path.Combine(RepositoryRoot, "tools", "small-models");
 }

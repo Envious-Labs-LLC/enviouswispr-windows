@@ -39,3 +39,6 @@ src/EnviousWispr.Smoke/**   -text
 # The macOS snapshot is a copy of another repository's source, kept for parity comparisons. Its
 # bytes belong to that repository rather than to this one.
 macos-source/**             -text
+
+# The small on-device models, pinned by size and hash: stored byte for byte and never shown as a diff.
+src/Production/EnviousWispr.LLM/SmallModels/Files/** binary
