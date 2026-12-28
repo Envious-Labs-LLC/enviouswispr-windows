@@ -37,11 +37,11 @@ public sealed class CodeNameModelTests
             .Select(line => JsonSerializer.Deserialize<Row>(line, Options)!),
     ];
 
-    [CodeNameModelFact]
+    [Fact]
     public async Task TheShippedModelAnswersAsTheMacCopyDoes()
     {
         var rows = Trial();
-        using var judge = new CodeNameJudge(SmallModelsFactAttribute.Directory);
+        using var judge = new CodeNameJudge(SmallModelFiles.Directory);
 
         var result = await judge.DecideAsync([.. rows.Select((row, index) => row.Question(index + 1))], "en");
 
@@ -60,10 +60,10 @@ public sealed class CodeNameModelTests
         Assert.Empty(wrong);
     }
 
-    [CodeNameModelFact]
+    [Fact]
     public void ThePiecesAreThoseOfTheTrainingTokenizer()
     {
-        using var model = CodeNameModel.Load(SmallModelsFactAttribute.Directory, CodeNameModelPin.Current);
+        using var model = CodeNameModel.Load(SmallModelFiles.Directory, CodeNameModelPin.Current);
         using var document = JsonDocument.Parse(File.ReadAllText(Fixture("screen-code-pieces.json")));
 
         var wrong = new List<string>();
@@ -138,10 +138,10 @@ public sealed class CodeNameModelTests
         }
     }
 
-    [CodeNameModelFact]
+    [Fact]
     public async Task AQuestionWithoutTheFactsAboutItsNameHasNoAnswer()
     {
-        using var judge = new CodeNameJudge(SmallModelsFactAttribute.Directory);
+        using var judge = new CodeNameJudge(SmallModelFiles.Directory);
 
         var asked = Trial()[0].Question(1);
         var bare = new LearnedWordCheckQuestion(
@@ -166,22 +166,6 @@ public sealed class CodeNameModelTests
         Assert.Equal(["MissingFile"], reported);
     }
 
-    [Fact]
-    public void TheBuildFetchesExactlyTheCodeNameFilesTheAppExpects()
-    {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(
-            Path.Combine(SmallModelsFactAttribute.RepositoryRoot, "scripts", "small-models.json")));
-        var fetched = manifest.RootElement.GetProperty("files").EnumerateArray()
-            .Select(file => new PinnedFile(
-                file.GetProperty("name").GetString()!,
-                file.GetProperty("size").GetInt64(),
-                file.GetProperty("sha256").GetString()!))
-            .ToList();
-        var pin = CodeNameModelPin.Current;
-
-        Assert.All(new[] { pin.Model, pin.Pieces }, file => Assert.Contains(file, fetched));
-    }
-
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
 
     private sealed class Fixed(double score) : ISmallScoring
@@ -190,18 +174,6 @@ public sealed class CodeNameModelTests
 
         public void Dispose()
         {
-        }
-    }
-}
-
-/// <summary>A test that needs the fetched code-name model; skipped, and said so, where it is not there.</summary>
-internal sealed class CodeNameModelFactAttribute : FactAttribute
-{
-    public CodeNameModelFactAttribute()
-    {
-        if (!File.Exists(Path.Combine(SmallModelsFactAttribute.Directory, CodeNameModelPin.Current.Model.Name)))
-        {
-            Skip = "Not run here: the code-name model is not fetched (scripts/fetch-small-models.ps1).";
         }
     }
 }

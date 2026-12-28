@@ -247,6 +247,8 @@ try {
         '002a810a3374df1856f7ce7879602ee079f6e07d61ca7f08b1ab7418df61acba')
     $reviewedModels.Add('src/Production/EnviousWispr.LLM/SmallModels/Files/screen-name-n14.onnx',
         '66bdeb10fd2b594628c3c1f2ac6e678eebc7fb060ba805c94745ee33efbe40e3')
+    $reviewedModels.Add('src/Production/EnviousWispr.LLM/SmallModels/Files/screen-code-n14.onnx',
+        'f804a9659c5577d94b786c46336191589568ea5ab3d1b7ce52a0bc3b2602a3d8')
     foreach ($model in $reviewedModels.Keys) {
         if ($tracked -cnotcontains $model -or
             (Get-FileHash -LiteralPath (Join-Path $repoRoot $model) -Algorithm SHA256).Hash.ToLowerInvariant() -cne
