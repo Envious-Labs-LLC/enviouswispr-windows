@@ -155,42 +155,22 @@ public sealed partial class DesignSystemTokenTests
     private static partial Regex ModelNameLiteral();
 
     /// <summary>
-    /// EVERY keybind field must tell the hook it has focus. Miss one and pressing the recording
-    /// key inside THAT field starts a recording, which is the whole defect - and it would be
-    /// invisible, because the other two fields would behave correctly.
+    /// The hook stands down before a shortcut field listens, or pressing the recording key there starts a recording.
     /// </summary>
     /// <remarks>
-    /// Enumerated from the markup, not from the three names anyone happens to remember: the
-    /// markup is what produces the fields, so a fourth added later is caught by construction.
+    /// Every field starts through this one method, so there is no list of fields to keep. It must not hang on the
+    /// focus instead: the focus stays on the field after a change, and dictation would stop working there.
     /// </remarks>
     [Fact]
-    public void EveryKeybindFieldTellsTheHookWhenItHasFocus()
+    public void TheHookStandsDownBeforeAShortcutFieldListens()
     {
-        var markup = AppXamlSources.ReadMainWindowAndPagesText(FindRepositoryRoot());
-        var code = string.Join(
-            "\n",
-            Directory.EnumerateFiles(
-                    Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App"),
-                    "MainWindow*.cs")
-                .Order()
-                .Select(File.ReadAllText));
+        var app = Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App");
+        var code = File.ReadAllText(Path.Combine(app, "MainWindow.Keybinds.cs"));
+        var start = code[code.IndexOf("private void StartKeybindCapture(", StringComparison.Ordinal)..];
 
-        var fields = CaptureField()
-            .Matches(markup)
-            .Select(match => match.Groups[1].Value)
-            .ToArray();
-
-        Assert.True(fields.Length >= 3, $"Expected the keybind fields in the markup, found {fields.Length}.");
-
-        var loop = CaptureFocusLoop().Match(code);
-        Assert.True(loop.Success, "Could not find the loop that reports keybind-field focus.");
-
-        var missing = fields.Where(name => !loop.Groups[1].Value.Contains(name, StringComparison.Ordinal)).ToArray();
-
-        Assert.True(
-            missing.Length == 0,
-            "Pressing the recording key inside these fields would start a recording: " +
-            string.Join(", ", missing));
+        var standDown = start.IndexOf("KeybindCaptureActiveChanged?.Invoke(true);", StringComparison.Ordinal);
+        Assert.InRange(standDown, 0, start.IndexOf("new WindowsKeybindCaptureSession(", StringComparison.Ordinal));
+        Assert.DoesNotContain("field.GotFocus", File.ReadAllText(Path.Combine(app, "MainWindow.Settings.cs")), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -220,12 +200,6 @@ public sealed partial class DesignSystemTokenTests
         Assert.Contains("IncrementNumberRounder", formatter.Groups[1].Value, StringComparison.Ordinal);
         Assert.Contains("Increment = 1", formatter.Groups[1].Value, StringComparison.Ordinal);
     }
-
-    [GeneratedRegex(@"x:Name=""([A-Za-z]+)""[^>]*KeyDown=""HotkeyBoxKeyDown""")]
-    private static partial Regex CaptureField();
-
-    [GeneratedRegex(@"foreach \(var box in new\[\] \{([^}]*)\}\)\s*\{\s*box\.GotFocus", RegexOptions.Singleline)]
-    private static partial Regex CaptureFocusLoop();
 
     [GeneratedRegex(@"(?:box|DiagnosticRetentionDaysBox)\.NumberFormatter = new DecimalFormatter\s*\{(.*?)\};", RegexOptions.Singleline)]
     private static partial Regex DayFieldFormatter();

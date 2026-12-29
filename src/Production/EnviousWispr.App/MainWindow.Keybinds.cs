@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using EnviousWispr.App.Controls;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Presentation;
@@ -20,11 +21,7 @@ public sealed partial class MainWindow
 {
     private WindowsKeybindCaptureSession? _keybindCaptureSession;
     private KeybindCaptureSlot? _capturingSlot;
-    private TextBox? _capturingBox;
-    private Button? _capturingButton;
-    private string _capturingPreviousValue = string.Empty;
-    private bool _isUpdatingCaptureDisplay;
-    private bool _suppressFocusKeybindCapture;
+    private ShortcutField? _capturingField;
 
     private enum KeybindCaptureSlot
     {
@@ -43,15 +40,16 @@ public sealed partial class MainWindow
         new Dictionary<GeneralShortcutField, string>();
 
     /// <summary>
-    /// Raised true while a keybind field is waiting for a keystroke, false the moment it is not.
+    /// Raised true while a keybind field is listening for keys, false the moment it is not.
     /// </summary>
     /// <remarks>
     /// Pressing the recording key inside its own capture field started a real recording, because
     /// the system-wide hook sees the key before this window does and marking the routed event
     /// handled has no bearing on it. So the fix cannot live in the field's key handler at all -
-    /// the hook has to be told to stand down, and the only thing this window knows is focus.
+    /// the hook has to be told to stand down. A field that only has the focus listens to nothing,
+    /// so the recording key still records there.
     ///
-    /// Closing the window raises false as well. A capture field that still held focus when the
+    /// Closing the window raises false as well. A field that was still listening when the
     /// window went away would otherwise leave the hook standing down with no field on screen to
     /// clear it, and dictation would stop working with nothing on screen to explain it.
     /// </remarks>
@@ -88,23 +86,23 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The Mac's sentence for each, said only while its field still holds the refused key.</summary>
-    private (TextBox Box, string Sentence)[] TakenShortcutSentences()
+    private (ShortcutField Box, string Sentence)[] TakenShortcutSentences()
     {
-        (GeneralShortcutField Field, TextBox Box, string Start, string While)[] rows =
+        (GeneralShortcutField Field, ShortcutField Box, string Start, string While)[] rows =
         [
-            (GeneralShortcutField.Recording, HotkeyTextBox, "The recording keybind", string.Empty),
-            (GeneralShortcutField.Cancel, CancelHotkeyTextBox, "The cancel keybind", " while you're recording"),
-            (GeneralShortcutField.QuickAdd, QuickAddHotkeyTextBox, "Add selected word to Dictionary", string.Empty),
-            (GeneralShortcutField.PasteLast, PasteLastHotkeyTextBox, "Paste last dictation", string.Empty),
-            (GeneralShortcutField.CopyLast, CopyLastHotkeyTextBox, "Copy last dictation", string.Empty),
-            (GeneralShortcutField.RecordUnpolished, RecordUnpolishedHotkeyTextBox, "Record without AI Polish", string.Empty),
-            (GeneralShortcutField.RecordTranslate, RecordTranslateHotkeyTextBox, "Record and translate", string.Empty),
+            (GeneralShortcutField.Recording, ChangeHotkeyButton, "The recording keybind", string.Empty),
+            (GeneralShortcutField.Cancel, ChangeCancelHotkeyButton, "The cancel keybind", " while you're recording"),
+            (GeneralShortcutField.QuickAdd, ChangeQuickAddHotkeyButton, "Add selected word to Dictionary", string.Empty),
+            (GeneralShortcutField.PasteLast, ChangePasteLastHotkeyButton, "Paste last dictation", string.Empty),
+            (GeneralShortcutField.CopyLast, ChangeCopyLastHotkeyButton, "Copy last dictation", string.Empty),
+            (GeneralShortcutField.RecordUnpolished, ChangeRecordUnpolishedHotkeyButton, "Record without AI Polish", string.Empty),
+            (GeneralShortcutField.RecordTranslate, ChangeRecordTranslateHotkeyButton, "Record and translate", string.Empty),
         ];
         return rows
             .Where(row => _takenShortcuts.TryGetValue(row.Field, out var keys) &&
-                string.Equals(row.Box.Text.Trim(), keys.Trim(), StringComparison.OrdinalIgnoreCase))
+                string.Equals(row.Box.Shortcut.Trim(), keys.Trim(), StringComparison.OrdinalIgnoreCase))
             .Select(row => (row.Box,
-                $"{row.Start} ({row.Box.Text.Trim()}) isn't working{row.While}. Windows says this key combination is already taken. Choose another."))
+                $"{row.Start} ({row.Box.Shortcut.Trim()}) isn't working{row.While}. Windows says this key combination is already taken. Choose another."))
             .ToArray();
     }
 
@@ -118,10 +116,8 @@ public sealed partial class MainWindow
     internal void HandsFreeGestureButton_Click(object sender, RoutedEventArgs e)
     {
         CancelKeybindCapture();
-        HotkeyTextBox.Text = HandsFreeRecordBinding.Suggested;
-        _suppressFocusKeybindCapture = true;
-        DispatcherQueue?.TryEnqueue(() => _suppressFocusKeybindCapture = false);
-        HotkeyTextBox.Focus(FocusState.Programmatic);
+        ChangeHotkeyButton.Shortcut = HandsFreeRecordBinding.Suggested;
+        ChangeHotkeyButton.Focus(FocusState.Programmatic);
         _ = TriggerAutoSaveAsync();
     }
 
@@ -159,20 +155,20 @@ public sealed partial class MainWindow
         UpdateRecordingShortcutSummary();
     }
 
-    internal void ChangeHotkeyButton_Click(object sender, RoutedEventArgs e)
+    internal void ShortcutField_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string tag } ||
-            TryResolveCaptureSlot(tag, out var slot, out var box, out var button) is false)
+        if (sender is not ShortcutField { Tag: string tag } field ||
+            !Enum.TryParse<KeybindCaptureSlot>(tag, out var slot))
         {
             return;
         }
 
         if (slot == KeybindCaptureSlot.RecordTranslate && !EvaluateRecordTranslateAvailabilityForUi().IsAvailable)
         {
-            if (!string.IsNullOrWhiteSpace(RecordTranslateHotkeyTextBox.Text))
+            if (!string.IsNullOrWhiteSpace(field.Shortcut))
             {
                 CancelKeybindCapture();
-                RecordTranslateHotkeyTextBox.Text = string.Empty;
+                field.Shortcut = string.Empty;
                 _ = TriggerAutoSaveAsync();
             }
 
@@ -182,145 +178,15 @@ public sealed partial class MainWindow
 
         if (_capturingSlot == slot)
         {
-            CancelKeybindCapture();
+            CancelKeybindCaptureOnRequest();
             return;
         }
 
-        StartKeybindCapture(slot, box, button);
+        StartKeybindCapture(slot, field);
     }
 
-    internal void HotkeyBoxTapped(object sender, TappedRoutedEventArgs e)
+    private void StartKeybindCapture(KeybindCaptureSlot slot, ShortcutField field)
     {
-        if (sender is not TextBox box ||
-            TryResolveCaptureSlot(box, out var slot, out var button) is false)
-        {
-            return;
-        }
-
-        if (_capturingSlot == slot)
-        {
-            return;
-        }
-
-        StartKeybindCapture(slot, box, button);
-    }
-
-    private bool TryResolveCaptureSlot(string tag, out KeybindCaptureSlot slot, out TextBox box, out Button button)
-    {
-        switch (tag)
-        {
-            case "Hotkey":
-                slot = KeybindCaptureSlot.Recording;
-                box = HotkeyTextBox;
-                button = ChangeHotkeyButton;
-                return true;
-            case "RecordUnpolished":
-                slot = KeybindCaptureSlot.RecordUnpolished;
-                box = RecordUnpolishedHotkeyTextBox;
-                button = ChangeRecordUnpolishedHotkeyButton;
-                return true;
-            case "RecordTranslate":
-                slot = KeybindCaptureSlot.RecordTranslate;
-                box = RecordTranslateHotkeyTextBox;
-                button = ChangeRecordTranslateHotkeyButton;
-                return true;
-            case "CancelHotkey":
-                slot = KeybindCaptureSlot.Cancel;
-                box = CancelHotkeyTextBox;
-                button = ChangeCancelHotkeyButton;
-                return true;
-            case "QuickAdd":
-                slot = KeybindCaptureSlot.QuickAdd;
-                box = QuickAddHotkeyTextBox;
-                button = ChangeQuickAddHotkeyButton;
-                return true;
-            case "PasteLast":
-                slot = KeybindCaptureSlot.PasteLast;
-                box = PasteLastHotkeyTextBox;
-                button = ChangePasteLastHotkeyButton;
-                return true;
-            case "CopyLast":
-                slot = KeybindCaptureSlot.CopyLast;
-                box = CopyLastHotkeyTextBox;
-                button = ChangeCopyLastHotkeyButton;
-                return true;
-            default:
-                slot = default;
-                box = null!;
-                button = null!;
-                return false;
-        }
-    }
-
-    private bool TryResolveCaptureSlot(TextBox box, out KeybindCaptureSlot slot, out Button button)
-    {
-        if (ReferenceEquals(box, HotkeyTextBox))
-        {
-            slot = KeybindCaptureSlot.Recording;
-            button = ChangeHotkeyButton;
-            return true;
-        }
-
-        if (ReferenceEquals(box, RecordUnpolishedHotkeyTextBox))
-        {
-            slot = KeybindCaptureSlot.RecordUnpolished;
-            button = ChangeRecordUnpolishedHotkeyButton;
-            return true;
-        }
-
-        if (ReferenceEquals(box, RecordTranslateHotkeyTextBox))
-        {
-            slot = KeybindCaptureSlot.RecordTranslate;
-            button = ChangeRecordTranslateHotkeyButton;
-            return true;
-        }
-
-        if (ReferenceEquals(box, CancelHotkeyTextBox))
-        {
-            slot = KeybindCaptureSlot.Cancel;
-            button = ChangeCancelHotkeyButton;
-            return true;
-        }
-
-        if (ReferenceEquals(box, QuickAddHotkeyTextBox))
-        {
-            slot = KeybindCaptureSlot.QuickAdd;
-            button = ChangeQuickAddHotkeyButton;
-            return true;
-        }
-
-        if (ReferenceEquals(box, PasteLastHotkeyTextBox))
-        {
-            slot = KeybindCaptureSlot.PasteLast;
-            button = ChangePasteLastHotkeyButton;
-            return true;
-        }
-
-        if (ReferenceEquals(box, CopyLastHotkeyTextBox))
-        {
-            slot = KeybindCaptureSlot.CopyLast;
-            button = ChangeCopyLastHotkeyButton;
-            return true;
-        }
-
-        slot = default;
-        button = null!;
-        return false;
-    }
-
-    private void StartKeybindCapture(KeybindCaptureSlot slot, TextBox box, Button button)
-    {
-        if (!box.IsEnabled)
-        {
-            return;
-        }
-
-        if (slot == KeybindCaptureSlot.RecordTranslate && !EvaluateRecordTranslateAvailabilityForUi().IsAvailable)
-        {
-            ShowKeybindCaptureHint(slot, "Choose a cloud model in AI Polish first, or press Clear to remove this shortcut.");
-            return;
-        }
-
         if (_currentOverlayState is DictationOverlayState.Recording or DictationOverlayState.Processing)
         {
             ShowKeybindCaptureHint(slot, "Stop the current recording before changing shortcuts.");
@@ -330,27 +196,12 @@ public sealed partial class MainWindow
         CancelKeybindCapture();
 
         _capturingSlot = slot;
-        _capturingBox = box;
-        _capturingButton = button;
-        _capturingPreviousValue = box.Text;
+        _capturingField = field;
         KeybindCaptureActiveChanged?.Invoke(true);
 
-        _isUpdatingCaptureDisplay = true;
-        try
-        {
-            box.Text = "Listening...";
-            box.SelectionStart = box.Text.Length;
-        }
-        finally
-        {
-            _isUpdatingCaptureDisplay = false;
-        }
-
-        box.BorderBrush = KeybindListeningProbe.Background;
-        box.Background = KeybindListeningProbe.BorderBrush;
-        SetShortcutButtonText(button, "Cancel");
+        field.IsListening = true;
         ClearKeybindCaptureHints();
-        box.Focus(FocusState.Programmatic);
+        field.Focus(FocusState.Programmatic);
 
         try
         {
@@ -358,15 +209,16 @@ public sealed partial class MainWindow
                 allowModifierOnly: slot is KeybindCaptureSlot.Recording
                     or KeybindCaptureSlot.RecordUnpolished
                     or KeybindCaptureSlot.RecordTranslate,
-                allowEscapeAsBinding: slot == KeybindCaptureSlot.Cancel,
+                allowEscapeAsBinding: field.AcceptsEscape,
                 allowClear: slot is KeybindCaptureSlot.PasteLast
                     or KeybindCaptureSlot.CopyLast
                     or KeybindCaptureSlot.RecordUnpolished
                     or KeybindCaptureSlot.RecordTranslate,
                 onCommitted: gestureText => CompleteKeybindCapture(slot, gestureText),
-                onCancelled: CancelKeybindCapture,
+                onCancelled: CancelKeybindCaptureOnRequest,
                 onInvalidAttempt: hint => ShowKeybindCaptureHint(slot, hint),
                 dispatchToUi: action => DispatcherQueue.TryEnqueue(() => action()));
+            Speak(field, $"Press keys. {field.ListeningHint}.");
         }
         catch (Win32Exception)
         {
@@ -377,59 +229,34 @@ public sealed partial class MainWindow
 
     private void CompleteKeybindCapture(KeybindCaptureSlot slot, string gestureText)
     {
-        if (_capturingSlot != slot || _capturingBox is not { } box)
+        if (_capturingSlot != slot || _capturingField is not { } field)
         {
             return;
         }
 
-        var button = _capturingButton;
         StopKeybindCaptureSession();
-        box.Text = gestureText;
-        box.SelectionStart = box.Text.Length;
+        field.Shortcut = gestureText;
         RefreshKeybindConflicts();
         KeybindCaptureActiveChanged?.Invoke(false);
-        HandFocusBack(box, button);
+        Speak(field, gestureText.Length == 0 ? "Shortcut cleared" : gestureText);
         _ = TriggerAutoSaveAsync();
+    }
+
+    /// <summary>The person asked to stop. The focus stays where it is, so a screen reader would say nothing by itself.</summary>
+    private void CancelKeybindCaptureOnRequest()
+    {
+        var field = _capturingField;
+        CancelKeybindCapture();
+        if (field is not null)
+        {
+            Speak(field, "Cancelled. Shortcut not changed.");
+        }
     }
 
     private void CancelKeybindCapture()
     {
-        var box = _capturingBox;
-        var hasSession = _keybindCaptureSession is not null || box is not null;
-        if (hasSession)
-        {
-            var previous = _capturingPreviousValue;
-            var button = _capturingButton;
-            StopKeybindCaptureSession();
-
-            if (box is not null)
-            {
-                _isUpdatingCaptureDisplay = true;
-                try
-                {
-                    box.Text = previous;
-                    box.SelectionStart = box.Text.Length;
-                }
-                finally
-                {
-                    _isUpdatingCaptureDisplay = false;
-                }
-            }
-
-            RefreshKeybindConflicts();
-            HandFocusBack(box, button);
-        }
-
+        StopKeybindCaptureSession();
         KeybindCaptureActiveChanged?.Invoke(false);
-    }
-
-    /// <summary>A recording puts the focus in the box. It goes back to the button, so Tab carries on from there.</summary>
-    private static void HandFocusBack(TextBox? box, Button? button)
-    {
-        if (box is { FocusState: not FocusState.Unfocused })
-        {
-            button?.Focus(FocusState.Programmatic);
-        }
     }
 
     private void StopKeybindCaptureSession()
@@ -437,34 +264,18 @@ public sealed partial class MainWindow
         _keybindCaptureSession?.Dispose();
         _keybindCaptureSession = null;
 
-        if (_capturingBox is { } box)
+        if (_capturingField is not { } field)
         {
-            box.ClearValue(Control.BorderBrushProperty);
-            box.Background = KeybindDefaultBgProbe.Background;
+            return;
         }
 
-        if (_capturingButton is { } button)
-        {
-            SetShortcutButtonText(button, "Change");
-        }
-
+        field.IsListening = false;
         _capturingSlot = null;
-        _capturingBox = null;
-        _capturingButton = null;
-        _capturingPreviousValue = string.Empty;
+        _capturingField = null;
         ClearKeybindCaptureHints();
     }
 
-    /// <summary>The word on a shortcut button, and the same word before its row for a screen reader.</summary>
-    /// <remarks>The markup names each button "Change: its row", so only the word changes here. Ref: #660.</remarks>
-    private static void SetShortcutButtonText(Button button, string word)
-    {
-        var spoken = AutomationProperties.GetName(button);
-        button.Content = word;
-        AutomationProperties.SetName(button, word + spoken[spoken.IndexOf(':', StringComparison.Ordinal)..]);
-    }
-
-    /// <summary>Written in the card that holds the box, where the person is looking.</summary>
+    /// <summary>Written in the card that holds the field, where the person is looking.</summary>
     private void ShowKeybindCaptureHint(KeybindCaptureSlot slot, string hint)
     {
         var (line, other) = slot is KeybindCaptureSlot.QuickAdd or KeybindCaptureSlot.PasteLast or KeybindCaptureSlot.CopyLast
@@ -540,29 +351,31 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The five shortcut fields with the roles the presenter's Save checks them under: the live warning and the refusal share one detector and one set of names.</summary>
-    private (TextBox Box, string Role)[] KeybindFields()
+    private (ShortcutField Box, string Role)[] KeybindFields()
     {
         var roles = SettingsPresenter.ShortcutRoles(
-            HotkeyTextBox.Text,
-            CancelHotkeyTextBox.Text,
-            QuickAddHotkeyTextBox.Text,
-            PasteLastHotkeyTextBox.Text,
-            CopyLastHotkeyTextBox.Text,
-            RecordUnpolishedHotkeyTextBox.Text,
-            RecordTranslateHotkeyTextBox.Text);
+            ChangeHotkeyButton.Shortcut,
+            ChangeCancelHotkeyButton.Shortcut,
+            ChangeQuickAddHotkeyButton.Shortcut,
+            ChangePasteLastHotkeyButton.Shortcut,
+            ChangeCopyLastHotkeyButton.Shortcut,
+            ChangeRecordUnpolishedHotkeyButton.Shortcut,
+            ChangeRecordTranslateHotkeyButton.Shortcut);
         return
         [
-            (HotkeyTextBox, roles[0].Role),
-            (RecordUnpolishedHotkeyTextBox, roles[1].Role),
-            (RecordTranslateHotkeyTextBox, roles[2].Role),
-            (CancelHotkeyTextBox, roles[3].Role),
-            (QuickAddHotkeyTextBox, roles[4].Role),
-            (PasteLastHotkeyTextBox, roles[5].Role),
-            (CopyLastHotkeyTextBox, roles[6].Role),
+            (ChangeHotkeyButton, roles[0].Role),
+            (ChangeRecordUnpolishedHotkeyButton, roles[1].Role),
+            (ChangeRecordTranslateHotkeyButton, roles[2].Role),
+            (ChangeCancelHotkeyButton, roles[3].Role),
+            (ChangeQuickAddHotkeyButton, roles[4].Role),
+            (ChangePasteLastHotkeyButton, roles[5].Role),
+            (ChangeCopyLastHotkeyButton, roles[6].Role),
         ];
     }
 
-    internal void HotkeyBoxTextChanged(object sender, TextChangedEventArgs e) => RefreshKeybindConflicts();
+    /// <summary>Once the fields are all filled: loading the settings sets them one at a time.</summary>
+    internal void ShortcutField_ShortcutChanged(object? sender, EventArgs e) =>
+        DispatcherQueue?.TryEnqueue(RefreshKeybindConflicts);
 
     /// <summary>Names a clash while it is being made, not when Save refuses it.</summary>
     /// <remarks>
@@ -574,15 +387,14 @@ public sealed partial class MainWindow
     /// </remarks>
     private void RefreshKeybindConflicts()
     {
-        if (_isUpdatingCaptureDisplay
-            || !IsSettingsPageLoaded
-            || HotkeyTextBox is null
-            || RecordUnpolishedHotkeyTextBox is null
-            || RecordTranslateHotkeyTextBox is null
-            || CancelHotkeyTextBox is null
-            || QuickAddHotkeyTextBox is null
-            || PasteLastHotkeyTextBox is null
-            || CopyLastHotkeyTextBox is null)
+        if (!IsSettingsPageLoaded
+            || ChangeHotkeyButton is null
+            || ChangeRecordUnpolishedHotkeyButton is null
+            || ChangeRecordTranslateHotkeyButton is null
+            || ChangeCancelHotkeyButton is null
+            || ChangeQuickAddHotkeyButton is null
+            || ChangePasteLastHotkeyButton is null
+            || ChangeCopyLastHotkeyButton is null)
         {
             return;
         }
@@ -596,28 +408,11 @@ public sealed partial class MainWindow
 
         foreach (var field in fields)
         {
-            if (ReferenceEquals(field.Box, _capturingBox))
-            {
-                field.Box.BorderBrush = KeybindListeningProbe.Background;
-            }
-            else if (guilty.Contains(field.Role) || taken.Any(row => ReferenceEquals(row.Box, field.Box)))
-            {
-                // Read off a probe element rather than Application.Current.Resources, because the
-                // error brush lives in a theme dictionary: indexing the app resources for one
-                // throws, and a brush captured once would keep the old theme's colour after a
-                // switch. The probe carries a ThemeResource, so it follows the theme for free.
-                field.Box.BorderBrush = KeybindErrorProbe.Background;
-            }
-            else
-            {
-                // ClearValue rather than null: a null brush is an invisible border, not the
-                // theme's border, so the field would silently lose its outline once fixed.
-                field.Box.ClearValue(Control.BorderBrushProperty);
-            }
+            field.Box.HasProblem = guilty.Contains(field.Role) || taken.Any(row => ReferenceEquals(row.Box, field.Box));
         }
 
         // A taken key of the recording card is named on that card; the others under the last card, beside their rows.
-        TextBox[] recordingCard = [HotkeyTextBox, RecordUnpolishedHotkeyTextBox, RecordTranslateHotkeyTextBox, CancelHotkeyTextBox];
+        ShortcutField[] recordingCard = [ChangeHotkeyButton, ChangeRecordUnpolishedHotkeyButton, ChangeRecordTranslateHotkeyButton, ChangeCancelHotkeyButton];
         var onCard = string.Join(" ", taken.Where(row => recordingCard.Contains(row.Box)).Select(row => row.Sentence));
         SetLiveRegion(RecordingCardTakenText, onCard, onCard.Length == 0 ? Visibility.Collapsed : Visibility.Visible);
 
@@ -631,7 +426,7 @@ public sealed partial class MainWindow
             combinedMessage,
             string.IsNullOrEmpty(combinedMessage) ? Visibility.Collapsed : Visibility.Visible);
         HandsFreeGestureButton.Visibility = string.Equals(
-            HotkeyTextBox.Text.Trim(),
+            ChangeHotkeyButton.Shortcut.Trim(),
             HandsFreeRecordBinding.Suggested,
             StringComparison.OrdinalIgnoreCase)
                 ? Visibility.Collapsed
@@ -641,20 +436,14 @@ public sealed partial class MainWindow
 
     private void UpdateRecordingShortcutSummary(bool? hasRecordingConflictOverride = null)
     {
-        if (!IsSettingsPageLoaded || RecordingShortcutSummaryText is null || HotkeyTextBox is null)
-        {
-            return;
-        }
-
-        // While its box says "Listening..." the row keeps the sentence it had.
-        if (_capturingSlot == KeybindCaptureSlot.Recording)
+        if (!IsSettingsPageLoaded || RecordingShortcutSummaryText is null || ChangeHotkeyButton is null)
         {
             return;
         }
 
         var hasConflict = (hasRecordingConflictOverride ?? IsRecordingShortcutConflicted()) ||
             (_takenShortcuts.ContainsKey(GeneralShortcutField.Recording) &&
-                TakenShortcutSentences().Any(row => ReferenceEquals(row.Box, HotkeyTextBox)));
+                TakenShortcutSentences().Any(row => ReferenceEquals(row.Box, ChangeHotkeyButton)));
         if (hasConflict)
         {
             RecordingShortcutSummaryText.Text = RecordingGuideCopy.ConflictShortcutPrompt;
@@ -664,17 +453,17 @@ public sealed partial class MainWindow
         var mode = _recordingModeIndex == 1
             ? DictationRecordingMode.Toggle
             : DictationRecordingMode.PushToTalk;
-        RecordingShortcutSummaryText.Text = RecordingGuideCopy.DescribeRecordingShortcut(mode, HotkeyTextBox.Text);
+        RecordingShortcutSummaryText.Text = RecordingGuideCopy.DescribeRecordingShortcut(mode, ChangeHotkeyButton.Shortcut);
     }
 
     private bool IsRecordingShortcutConflicted()
     {
-        if (RecordUnpolishedHotkeyTextBox is null
-            || RecordTranslateHotkeyTextBox is null
-            || CancelHotkeyTextBox is null
-            || QuickAddHotkeyTextBox is null
-            || PasteLastHotkeyTextBox is null
-            || CopyLastHotkeyTextBox is null)
+        if (ChangeRecordUnpolishedHotkeyButton is null
+            || ChangeRecordTranslateHotkeyButton is null
+            || ChangeCancelHotkeyButton is null
+            || ChangeQuickAddHotkeyButton is null
+            || ChangePasteLastHotkeyButton is null
+            || ChangeCopyLastHotkeyButton is null)
         {
             return false;
         }
@@ -684,13 +473,13 @@ public sealed partial class MainWindow
     }
 
     private (
-        (TextBox Box, string Role)[] Fields,
+        (ShortcutField Box, string Role)[] Fields,
         IReadOnlyList<HotkeyConflictDetector.Clash> Clashes,
         IReadOnlyList<SystemConflict> SystemConflicts,
         HashSet<string> Guilty) EvaluateKeybindConflicts()
     {
         var fields = KeybindFields();
-        var roleBindings = fields.Select(field => (field.Role, field.Box.Text)).ToArray();
+        var roleBindings = fields.Select(field => (field.Role, field.Box.Shortcut)).ToArray();
         var clashes = HotkeyConflictDetector.Find(roleBindings);
         var systemConflicts = HotkeyConflictDetector.FindSystemConflicts(roleBindings);
         var guilty = clashes
@@ -701,13 +490,6 @@ public sealed partial class MainWindow
             .ToHashSet(StringComparer.Ordinal);
         return (fields, clashes, systemConflicts, guilty);
     }
-
-    /// <summary>While a recording runs the hook has the keys, and the box only keeps them from itself.</summary>
-    /// <remarks>
-    /// OTHERWISE THEY PASS: a box that merely has the focus records nothing, so Tab moves on and the next key never
-    /// becomes a global shortcut. A recording starts with Change, or a click on the box. Ref: #660.
-    /// </remarks>
-    internal void HotkeyBoxKeyDown(object sender, KeyRoutedEventArgs e) => e.Handled = _keybindCaptureSession is not null;
 
     /// <summary>The modifiers the keyboard state says are down right now, sides folded together.</summary>
     private static HotkeyModifiers HeldModifierSet()

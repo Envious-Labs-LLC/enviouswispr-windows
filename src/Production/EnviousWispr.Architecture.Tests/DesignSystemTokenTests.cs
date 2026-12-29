@@ -2549,35 +2549,21 @@ public sealed partial class DesignSystemTokenTests
     }
 
     /// <summary>
-    /// A keybind field captures the key you press; it is never a free-text box.
+    /// A shortcut is one button that listens for keys; it is never a text box.
     /// </summary>
     /// <remarks>
-    /// They were plain TextBoxes. A field labelled "Recording keybind" showing "F8" reads
-    /// unmistakably as a capture control, so the likely user action is to click it and press a
-    /// key. Measured on the running app: F9 did nothing at all, and Q produced "qF8" - the
-    /// character inserted at a caret sitting at position 0. Silent in both directions, and the
-    /// corrupted value still looks like a keybind.
-    ///
-    /// Both properties are required. IsReadOnly stops a keystroke being inserted as text; the
-    /// handler supplies the value. Either alone leaves the field able to be corrupted or unable
-    /// to be set.
+    /// They were plain TextBoxes, and Q typed into one produced "qF8": a corrupted value that still looks like a
+    /// keybind. A box beside a Change button was also two targets for one action.
     /// </remarks>
     [Fact]
-    public void EveryKeybindFieldCapturesRatherThanAcceptsTypedText()
+    public void EveryShortcutIsOneButtonAndNeverATextBox()
     {
-        var document = LoadMainWindow();
-        var fields = new[] { "HotkeyTextBox", "CancelHotkeyTextBox", "QuickAddHotkeyTextBox" };
+        var view = XDocument.Load(Path.Combine(
+            FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "Pages", "Settings", "KeybindsSectionView.xaml"));
 
-        foreach (var name in fields)
-        {
-            var box = FindNamedElement(document, name);
-            Assert.Equal("TextBox", box.Name.LocalName);
-            Assert.True(
-                (string?)box.Attribute("IsReadOnly") == "True",
-                $"'{name}' is editable, so a typed character is inserted into the gesture - which "
-                    + "produced values like \"qF8\" on the running app.");
-            Assert.Equal("HotkeyBoxKeyDown", (string?)box.Attribute("KeyDown"));
-        }
+        Assert.Equal(7, view.Descendants().Count(element => element.Name.LocalName == "ShortcutField"));
+        Assert.DoesNotContain(view.Descendants(), element =>
+            element.Name.LocalName == "TextBox" || (string?)element.Attribute("Content") == "Change");
     }
 
     private static XDocument LoadMainWindow() =>

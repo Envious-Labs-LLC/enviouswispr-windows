@@ -126,18 +126,26 @@ public sealed class KeyboardAndScreenReaderTests
 
         var code = Source("MainWindow.Keybinds.cs");
         var shortcutSlots = Regex.Match(code, @"slot is ((?:KeybindCaptureSlot\.\w+|or|\s)+)\? \(KeybindCaptureHintText, RecordingCaptureHintText\)").Groups[1].Value;
-        var boxes = Regex.Matches(code, @"slot = KeybindCaptureSlot\.(\w+);\s*box = (\w+);");
+        var fields = view.Descendants().Where(element => element.Name.LocalName == "ShortcutField").ToArray();
 
-        Assert.Equal(7, boxes.Count);
-        Assert.All(boxes, box => Assert.Equal(
-            Regex.IsMatch(shortcutSlots, $@"\.{box.Groups[1].Value}\b") ? "KeybindCaptureHintText" : "RecordingCaptureHintText",
-            HintBeside(box.Groups[2].Value)));
+        Assert.Equal(7, fields.Length);
+        Assert.All(fields, field => Assert.Equal(
+            Regex.IsMatch(shortcutSlots, $@"\.{(string?)field.Attribute("Tag")}\b") ? "KeybindCaptureHintText" : "RecordingCaptureHintText",
+            HintBeside((string)field.Attribute(x + "Name")!)));
     }
 
     [Fact]
-    public void AClickOnAShortcutBoxStillStartsARecording() =>
-        // The box marks a tap handled, so a handler written in the markup never hears it.
-        Assert.Contains("new TappedEventHandler(HotkeyBoxTapped), handledEventsToo: true", Source("MainWindow.Settings.cs"), StringComparison.Ordinal);
+    public void EveryShortcutFieldNamesASlotOfItsOwn()
+    {
+        // The click reads the slot from the tag; one that names no slot does nothing at all.
+        var slots = Regex.Match(Source("MainWindow.Keybinds.cs"), @"enum KeybindCaptureSlot\s*\{([^}]*)\}").Groups[1].Value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var tags = XDocument.Load(AppPath("Pages/Settings/KeybindsSectionView.xaml")).Descendants()
+            .Where(element => element.Name.LocalName == "ShortcutField")
+            .Select(element => (string?)element.Attribute("Tag"));
+
+        Assert.Equal(slots.Order(), tags.Order());
+    }
 
     [Fact]
     public void AButtonDrawnAsChosenFromTheStartSaysSo()
@@ -166,17 +174,17 @@ public sealed class KeyboardAndScreenReaderTests
     }
 
     [Fact]
-    public void EveryShortcutBoxAndItsButtonSayWhatTheyAreFor()
+    public void EveryShortcutFieldSaysWhatItIsFor()
     {
-        var view = XDocument.Load(AppPath("Pages/Settings/KeybindsSectionView.xaml"));
-        var controls = view.Descendants()
-            .Where(element => element.Name.LocalName == "TextBox" || (string?)element.Attribute("Content") == "Change")
+        var names = XDocument.Load(AppPath("Pages/Settings/KeybindsSectionView.xaml")).Descendants()
+            .Where(element => element.Name.LocalName == "ShortcutField")
+            .Select(element => (string?)element.Attribute("RowName"))
             .ToArray();
 
-        Assert.Equal(14, controls.Length);
-        var names = controls.Select(element => (string?)element.Attribute("AutomationProperties.Name")).ToArray();
+        Assert.Equal(7, names.Length);
         Assert.All(names, name => Assert.False(string.IsNullOrEmpty(name)));
         Assert.Equal(names.Length, names.Distinct().Count());
+        Assert.Contains("AutomationProperties.SetName(this, $\"{RowName}, {ShownKeys}, ", Source("Controls/ShortcutField.cs"), StringComparison.Ordinal);
     }
 
     [Fact]
