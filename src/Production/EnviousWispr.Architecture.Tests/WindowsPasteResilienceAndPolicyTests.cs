@@ -1023,6 +1023,28 @@ public sealed class WindowsPasteResilienceAndPolicyTests
         Assert.False(adapter.PasteKeystrokeSent);
     }
 
+    /// <summary>When this fails, a take for a remembered window is written without knowing its field, or into the wrong one.</summary>
+    [Theory]
+    [InlineData(true, "editor")]
+    [InlineData(false, null)]
+    public async Task ARememberedWindowIsBroughtBackWithItsFieldAndAHotkeyTargetIsLeftAlone(bool remembered, string? field)
+    {
+        var target = new TargetWindowId(0x2222, 999, FocusedElementId: null, ProcessName: "Antigravity");
+        var adapter = new WindowLevelTargetAdapter();
+        var delivery = new ContextAwareTextDelivery(
+            adapter,
+            reacquire: (window, _) => Task.FromResult<TargetWindowId?>(window with { FocusedElementId = "editor" }));
+
+        await delivery.DeliverAsync(new TextDeliveryRequest(
+            new ProcessedText(DictationSessionId.Create(), "dictated words"),
+            target,
+            "en",
+            TextDeliveryOptions.Default with { IsExplicitHistoryPaste = remembered },
+            SnippetExpanded: false));
+
+        Assert.Equal(field, Assert.Single(adapter.Commits).Target.FocusedElementId);
+    }
+
     private sealed class EvaluableFocusAdapter(
         Func<int, (WindowsTextTargetAdapter.FocusedElementFacts? Focus, string? Win32ChildFocusId)> sample) : ITextTargetAdapter
     {

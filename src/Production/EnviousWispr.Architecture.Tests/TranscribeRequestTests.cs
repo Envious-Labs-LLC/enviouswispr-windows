@@ -3,6 +3,7 @@ using EnviousWispr.ASR;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.RuntimeWorker;
+using EnviousWispr.Services.Runtime;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -32,6 +33,33 @@ public sealed class TranscribeRequestTests
 
         Assert.Equal("complete", response.Status);
         Assert.Equal("fr", engine.Language);
+    }
+
+    /// <summary>When this fails, a press with nothing said types a stray "." or "-" into the person's app.</summary>
+    [Theory]
+    [InlineData(".", "")]
+    [InlineData(" - ", "")]
+    [InlineData("Yes.", "Yes.")]
+    public async Task MarksHeardWithoutAClearVoiceAreNothingSaidButWordsAreKept(string heard, string kept)
+    {
+        var engine = new StandInEngine { Text = heard };
+
+        // Passes the check for a take, and is not a clear voice.
+        var response = await HearAsync(engine, SpeechPresenceCheckTests.VowelLike(48_000), language: null);
+
+        Assert.Equal(1, engine.Takes);
+        Assert.Equal(kept, response.Transcript!.Text);
+        Assert.Equal(kept.Length == 0, response.Transcript.NoSpeechScore is not null);
+    }
+
+    [Fact]
+    public async Task AMarkSaidInAClearVoiceIsKept()
+    {
+        var engine = new StandInEngine { Text = "?" };
+
+        var response = await HearAsync(engine, KnownSpeech.Load().Audio.Samples.ToArray(), language: null);
+
+        Assert.Equal("?", response.Transcript!.Text);
     }
 
     private static async Task<RuntimeWorkerResponse> HearAsync(StandInEngine engine, float[] samples, string? language)
@@ -66,6 +94,8 @@ public sealed class TranscribeRequestTests
 
         public string? Language { get; private set; }
 
+        public string Text { get; init; } = "words";
+
         public string EngineId => "stand-in";
 
         public Task<Transcript> TranscribeAsync(CapturedAudio audio, CancellationToken cancellationToken = default) =>
@@ -82,7 +112,7 @@ public sealed class TranscribeRequestTests
         {
             Takes++;
             Language = language;
-            return Task.FromResult(new Transcript(audio.SessionId, "words", EngineId));
+            return Task.FromResult(new Transcript(audio.SessionId, Text, EngineId));
         }
     }
 }

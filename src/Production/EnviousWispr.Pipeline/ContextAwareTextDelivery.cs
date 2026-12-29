@@ -31,6 +31,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
     private readonly LanguageIdentifier? _languageIdentifier;
     private readonly TimeSpan _oracleColdLoadBudget;
     private readonly ScreenNameStep? _screenNames;
+    private readonly Func<TargetWindowId, CancellationToken, Task<TargetWindowId?>>? _reacquire;
 
     public ContextAwareTextDelivery(ITextTargetAdapter targetAdapter)
         : this(targetAdapter, seamCasingOracle: null, osLanguageDetector: null, languageIdentifier: null, oracleColdLoadBudget: null)
@@ -43,9 +44,11 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
         IOsLanguageDetector? osLanguageDetector = null,
         LanguageIdentifier? languageIdentifier = null,
         TimeSpan? oracleColdLoadBudget = null,
-        ScreenNameStep? screenNames = null)
+        ScreenNameStep? screenNames = null,
+        Func<TargetWindowId, CancellationToken, Task<TargetWindowId?>>? reacquire = null)
     {
         _screenNames = screenNames;
+        _reacquire = reacquire;
         ArgumentNullException.ThrowIfNull(targetAdapter);
         _targetAdapter = targetAdapter;
         _seamCasingOracle = seamCasingOracle ?? SeamCasingOracleRuntime.Shared;
@@ -180,6 +183,14 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
         TargetContextResult capture;
         try
         {
+            // A WINDOW REMEMBERED WITHOUT ITS FIELD is brought back first, and the field in focus there is taken.
+            // One that does not come back is still asked below, so the refusal names the real reason.
+            if (request.Options.IsExplicitHistoryPaste && request.Target.FocusedElementId is null && _reacquire is not null)
+            {
+                var reacquired = await _reacquire(request.Target, cancellationToken).ConfigureAwait(false);
+                request = request with { Target = reacquired ?? request.Target };
+            }
+
             capture = await _targetAdapter.CaptureContextAsync(
                 request.Target,
                 request.Options,

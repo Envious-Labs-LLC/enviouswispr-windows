@@ -112,9 +112,19 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
     public RecordingStartContext CaptureStartContext() =>
         new(_targetProvider.CaptureForegroundTarget(), _deliveryOptions());
 
-    /// <summary>Builds a start context for an already-captured target window using current delivery options.</summary>
-    public RecordingStartContext CaptureStartContext(TargetWindowId? targetWindowOverride) =>
-        new(targetWindowOverride ?? _targetProvider.CaptureForegroundTarget(), _deliveryOptions());
+    /// <summary>Builds a start context for a window the person left before starting, using current delivery options.</summary>
+    /// <remarks>
+    /// A WINDOW REMEMBERED WITHOUT ITS FIELD, as when Dictate is clicked in our own window: no field was frozen, so
+    /// delivery looks for one when it brings the window back, as History's Paste does. Without this every such
+    /// take was refused and only copied.
+    /// </remarks>
+    public RecordingStartContext CaptureStartContext(TargetWindowId rememberedWindow)
+    {
+        var options = _deliveryOptions();
+        return new(
+            rememberedWindow,
+            rememberedWindow.FocusedElementId is null ? options with { IsExplicitHistoryPaste = true } : options);
+    }
 
     public Task<SessionTransitionResult> PressAsync(
         CancellationToken cancellationToken = default) =>
@@ -368,7 +378,9 @@ public sealed class PushToTalkSessionController : IAsyncDisposable
                 }
                     ? (releaseContext is not null
                         ? releaseContext.Target
-                        : (captureFallback ? fallbackReleaseTarget : CaptureNonSelfTarget())) ?? default
+                        : (captureFallback ? fallbackReleaseTarget : CaptureNonSelfTarget()))
+                        // Stopped from our own window: a take aimed at a remembered window still goes there.
+                        ?? (CurrentSession.DeliveryOptions.IsExplicitHistoryPaste ? CurrentSession.Target : default)
                     : CurrentSession.Target;
             CurrentSession = CurrentSession with
             {

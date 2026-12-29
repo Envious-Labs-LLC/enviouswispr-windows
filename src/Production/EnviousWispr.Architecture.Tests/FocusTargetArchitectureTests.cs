@@ -535,6 +535,42 @@ public sealed class FocusTargetArchitectureTests
         Assert.Equal(escapeWindow, executor.LastCancelledReleaseTarget!.Target);
     }
 
+    /// <summary>When this fails, words dictated with the Dictate button are never typed, only copied.</summary>
+    [Theory]
+    [InlineData(PasteTargetMode.WhereDictationStarted)]
+    [InlineData(PasteTargetMode.WhereCursorIsAtRelease)]
+    public async Task ADictationStartedAndStoppedInOurOwnWindowGoesToTheRememberedWindow(PasteTargetMode mode)
+    {
+        var own = new TargetWindowId(0x9999, (uint)Environment.ProcessId, FocusedElementId: "dictate-button");
+        var remembered = new TargetWindowId(0x1111, 100, FocusedElementId: null, ProcessName: "chrome");
+        var capture = new BlockingStartAudioCapture();
+        capture.ReleaseStart.SetResult(new AudioOperationResult(Succeeded: true));
+        var controller = new PushToTalkSessionController(
+            capture,
+            new DelegateTargetProvider(() => own),
+            deliveryOptions: () => TextDeliveryOptions.Default with { TargetMode = mode },
+            minimumHoldDuration: TimeSpan.Zero);
+
+        var start = controller.CaptureStartContext(remembered);
+        await controller.PressAsync(start, TimeSpan.Zero);
+        await controller.ReleaseAsync(controller.CaptureReleaseTarget());
+
+        var session = controller.CurrentSession!;
+        Assert.Equal(remembered, session.Target);
+        var rule = WindowsPastePolicy.Resolve("chrome", "Chrome_WidgetWin_1", "Chrome_RenderWidgetHostHWND", isControlEdit: false);
+        var focus = new WindowsTextTargetAdapter.FocusedElementFacts(
+            ProcessId: 100,
+            RuntimeId: "editor",
+            HasKeyboardFocus: true,
+            IsPassword: false,
+            IsEnabled: true,
+            IsKeyboardFocusable: true,
+            IsControlEdit: false,
+            ClassName: "Chrome_RenderWidgetHostHWND");
+        Assert.Null(WindowsTextTargetAdapter.EvaluateFocusedElement(
+            session.Target, focus, null, session.DeliveryOptions.IsExplicitHistoryPaste, (_, _) => rule).Failure);
+    }
+
     private sealed class BlockingStartAudioCapture : IAudioCapture
     {
         public TaskCompletionSource<bool> StartEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

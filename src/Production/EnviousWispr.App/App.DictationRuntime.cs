@@ -527,7 +527,11 @@ public partial class App
         _textDelivery = new ContextAwareTextDelivery(
             _textTargetAdapter,
             osLanguageDetector: _elsLanguageDetector,
-            screenNames: CreateScreenNameStep());
+            screenNames: CreateScreenNameStep(),
+            reacquire: (window, cancellation) => WindowsForegroundTargetProvider.ReacquireAsync(
+                window,
+                TimeSpan.FromMilliseconds(1000),
+                cancellation));
         _lastDictation = new LastDictationReuse(new LastDictationEnvironment(
             _sessionPersistence.LoadReusableAsync,
             () => DateTimeOffset.UtcNow,

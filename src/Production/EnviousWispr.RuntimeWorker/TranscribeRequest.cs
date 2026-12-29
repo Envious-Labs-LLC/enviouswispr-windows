@@ -67,19 +67,21 @@ internal static class TranscribeRequest
             var presence = speechCheck?.Judge(samples, transcription.ClearVoiceOnly);
             if (presence is { HasSpeech: false } silent)
             {
-                return new RuntimeWorkerResponse(
-                    protocolVersion,
-                    request.RequestId,
-                    Status: "complete",
-                    new RuntimeWorkerTranscript(
-                        sessionId.Value,
-                        string.Empty,
-                        engineCreation.Engine.EngineId,
-                        [],
-                        engineCreation.UsedFallback,
-                        engineCreation.DegradedError,
-                        NoSpeechScore: silent.HighestScore));
+                return NobodySpoke(silent.HighestScore);
             }
+
+            RuntimeWorkerResponse NobodySpoke(float highestScore) => new(
+                protocolVersion,
+                request.RequestId,
+                Status: "complete",
+                new RuntimeWorkerTranscript(
+                    sessionId.Value,
+                    string.Empty,
+                    engineCreation.Engine.EngineId,
+                    [],
+                    engineCreation.UsedFallback,
+                    engineCreation.DegradedError,
+                    NoSpeechScore: highestScore));
 
             onProgress?.Invoke("DecodeStarted", 0.0);
             var transcript = engineCreation.Engine is IProgressReportingTranscriptionEngine progressEngine
@@ -88,6 +90,16 @@ internal static class TranscribeRequest
                   engineCreation.Engine is ILanguageSelectableTranscriptionEngine selectable
                     ? await selectable.TranscribeAsync(audio, language)
                     : await engineCreation.Engine.TranscribeAsync(audio);
+            // ONLY MARKS, AND NO CLEAR VOICE: Whisper writes "." or "-" over a breath or a click that passed the check
+            // above. Words are never dropped this way, because the check misses short ones (#730).
+            if (presence is { Failed: false } &&
+                !string.IsNullOrWhiteSpace(transcript.Text) &&
+                !WhisperNonSpeechFilter.ContainsLetterOrDigit(transcript.Text) &&
+                speechCheck!.Judge(samples, clearVoiceOnly: true) is { HasSpeech: false } faint)
+            {
+                return NobodySpoke(faint.HighestScore);
+            }
+
             var usedFallback = engineCreation.UsedFallback || transcript.UsedFallback;
             var degradedError = transcript.DegradedError ?? engineCreation.DegradedError;
             return new RuntimeWorkerResponse(
