@@ -192,6 +192,7 @@
                                 </VisualState>
                                 <VisualState x:Name="Problem">
                                     <VisualState.Setters>
+                                        <Setter Target="HoverWash.BorderBrush" Value="{ThemeResource BrandErrorBrush}" />
                                         <Setter Target="FieldBorder.BorderBrush" Value="{ThemeResource BrandErrorBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
