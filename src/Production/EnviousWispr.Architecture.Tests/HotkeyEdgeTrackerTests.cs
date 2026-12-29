@@ -1029,6 +1029,51 @@ public sealed class SingleModifierFirstPressTests
     }
 }
 
+public sealed class LoneControlRecordKeyTests
+{
+    private const uint RightControl = 0xA3;
+    private const uint LeftControl = 0xA2;
+
+    /// <summary>When this fails, new Outlook loses every dictation after the first with Right Ctrl. Ref: #825.</summary>
+    [Theory]
+    [InlineData(RightControl, HotkeyModifiers.None, RightControl, true)]
+    [InlineData(LeftControl, HotkeyModifiers.None, LeftControl, true)]
+    [InlineData(RightControl, HotkeyModifiers.None, LeftControl, false)]
+    [InlineData(0xA5u, HotkeyModifiers.None, 0xA5u, false)]
+    [InlineData(0x77u, HotkeyModifiers.Control, RightControl, false)]
+    [InlineData(0u, HotkeyModifiers.Control | HotkeyModifiers.Windows, RightControl, false)]
+    public void OnlyACtrlKeyThatRecordsAloneIsMaskedAsItIsLetGo(
+        uint recordKey, HotkeyModifiers recordModifiers, uint pressed, bool masked)
+    {
+        var tracker = new HotkeyEdgeTracker(recordKey, recordModifiers);
+
+        Assert.False(tracker.EndsLoneControlPress(pressed, isKeyDown: true));
+        Assert.False(tracker.EndsLoneControlPress(pressed, isKeyDown: true));
+        Assert.Equal(masked, tracker.EndsLoneControlPress(pressed, isKeyDown: false));
+        Assert.False(tracker.EndsLoneControlPress(pressed, isKeyDown: false));
+    }
+
+    /// <summary>When this fails, an app gets an extra key after every Ctrl+C.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnOrdinaryCtrlShortcutIsNotMaskedAndTheNextDictationIs(bool controlLiftsFirst)
+    {
+        var tracker = new HotkeyEdgeTracker(RightControl, HotkeyModifiers.None);
+        tracker.EndsLoneControlPress(RightControl, isKeyDown: true);
+        tracker.EndsLoneControlPress('C', isKeyDown: true);
+        if (!controlLiftsFirst)
+        {
+            tracker.EndsLoneControlPress('C', isKeyDown: false);
+        }
+
+        Assert.False(tracker.EndsLoneControlPress(RightControl, isKeyDown: false));
+
+        tracker.EndsLoneControlPress(RightControl, isKeyDown: true);
+        Assert.True(tracker.EndsLoneControlPress(RightControl, isKeyDown: false));
+    }
+}
+
 public sealed class SidedAltModifierBindingTests
 {
     private const uint LeftAlt = 0xA4;

@@ -190,6 +190,32 @@ internal sealed class HotkeyEdgeTracker
             ? (active & _cancel.Modifiers) == _cancel.Modifiers
             : ModifiersMatch(active, _cancel.Modifiers);
 
+    /// <summary>
+    /// True on the release of a Ctrl key that records on its own, when nothing else was pressed while it was down: a
+    /// shortcut such as Ctrl+C is not one. Called once for every key event, before <see cref="Process"/>.
+    /// </summary>
+    public bool EndsLoneControlPress(uint virtualKey, bool isKeyDown)
+    {
+        if (virtualKey == _loneControlKey)
+        {
+            var ends = !isKeyDown && _loneControlAlone;
+            _loneControlKey = isKeyDown ? virtualKey : NoKey;
+            return ends;
+        }
+
+        if (isKeyDown)
+        {
+            _loneControlAlone = ModifierSuppliedBy(virtualKey) == HotkeyModifiers.Control &&
+                _recordTracks.Any(track => track.Binding == new HotkeyBinding(virtualKey, HotkeyModifiers.None));
+            _loneControlKey = _loneControlAlone ? virtualKey : _loneControlKey;
+        }
+
+        return false;
+    }
+
+    private uint _loneControlKey = NoKey;
+    private bool _loneControlAlone;
+
     public bool UsesAnyGestureTimer =>
         _recordTracks.Any(track => track.UsesGesture);
 
