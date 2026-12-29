@@ -102,7 +102,7 @@ public sealed partial class MainWindow
             .Where(row => _takenShortcuts.TryGetValue(row.Field, out var keys) &&
                 string.Equals(row.Box.Shortcut.Trim(), keys.Trim(), StringComparison.OrdinalIgnoreCase))
             .Select(row => (row.Box,
-                $"{row.Start} ({row.Box.Shortcut.Trim()}) isn't working{row.While}. Windows says this key combination is already taken. Choose another."))
+                $"{row.Start} ({HotkeyGestureText.Spoken(row.Box.Shortcut)}) isn't working{row.While}. Windows says this key combination is already taken. Choose another."))
             .ToArray();
     }
 

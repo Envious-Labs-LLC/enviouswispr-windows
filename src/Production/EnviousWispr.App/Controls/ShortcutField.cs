@@ -1,26 +1,27 @@
+using EnviousWispr.Core.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Windows.Foundation;
 using Windows.UI.ViewManagement;
 
 namespace EnviousWispr.App.Controls;
 
 /// <summary>
-/// One shortcut as one button: its keys, and inside the same button the word for what a press does.
+/// One shortcut as one button: its keys drawn as keys, and inside the same button the sign for what a press does.
 /// </summary>
 /// <remarks>
-/// The Mac's keybind field. The word is paint only, so there is one target and one stop for Tab. What the field shows
+/// The sign is paint only, so there is one target and one stop for Tab. What the field shows
 /// while it listens is never its <see cref="Shortcut"/>, so a save in the middle of a change still reads the keys.
 /// </remarks>
 public sealed class ShortcutField : Button
 {
     private static readonly UISettings SystemSettings = new();
 
-    private TextBlock? _keysText;
+    private Panel? _keysPanel;
+    private TextBlock? _promptText;
     private TextBlock? _escapeHintText;
-    private TextBlock? _actionText;
+    private FontIcon? _actionIcon;
     private string _shortcut = string.Empty;
     private bool _isListening;
     private bool _hasProblem;
@@ -48,6 +49,7 @@ public sealed class ShortcutField : Button
             }
 
             _shortcut = keys;
+            DrawKeys();
             Refresh();
             ShortcutChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -58,6 +60,16 @@ public sealed class ShortcutField : Button
         get => _isListening;
         set
         {
+            // Never narrower than the keys were, so a second click in the same place still lands here and cancels.
+            if (value && !_isListening)
+            {
+                MinWidth = ActualWidth;
+            }
+            else if (!value)
+            {
+                ClearValue(MinWidthProperty);
+            }
+
             _isListening = value;
             Refresh();
         }
@@ -87,7 +99,11 @@ public sealed class ShortcutField : Button
 
     public string ListeningHint => AcceptsEscape ? "Tab to cancel" : "Esc to cancel";
 
-    private string ShownKeys => _isListening ? "Press keys..." : HasKeys ? _shortcut : "None";
+    /// <summary>The room a row keeps for this button, so that it does not move when it starts to listen.</summary>
+    public static double ListeningWidth =>
+        (double)Application.Current.Resources["BrandShortcutListeningWidth"] * SystemSettings.TextScaleFactor;
+
+    private string SpokenKeys => _isListening ? "Press keys..." : HasKeys ? HotkeyGestureText.Spoken(_shortcut) : "None";
 
     private string ActionWord => _offersClear ? "Clear" : HasKeys ? "Change" : "Set";
 
@@ -96,22 +112,34 @@ public sealed class ShortcutField : Button
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _keysText = GetTemplateChild("KeysText") as TextBlock;
+        _keysPanel = GetTemplateChild("KeysPanel") as Panel;
+        _promptText = GetTemplateChild("PromptText") as TextBlock;
         _escapeHintText = GetTemplateChild("EscapeHintText") as TextBlock;
-        _actionText = GetTemplateChild("ActionText") as TextBlock;
+        _actionIcon = GetTemplateChild("ActionIcon") as FontIcon;
+        DrawKeys();
         Refresh();
     }
 
-    /// <summary>
-    /// One width for every field, wider with the text size chosen in Windows so the keys and the word still fit side
-    /// by side, and never wider than the room there is.
-    /// </summary>
-    protected override Size MeasureOverride(Size availableSize)
+    private void DrawKeys()
     {
-        var width = Math.Min(
-            availableSize.Width,
-            (double)Application.Current.Resources["BrandShortcutFieldWidth"] * SystemSettings.TextScaleFactor);
-        return new Size(width, base.MeasureOverride(new Size(width, availableSize.Height)).Height);
+        if (_keysPanel is null)
+        {
+            return;
+        }
+
+        _keysPanel.Children.Clear();
+        foreach (var key in HotkeyGestureText.Keys(_shortcut))
+        {
+            _keysPanel.Children.Add(new Border
+            {
+                Style = (Style)Application.Current.Resources["BrandKeycapStyle"],
+                Child = new TextBlock
+                {
+                    Style = (Style)Application.Current.Resources["BrandKeycapTextStyle"],
+                    Text = key,
+                },
+            });
+        }
     }
 
     /// <summary>While the field listens a key is a shortcut, never a press of the button.</summary>
@@ -129,9 +157,9 @@ public sealed class ShortcutField : Button
 
     private void Refresh()
     {
-        if (_keysText is not null)
+        if (_promptText is not null)
         {
-            _keysText.Text = ShownKeys;
+            _promptText.Text = _isListening ? SpokenKeys : "Set shortcut";
         }
 
         if (_escapeHintText is not null)
@@ -139,12 +167,13 @@ public sealed class ShortcutField : Button
             _escapeHintText.Text = ListeningHint;
         }
 
-        if (_actionText is not null)
+        if (_actionIcon is not null)
         {
-            _actionText.Text = ActionWord;
+            _actionIcon.Glyph = _offersClear ? "\uE711" : "\uE70F";
         }
 
-        AutomationProperties.SetName(this, $"{RowName}, {ShownKeys}, {(_isListening ? ListeningHint : ActionWord)}");
+        AutomationProperties.SetName(this, $"{RowName}, {SpokenKeys}, {(_isListening ? ListeningHint : ActionWord)}");
+        ToolTipService.SetToolTip(this, _isListening ? null : ActionWord);
         VisualStateManager.GoToState(
             this,
             _isListening ? "Listening" : _hasProblem ? "Problem" : HasKeys ? "Assigned" : "Unassigned",

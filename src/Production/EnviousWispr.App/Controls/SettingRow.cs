@@ -53,6 +53,10 @@ public sealed class SettingRow : Grid
         var unbounded = new Size(double.PositiveInfinity, double.PositiveInfinity);
         _control.Measure(unbounded);
         var controlWidth = _control.DesiredSize.Width;
+        if (_control is ShortcutField)
+        {
+            controlWidth = Math.Max(controlWidth, ShortcutField.ListeningWidth);
+        }
 
         var iconWidth = 0.0;
         foreach (var icon in Children.OfType<FrameworkElement>().Where(child => GetColumn(child) == 0))
