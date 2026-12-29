@@ -986,7 +986,7 @@ public sealed partial class MainWindow
     internal void GoToQuickAddKeybindButton_Click(object sender, RoutedEventArgs e)
     {
         OpenPage("settings-keybinds");
-        QuickAddHotkeyTextBox?.Focus(FocusState.Programmatic);
+        ChangeQuickAddHotkeyButton?.Focus(FocusState.Programmatic);
     }
 
     private void UpdateQuickAddShortcutBadge()

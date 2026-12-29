@@ -241,6 +241,10 @@ public sealed record TextDeliveryOptions(
         RemoteDesktopPasteMode: RemoteDesktopPasteMode.Off);
 }
 
+/// <summary>A take delivered with Casual mode on.</summary>
+/// <param name="LeftOffMark">The full stop left off its end, which the next take in the same place puts back; null when there was none.</param>
+public sealed record CasualTake(char? LeftOffMark);
+
 /// <param name="SnippetExpanded">
 /// True when the text carries a snippet's saved words. The cursor-aware repair is then not applied:
 /// it owns seam spacing, seam capitalisation and cross-seam de-duplication, any of which would silently
@@ -252,6 +256,7 @@ public sealed record TextDeliveryOptions(
 /// <param name="Screen">What was read from the window of this take, or null. It changes only what goes into the box that was read.</param>
 /// <param name="TextBeforePolish">The same words before the AI polish, which may have taken a word out of a file name.</param>
 /// <param name="SavedWords">The spellings the user added, in any case. A name read from the screen never replaces one.</param>
+/// <param name="Casual">What Casual mode did to this take, or null when it is off.</param>
 public sealed record TextDeliveryRequest(
     ProcessedText Text,
     TargetWindowId Target,
@@ -263,7 +268,8 @@ public sealed record TextDeliveryRequest(
     bool? EngineDetectsLanguage = null,
     ScreenTake? Screen = null,
     string? TextBeforePolish = null,
-    IReadOnlyList<string>? SavedWords = null);
+    IReadOnlyList<string>? SavedWords = null,
+    CasualTake? Casual = null);
 
 public sealed record CaretContext(
     TargetWindowId Target,
@@ -289,7 +295,12 @@ public sealed record CaretContext(
     // The ends of a take where a line break may be written into this box. Unread means neither (#770).
     TextEdges KeptEdgeBreaks = TextEdges.None,
     // How this box takes a line break. Unread means as the take carries it (#786).
-    LineBreakForm LineBreaks = LineBreakForm.AsWritten);
+    LineBreakForm LineBreaks = LineBreakForm.AsWritten,
+    // The caret stands at the start of a line though text stands before it. Chrome leaves a new empty paragraph
+    // out of Left, so only this tells it from the end of the line above. Asked only with nothing after the caret.
+    bool CaretStartsLine = false,
+    // Set on the context a full stop is put back in: a caret found on a new line at the commit has left it.
+    bool StaysOnLine = false);
 
 public sealed record TargetContextResult(
     TargetContextStatus Status,
@@ -307,9 +318,11 @@ public sealed record TextCommitRequest(
     TextDeliveryOptions Options,
     TextDeliveryRefusalReason ForcedRefusalReason = TextDeliveryRefusalReason.None,
     bool CandidateDeletesDictatedText = false,
-    // The text carries changes read from the screen: it stays out of clipboard history, and the plain words take its
-    // place on a clipboard that is not restored.
-    bool ScreenShaped = false);
+    // The text carries changes read from the screen, or the full stop of the take before it: it stays out of
+    // clipboard history, and the plain words take its place on a clipboard that is not restored.
+    bool ScreenShaped = false,
+    // The spaces right before the caret that the text takes the place of, seen there in ExpectedContext.
+    int ReplacedSpaces = 0);
 
 /// <param name="ClipboardRestored">The person's clipboard was put back after the paste borrowed it.</param>
 /// <param name="ClipboardUncertain">
@@ -341,7 +354,7 @@ public sealed record ScreenNamePair(string Heard, string Shown);
 /// <param name="PasteStopped">Somebody else wrote to the clipboard, while a paste was being tried again (#499) or before the words could be left on it for the person (#555): nothing was sent, written or restored over theirs.</param>
 /// <param name="Fault">The defect that stopped the delivery, for <see cref="TextDeliveryRefusalReason.DeliveryFaulted"/> and <see cref="TextDeliveryRefusalReason.DeliveryDisposed"/>; null otherwise.</param>
 /// <param name="ClipboardUncertain">Carried from <see cref="TextCommitResult.ClipboardUncertain"/>: the clipboard could not be given back, and the person is told.</param>
-/// <param name="DeliveredText">The actual text delivered into the target (after seam repair), when delivered; never logged.</param>
+/// <param name="DeliveredText">The actual text delivered into the target (after seam repair), when delivered, without a full stop put back for the take before it; never logged.</param>
 public sealed record DeliveryResult(
     DictationSessionId SessionId,
     bool Delivered,

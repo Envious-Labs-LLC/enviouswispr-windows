@@ -26,9 +26,6 @@
             <Border Background="{ThemeResource BrandSunlitSunriseGlowBrush}" />
         </Grid>
         <Border x:Name="ThemeColorProbe" Width="0" Height="0" IsHitTestVisible="False" Background="{ThemeResource BrandTextPrimaryBrush}" />
-        <Border x:Name="KeybindErrorProbe" Width="0" Height="0" IsHitTestVisible="False" Background="{ThemeResource BrandErrorBrush}" />
-        <Border x:Name="KeybindListeningProbe" Width="0" Height="0" IsHitTestVisible="False" Background="{ThemeResource BrandAccentBrush}" BorderBrush="{ThemeResource BrandAccentLightBrush}" />
-        <Border x:Name="KeybindDefaultBgProbe" Width="0" Height="0" IsHitTestVisible="False" Background="{ThemeResource BrandPageBgBrush}" />
         <!--
             The top bar keeps a crisp centered 16px brand mark in the drag region alongside right-aligned
             What's New popover, Feedback popover, active StatusBadge, and Dictate controls.

@@ -874,11 +874,11 @@ public sealed class PowerShortcutsAndTranslationTests
         var searchCatalogCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.Core", "Presentation", "SettingsSearchCatalog.cs"));
         var appCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.xaml.cs"));
 
-        foreach (var field in new[] { "RecordUnpolishedHotkeyTextBox", "RecordTranslateHotkeyTextBox" })
+        foreach (var field in new[] { "ChangeRecordUnpolishedHotkeyButton", "ChangeRecordTranslateHotkeyButton" })
         {
-            var declaration = Regex.Match(xaml, $"<TextBox x:Name=\"{field}\"[^>]*/>");
+            var declaration = Regex.Match(xaml, $"<controls:ShortcutField [^>]*x:Name=\"{field}\"[^>]*/>");
             Assert.True(declaration.Success, $"Missing {field} in SettingsPageView.xaml.");
-            Assert.Contains("TextChanged=\"HotkeyBoxTextChanged\"", declaration.Value, StringComparison.Ordinal);
+            Assert.Contains("ShortcutChanged=\"ShortcutField_ShortcutChanged\"", declaration.Value, StringComparison.Ordinal);
         }
 
         Assert.Contains("x:Name=\"RecordTranslateLanguageComboBox\"", xaml, StringComparison.Ordinal);

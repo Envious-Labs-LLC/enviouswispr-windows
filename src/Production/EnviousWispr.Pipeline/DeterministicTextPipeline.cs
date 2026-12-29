@@ -54,6 +54,8 @@ public sealed record DeterministicTextResult(
 {
     public string DeterministicText { get; init; } = Output.Text;
     public bool SpokenFinalFullStop { get; init; }
+    /// <summary>The full stop Casual mode left off the end of <see cref="Output"/>, or null.</summary>
+    public char? LeftOffFullStop { get; init; }
     public string? CleanupLanguage { get; init; }
     public bool EnglishVeto { get; init; }
     public string? TextLanguage { get; init; }
@@ -160,6 +162,7 @@ public sealed class DeterministicTextPipeline
             ItnRoute: route);
         var receipts = new List<DeterministicStageReceipt>(_steps.Length);
         var degraded = false;
+        char? leftOffFullStop = null;
         foreach (var step in _steps)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -174,6 +177,7 @@ public sealed class DeterministicTextPipeline
             }
 
             var previousText = context.Text;
+            var previousPolish = context.PolishedText;
             var previousSpans = context.HardSwapSpans;
             var execution = await _executor.ExecuteAsync(
                 step,
@@ -183,6 +187,12 @@ public sealed class DeterministicTextPipeline
                     !string.Equals(input.PolishedText, output.PolishedText, StringComparison.Ordinal),
                 cancellationToken).ConfigureAwait(false);
             context = execution.Context;
+            if (step.Stage == DeterministicTextStage.CasualEnding)
+            {
+                leftOffFullStop = CasualEnding.LeftOffMark(
+                    previousPolish ?? previousText, context.PolishedText ?? context.Text);
+            }
+
             if (step.Stage != DeterministicTextStage.CustomWords &&
                 previousSpans is { Count: > 0 } &&
                 !string.Equals(previousText, context.Text, StringComparison.Ordinal))
@@ -206,6 +216,7 @@ public sealed class DeterministicTextPipeline
         {
             DeterministicText = deterministicText,
             SpokenFinalFullStop = context.SpokenFinalFullStop,
+            LeftOffFullStop = leftOffFullStop,
             CleanupLanguage = context.CleanupLanguage,
             EnglishVeto = context.EnglishVeto,
             TextLanguage = context.TextLanguage,
@@ -272,6 +283,7 @@ public sealed class DeterministicTextPipeline
         var casualEnding = _steps.SingleOrDefault(candidate => candidate.Stage == DeterministicTextStage.CasualEnding);
         DeterministicStageReceipt? casualEndingReceipt = null;
         var casualEndingDegraded = false;
+        char? leftOffFullStop = null;
         if (casualEnding is not null && casualEnding.IsEnabled(context))
         {
             var casualExecuted = await _executor.ExecuteAsync(
@@ -280,7 +292,15 @@ public sealed class DeterministicTextPipeline
                 static (before, after) =>
                     !string.Equals(before.PolishedText, after.PolishedText, StringComparison.Ordinal),
                 cancellationToken).ConfigureAwait(false);
+            var beforeCasual = context.PolishedText ?? polishedText;
             context = casualExecuted.Context;
+            var afterCasual = context.PolishedText ?? polishedText;
+            // THE POLISH WAS HANDED TEXT WITHOUT ITS FULL STOP, and may give it back that way. The one left off
+            // before it is then still the one owed.
+            leftOffFullStop = CasualEnding.LeftOffMark(beforeCasual, afterCasual) ??
+                (afterCasual.AsSpan().TrimEnd() is { Length: > 0 } ending && !char.IsPunctuation(ending[^1])
+                    ? deterministicResult.LeftOffFullStop
+                    : null);
             casualEndingReceipt = casualExecuted.Receipt;
             casualEndingDegraded = casualExecuted.IsDegraded;
         }
@@ -303,6 +323,7 @@ public sealed class DeterministicTextPipeline
         {
             DeterministicText = deterministicResult.DeterministicText,
             SpokenFinalFullStop = deterministicResult.SpokenFinalFullStop,
+            LeftOffFullStop = leftOffFullStop,
             CleanupLanguage = deterministicResult.CleanupLanguage,
             EnglishVeto = deterministicResult.EnglishVeto,
             TextLanguage = deterministicResult.TextLanguage,

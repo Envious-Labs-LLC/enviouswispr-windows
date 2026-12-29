@@ -540,7 +540,6 @@ public sealed class RecordButtonAndHotkeyReliabilityTests
         Assert.Contains("!sender.IsVisible", mainWindowCs, StringComparison.Ordinal);
 
         var keybindsCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Keybinds.cs"));
-        Assert.Contains("_suppressFocusKeybindCapture = true", keybindsCs, StringComparison.Ordinal);
         var cancelBody = keybindsCs[keybindsCs.IndexOf("private void CancelKeybindCapture()", StringComparison.Ordinal)..];
         var cancelEnd = cancelBody.IndexOf("private void StopKeybindCaptureSession()", StringComparison.Ordinal);
         var cancelSegment = cancelBody[..cancelEnd];
