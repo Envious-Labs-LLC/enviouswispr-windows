@@ -60,6 +60,16 @@ public sealed class ShortcutField : Button
         get => _isListening;
         set
         {
+            // Never narrower than the keys were, so a second click in the same place still lands here and cancels.
+            if (value && !_isListening)
+            {
+                MinWidth = ActualWidth;
+            }
+            else if (!value)
+            {
+                ClearValue(MinWidthProperty);
+            }
+
             _isListening = value;
             Refresh();
         }
