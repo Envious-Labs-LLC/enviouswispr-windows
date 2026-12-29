@@ -16,13 +16,11 @@ public sealed partial class KeybindsSectionView : UserControl
 
     internal MainWindow Host { get; }
 
-    private void ChangeHotkeyButton_Click(object sender, RoutedEventArgs e) => Host.ChangeHotkeyButton_Click(sender, e);
+    private void ShortcutField_Click(object sender, RoutedEventArgs e) => Host.ShortcutField_Click(sender, e);
 
     private void HandsFreeGestureButton_Click(object sender, RoutedEventArgs e) => Host.HandsFreeGestureButton_Click(sender, e);
 
-    private void HotkeyBoxKeyDown(object sender, KeyRoutedEventArgs e) => Host.HotkeyBoxKeyDown(sender, e);
-
-    private void HotkeyBoxTextChanged(object sender, TextChangedEventArgs e) => Host.HotkeyBoxTextChanged(sender, e);
+    private void ShortcutField_ShortcutChanged(object? sender, EventArgs e) => Host.ShortcutField_ShortcutChanged(sender, e);
 
     private void OpenAiPolishFromKeybindsLink_Click(object sender, RoutedEventArgs e) => Host.OpenAiPolishFromKeybindsLink_Click(sender, e);
 

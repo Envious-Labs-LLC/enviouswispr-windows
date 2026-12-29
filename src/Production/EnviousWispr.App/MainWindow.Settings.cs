@@ -44,9 +44,9 @@ public sealed partial class MainWindow
         var hasPillCards = CapsulePillButton is not null || LevelRailPillButton is not null || ReadingWellPillButton is not null;
         var hasLivePreviewEngineCards = LivePreviewParakeetEngineCard is not null || LivePreviewWhisperEngineCard is not null;
         var input = new GeneralSettingsInput(
-            HotkeyTextBox?.Text ?? dictation.PushToTalkGesture,
-            CancelHotkeyTextBox?.Text ?? dictation.CancelGesture,
-            QuickAddHotkeyTextBox?.Text ?? dictation.QuickAddGesture,
+            ChangeHotkeyButton?.Shortcut ?? dictation.PushToTalkGesture,
+            ChangeCancelHotkeyButton?.Shortcut ?? dictation.CancelGesture,
+            ChangeQuickAddHotkeyButton?.Shortcut ?? dictation.QuickAddGesture,
             SpeechModels.PositionOf(SelectedFinalEngine()),
             wordCorrectionEnabled,
             FillerRemovalToggle?.IsOn ?? dictation.FillerRemovalEnabled,
@@ -80,8 +80,8 @@ public sealed partial class MainWindow
             DiagnosticRetentionDaysBox?.Value ?? obs.DiagnosticRetentionDays,
             ShareUsageMetricsToggle?.IsOn ?? obs.ShareAnonymousTelemetry,
             TelemetryAvailable: true,
-            PasteLastHotkeyTextBox?.Text ?? dictation.PasteLastGesture,
-            CopyLastHotkeyTextBox?.Text ?? dictation.CopyLastGesture,
+            ChangePasteLastHotkeyButton?.Shortcut ?? dictation.PasteLastGesture,
+            ChangeCopyLastHotkeyButton?.Shortcut ?? dictation.CopyLastGesture,
             CasualModeToggle?.IsOn ?? dictation.CasualModeEnabled,
             hasLivePreviewEngineCards ? SelectedLivePreviewEngineIndex() : (int)prefs.LivePreviewEngine,
             SendCrashReportsToggle?.IsOn ?? obs.SendCrashReports,
@@ -101,8 +101,8 @@ public sealed partial class MainWindow
             AnthropicFasterPolish: _anthropicFasterPolish,
             SpokenPunctuationStartWords: _spokenPunctuationStartWords,
             EnglishPeriodWordEnabled: _englishPeriodWordEnabled,
-            RecordUnpolishedShortcut: RecordUnpolishedHotkeyTextBox?.Text ?? dictation.RecordUnpolishedGesture,
-            RecordTranslateShortcut: RecordTranslateHotkeyTextBox?.Text ?? dictation.RecordTranslateGesture,
+            RecordUnpolishedShortcut: ChangeRecordUnpolishedHotkeyButton?.Shortcut ?? dictation.RecordUnpolishedGesture,
+            RecordTranslateShortcut: ChangeRecordTranslateHotkeyButton?.Shortcut ?? dictation.RecordTranslateGesture,
             TranslationTargetLanguage: (RecordTranslateLanguageComboBox?.SelectedItem as EnviousWispr.Core.Dictation.DictationTranslationTarget)?.Code
                 ?? dictation.TranslationTargetLanguage,
             OpenAiAuthMode: _openAiAuthMode,
@@ -135,13 +135,13 @@ public sealed partial class MainWindow
                 ShowMessage(GeneralSaveOutcome.InvalidShortcutTitle, GeneralSaveOutcome.InvalidShortcutMessage, InfoBarSeverity.Error);
                 (outcome.InvalidField switch
                 {
-                    GeneralShortcutField.RecordUnpolished => RecordUnpolishedHotkeyTextBox,
-                    GeneralShortcutField.RecordTranslate => RecordTranslateHotkeyTextBox,
-                    GeneralShortcutField.Cancel => CancelHotkeyTextBox,
-                    GeneralShortcutField.QuickAdd => QuickAddHotkeyTextBox,
-                    GeneralShortcutField.PasteLast => PasteLastHotkeyTextBox,
-                    GeneralShortcutField.CopyLast => CopyLastHotkeyTextBox,
-                    _ => HotkeyTextBox,
+                    GeneralShortcutField.RecordUnpolished => ChangeRecordUnpolishedHotkeyButton,
+                    GeneralShortcutField.RecordTranslate => ChangeRecordTranslateHotkeyButton,
+                    GeneralShortcutField.Cancel => ChangeCancelHotkeyButton,
+                    GeneralShortcutField.QuickAdd => ChangeQuickAddHotkeyButton,
+                    GeneralShortcutField.PasteLast => ChangePasteLastHotkeyButton,
+                    GeneralShortcutField.CopyLast => ChangeCopyLastHotkeyButton,
+                    _ => ChangeHotkeyButton,
                 })?.Focus(FocusState.Programmatic);
                 break;
             case GeneralSaveStatus.OverlappingShortcuts:
@@ -295,7 +295,7 @@ public sealed partial class MainWindow
         _settingsPageView.EnsureKeybindsSectionView(out var created);
         if (created)
         {
-            WireKeybindBoxFocusHandlers();
+            WireShortcutFieldFocusHandlers();
             HydrateKeybindsSection();
         }
     }
@@ -400,40 +400,28 @@ public sealed partial class MainWindow
         }
     }
 
-    private void WireKeybindBoxFocusHandlers()
+    /// <summary>A shortcut that stops being the focused one stops listening, unless only the window lost the focus.</summary>
+    private void WireShortcutFieldFocusHandlers()
     {
-        if (HotkeyTextBox is null) return;
-        foreach (var box in new[] { HotkeyTextBox!, RecordUnpolishedHotkeyTextBox!, RecordTranslateHotkeyTextBox!, CancelHotkeyTextBox!, QuickAddHotkeyTextBox!, PasteLastHotkeyTextBox!, CopyLastHotkeyTextBox! })
+        if (ChangeHotkeyButton is null) return;
+        foreach (var field in new[] { ChangeHotkeyButton!, ChangeRecordUnpolishedHotkeyButton!, ChangeRecordTranslateHotkeyButton!, ChangeCancelHotkeyButton!, ChangeQuickAddHotkeyButton!, ChangePasteLastHotkeyButton!, ChangeCopyLastHotkeyButton! })
         {
-            box.GotFocus += (_, _) =>
+            field.LostFocus += (_, _) =>
             {
-                if (_suppressFocusKeybindCapture)
+                if (!ReferenceEquals(field, _capturingField))
                 {
-                    _suppressFocusKeybindCapture = false;
                     return;
                 }
-                KeybindCaptureActiveChanged?.Invoke(true);
-            };
-            box.LostFocus += (_, _) =>
-            {
-                if (_keybindCaptureSession is not null && ReferenceEquals(box, _capturingBox))
+
+                DispatcherQueue.TryEnqueue(() =>
                 {
-                    DispatcherQueue.TryEnqueue(() =>
+                    var focused = Content?.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
+                    if (ReferenceEquals(field, _capturingField) && !ReferenceEquals(focused, field))
                     {
-                        if (_keybindCaptureSession is null || _capturingBox is null) return;
-                        var focused = Content?.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
-                        if (!ReferenceEquals(focused, _capturingBox) && !ReferenceEquals(focused, _capturingButton))
-                        {
-                            CancelKeybindCapture();
-                        }
-                    });
-                    return;
-                }
-                KeybindCaptureActiveChanged?.Invoke(false);
-                _ = TriggerAutoSaveAsync();
+                        CancelKeybindCapture();
+                    }
+                });
             };
-            // The box marks a tap handled, so a handler written in the markup never hears a click. Ref: #660.
-            box.AddHandler(UIElement.TappedEvent, new TappedEventHandler(HotkeyBoxTapped), handledEventsToo: true);
         }
     }
 
@@ -1571,9 +1559,9 @@ public sealed partial class MainWindow
     private void ApplySettingsToKeybindsSectionCore()
     {
         var dictation = _settings.Preferences.Dictation;
-        if (HotkeyTextBox is not null) HotkeyTextBox.Text = dictation.PushToTalkGesture;
-        if (RecordUnpolishedHotkeyTextBox is not null) RecordUnpolishedHotkeyTextBox.Text = dictation.RecordUnpolishedGesture;
-        if (RecordTranslateHotkeyTextBox is not null) RecordTranslateHotkeyTextBox.Text = dictation.RecordTranslateGesture;
+        if (ChangeHotkeyButton is not null) ChangeHotkeyButton.Shortcut = dictation.PushToTalkGesture;
+        if (ChangeRecordUnpolishedHotkeyButton is not null) ChangeRecordUnpolishedHotkeyButton.Shortcut = dictation.RecordUnpolishedGesture;
+        if (ChangeRecordTranslateHotkeyButton is not null) ChangeRecordTranslateHotkeyButton.Shortcut = dictation.RecordTranslateGesture;
         if (RecordTranslateLanguageComboBox is not null)
         {
             RecordTranslateLanguageComboBox.ItemsSource ??=
@@ -1585,11 +1573,11 @@ public sealed partial class MainWindow
 
         UpdateRecordTranslateAvailabilityUi();
         SetRecordingMode((int)dictation.RecordingMode, triggerSave: false);
-        if (CancelHotkeyTextBox is not null) CancelHotkeyTextBox.Text = dictation.CancelGesture;
+        if (ChangeCancelHotkeyButton is not null) ChangeCancelHotkeyButton.Shortcut = dictation.CancelGesture;
         if (EscapeRecoveryToggle is not null) EscapeRecoveryToggle.IsOn = dictation.EscapeRecoveryEnabled;
-        if (QuickAddHotkeyTextBox is not null) QuickAddHotkeyTextBox.Text = dictation.QuickAddGesture;
-        if (PasteLastHotkeyTextBox is not null) PasteLastHotkeyTextBox.Text = dictation.PasteLastGesture;
-        if (CopyLastHotkeyTextBox is not null) CopyLastHotkeyTextBox.Text = dictation.CopyLastGesture;
+        if (ChangeQuickAddHotkeyButton is not null) ChangeQuickAddHotkeyButton.Shortcut = dictation.QuickAddGesture;
+        if (ChangePasteLastHotkeyButton is not null) ChangePasteLastHotkeyButton.Shortcut = dictation.PasteLastGesture;
+        if (ChangeCopyLastHotkeyButton is not null) ChangeCopyLastHotkeyButton.Shortcut = dictation.CopyLastGesture;
         RefreshKeybindConflicts();
     }
 
@@ -1717,7 +1705,6 @@ public sealed partial class MainWindow
     private void UpdateRecordTranslateAvailabilityUi()
     {
         if (!IsSettingsPageLoaded ||
-            RecordTranslateHotkeyTextBox is null ||
             ChangeRecordTranslateHotkeyButton is null ||
             RecordTranslateLanguageComboBox is null ||
             RecordTranslateUnavailablePanel is null ||
@@ -1728,22 +1715,15 @@ public sealed partial class MainWindow
 
         var availability = EvaluateRecordTranslateAvailabilityForUi();
         var available = availability.IsAvailable;
-        var hasSavedBinding = !string.IsNullOrWhiteSpace(RecordTranslateHotkeyTextBox.Text);
+        var hasSavedBinding = !string.IsNullOrWhiteSpace(ChangeRecordTranslateHotkeyButton.Shortcut);
         var canClearUnavailableBinding = !available && hasSavedBinding;
 
-        RecordTranslateHotkeyTextBox.IsEnabled = available || canClearUnavailableBinding;
         ChangeRecordTranslateHotkeyButton.IsEnabled = available || canClearUnavailableBinding;
-        if (_capturingSlot != KeybindCaptureSlot.RecordTranslate)
-        {
-            SetShortcutButtonText(ChangeRecordTranslateHotkeyButton, canClearUnavailableBinding ? "Clear" : "Change");
-        }
+        ChangeRecordTranslateHotkeyButton.OffersClear = canClearUnavailableBinding;
 
         RecordTranslateLanguageComboBox.IsEnabled = available;
 
-        var opacity = available ? 1.0 : 0.6;
-        RecordTranslateHotkeyTextBox.Opacity = opacity;
-        ChangeRecordTranslateHotkeyButton.Opacity = opacity;
-        RecordTranslateLanguageComboBox.Opacity = opacity;
+        RecordTranslateLanguageComboBox.Opacity = available ? 1.0 : 0.6;
 
         RecordTranslateUnavailablePanel.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
         RecordTranslateUnavailableText.Text =

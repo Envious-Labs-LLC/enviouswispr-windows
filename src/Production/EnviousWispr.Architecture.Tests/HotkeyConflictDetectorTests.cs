@@ -120,15 +120,15 @@ public sealed class HotkeyConflictDetectorTests
                 .Order()
                 .Select(File.ReadAllText));
 
-        foreach (var field in new[] { "HotkeyTextBox", "CancelHotkeyTextBox", "QuickAddHotkeyTextBox" })
+        foreach (var field in new[] { "ChangeHotkeyButton", "ChangeCancelHotkeyButton", "ChangeQuickAddHotkeyButton" })
         {
-            var declaration = Regex.Match(markup, $"<TextBox x:Name=\"{field}\"[^>]*/>");
+            var declaration = Regex.Match(markup, $"<controls:ShortcutField [^>]*x:Name=\"{field}\"[^>]*/>");
             Assert.True(declaration.Success, $"{field} was not found in the markup, so this check verified nothing.");
-            Assert.Contains("TextChanged=\"HotkeyBoxTextChanged\"", declaration.Value, StringComparison.Ordinal);
+            Assert.Contains("ShortcutChanged=\"ShortcutField_ShortcutChanged\"", declaration.Value, StringComparison.Ordinal);
         }
 
         Assert.Contains("x:Name=\"KeybindConflictText\"", markup, StringComparison.Ordinal);
-        Assert.Contains("x:Name=\"KeybindErrorProbe\"", markup, StringComparison.Ordinal);
+        Assert.Contains("field.Box.HasProblem = guilty.Contains(", code, StringComparison.Ordinal);
 
         // THE SAVE IS THE PRESENTER'S (plan-2 step 11): the window's handler hands the three fields to
         // SettingsPresenter.SaveGeneralAsync, which asks the detector before anything is stored; the
