@@ -99,7 +99,6 @@
     </Style>
     <!-- The keys on the left and the word on the right are one button. The word is paint: a press anywhere is the same press. -->
     <Style TargetType="controls:ShortcutField" BasedOn="{StaticResource DefaultButtonStyle}">
-        <Setter Property="Width" Value="{StaticResource BrandShortcutFieldWidth}" />
         <Setter Property="MinHeight" Value="{StaticResource BrandShortcutFieldMinHeight}" />
         <Setter Property="Padding" Value="12,4,5,4" />
         <Setter Property="HorizontalAlignment" Value="Right" />

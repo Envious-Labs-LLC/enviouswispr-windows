@@ -2,6 +2,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Windows.Foundation;
+using Windows.UI.ViewManagement;
 
 namespace EnviousWispr.App.Controls;
 
@@ -14,6 +16,8 @@ namespace EnviousWispr.App.Controls;
 /// </remarks>
 public sealed class ShortcutField : Button
 {
+    private static readonly UISettings SystemSettings = new();
+
     private TextBlock? _keysText;
     private TextBlock? _escapeHintText;
     private TextBlock? _actionText;
@@ -96,6 +100,18 @@ public sealed class ShortcutField : Button
         _escapeHintText = GetTemplateChild("EscapeHintText") as TextBlock;
         _actionText = GetTemplateChild("ActionText") as TextBlock;
         Refresh();
+    }
+
+    /// <summary>
+    /// One width for every field, wider with the text size chosen in Windows so the keys and the word still fit side
+    /// by side, and never wider than the room there is.
+    /// </summary>
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var width = Math.Min(
+            availableSize.Width,
+            (double)Application.Current.Resources["BrandShortcutFieldWidth"] * SystemSettings.TextScaleFactor);
+        return new Size(width, base.MeasureOverride(new Size(width, availableSize.Height)).Height);
     }
 
     /// <summary>While the field listens a key is a shortcut, never a press of the button.</summary>

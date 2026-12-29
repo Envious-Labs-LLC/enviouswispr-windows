@@ -178,7 +178,7 @@ public sealed partial class MainWindow
 
         if (_capturingSlot == slot)
         {
-            CancelKeybindCapture();
+            CancelKeybindCaptureOnRequest();
             return;
         }
 
@@ -215,7 +215,7 @@ public sealed partial class MainWindow
                     or KeybindCaptureSlot.RecordUnpolished
                     or KeybindCaptureSlot.RecordTranslate,
                 onCommitted: gestureText => CompleteKeybindCapture(slot, gestureText),
-                onCancelled: CancelKeybindCapture,
+                onCancelled: CancelKeybindCaptureOnRequest,
                 onInvalidAttempt: hint => ShowKeybindCaptureHint(slot, hint),
                 dispatchToUi: action => DispatcherQueue.TryEnqueue(() => action()));
             Speak(field, $"Press keys. {field.ListeningHint}.");
@@ -240,6 +240,17 @@ public sealed partial class MainWindow
         KeybindCaptureActiveChanged?.Invoke(false);
         Speak(field, gestureText.Length == 0 ? "Shortcut cleared" : gestureText);
         _ = TriggerAutoSaveAsync();
+    }
+
+    /// <summary>The person asked to stop. The focus stays where it is, so a screen reader would say nothing by itself.</summary>
+    private void CancelKeybindCaptureOnRequest()
+    {
+        var field = _capturingField;
+        CancelKeybindCapture();
+        if (field is not null)
+        {
+            Speak(field, "Cancelled. Shortcut not changed.");
+        }
     }
 
     private void CancelKeybindCapture()
