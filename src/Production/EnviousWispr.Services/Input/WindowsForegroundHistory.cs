@@ -10,6 +10,9 @@ namespace EnviousWispr.Services.Input;
 /// the window the person wants it in is two steps back. This follows the foreground as it moves
 /// (`EVENT_SYSTEM_FOREGROUND`) and remembers the last one that could be a target. Ref: #206.
 ///
+/// THE EVENT ALONE IS NOT ENOUGH: Windows sends none for some switches, neither this one nor a focus event, while
+/// `GetForegroundWindow` answers correctly. The words then went to the window before. So it is also asked twice a second.
+///
 /// The shell's own surfaces are skipped by window class - the taskbars, the overflow flyout, Start and search,
 /// the desktop, Windows 11 XAML shell overlays, empty UWP frame overlays, and menus - because none of them
 /// is somewhere a person dictates, and every one of them sits between the person's window and the tray click.
@@ -21,6 +24,7 @@ public sealed class WindowsForegroundHistory : IDisposable
 {
     private const uint EventSystemForeground = 0x0003;
     private const uint WinEventOutOfContext = 0x0000;
+    private static readonly TimeSpan FrontCheckInterval = TimeSpan.FromMilliseconds(500);
     private const int DwmWindowCloakedAttribute = 14;
     private const uint GetWindowChild = 5;
 
@@ -45,6 +49,8 @@ public sealed class WindowsForegroundHistory : IDisposable
 
     private readonly uint _ownProcessId = (uint)Environment.ProcessId;
     private readonly WinEventProcedure _procedure;
+    private readonly Lock _gate = new();
+    private readonly System.Threading.Timer _frontCheck;
     private nint _hook;
     private TargetWindowId? _last;
 
@@ -59,7 +65,12 @@ public sealed class WindowsForegroundHistory : IDisposable
             0,
             0,
             WinEventOutOfContext);
-        Consider(GetForegroundWindow());
+        CheckFront();
+        _frontCheck = new System.Threading.Timer(
+            _ => CheckFront(),
+            state: null,
+            dueTime: FrontCheckInterval,
+            period: FrontCheckInterval);
     }
 
     /// <summary>The last window that could take a paste, if it still exists with its process.</summary>
@@ -74,7 +85,12 @@ public sealed class WindowsForegroundHistory : IDisposable
                 return null;
             }
 
-            var last = _last;
+            TargetWindowId? last;
+            lock (_gate)
+            {
+                last = _last;
+            }
+
             if (last is null || !IsWindow(last.Value.Value))
             {
                 return null;
@@ -89,6 +105,7 @@ public sealed class WindowsForegroundHistory : IDisposable
 
     public void Dispose()
     {
+        _frontCheck.Dispose();
         var hook = Interlocked.Exchange(ref _hook, 0);
         if (hook != 0)
         {
@@ -103,7 +120,22 @@ public sealed class WindowsForegroundHistory : IDisposable
         int objectId,
         int childId,
         uint eventThread,
-        uint eventTime) => Consider(window);
+        uint eventTime)
+    {
+        lock (_gate)
+        {
+            Consider(window);
+        }
+    }
+
+    // THE QUESTION AND ITS ANSWER UNDER ONE LOCK, so a check that was slow cannot put an older window over a newer one.
+    private void CheckFront()
+    {
+        lock (_gate)
+        {
+            Consider(GetForegroundWindow());
+        }
+    }
 
     private void Consider(nint window)
     {
@@ -113,6 +145,12 @@ public sealed class WindowsForegroundHistory : IDisposable
         }
 
         _ = GetWindowThreadProcessId(window, out var processId);
+        // Already remembered: nothing to look up, which is what nearly every check finds.
+        if (_last is { } known && known.Value == window && known.ProcessId == processId)
+        {
+            return;
+        }
+
         if (processId == 0 || processId == _ownProcessId || IsShellSurface(window))
         {
             return;

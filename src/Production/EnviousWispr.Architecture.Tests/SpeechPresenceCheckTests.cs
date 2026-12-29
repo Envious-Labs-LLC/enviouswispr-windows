@@ -279,7 +279,7 @@ public sealed class SpeechPresenceCheckTests
 
     // Harmonics of a low voice with two formants, pulsing four times a second: the model half hears it, scoring
     // about 0.35, between the bar for a take (0.095) and the bar for a clear voice (0.5).
-    private static float[] VowelLike(int count)
+    internal static float[] VowelLike(int count)
     {
         const double Pitch = 100;
         var samples = new float[count];

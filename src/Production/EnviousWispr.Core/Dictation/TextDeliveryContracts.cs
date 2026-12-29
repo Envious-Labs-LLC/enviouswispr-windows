@@ -214,6 +214,10 @@ public enum CaseRepairDecision
     SkippedOracleKeep,
 }
 
+/// <param name="IsExplicitHistoryPaste">
+/// The target is a window the person left before asking, so no field was frozen and the one in focus there is taken:
+/// History's Paste, and a dictation started with the Dictate button in our own window.
+/// </param>
 public sealed record TextDeliveryOptions(
     bool RestoreClipboardAfterPaste,
     int ContextWindowCharacters,
