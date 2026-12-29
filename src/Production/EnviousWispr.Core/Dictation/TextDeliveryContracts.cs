@@ -294,7 +294,9 @@ public sealed record CaretContext(
     LineBreakForm LineBreaks = LineBreakForm.AsWritten,
     // The caret stands at the start of a line though text stands before it. Chrome leaves a new empty paragraph
     // out of Left, so only this tells it from the end of the line above. Asked only with nothing after the caret.
-    bool CaretStartsLine = false);
+    bool CaretStartsLine = false,
+    // Set on the context a full stop is put back in: a caret found on a new line at the commit has left it.
+    bool StaysOnLine = false);
 
 public sealed record TargetContextResult(
     TargetContextStatus Status,

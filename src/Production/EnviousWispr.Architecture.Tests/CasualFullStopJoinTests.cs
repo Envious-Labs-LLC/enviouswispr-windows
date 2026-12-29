@@ -49,6 +49,10 @@ public sealed class CasualFullStopJoinTests
         Assert.Equal("Five six ", last.DeliveredText);
         Assert.Equal("Five six ", box.LastCommit!.FallbackText.Text);
         Assert.True(box.LastCommit.ScreenShaped, "the full stop must not stay in clipboard history");
+        // Enter pressed while it is on its way: Chrome shows the same text, and the Backspace would take the new line.
+        var seen = box.LastCommit.ExpectedContext!;
+        Assert.True(WindowsTextDeliveryPolicy.CaretUnchanged(seen, seen));
+        Assert.False(WindowsTextDeliveryPolicy.CaretUnchanged(seen, seen with { CaretStartsLine = true }));
     }
 
     /// <summary>Slack drops the space at the end of a paste, so there is none to take back.</summary>
@@ -128,7 +132,7 @@ public sealed class CasualFullStopJoinTests
     [InlineData("I went home?", "I went home?", null)]
     public async Task TheFullStopLeftOffIsRememberedThroughThePolish(string? polish, string output, char? owed)
     {
-        var pipeline = new DeterministicTextPipeline();
+        var pipeline = PatientPipeline.Create();
         var request = new DeterministicTextRequest(
             new Transcript(DictationSessionId.Create(), "I went home.", "test", DetectedLanguage: "en"),
             [],

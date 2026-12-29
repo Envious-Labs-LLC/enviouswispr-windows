@@ -248,7 +248,7 @@ internal static class WindowsTargetWindowNative
             !WindowsTextDeliveryPolicy.IsClassicEditClass(WindowsWindowIdentity.TryGetClassName(box)) ||
             !Scrolls(box) ||
             !AskBox(box, WmGetTextLength, 0, 0, out var length) || length != (nuint)existingLength ||
-            !AskBox(box, EmGetLimitText, 0, 0, out var limit) || limit < (nuint)existingLength + (nuint)addedLength)
+            !AskBox(box, EmGetLimitText, 0, 0, out var limit) || limit < (nuint)(existingLength - replacedLength) + (nuint)addedLength)
         {
             return false;
         }

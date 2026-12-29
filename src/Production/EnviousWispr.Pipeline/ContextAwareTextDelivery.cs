@@ -322,7 +322,9 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                     written,
                     repair.Fallback,
                     request.Target,
-                    capture.Status == TargetContextStatus.Available ? capture.Context : null,
+                    capture.Status != TargetContextStatus.Available ? null
+                        : join is null ? capture.Context
+                        : capture.Context! with { StaysOnLine = true },
                     targetKind,
                     request.Options,
                     forcedRefusal,
