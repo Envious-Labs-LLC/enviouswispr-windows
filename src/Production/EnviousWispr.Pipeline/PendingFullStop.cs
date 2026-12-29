@@ -67,6 +67,7 @@ internal sealed class PendingFullStop
             context.Target.ProcessId != _processId ||
             !string.Equals(context.FocusedElementId, _elementId, StringComparison.Ordinal) ||
             context.Selection.Length != 0 ||
+            context.CaretStartsLine ||
             !string.IsNullOrWhiteSpace(context.Right))
         {
             return false;

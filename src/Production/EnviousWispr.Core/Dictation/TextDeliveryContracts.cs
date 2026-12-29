@@ -291,7 +291,10 @@ public sealed record CaretContext(
     // The ends of a take where a line break may be written into this box. Unread means neither (#770).
     TextEdges KeptEdgeBreaks = TextEdges.None,
     // How this box takes a line break. Unread means as the take carries it (#786).
-    LineBreakForm LineBreaks = LineBreakForm.AsWritten);
+    LineBreakForm LineBreaks = LineBreakForm.AsWritten,
+    // The caret stands at the start of a line though text stands before it. Chrome leaves a new empty paragraph
+    // out of Left, so only this tells it from the end of the line above. Asked only with nothing after the caret.
+    bool CaretStartsLine = false);
 
 public sealed record TargetContextResult(
     TargetContextStatus Status,
@@ -309,8 +312,8 @@ public sealed record TextCommitRequest(
     TextDeliveryOptions Options,
     TextDeliveryRefusalReason ForcedRefusalReason = TextDeliveryRefusalReason.None,
     bool CandidateDeletesDictatedText = false,
-    // The text carries changes read from the screen: it stays out of clipboard history, and the plain words take its
-    // place on a clipboard that is not restored.
+    // The text carries changes read from the screen, or the full stop of the take before it: it stays out of
+    // clipboard history, and the plain words take its place on a clipboard that is not restored.
     bool ScreenShaped = false,
     // The spaces right before the caret that the text takes the place of, seen there in ExpectedContext.
     int ReplacedSpaces = 0);

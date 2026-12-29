@@ -1475,7 +1475,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                     ElementClassName: focus.ClassName,
                     IsControlEdit: focus.IsControlEdit,
                     KeptEdgeBreaks: keptEdgeBreaks,
-                    LineBreaks: lineBreaks)),
+                    LineBreaks: lineBreaks,
+                    CaretStartsLine: caret.StartsLine)),
             focus);
     }
 
@@ -1569,7 +1570,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
         bool LeftAtStart,
         string Right,
         bool RightAtEnd,
-        bool NoSelection = false);
+        bool NoSelection = false,
+        bool StartsLine = false);
 
     /// <summary>Reads the selection and the bounded text on either side of it; null when the control's selection is not one range within the window.</summary>
     /// <remarks>UI AUTOMATION CALLS ONLY, so the caller can put the whole read behind one boundary.</remarks>
@@ -1672,7 +1674,24 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             right = right[..options.ContextWindowCharacters];
             rightAtEnd = false;
         }
-        return new CaretText(selected, left, leftAtStart, right, rightAtEnd);
+        var startsLine = selected.Length == 0 && left.Length > 0 && string.IsNullOrWhiteSpace(right) &&
+            StartsLine(selection);
+        return new CaretText(selected, left, leftAtStart, right, rightAtEnd, StartsLine: startsLine);
+    }
+
+    /// <summary>Whether the caret stands at the start of its line. A control that cannot say counts as yes, so nothing is taken back there.</summary>
+    private static bool StartsLine(TextPatternRange caret)
+    {
+        try
+        {
+            var line = caret.Clone();
+            line.ExpandToEnclosingUnit(TextUnit.Line);
+            return line.CompareEndpoints(TextPatternRangeEndpoint.Start, caret, TextPatternRangeEndpoint.Start) >= 0;
+        }
+        catch (Exception exception) when (IsAutomationRefusal(exception) || exception is ArgumentException or NotImplementedException)
+        {
+            return true;
+        }
     }
 
     private static CaretContext EmptyContext(

@@ -327,7 +327,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                     request.Options,
                     forcedRefusal,
                     repair.CandidateDeletesDictatedText,
-                    ScreenShaped: shaped?.Changed == true,
+                    ScreenShaped: shaped?.Changed == true || join is not null,
                     ReplacedSpaces: join?.ReplacedSpaces ?? 0),
                 cancellationToken).ConfigureAwait(false);
         }

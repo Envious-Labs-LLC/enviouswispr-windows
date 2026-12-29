@@ -48,6 +48,7 @@ public sealed class CasualFullStopJoinTests
         // What learning watches, and what a refused paste leaves to paste by hand, is this take alone.
         Assert.Equal("Five six ", last.DeliveredText);
         Assert.Equal("Five six ", box.LastCommit!.FallbackText.Text);
+        Assert.True(box.LastCommit.ScreenShaped, "the full stop must not stay in clipboard history");
     }
 
     /// <summary>Slack drops the space at the end of a paste, so there is none to take back.</summary>
@@ -92,11 +93,13 @@ public sealed class CasualFullStopJoinTests
     [InlineData("snippet")]
     [InlineData("smart insertion off")]
     [InlineData("terminal")]
+    [InlineData("new paragraph Chrome does not report")]
     public async Task NoFullStopWhereNoneIsOwed(string why)
     {
         var box = new Box("") { Kind = why == "terminal" ? TextTargetKind.Terminal : TextTargetKind.Browser };
         var delivery = new ContextAwareTextDelivery(box);
         await delivery.DeliverAsync(Take("One two", why == "no mark" ? null : '.'));
+        box.CaretStartsLine = why == "new paragraph Chrome does not report";
         box.Right = why == "text after" ? "tail" : "";
         box.ElementId = why == "another box" ? "9.9" : box.ElementId;
         var next = Take("Three", '.');
@@ -186,6 +189,8 @@ public sealed class CasualFullStopJoinTests
 
         public string ElementId { get; set; } = "1.2.3";
 
+        public bool CaretStartsLine { get; set; }
+
         public TextTargetKind Kind { get; init; } = TextTargetKind.Browser;
 
         public TextCommitRequest? LastCommit { get; private set; }
@@ -195,7 +200,8 @@ public sealed class CasualFullStopJoinTests
             Task.FromResult(new TargetContextResult(
                 TargetContextStatus.Available,
                 new CaretContext(
-                    target, ElementId, Kind, Text, Selection: "", Right, LeftReachedDocumentStart: true, RightReachedDocumentEnd: true)));
+                    target, ElementId, Kind, Text, Selection: "", Right, LeftReachedDocumentStart: true, RightReachedDocumentEnd: true,
+                    CaretStartsLine: CaretStartsLine)));
 
         public Task<TextCommitResult> CommitAsync(TextCommitRequest request, CancellationToken cancellationToken = default)
         {
