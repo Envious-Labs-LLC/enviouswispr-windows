@@ -65,9 +65,9 @@ public sealed class WindowsForegroundHistory : IDisposable
             0,
             0,
             WinEventOutOfContext);
-        Consider(GetForegroundWindow());
+        CheckFront();
         _frontCheck = new System.Threading.Timer(
-            _ => Consider(GetForegroundWindow()),
+            _ => CheckFront(),
             state: null,
             dueTime: FrontCheckInterval,
             period: FrontCheckInterval);
@@ -120,7 +120,22 @@ public sealed class WindowsForegroundHistory : IDisposable
         int objectId,
         int childId,
         uint eventThread,
-        uint eventTime) => Consider(window);
+        uint eventTime)
+    {
+        lock (_gate)
+        {
+            Consider(window);
+        }
+    }
+
+    // THE QUESTION AND ITS ANSWER UNDER ONE LOCK, so a check that was slow cannot put an older window over a newer one.
+    private void CheckFront()
+    {
+        lock (_gate)
+        {
+            Consider(GetForegroundWindow());
+        }
+    }
 
     private void Consider(nint window)
     {
@@ -130,13 +145,10 @@ public sealed class WindowsForegroundHistory : IDisposable
         }
 
         _ = GetWindowThreadProcessId(window, out var processId);
-        lock (_gate)
+        // Already remembered: nothing to look up, which is what nearly every check finds.
+        if (_last is { } known && known.Value == window && known.ProcessId == processId)
         {
-            // Already remembered: nothing to look up, which is what nearly every check finds.
-            if (_last is { } known && known.Value == window && known.ProcessId == processId)
-            {
-                return;
-            }
+            return;
         }
 
         if (processId == 0 || processId == _ownProcessId || IsShellSurface(window))
@@ -144,15 +156,11 @@ public sealed class WindowsForegroundHistory : IDisposable
             return;
         }
 
-        var target = new TargetWindowId(
+        _last = new TargetWindowId(
             window,
             processId,
             FocusedElementId: null,
             ProcessName: WindowsWindowIdentity.TryGetProcessName(processId));
-        lock (_gate)
-        {
-            _last = target;
-        }
     }
 
     internal static bool IsTransientShellWindow(
