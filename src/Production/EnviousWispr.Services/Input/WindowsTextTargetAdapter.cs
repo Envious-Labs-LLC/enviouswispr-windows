@@ -1684,11 +1684,14 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
     {
         try
         {
-            var line = caret.Clone();
-            line.ExpandToEnclosingUnit(TextUnit.Line);
-            return line.CompareEndpoints(TextPatternRangeEndpoint.Start, caret, TextPatternRangeEndpoint.Start) >= 0;
+            return Automation(() =>
+            {
+                var line = caret.Clone();
+                line.ExpandToEnclosingUnit(TextUnit.Line);
+                return line.CompareEndpoints(TextPatternRangeEndpoint.Start, caret, TextPatternRangeEndpoint.Start) >= 0;
+            });
         }
-        catch (Exception exception) when (IsAutomationRefusal(exception) || exception is ArgumentException or NotImplementedException)
+        catch (Exception exception) when (exception is AutomationRefusalException or ArgumentException or NotImplementedException)
         {
             return true;
         }
