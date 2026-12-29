@@ -718,6 +718,16 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
             // keyboard state - it lags only for the key moving now, which for them is the ordinary key, and it still
             // counts a modifier held since before this hook was installed. Ref: #66.
             var isKeyDown = IsKeyDown(message);
+
+            // FROM IN HERE, unlike the other masks: what is sent now reaches the app ahead of the release this callback
+            // holds, so it always arrives while Ctrl is down. After a paste new Outlook opens a menu on a Ctrl press,
+            // and that menu takes the next Ctrl+V; another key closes it, but only with Ctrl held. Sent from another
+            // thread on the press, the mask could arrive before Ctrl and close nothing. Ref: #825.
+            if (_edgeTracker.EndsLoneControlPress(keyboard.VirtualKey, isKeyDown))
+            {
+                _ = MenuKeyMask.SendNow();
+            }
+
             var gestureModifiers = _heldModifiers.Observe(keyboard.VirtualKey, isKeyDown, IsPressed);
             var decision = _edgeTracker.Process(
                 keyboard.VirtualKey,

@@ -14,7 +14,8 @@ namespace EnviousWispr.Services.Input;
 /// gesture in progress must not read it as a shortcut being pressed.
 ///
 /// Sent off the hook's thread: a low-level hook that injects input from inside its own callback delays every key on
-/// the machine behind it.
+/// the machine behind it. One key does it anyway: the release of a record key that is Ctrl alone, whose mask has to
+/// arrive before that release (#825).
 /// </remarks>
 internal static class MenuKeyMask
 {
