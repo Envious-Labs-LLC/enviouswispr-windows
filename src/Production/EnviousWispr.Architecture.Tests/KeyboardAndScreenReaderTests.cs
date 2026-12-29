@@ -184,7 +184,7 @@ public sealed class KeyboardAndScreenReaderTests
         Assert.Equal(7, names.Length);
         Assert.All(names, name => Assert.False(string.IsNullOrEmpty(name)));
         Assert.Equal(names.Length, names.Distinct().Count());
-        Assert.Contains("AutomationProperties.SetName(this, $\"{RowName}, {ShownKeys}, ", Source("Controls/ShortcutField.cs"), StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetName(this, $\"{RowName}, {SpokenKeys}, ", Source("Controls/ShortcutField.cs"), StringComparison.Ordinal);
     }
 
     [Fact]

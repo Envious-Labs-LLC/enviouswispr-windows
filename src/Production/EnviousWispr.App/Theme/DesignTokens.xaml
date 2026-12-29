@@ -88,6 +88,9 @@
             <SolidColorBrush x:Key="BrandCardBorderBrush" Color="#DDD6EC" />
             <Color x:Key="BrandInputBgColor">#F6F4FB</Color>
             <SolidColorBrush x:Key="BrandInputBgBrush" Color="#F6F4FB" />
+            <!-- One key of a shortcut, drawn as a key on the button that holds it. -->
+            <SolidColorBrush x:Key="BrandKeycapBgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="BrandKeycapEdgeBrush" Color="#CFC5E4" />
             <Color x:Key="BrandRowHoverColor">#0F7C3AED</Color>
             <SolidColorBrush x:Key="BrandRowHoverBrush" Color="#0F7C3AED" />
             <Color x:Key="BrandOnAccentSubtleColor">#2EFFFFFF</Color>
@@ -255,6 +258,9 @@
             <SolidColorBrush x:Key="BrandCardBorderBrush" Color="#3A334A" />
             <Color x:Key="BrandInputBgColor">#2A2536</Color>
             <SolidColorBrush x:Key="BrandInputBgBrush" Color="#2A2536" />
+            <!-- One key of a shortcut, drawn as a key on the button that holds it. -->
+            <SolidColorBrush x:Key="BrandKeycapBgBrush" Color="#3B3450" />
+            <SolidColorBrush x:Key="BrandKeycapEdgeBrush" Color="#574E70" />
             <Color x:Key="BrandRowHoverColor">#14A78BFA</Color>
             <SolidColorBrush x:Key="BrandRowHoverBrush" Color="#14A78BFA" />
             <Color x:Key="BrandOnAccentSubtleColor">#2EFFFFFF</Color>
@@ -404,6 +410,9 @@
             <SolidColorBrush x:Key="BrandCardBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="BrandInputBgColor" ResourceKey="SystemColorWindowColor" />
             <SolidColorBrush x:Key="BrandInputBgBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <!-- One key of a shortcut, drawn as a key on the button that holds it. -->
+            <SolidColorBrush x:Key="BrandKeycapBgBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="BrandKeycapEdgeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="BrandRowHoverColor" ResourceKey="SystemColorHighlightColor" />
             <SolidColorBrush x:Key="BrandRowHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="BrandOnAccentSubtleColor" ResourceKey="SystemColorHighlightColor" />

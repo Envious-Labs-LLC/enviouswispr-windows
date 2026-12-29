@@ -128,7 +128,7 @@ public static class HotkeyConflictDetector
         }
 
         var sentences = clashes
-            .Select(clash => $"{clash.FirstRole} and {clash.SecondRole} are both set to {clash.Gesture}.");
+            .Select(clash => $"{clash.FirstRole} and {clash.SecondRole} are both set to {HotkeyGestureText.Spoken(clash.Gesture)}.");
 
         return string.Join(" ", sentences) + " Give each one its own shortcut.";
     }
@@ -145,8 +145,8 @@ public static class HotkeyConflictDetector
 
         var sentences = conflicts.Select(conflict =>
             conflict.Severity == SystemShortcutConflictSeverity.Blocked
-                ? $"{conflict.Role} cannot use {conflict.Gesture} because it {conflict.Description} in Windows."
-                : $"{conflict.Role} uses {conflict.Gesture}, which {conflict.Description} and may be intercepted by Windows.");
+                ? $"{conflict.Role} cannot use {HotkeyGestureText.Spoken(conflict.Gesture)} because it {conflict.Description} in Windows."
+                : $"{conflict.Role} uses {HotkeyGestureText.Spoken(conflict.Gesture)}, which {conflict.Description} and may be intercepted by Windows.");
 
         return string.Join(" ", sentences);
     }

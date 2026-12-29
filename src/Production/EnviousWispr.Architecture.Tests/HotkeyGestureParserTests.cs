@@ -366,6 +366,19 @@ public sealed class HotkeyGestureParserTests
         Assert.Equal(first.Gesture!.Value, second.Gesture!.Value);
     }
 
+    /// <summary>What the shortcut button draws, one key each, and what a screen reader is told.</summary>
+    [Theory]
+    [InlineData("RightCtrl", "Right Ctrl")]
+    [InlineData("Ctrl+Alt+W", "Ctrl|Alt|W")]
+    [InlineData("Ctrl+Shift+PageDown", "Ctrl|Shift|Page Down")]
+    [InlineData("F13", "F13")]
+    [InlineData("", "")]
+    public void AShortcutIsShownAsItsKeys(string gesture, string expected)
+    {
+        Assert.Equal(expected, string.Join('|', HotkeyGestureText.Keys(gesture)));
+        Assert.Equal(expected.Replace('|', '+'), HotkeyGestureText.Spoken(gesture));
+    }
+
     private static string FindRepositoryRoot()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);

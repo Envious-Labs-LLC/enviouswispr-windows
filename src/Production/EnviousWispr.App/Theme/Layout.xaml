@@ -13,11 +13,12 @@
     <CornerRadius x:Key="BrandButtonRadius">8</CornerRadius>
     <CornerRadius x:Key="BrandCheckBoxRadius">4</CornerRadius>
     <CornerRadius x:Key="BrandSegmentRadius">7</CornerRadius>
-    <!-- One shortcut, its keys and the word for changing them in one button. The sizes are the Mac's keybind field, narrower. -->
-    <CornerRadius x:Key="BrandShortcutFieldRadius">10</CornerRadius>
-    <CornerRadius x:Key="BrandShortcutActionRadius">6</CornerRadius>
-    <x:Double x:Key="BrandShortcutFieldWidth">240</x:Double>
+    <!-- One shortcut: its keys and a pencil in one button that is as wide as they are. -->
+    <CornerRadius x:Key="BrandShortcutFieldRadius">8</CornerRadius>
+    <CornerRadius x:Key="BrandKeycapRadius">5</CornerRadius>
     <x:Double x:Key="BrandShortcutFieldMinHeight">36</x:Double>
+    <!-- The width of "Press keys..." with its hint. A row keeps this much room, so a press never moves the button. -->
+    <x:Double x:Key="BrandShortcutListeningWidth">210</x:Double>
     <!-- Pills and tags: a radius larger than any pill is tall, so the ends are always round. -->
     <CornerRadius x:Key="BrandPillRadius">100</CornerRadius>
     <x:Double x:Key="BrandRowPaddingH">14</x:Double>

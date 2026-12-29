@@ -97,10 +97,23 @@
         <Setter Property="Foreground" Value="{ThemeResource BrandAccentBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <!-- The keys on the left and the word on the right are one button. The word is paint: a press anywhere is the same press. -->
+    <Style x:Key="BrandKeycapStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource BrandKeycapBgBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandKeycapEdgeBrush}" />
+        <Setter Property="BorderThickness" Value="1,1,1,2" />
+        <Setter Property="CornerRadius" Value="{StaticResource BrandKeycapRadius}" />
+        <Setter Property="Padding" Value="7,0,7,1" />
+        <Setter Property="MinWidth" Value="26" />
+    </Style>
+    <Style x:Key="BrandKeycapTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BrandHelperStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource BrandTextPrimaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+    </Style>
+    <!-- The keys and the pencil are one button. The pencil is paint: a press anywhere is the same press. -->
     <Style TargetType="controls:ShortcutField" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="MinHeight" Value="{StaticResource BrandShortcutFieldMinHeight}" />
-        <Setter Property="Padding" Value="12,4,5,4" />
+        <Setter Property="Padding" Value="6,5,10,5" />
         <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="CornerRadius" Value="{ThemeResource BrandShortcutFieldRadius}" />
@@ -113,13 +126,13 @@
                         <Border
                             x:Name="FieldBorder"
                             Background="{ThemeResource BrandInputBgBrush}"
-                            BorderBrush="{ThemeResource BrandControlBorderBrush}"
+                            BorderBrush="{ThemeResource BrandCardBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="{TemplateBinding CornerRadius}" />
                         <Border
                             x:Name="HoverWash"
                             Background="{ThemeResource BrandAccentLightBrush}"
-                            BorderBrush="{ThemeResource BrandAccentBrush}"
+                            BorderBrush="{ThemeResource BrandControlBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="{TemplateBinding CornerRadius}"
                             Opacity="0" />
@@ -129,39 +142,51 @@
                             BorderThickness="2"
                             CornerRadius="{TemplateBinding CornerRadius}"
                             Opacity="0" />
-                        <Grid Padding="{TemplateBinding Padding}" ColumnSpacing="{StaticResource BrandSpacingS}">
+                        <Grid Padding="{TemplateBinding Padding}">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock
-                                x:Name="KeysText"
+                            <FontIcon
+                                x:Name="AddIcon"
+                                Margin="6,0,8,0"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AccessibilityView="Raw"
-                                Style="{StaticResource BrandRowLabelStyle}" />
+                                FontSize="12"
+                                Foreground="{ThemeResource BrandTextSecondaryBrush}"
+                                Glyph="&#xE710;"
+                                Visibility="Collapsed" />
+                            <controls:WrapPanel
+                                x:Name="KeysPanel"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                HorizontalSpacing="{StaticResource BrandSpacingXs}"
+                                VerticalSpacing="{StaticResource BrandSpacingXs}" />
+                            <TextBlock
+                                x:Name="PromptText"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AccessibilityView="Raw"
+                                Style="{StaticResource BrandHelperStyle}"
+                                TextWrapping="Wrap"
+                                Visibility="Collapsed" />
                             <TextBlock
                                 x:Name="EscapeHintText"
-                                Grid.Column="1"
-                                Margin="0,0,7,0"
+                                Grid.Column="2"
+                                Margin="16,0,0,0"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AccessibilityView="Raw"
-                                Foreground="{ThemeResource BrandAccentBrush}"
                                 Style="{StaticResource BrandHelperStyle}"
                                 Visibility="Collapsed" />
-                            <Border
-                                x:Name="ActionChip"
-                                Grid.Column="1"
-                                Padding="8,3"
+                            <FontIcon
+                                x:Name="ActionIcon"
+                                Grid.Column="2"
+                                Margin="10,0,0,0"
                                 VerticalAlignment="Center"
-                                Background="{ThemeResource BrandAccentLightBrush}"
-                                CornerRadius="{ThemeResource BrandShortcutActionRadius}">
-                                <TextBlock
-                                    x:Name="ActionText"
-                                    AutomationProperties.AccessibilityView="Raw"
-                                    FontWeight="Medium"
-                                    Foreground="{ThemeResource BrandAccentBrush}"
-                                    Style="{StaticResource BrandHelperStyle}" />
-                            </Border>
+                                AutomationProperties.AccessibilityView="Raw"
+                                FontSize="14"
+                                Foreground="{ThemeResource BrandTextSecondaryBrush}" />
                         </Grid>
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
@@ -186,7 +211,10 @@
                                 <VisualState x:Name="Assigned" />
                                 <VisualState x:Name="Unassigned">
                                     <VisualState.Setters>
-                                        <Setter Target="KeysText.Foreground" Value="{ThemeResource BrandTextTertiaryBrush}" />
+                                        <Setter Target="KeysPanel.Visibility" Value="Collapsed" />
+                                        <Setter Target="ActionIcon.Visibility" Value="Collapsed" />
+                                        <Setter Target="AddIcon.Visibility" Value="Visible" />
+                                        <Setter Target="PromptText.Visibility" Value="Visible" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Problem">
@@ -198,9 +226,12 @@
                                 <VisualState x:Name="Listening">
                                     <VisualState.Setters>
                                         <Setter Target="ListeningRing.Opacity" Value="1" />
-                                        <Setter Target="KeysText.Foreground" Value="{ThemeResource BrandAccentBrush}" />
+                                        <Setter Target="KeysPanel.Visibility" Value="Collapsed" />
+                                        <Setter Target="ActionIcon.Visibility" Value="Collapsed" />
+                                        <Setter Target="PromptText.Visibility" Value="Visible" />
+                                        <Setter Target="PromptText.Margin" Value="6,0,0,0" />
+                                        <Setter Target="PromptText.Foreground" Value="{ThemeResource BrandAccentBrush}" />
                                         <Setter Target="EscapeHintText.Visibility" Value="Visible" />
-                                        <Setter Target="ActionChip.Visibility" Value="Collapsed" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>
