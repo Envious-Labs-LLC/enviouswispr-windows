@@ -31,6 +31,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
     private readonly LanguageIdentifier? _languageIdentifier;
     private readonly TimeSpan _oracleColdLoadBudget;
     private readonly ScreenNameStep? _screenNames;
+    private PendingFullStop? _pendingFullStop;
 
     public ContextAwareTextDelivery(ITextTargetAdapter targetAdapter)
         : this(targetAdapter, seamCasingOracle: null, osLanguageDetector: null, languageIdentifier: null, oracleColdLoadBudget: null)
@@ -67,6 +68,9 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // Every delivery ends the last one's claim; only a write below makes a new one.
+        var pendingFullStop = _pendingFullStop;
+        _pendingFullStop = null;
         // A take that is only "new line" is written into the box; a copy of a bare break would only replace
         // what the person had copied (#770).
         if (request.Options.CopyInsteadOfPaste &&
@@ -259,6 +263,17 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
             request.ProtectedWords,
             request.Options.SmartInsertionEnabled,
             effectiveOracle);
+        // THE LAST TAKE'S FULL STOP, left off by Casual mode, goes back in front of this one (macOS #5556). Only
+        // into the box: the clipboard copy and History keep this take's own words.
+        var join = request.Casual is not null &&
+            request.Options.SmartInsertionEnabled &&
+            forcedRefusal == TextDeliveryRefusalReason.None &&
+            repairContext is not null &&
+            pendingFullStop?.IsStillBefore(repairContext) == true
+                ? CursorInsertionRepair.JoinAfterFullStop(
+                    words, repairContext, pendingFullStop.Mark, resolution.Language, request.ProtectedWords, effectiveOracle)
+                : null;
+        repair = join?.Repair ?? repair;
         if (cancellationToken.IsCancellationRequested)
         {
             return Stopped(
@@ -297,21 +312,25 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
             Text = LineBreakForms.Apply(
                 shaped?.Text ?? repair.Insertion.Text, capture.Context?.LineBreaks ?? LineBreakForm.AsWritten),
         };
+        var written = insertion with { Text = join?.Lead + insertion.Text };
         var targetKind = capture.Context?.TargetKind ?? TextTargetKind.Unknown;
         TextCommitResult commit;
         try
         {
             commit = await _targetAdapter.CommitAsync(
                 new TextCommitRequest(
-                    insertion,
+                    written,
                     repair.Fallback,
                     request.Target,
-                    capture.Status == TargetContextStatus.Available ? capture.Context : null,
+                    capture.Status != TargetContextStatus.Available ? null
+                        : join is null ? capture.Context
+                        : capture.Context! with { StaysOnLine = true },
                     targetKind,
                     request.Options,
                     forcedRefusal,
                     repair.CandidateDeletesDictatedText,
-                    ScreenShaped: shaped?.Changed == true),
+                    ScreenShaped: shaped?.Changed == true || join is not null,
+                    ReplacedSpaces: join?.ReplacedSpaces ?? 0),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsNamed(exception))
@@ -336,6 +355,16 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
         if (commit.Delivered || commit.ClipboardFallback)
         {
             RecoveryText = null;
+        }
+
+        if (commit is { Delivered: true, Route: TextDeliveryRoute.ClipboardPaste or TextDeliveryRoute.UiAutomationValue } &&
+            repairContext is not null)
+        {
+            _pendingFullStop = PendingFullStop.After(
+                request.Casual?.LeftOffMark,
+                repairContext,
+                repairContext.Left[..^(join?.ReplacedSpaces ?? 0)],
+                written.Text);
         }
 
         return new DeliveryResult(

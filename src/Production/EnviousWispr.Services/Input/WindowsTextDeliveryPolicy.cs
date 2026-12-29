@@ -246,6 +246,7 @@ internal static partial class WindowsTextDeliveryPolicy
         expected.Target == actual.Target &&
         string.Equals(expected.FocusedElementId, actual.FocusedElementId, StringComparison.Ordinal) &&
         expected.TargetKind == actual.TargetKind &&
+        !(expected.StaysOnLine && actual.CaretStartsLine) &&
         // A first read that ran out of time saw no text, so its empty text is no witness of a change (#713).
         (expected.TextUnread || (
             expected.HasTextContext == actual.HasTextContext &&

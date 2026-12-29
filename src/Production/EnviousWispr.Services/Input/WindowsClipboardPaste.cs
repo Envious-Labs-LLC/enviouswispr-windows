@@ -9,6 +9,7 @@ namespace EnviousWispr.Services.Input;
 
 internal static partial class WindowsClipboardPaste
 {
+    private const ushort VkBack = 0x08;
     private const ushort VkShift = 0x10;
     private const ushort VkControl = 0x11;
     private const ushort VkInsert = 0x2D;
@@ -563,7 +564,8 @@ internal static partial class WindowsClipboardPaste
         Action? onPasteDispatched = null,
         ClipboardBoardOwnership? boardOwnership = null,
         bool excludeFromClipboardHistory = true,
-        uint noted = 0)
+        uint noted = 0,
+        int replacedSpaces = 0)
     {
         ArgumentNullException.ThrowIfNull(preflight);
         await using var takeover = await ClipboardBoardOwnershipOrShared(boardOwnership)
@@ -577,7 +579,9 @@ internal static partial class WindowsClipboardPaste
                 preflight,
                 TemporaryClipboardWriter(excludeFromClipboardHistory),
                 UnmarkedClipboardWriter,
-                keystroke == PasteKeystrokeKind.ShiftInsert ? SendShiftInsert : SendCtrlV,
+                () => keystroke == PasteKeystrokeKind.ShiftInsert
+                    ? SendShiftInsert(replacedSpaces)
+                    : SendCtrlV(replacedSpaces),
                 settleDelay: TimeSpan.Zero,
                 onPasteDispatched,
                 deferRestore: true,
@@ -660,7 +664,7 @@ internal static partial class WindowsClipboardPaste
             restoreClipboard,
             preflight,
             TemporaryClipboardWriter(excludeFromClipboardHistory),
-            keystroke == PasteKeystrokeKind.ShiftInsert ? SendShiftInsert : SendCtrlV,
+            keystroke == PasteKeystrokeKind.ShiftInsert ? () => SendShiftInsert() : () => SendCtrlV(),
             cancellationToken,
             settleDelay,
             writeFallbackText: UnmarkedClipboardWriter,
@@ -680,7 +684,7 @@ internal static partial class WindowsClipboardPaste
         Func<TextDeliveryRefusalReason> preflight,
         ClipboardTextWriter writeText,
         CancellationToken cancellationToken) =>
-        PasteAsync(text, fallbackText, restoreClipboard, preflight, writeText, SendCtrlV, cancellationToken);
+        PasteAsync(text, fallbackText, restoreClipboard, preflight, writeText, () => SendCtrlV(), cancellationToken);
 
     /// <summary>The paste with its writer and its paste keystroke named: a test answers the keystroke from a stand-in, as a target would, instead of sending one to whatever window is in front.</summary>
     internal static Task<TextCommitResult> PasteAsync(
