@@ -148,6 +148,14 @@ public sealed partial class MainWindow
                 ShowMessage(GeneralSaveOutcome.OverlappingShortcutsTitle, outcome.Overlap ?? string.Empty, InfoBarSeverity.Error);
                 RefreshKeybindConflicts();
                 break;
+            case GeneralSaveStatus.Saved:
+                // The shortcuts are right again, so a message that says they are not has had its day.
+                if (OperationInfoBar.Title is GeneralSaveOutcome.InvalidShortcutTitle or GeneralSaveOutcome.OverlappingShortcutsTitle)
+                {
+                    OperationInfoBar.IsOpen = false;
+                }
+
+                break;
         }
 
         // An earlier save was refused while this one waited, and redrew the controls without what this one kept.
