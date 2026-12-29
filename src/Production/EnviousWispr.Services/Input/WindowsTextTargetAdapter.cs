@@ -298,7 +298,8 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             boardOwnership: _boardOwnership,
             // Text shaped from the screen is never kept in clipboard history.
             excludeFromClipboardHistory: request.Options.ExcludeFromClipboardHistory || request.ScreenShaped,
-            noted: noted).ConfigureAwait(false);
+            noted: noted,
+            replacedSpaces: request.ReplacedSpaces).ConfigureAwait(false);
 
         if (!dispatch.Result.Delivered || dispatch.Result.Route != TextDeliveryRoute.ClipboardPaste)
         {
@@ -960,7 +961,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
                 return null;
             }
 
-            var replacement = existing + request.Text.Text;
+            var replacement = existing[..^request.ReplacedSpaces] + request.Text.Text;
             if (replacement.Length > request.Options.MaximumDirectValueCharacters)
             {
                 return null;
@@ -970,7 +971,7 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
             // empties Undo (#758). Same route and same read back; once either is issued, no paste follows.
             var box = Automation(() => (nint)target.Current.NativeWindowHandle);
             var keepsUndo = WindowsTargetWindowNative.PrepareAppend(
-                box, request.Target, existing.Length, request.Text.Text.Length);
+                box, request.Target, existing.Length, request.Text.Text.Length, request.ReplacedSpaces);
 
             invoked = true;
             var readBack = Automation(() =>

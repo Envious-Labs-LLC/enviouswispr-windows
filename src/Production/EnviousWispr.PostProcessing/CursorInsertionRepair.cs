@@ -21,8 +21,17 @@ public sealed record CursorInsertionRepairResult(
     CaseRepairDecision CaseDecision = CaseRepairDecision.None,
     bool CandidateDeletesDictatedText = false);
 
+/// <summary>A dictation that also ends the one before it.</summary>
+/// <param name="Lead">The full stop, and the space after it where the language uses one.</param>
+/// <param name="ReplacedSpaces">How many characters before the caret the lead takes the place of: the space after the last dictation, or none.</param>
+/// <param name="Repair">The new words, repaired as the start of a sentence. The lead is not part of them.</param>
+public sealed record FullStopJoin(string Lead, int ReplacedSpaces, CursorInsertionRepairResult Repair);
+
 public static class CursorInsertionRepair
 {
+    /// <summary>Marks that close what stands before them, so no full stop goes in between.</summary>
+    private const string ClosingMarks = ".,;:!?%)]}\u2026\u2019\u201D\u3001\u3002\u0964\uFF01\uFF0C\uFF1A\uFF1B\uFF1F\uFF09\u300D\u300F\u061F\u060C";
+
     private const int ObjectReplacementChar = 0xFFFC;
 
     private static readonly HashSet<string> UnsegmentedLanguageCodes =
@@ -171,6 +180,48 @@ public static class CursorInsertionRepair
             LowercasedFirst: lowercasedFirst,
             CaseDecision: caseDecision,
             CandidateDeletesDictatedText: candidateDeletesDictatedText);
+    }
+
+    /// <summary>
+    /// Puts <paramref name="mark"/> back after the previous dictation, which the caller has found right before the
+    /// caret, and starts the new one after it. Null where that would not read right. Ref: macOS #5556.
+    /// </summary>
+    public static FullStopJoin? JoinAfterFullStop(
+        ProcessedText input,
+        CaretContext context,
+        char mark,
+        string? languageCode,
+        IReadOnlyList<string>? protectedWords,
+        ISeamCasingOracle? oracle)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(context);
+        var words = input.Text.AsSpan().TrimStart();
+        if (words.Length == 0 || ClosingMarks.Contains(words[0]))
+        {
+            return null;
+        }
+
+        var spaces = context.Left.EndsWith(' ') || context.Left.EndsWith('\u00A0') ? 1 : 0;
+        var useSpaces = UsesWordSpacing(languageCode, input.Text);
+        if (!useSpaces && spaces > 0)
+        {
+            // The text before is in another script, with its own way to end.
+            return null;
+        }
+
+        // A take that opens with a line break needs no space before it.
+        var lead = useSpaces && EdgeLineBreaks.Leading(input.Text).Length == 0 ? mark + " " : mark.ToString();
+        var repair = Apply(
+            input,
+            context with { Left = context.Left[..^spaces] + lead },
+            languageCode,
+            protectedWords,
+            smartInsertionEnabled: true,
+            oracle);
+        return repair.Disposition == CursorRepairDisposition.ContextApplied
+            ? new FullStopJoin(lead, spaces, repair)
+            : null;
     }
 
     private static (string Text, bool LowercasedFirst, CaseRepairDecision Decision) ApplyLeadingCase(

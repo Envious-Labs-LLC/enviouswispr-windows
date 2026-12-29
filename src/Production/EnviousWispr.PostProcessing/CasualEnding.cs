@@ -88,6 +88,10 @@ public static partial class CasualEnding
         return remaining;
     }
 
+    /// <summary>The full stop that turned <paramref name="before"/> into <paramref name="after"/>, or null when none was removed.</summary>
+    public static char? LeftOffMark(string before, string after) =>
+        after.Length < before.Length && before.AsSpan().TrimEnd() is { Length: > 0 } text ? text[^1] : null;
+
     private static string? GetBaseLanguage(string? languageCode)
     {
         if (string.IsNullOrWhiteSpace(languageCode))

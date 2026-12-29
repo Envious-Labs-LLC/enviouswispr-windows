@@ -32,11 +32,13 @@ internal static partial class WindowsClipboardPaste
 
     private static bool SendCtrlInsert() => SendInputs(BuildCtrlInsertInputs()).Complete;
 
-    private static PasteKeySend SendCtrlV() =>
-        SendHoldAndReleaseChord(BuildCtrlVInputs(), SyntheticPasteKeyHoldDuration, SendInputs, PumpingWait);
+    private static PasteKeySend SendCtrlV(int replacedSpaces = 0) =>
+        SendHoldAndReleaseChord(
+            BuildCtrlVInputs(), SyntheticPasteKeyHoldDuration, SendInputs, PumpingWait, BuildBackspaceInputs(replacedSpaces));
 
-    private static PasteKeySend SendShiftInsert() =>
-        SendHoldAndReleaseChord(BuildShiftInsertInputs(), SyntheticPasteKeyHoldDuration, SendInputs, PumpingWait);
+    private static PasteKeySend SendShiftInsert(int replacedSpaces = 0) =>
+        SendHoldAndReleaseChord(
+            BuildShiftInsertInputs(), SyntheticPasteKeyHoldDuration, SendInputs, PumpingWait, BuildBackspaceInputs(replacedSpaces));
 
     /// <summary>
     /// #3978: Dispatch key-down, hold on the STA clipboard thread without sleeping via
@@ -46,13 +48,18 @@ internal static partial class WindowsClipboardPaste
     /// <remarks>
     /// A KEY-DOWN THAT PUT IN NOTHING IS NOT RELEASED (#499): no key is held, a key-up is one more thing a
     /// target could answer, and the caller may try the chord again.
+    ///
+    /// KEYS THAT COME FIRST GO IN THE SAME SEND, before the modifier is down: they are then counted with the
+    /// key-down, so a try after "nothing went in" never erases twice, and a Backspace is never a Ctrl+Backspace.
     /// </remarks>
     internal static PasteKeySend SendHoldAndReleaseChord(
         NativeInput[] fullChord,
         TimeSpan holdDuration,
         Func<NativeInput[], KeyEvents> send,
-        Action<TimeSpan> wait)
+        Action<TimeSpan> wait,
+        NativeInput[]? first = null)
     {
+        first ??= [];
         if (fullChord.Length < 2 || fullChord.Length % 2 != 0)
         {
             var whole = send(fullChord);
@@ -60,14 +67,14 @@ internal static partial class WindowsClipboardPaste
         }
 
         var mid = fullChord.Length / 2;
-        var down = fullChord[..mid];
+        NativeInput[] down = [.. first, .. fullChord[..mid]];
         var up = fullChord[mid..];
         var pressed = send(down);
         if (!pressed.Complete)
         {
             if (pressed.Inserted != 0)
             {
-                _ = send(up);
+                _ = send([.. first.Where(key => (key.Union.Keyboard.Flags & KeyEventKeyUp) != 0), .. up]);
             }
 
             return Failed(
@@ -140,6 +147,16 @@ internal static partial class WindowsClipboardPaste
         MakeInput(VkInsert, keyUp: false, extended: true),
         MakeInput(VkInsert, keyUp: true, extended: true),
         MakeInput(VkControl, keyUp: true),
+    ];
+
+    /// <summary>Takes back the space after the last dictation, for a paste that starts with its full stop.</summary>
+    internal static NativeInput[] BuildBackspaceInputs(int count) =>
+    [
+        .. Enumerable.Range(0, count).SelectMany(static _ => new[]
+        {
+            MakeInput(VkBack, keyUp: false),
+            MakeInput(VkBack, keyUp: true),
+        }),
     ];
 
     internal static NativeInput[] BuildCtrlVInputs() =>

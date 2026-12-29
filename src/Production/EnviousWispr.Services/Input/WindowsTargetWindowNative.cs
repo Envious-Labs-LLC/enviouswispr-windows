@@ -237,12 +237,12 @@ internal static class WindowsTargetWindowNative
     private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
 
     /// <summary>
-    /// Puts a classic edit box's caret at its end, ready for <see cref="AppendKeepingUndo"/>. False means the caller
+    /// Puts a classic edit box's caret at its end, over the last characters to be replaced if any, ready for <see cref="AppendKeepingUndo"/>. False means the caller
     /// writes the old way: it is not such a box, the box does not scroll or the text would pass its length limit (in
     /// both, replacing a selection cuts the text short without saying), or it did not answer. No text has been written
     /// either way.
     /// </summary>
-    internal static bool PrepareAppend(nint box, TargetWindowId target, int existingLength, int addedLength)
+    internal static bool PrepareAppend(nint box, TargetWindowId target, int existingLength, int addedLength, int replacedLength = 0)
     {
         if (box == 0 || GetAncestor(box, GaRoot) != target.Value ||
             !WindowsTextDeliveryPolicy.IsClassicEditClass(WindowsWindowIdentity.TryGetClassName(box)) ||
@@ -255,7 +255,7 @@ internal static class WindowsTargetWindowNative
 
         // Undo holds one step. Emptying it first stops this text joining the step before it, so Ctrl+Z takes back
         // the dictation alone.
-        return AskBox(box, EmSetSel, (nuint)existingLength, existingLength, out _) &&
+        return AskBox(box, EmSetSel, (nuint)(existingLength - replacedLength), existingLength, out _) &&
             AskBox(box, EmEmptyUndoBuffer, 0, 0, out _);
     }
 

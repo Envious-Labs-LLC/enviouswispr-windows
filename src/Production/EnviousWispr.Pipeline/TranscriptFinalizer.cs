@@ -451,6 +451,8 @@ public sealed class TranscriptFinalizer
                     CleanupLanguage = translatedLang,
                     TextLanguage = translatedLang,
                     EnglishVeto = false,
+                    // The spoken language's full stop is not the translation's.
+                    LeftOffFullStop = null,
                 };
             }
 

@@ -690,7 +690,10 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                                 .. options.CustomWords
                                     .Where(word => word.Origin == CustomWordOrigin.User)
                                     .Select(word => word.Replacement),
-                            ]),
+                            ],
+                            Casual: options.TextOptions.CasualModeEnabled
+                                ? new CasualTake(processed.LeftOffFullStop)
+                                : null),
                         cancellationToken).ConfigureAwait(false);
                     deliveryTimer.Stop();
                     _phaseJournal?.Record(UatRuntimePhase.DeliveryReturned, sessionId.Value);
