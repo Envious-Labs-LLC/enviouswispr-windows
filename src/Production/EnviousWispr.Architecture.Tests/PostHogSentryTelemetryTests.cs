@@ -125,6 +125,20 @@ public sealed class PostHogSentryTelemetryTests
             "/Users/[REDACTED]/Developer/EnviousWispr/Sources/Foo.swift",
             ObservabilitySanitizer.RedactUserPath("/Users/saurabh/Developer/EnviousWispr/Sources/Foo.swift"));
 
+        // An apostrophe belongs to the name; the quote that closes a path does not. Ref #809.
+        Assert.Equal(
+            WinUserPath("[REDACTED]", "model.bin"),
+            ObservabilitySanitizer.RedactUserPath(WinUserPath("Sean O'Brien", "model.bin")));
+        Assert.Equal(
+            $"'{WinUserPath("[REDACTED]", string.Empty).TrimEnd('\\')}' failed",
+            ObservabilitySanitizer.RedactUserPath($"'{WinUserPath("Bob", string.Empty).TrimEnd('\\')}' failed"));
+        Assert.Equal(
+            "/Users/[REDACTED]/model.bin",
+            ObservabilitySanitizer.RedactUserPath("/Users/Sean O'Brien/model.bin"));
+        Assert.Equal(
+            "'/Users/[REDACTED]' failed",
+            ObservabilitySanitizer.RedactUserPath("'/Users/bob' failed"));
+
         var once = ObservabilitySanitizer.RedactString("open failed: " + WinUserPath("alice", "model.bin"));
         Assert.Equal("open failed: " + WinUserPath("[REDACTED]", "model.bin"), once);
         Assert.Equal(once, ObservabilitySanitizer.RedactString(once));

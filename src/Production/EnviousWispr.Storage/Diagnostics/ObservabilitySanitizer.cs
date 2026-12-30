@@ -194,10 +194,11 @@ public static partial class ObservabilitySanitizer
         return false;
     }
 
-    [GeneratedRegex(@"(?<prefix>[A-Za-z]:(?:\\\\|[\\/])+Users(?:\\\\|[\\/])+)[^\\/\r\n""']+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // An apostrophe before a letter or a separator is part of the name (O'Brien); any other one closes a quoted path. Ref #809.
+    [GeneratedRegex(@"(?<prefix>[A-Za-z]:(?:\\\\|[\\/])+Users(?:\\\\|[\\/])+)(?:[^\\/\r\n""']|'(?=[\p{L}\\/]))+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WindowsUserPathRegex();
 
-    [GeneratedRegex(@"/Users/[^/\r\n""']+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"/Users/(?:[^/\r\n""']|'(?=[\p{L}/]))+", RegexOptions.CultureInvariant)]
     private static partial Regex PosixUserPathRegex();
 
     [GeneratedRegex(FeedbackDiagnosticsSnapshot.ApiKeyPattern, RegexOptions.CultureInvariant)]
