@@ -468,7 +468,7 @@ public sealed partial class MainWindow
             {
                 SetLiveText(UpdateStatusText, UpdateSourcePresentation.InstalledSentence(_installOrigin, _installedVersionDisplay));
             }
-            if (CheckForUpdatesButton is not null) CheckForUpdatesButton.IsEnabled = IsStoreCopy;
+            if (CheckForUpdatesButton is not null) CheckForUpdatesButton.IsEnabled = CanUpdate;
         }
     }
 

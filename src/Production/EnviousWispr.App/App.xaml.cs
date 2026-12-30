@@ -45,7 +45,7 @@ public partial class App : Application, IAsyncDisposable
     private FeedbackOutbox? _feedbackOutbox;
     private HardwareSnapshot? _lastHardwareSnapshot;
     private readonly ReleaseIdentity _releaseIdentity;
-    private readonly StoreUpdateService _updateService;
+    private readonly IAppUpdateService _updateService;
     private readonly InstallOrigin _installOrigin;
     private readonly JsonDiagnosticExportService _diagnosticExportService;
     private readonly JsonSettingsStore _settingsStore;
@@ -238,11 +238,12 @@ public partial class App : Application, IAsyncDisposable
 
         // THE WINDOW IS READ WHEN THE STORE IS FIRST ASKED, not now: it does not exist yet, and the
         // Store needs it as the owner of its install prompt.
-        _updateService = new StoreUpdateService(
+        var storeUpdates = new StoreUpdateService(
             () => _window is { } window ? WinRT.Interop.WindowNative.GetWindowHandle(window) : 0);
         _installOrigin = InstallOrigins.Resolve(
-            _updateService.IsStoreInstalled,
+            storeUpdates.IsStoreInstalled,
             ReadBuildMetadata(InstallOrigins.MetadataKey));
+        _updateService = ChooseUpdateService(storeUpdates);
 
         UnhandledException += (_, eventArgs) =>
         {
@@ -648,6 +649,7 @@ public partial class App : Application, IAsyncDisposable
         _ = RemoveDeletedHistoryTextWhenIdleAsync(_startupCancellation.Token);
         _ = FlushFeedbackOutboxSafelyAsync(_startupCancellation.Token);
         _ = CheckForStoreUpdatesAtLaunchAsync();
+        StartDirectUpdateUpkeep();
         SignalPerformanceUatReady();
         StartPublicFixtureJourneyUat();
         ApplyReliabilityUatExit();

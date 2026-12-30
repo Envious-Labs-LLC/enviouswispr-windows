@@ -15,7 +15,7 @@ namespace EnviousWispr.App;
 /// A COPY WITHOUT PACKAGE IDENTITY MAKES NO STORE CALL. A development build runs unpackaged, and the
 /// Store would answer for no package at all; it is told plainly that it was not installed from the Store.
 /// </remarks>
-internal sealed class StoreUpdateService
+internal sealed class StoreUpdateService : IAppUpdateService
 {
     private readonly Func<nint> _ownerWindow;
     private StoreContext? _context;

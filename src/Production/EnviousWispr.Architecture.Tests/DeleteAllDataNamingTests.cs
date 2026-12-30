@@ -53,6 +53,7 @@ public sealed class DeleteAllDataNamingTests
         ["WindowsObservabilityService.CreateFromEnvironment"] = "an anonymous telemetry id",
         ["new WindowsSystemResourceProbe"] = "reads free disk space",
         ["RetiredCudaRuntimeCleanup.Run"] = "removes a runtime the app no longer uses",
+        ["DirectUpdatePolicy.UpdatesDirectory"] = "our own Setup, downloaded for an update and removed after it",
         ["DataDirectoryEraser.CanErase"] = "the deletion itself",
         ["DataDirectoryEraser.Erase"] = "the deletion itself",
         ["DataDirectoryEraser.TakeLeftover"] = "the deletion itself",

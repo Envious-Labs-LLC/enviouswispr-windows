@@ -24,7 +24,7 @@ namespace EnviousWispr.App;
 public partial class App
 {
     private readonly WindowsStartupRegistration _startupRegistration = new();
-    // The session hold an accepted Store install keeps until the app leaves; see OnUpdateApplyRequested.
+    // The session hold an accepted install keeps until the app leaves; see ExecuteStoreUpdateInstallAsync.
     private IDisposable? _updateInstallHold;
     private Task? _systemEndingNote;
     private SingleInstanceLock? _singleInstanceLock;
@@ -252,21 +252,24 @@ public partial class App
 
     private async void OnUpdateCheckRequested()
     {
-        if (_exitRequested || _disposed)
+        if (_exitRequested || _disposed || DirectInstallRunning)
         {
             return;
         }
 
-        // NO SESSION HOLD FOR A CHECK. Asking the Store downloads and applies nothing, so a dictation
+        // NO SESSION HOLD FOR A CHECK. Asking downloads and applies nothing, so a dictation
         // may start or finish while it runs; only the install below needs the session idle.
+        _updateCheckAsked = true;
         _window?.SetUpdateCheckInProgress();
         _ = await RunCoalescedStoreUpdateCheckAsync().ConfigureAwait(true);
     }
 
+    /// <summary>The check nobody asked for: at launch in every released copy, and once a day in a direct one.</summary>
     private async Task CheckForStoreUpdatesAtLaunchAsync()
     {
         if (Leaving ||
-            !_updateService.IsStoreInstalled ||
+            DirectInstallRunning ||
+            !_installOrigin.CanUpdate() ||
             string.Equals(
                 Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_UPDATE_AVAILABLE"),
                 "1",
@@ -301,8 +304,8 @@ public partial class App
         try
         {
             var result = await _updateService.CheckAsync().ConfigureAwait(true);
-            // THE APP MAY HAVE LEFT WHILE THE STORE ANSWERED; the window is not told anything then.
-            if (!Leaving)
+            // THE APP MAY HAVE LEFT WHILE THE ANSWER CAME; the window is not told anything then.
+            if (!Leaving && ShowsUpdateCheck(result))
             {
                 ApplyStoreUpdateResult(result);
                 _window?.SetUpdateStatus(result);
@@ -314,6 +317,7 @@ public partial class App
         finally
         {
             _inFlightUpdateCheck = null;
+            _updateCheckAsked = false;
         }
     }
 
@@ -328,10 +332,13 @@ public partial class App
             or UpdateOperationStatus.Installing
             or UpdateOperationStatus.NotPackaged
             or UpdateOperationStatus.Cancelled
-            or UpdateOperationStatus.Failed)
+            or UpdateOperationStatus.Failed
+            or UpdateOperationStatus.DownloadFailed
+            or UpdateOperationStatus.Unverified)
         {
             // StoreUpdateService.RequestInstallAsync consumes _pending via Interlocked.Exchange, so Cancelled/Failed
             // also require a fresh check before any install can proceed; only Busy* refusals keep _pending intact.
+            // A direct copy follows the same rule, and its fresh check finds the complete download again.
             _storeUpdateAvailable = false;
             _storeUpdateVersion = null;
         }
@@ -366,8 +373,13 @@ public partial class App
             ? UpdateOperationStatus.BusyTranscribingFile
             : UpdateOperationStatus.BusyDictating;
 
-    private async void OnUpdateApplyRequested() =>
-        await ExecuteStoreUpdateInstallAsync(isAutomatic: false).ConfigureAwait(true);
+    private async void OnUpdateApplyRequested()
+    {
+        if (await DownloadDirectUpdateAsync().ConfigureAwait(true))
+        {
+            await ExecuteStoreUpdateInstallAsync(isAutomatic: false).ConfigureAwait(true);
+        }
+    }
 
     private void InitializeIdleUpdateMeetingHook()
     {
@@ -525,6 +537,7 @@ public partial class App
             if (!isAutomatic && _window is { } window &&
                 (!await window.MayLeaveFileWordsAsync().ConfigureAwait(true) || _exitRequested || _disposed))
             {
+                ReportDirectUpdate(UpdateOperationStatus.Cancelled);
                 return;
             }
 
@@ -562,7 +575,7 @@ public partial class App
         ApplyStoreUpdateResult(updateResult);
         _window?.SetUpdateStatus(updateResult);
 
-        if (status != UpdateOperationStatus.Installing)
+        if (status != UpdateOperationStatus.Installing || !await ShowSetupHandOverAsync().ConfigureAwait(true))
         {
             return;
         }
@@ -584,8 +597,11 @@ public partial class App
         // leave dictation held until the person quit. The orderly exit runs with the hold still parked;
         // admission closes first and only then gives it back, so no key is admitted in between.
         _exitRequested = true;
+        PrepareSetupHandOver();
         await PrepareForExitAsync().ConfigureAwait(true);
 
+        // A direct copy: Setup installs the update and opens the app again.
+        HandOverToSetup();
         if (relaunchAfterExit && TryReleaseSingleInstanceLockForRelaunch())
         {
             TryLaunchUpdatedStorePackage();
@@ -1132,7 +1148,7 @@ public partial class App
 
     /// <summary>The lifetime, built once; its parts read the shell's fields at the step, not at the build.</summary>
     private ApplicationLifetime Lifetime() =>
-        _lifetime ??= new ApplicationLifetime(LifetimeParts(), _logger, TimeProvider.System, new HostTerminator(EraseDataDirectory));
+        _lifetime ??= new ApplicationLifetime(LifetimeParts(), _logger, TimeProvider.System, new HostTerminator(FinishForcedExit));
 
     /// <summary>
     /// The shell's steps of leaving, in the order the lifetime runs them. What each touches is the
@@ -1217,6 +1233,8 @@ public partial class App
             new LifetimeStep("history persistence", () => _sessionPersistence.DrainForExitAsync(TimeSpan.FromSeconds(5))),
             new LifetimeStep("model delivery", () => Join(Interlocked.Exchange(ref _modelDelivery, null))),
             new LifetimeStep("onboarding model delivery", () => Join(Interlocked.Exchange(ref _onboardingDelivery, null))),
+            // A direct copy's download, cancelled with the launch's token above; joined so its temporary file is closed and gone.
+            new LifetimeStep("update download", () => Join(Interlocked.Exchange(ref _updateDownload, null))),
             // Notes or a title typed just before leaving; a refused write ends at once and holds nothing up.
             new LifetimeStep("meeting page save", () => Join(_window?.MeetingPageExitSave)),
             new LifetimeStep("polish warm-up", async () =>
