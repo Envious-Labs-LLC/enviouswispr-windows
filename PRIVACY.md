@@ -55,16 +55,16 @@ The provider receives:
   dictation, in a recovered dictation, and when you polish a History entry again. A History entry saved by a
   version of the app that could not do this yet is sent as it reads, snippets included. A file transcript has no
   snippets filled into it;
-- during live dictation, the name of the program you are dictating into (from the program's own name, never a
-  window title);
-- your language or translation setting.
+- for a dictation, and for a cancelled dictation that you recover, the name of the program you were dictating into
+  (from the program's own name, never a window title);
+- our cleanup instructions, the name of the model, and your language or translation setting.
 
 It does not receive audio, your custom-word list, or what is on your screen. A provider failure returns the last
 valid deterministic result.
 
 A meeting summary from a cloud provider is sent only when you ask for one. The provider receives the transcript
 with its times and speaker labels, your notes, the names of the people on the call that the summary shows, and
-the name and role you entered under "About you".
+the name, and the role or company, you entered under "About you".
 
 ## Diagnostics and operational sharing
 
@@ -78,7 +78,8 @@ single bit, so none of the three can carry a word that was said, and the flag sa
 The field-by-field list is the approved data dictionary in `docs/privacy/observability.md`, and that
 document is authoritative. A build gate compares it against the record that crosses the network, so a
 field cannot ship undisclosed. The paragraph above is the plain-language summary of the same promise. Local diagnostics
-default on with a 14-day retention setting that the user can disable or change from 1 to 90 days.
+default on with a 14-day retention setting that the user can disable or change from 1 to 90 days. The app removes older
+records when it starts and when the setting changes. A record can carry a random ID for a dictation.
 
 Anonymous usage counts (sent to PostHog) and crash reports (sent to Sentry) are on for new installs. Turn either
 off in the privacy settings: `Share usage metrics` stops at once, and `Send crash reports` stops after a restart.
@@ -110,12 +111,17 @@ from our website asks enviouswispr.com for the newest version when it starts, on
 updates. The answer comes from our release on GitHub. The request carries no ID and nothing about you, and an update is
 downloaded only when you press Install update. An install from the Microsoft Store uses the Store to check for updates.
 
+When you set up cloud polish, the app sends your key or sign-in token to the provider you chose, to check it and list its
+models. Sign in with ChatGPT opens OpenAI's page in your browser, and the app then contacts OpenAI to get, renew and end
+that sign-in. The installer can download the Visual C++ runtime from Microsoft, and Windows can contact certificate
+services to check our signature. None of these requests carries anything you said or typed.
+
 ## User control and deletion
 
 Users can disable local diagnostics, export the allowlisted diagnostic record, clear optional history and
 recovery text, delete provider keys, and uninstall the app. Repair, update, and uninstall preserve the user
 data directory by design. "Delete all EnviousWispr data", in App Settings under Backup, removes everything the app
-saved on the PC, including provider keys and downloaded models. Cloud providers control data already sent to them under the user's account and
+saved on the PC, including provider keys and the models it downloaded. Models kept by Ollama and files you exported stay. Cloud providers control data already sent to them under the user's account and
 their own retention policy.
 
 EnviousWispr does not require an Envious Labs account in the implemented offline product. This notice must
