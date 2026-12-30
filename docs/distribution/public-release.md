@@ -98,8 +98,9 @@ must be on `main`, and the numbers in the tag must equal `<Version>` in
   licence approved, and is named `...-Setup.exe`.
 
 The founder approves the signing run in the GitHub environment `release`. The run signs the files, checks every
-signature, installs and removes the app once, and makes a **draft** release. Nobody can download a draft. A person
-publishes it, after the checklist below passes. A test build is marked as a prerelease and is not published.
+signature, installs and removes the app once, and makes a **draft** release. Only people who can
+write to this repository can download a draft. A person publishes it, after the checklist below passes. A test
+build is marked as a prerelease and is not published.
 
 The run refuses a tag that already has a release. To run it again, delete that draft first.
 

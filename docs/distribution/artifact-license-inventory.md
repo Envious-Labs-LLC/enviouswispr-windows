@@ -26,6 +26,10 @@ public-test artifacts outside the production NuGet graph. The machine-readable s
 
 Both NVIDIA rows are records for test builds. The files can still be downloaded from the model server.
 
+The llama.cpp hashes above are of the upstream files. A signed build adds a signature to each program file, so
+the shipped bytes of those files differ from the recorded hashes. `scripts/llama-runtime.json` pins the upstream
+archive.
+
 ### Language detector training sources
 
 The r2.15 training files on disk matched the upstream Git blobs. Of the 23 treebanks used across both models, four declare noncommercial terms. All four occur in the language detector's training list. The separate casing model uses 14 treebanks with BY or BY-SA terms. The inventory records the SHA-256 of each decompressed model so reviewers can identify the affected release.
@@ -36,10 +40,6 @@ The r2.15 training files on disk matched the upstream Git blobs. Of the 23 treeb
 | Hungarian | [Hungarian-Szeged](https://github.com/UniversalDependencies/UD_Hungarian-Szeged/tree/r2.15) | CC BY-NC-SA 3.0 |
 | Polish | [Polish-PDB](https://github.com/UniversalDependencies/UD_Polish-PDB/tree/r2.15) | CC BY-NC-SA 4.0 |
 | Ukrainian | [Ukrainian-IU](https://github.com/UniversalDependencies/UD_Ukrainian-IU/tree/r2.15) | CC BY-NC-SA 4.0 |
-
-The llama.cpp hashes above are of the upstream files. A signed build adds a signature to each program file, so
-the shipped bytes of those files differ from the recorded hashes. `scripts/llama-runtime.json` pins the upstream
-archive.
 
 Run the structural gate at any time:
 

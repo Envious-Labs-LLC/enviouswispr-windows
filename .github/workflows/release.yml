@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Everything that can refuse a tag before anyone is asked to approve signing.
+  # Refuses a wrong tag, a private path or an unapproved licence before anyone is asked to approve signing.
   check:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -59,6 +59,11 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/audit-public-release.ps1 -SkipNotices
 
+      - name: Every licence is approved
+        if: steps.tag.outputs.public == 'true'
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File scripts/validate-artifact-license-inventory.ps1 -RequireApproved
+
   sign:
     needs: check
     runs-on: windows-latest
@@ -71,7 +76,7 @@ jobs:
     env:
       TAG: ${{ github.ref_name }}
       VERSION: ${{ needs.check.outputs.version }}
-      PUBLIC: ${{ needs.check.outputs.public }}
+      PUBLIC_BUILD: ${{ needs.check.outputs.public }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -83,7 +88,7 @@ jobs:
             8.0.x
             10.0.x
 
-      # Drafts are listed too. Checked before anything is signed, and again before the draft is made.
+      # Drafts are listed too, which needs this job's write access. Checked before anything is signed, and again before the draft is made.
       - name: No release exists for this tag
         shell: pwsh
         env:
@@ -109,17 +114,18 @@ jobs:
           az account get-access-token --resource https://codesigning.azure.net --output none
           if ($LASTEXITCODE -ne 0) { throw 'No signing token could be fetched.' }
 
+      # Kept as secrets only so that GitHub hides these names in the public run log. None of them is a password.
       - name: Write the signing metadata
         shell: pwsh
         env:
-          SIGNING_ENDPOINT: ${{ vars.SIGNING_ENDPOINT }}
-          SIGNING_ACCOUNT: ${{ vars.SIGNING_ACCOUNT }}
-          SIGNING_PROFILE: ${{ vars.SIGNING_PROFILE }}
+          SIGNING_ENDPOINT: ${{ secrets.SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ secrets.SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ secrets.SIGNING_PROFILE }}
         run: |
           $ErrorActionPreference = 'Stop'
           foreach ($name in 'SIGNING_ENDPOINT', 'SIGNING_ACCOUNT', 'SIGNING_PROFILE') {
             if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
-              throw "The variable $name is not set on the release environment."
+              throw "The secret $name is not set on the release environment."
             }
           }
           # Every other way of signing in is turned off, so the Azure CLI session above is the only one used.
@@ -159,7 +165,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $suffix = if ($env:PUBLIC -eq 'true') { '' } else { '-INTERNAL' }
+          $suffix = if ($env:PUBLIC_BUILD -eq 'true') { '' } else { '-INTERNAL' }
           $setup = Join-Path $env:RUNNER_TEMP "release\EnviousWispr-$env:VERSION-Setup$suffix.exe"
           $root = Join-Path $env:LOCALAPPDATA 'EnviousLabs.EnviousWispr'
           $log = Join-Path $env:RUNNER_TEMP 'setup.log'
@@ -236,7 +242,7 @@ jobs:
           if ($tags -ccontains $env:TAG) { throw "A release for $env:TAG already exists. Nothing was changed." }
 
           $folder = Join-Path $env:RUNNER_TEMP 'release'
-          $public = $env:PUBLIC -eq 'true'
+          $public = $env:PUBLIC_BUILD -eq 'true'
           $suffix = if ($public) { '' } else { '-INTERNAL' }
           $name = "EnviousWispr-$env:VERSION-Setup$suffix.exe"
           $setup = Join-Path $folder $name
