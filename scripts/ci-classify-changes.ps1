@@ -26,7 +26,7 @@ if ($files.Count -eq 0) {
 }
 else {
     $docsOnlyPattern = '^(docs/.*\.md|notes/.*|\.github/pull_request_template\.md|(README|PRIVACY|SECURITY|SUPPORT)\.md)$'
-    $storePattern = '(?i)(^|/)(Package\.appxmanifest|app\.manifest|NuGet\.Config|packages\.lock\.json|global\.json)$|\.(csproj|props|targets)$|^scripts/(package-store|package-direct|packaging-common|check-shipped-symbols|generate-third-party-notices|fetch-transcribe-runtime|ci-llama-fixture|ci-classify-changes)\.ps1$|^scripts/transcribe-runtime[^/]*$|^src/Production/EnviousWispr\.LLM/SmallModels/Files/|^\.config/dotnet-tools\.json$|^THIRD-PARTY-NOTICES\.md$|^\.github/workflows/ci\.yml$|^src/Production/EnviousWispr\.App/Assets/'
+    $storePattern = '(?i)(^|/)(Package\.appxmanifest|app\.manifest|NuGet\.Config|packages\.lock\.json|global\.json)$|\.(csproj|props|targets)$|^scripts/(package-store|package-direct|packaging-common|check-shipped-symbols|generate-third-party-notices|fetch-transcribe-runtime|fetch-llama-runtime|check-signatures|ci-llama-fixture|ci-classify-changes)\.ps1$|^scripts/transcribe-runtime[^/]*$|^scripts/llama-runtime[^/]*$|^src/Production/EnviousWispr\.LLM/SmallModels/Files/|^\.config/dotnet-tools\.json$|^THIRD-PARTY-NOTICES\.md$|^\.github/workflows/(ci|release)\.yml$|^src/Production/EnviousWispr\.App/Assets/'
     $legacyPattern = '(?i)^src/EnviousWispr(\.Smoke|\.Tests)?/|^(src/)?(Directory\.[^/]*\.(props|targets)|NuGet\.Config|global\.json|\.editorconfig)$|^scripts/validate\.ps1$'
     $manifestPattern = '^models/manifests/|^tools/model-manifest/'
 

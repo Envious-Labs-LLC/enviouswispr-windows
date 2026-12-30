@@ -121,7 +121,7 @@ function Assert-ReportingKeys {
         throw 'The usage counts key in this build is a private key (phx_). A private key must never be inside the app. Build again with the project key, which starts with phc_.'
     }
     if ($state.UsageKey -ne 'yes' -or $state.CrashAddress -ne 'yes') {
-        throw 'A Store upload needs both reporting keys, of the right kind. Set EnviousWisprPostHogApiKey and EnviousWisprSentryDsn in the environment of this command.'
+        throw 'A build for other people needs both reporting keys, of the right kind. Set EnviousWisprPostHogApiKey and EnviousWisprSentryDsn in the environment of this command.'
     }
 }
 

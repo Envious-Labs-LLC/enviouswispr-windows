@@ -1,0 +1,274 @@
+# Builds the direct-download installer from a tag, signs it, proves it installs and removes, and leaves a DRAFT
+# release for a person to publish (#42). This repository is public: no Azure name or ID is written here, and the
+# installer is never uploaded as a workflow artifact, which anyone could download.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  NUGET_PACKAGES: D:\.nuget\packages
+  NUGET_XMLDOC_MODE: skip
+
+# Two runs for one tag wait for each other. A running release is never cancelled.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Everything that can refuse a tag before anyone is asked to approve signing.
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      public: ${{ steps.tag.outputs.public }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: The tag matches the app and is on main
+        id: tag
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:TAG -cnotmatch '\Av([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?\z') {
+            throw "The tag $env:TAG is not v<x.y.z> or v<x.y.z>-<suffix>."
+          }
+          $numbers = $Matches[1]
+          $version = $env:TAG.Substring(1)
+          [xml]$project = Get-Content -LiteralPath 'src/Production/EnviousWispr.App/EnviousWispr.App.csproj' -Raw
+          $appVersion = $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
+          if ($numbers -cne $appVersion) {
+            throw "The tag $env:TAG does not match the app version $appVersion."
+          }
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) { throw "The commit tagged $env:TAG is not on main." }
+          $public = if ($version.Contains('-')) { 'false' } else { 'true' }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "public=$public" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Public-repo safety scan
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/audit-public-release.ps1 -SkipNotices
+
+  sign:
+    needs: check
+    runs-on: windows-latest
+    # The founder approves each run. Only this job can sign in to Azure.
+    environment: release
+    timeout-minutes: 30
+    permissions:
+      id-token: write
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.check.outputs.version }}
+      PUBLIC: ${{ needs.check.outputs.public }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # The signing tool needs .NET 8; the app needs 10.
+      - name: Setup .NET 8 and 10
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      # Drafts are listed too. Checked before anything is signed, and again before the draft is made.
+      - name: No release exists for this tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tags = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if ($LASTEXITCODE -ne 0) { throw 'The releases could not be listed.' }
+          if ($tags -ccontains $env:TAG) { throw "A release for $env:TAG already exists. Nothing was changed." }
+
+      - name: Sign in to Azure without a stored password
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      # GitHub's sign-in proof lives only minutes and the build before signing takes longer. Fetching the signing
+      # token now leaves it in the Azure CLI's cache, so signing later does not need the expired proof.
+      - name: Fetch the signing token while the proof is fresh
+        shell: pwsh
+        run: |
+          az account get-access-token --resource https://codesigning.azure.net --output none
+          if ($LASTEXITCODE -ne 0) { throw 'No signing token could be fetched.' }
+
+      - name: Write the signing metadata
+        shell: pwsh
+        env:
+          SIGNING_ENDPOINT: ${{ vars.SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.SIGNING_PROFILE }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in 'SIGNING_ENDPOINT', 'SIGNING_ACCOUNT', 'SIGNING_PROFILE') {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "The variable $name is not set on the release environment."
+            }
+          }
+          # Every other way of signing in is turned off, so the Azure CLI session above is the only one used.
+          [ordered]@{
+            Endpoint               = $env:SIGNING_ENDPOINT
+            CodeSigningAccountName = $env:SIGNING_ACCOUNT
+            CertificateProfileName = $env:SIGNING_PROFILE
+            ExcludeCredentials     = @(
+              'EnvironmentCredential', 'WorkloadIdentityCredential', 'ManagedIdentityCredential',
+              'SharedTokenCacheCredential', 'VisualStudioCredential', 'VisualStudioCodeCredential',
+              'AzurePowerShellCredential', 'AzureDeveloperCliCredential', 'InteractiveBrowserCredential')
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'signing-metadata.json') -Encoding utf8NoBOM
+
+      - name: Build and sign the internal test installer
+        if: needs.check.outputs.public != 'true'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $llamaDir = ./scripts/fetch-llama-runtime.ps1
+          powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version $env:VERSION -LlamaRuntimeDirectory $llamaDir -SigningMetadata "$env:RUNNER_TEMP\signing-metadata.json" -OutputDirectory "$env:RUNNER_TEMP\release"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build and sign the public installer
+        if: needs.check.outputs.public == 'true'
+        shell: powershell
+        env:
+          EnviousWisprPostHogApiKey: ${{ secrets.EnviousWisprPostHogApiKey }}
+          EnviousWisprSentryDsn: ${{ secrets.EnviousWisprSentryDsn }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $llamaDir = ./scripts/fetch-llama-runtime.ps1
+          powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version $env:VERSION -LlamaRuntimeDirectory $llamaDir -SigningMetadata "$env:RUNNER_TEMP\signing-metadata.json" -OutputDirectory "$env:RUNNER_TEMP\release" -Public
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Setup answers success even when it installed nothing, so the files and the registry are looked at.
+      - name: Install it, then remove it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $suffix = if ($env:PUBLIC -eq 'true') { '' } else { '-INTERNAL' }
+          $setup = Join-Path $env:RUNNER_TEMP "release\EnviousWispr-$env:VERSION-Setup$suffix.exe"
+          $root = Join-Path $env:LOCALAPPDATA 'EnviousLabs.EnviousWispr'
+          $log = Join-Path $env:RUNNER_TEMP 'setup.log'
+
+          function Wait-Until([scriptblock]$condition, [int]$seconds, [string]$failure) {
+            $deadline = (Get-Date).AddSeconds($seconds)
+            while (-not (& $condition)) {
+              if ((Get-Date) -gt $deadline) { throw $failure }
+              Start-Sleep -Seconds 2
+            }
+          }
+          function Get-UninstallEntry {
+            @(Get-ChildItem -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+              Where-Object {
+                $_.PSChildName -eq 'EnviousLabs.EnviousWispr' -or
+                "$($_.GetValue('InstallLocation'))".Trim('"').TrimEnd('\') -eq $root
+              })
+          }
+          function Invoke-Bounded([string]$file, [string[]]$arguments, [int]$seconds) {
+            $process = Start-Process -FilePath $file -ArgumentList $arguments -PassThru
+            $null = $process.Handle
+            if (-not $process.WaitForExit($seconds * 1000)) {
+              Stop-Process -Id $process.Id -Force
+              throw "$file did not finish within $seconds seconds."
+            }
+            Write-Host "$(Split-Path -Leaf $file) ended with exit code $($process.ExitCode)."
+          }
+
+          try {
+            if ((Test-Path -LiteralPath $root) -or (Get-UninstallEntry).Count -gt 0) {
+              throw 'EnviousWispr is already on this machine, so an install would prove nothing.'
+            }
+
+            Invoke-Bounded $setup @('--silent', '--log', "`"$log`"") 300
+            $app = Join-Path $root 'current\EnviousWispr.App.dll'
+            Wait-Until {
+              (Test-Path -LiteralPath $app) -and
+              (Test-Path -LiteralPath (Join-Path $root 'current\EnviousWispr.App.exe')) -and
+              (Test-Path -LiteralPath (Join-Path $root 'Update.exe')) -and
+              (Get-UninstallEntry).Count -gt 0
+            } 60 'Setup did not leave an installed app and its uninstall entry.'
+            $installed = ([Diagnostics.FileVersionInfo]::GetVersionInfo($app).ProductVersion -split '\+')[0]
+            if ($installed -cne $env:VERSION) { throw "The installed app says version '$installed', not '$env:VERSION'." }
+            Write-Host "Installed version $installed."
+
+            Invoke-Bounded (Join-Path $root 'Update.exe') @('--uninstall', '--silent') 180
+            Wait-Until {
+              @(Get-ChildItem -LiteralPath (Join-Path $root 'current') -Recurse -File -ErrorAction SilentlyContinue).Count -eq 0 -and
+              @(Get-ChildItem -LiteralPath $root -Filter 'EnviousWispr*.exe' -File -ErrorAction SilentlyContinue).Count -eq 0 -and
+              (Get-UninstallEntry).Count -eq 0
+            } 120 'Removal left app files or the uninstall entry behind.'
+            Write-Host 'Removed.'
+          }
+          catch {
+            if (Test-Path -LiteralPath $log) {
+              Write-Host '---- setup log ----'
+              Get-Content -LiteralPath $log
+            }
+            else {
+              Write-Host 'There is no setup log.'
+            }
+            throw
+          }
+
+      # A draft only: a person publishes it.
+      - name: Make the draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tags = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if ($LASTEXITCODE -ne 0) { throw 'The releases could not be listed.' }
+          if ($tags -ccontains $env:TAG) { throw "A release for $env:TAG already exists. Nothing was changed." }
+
+          $folder = Join-Path $env:RUNNER_TEMP 'release'
+          $public = $env:PUBLIC -eq 'true'
+          $suffix = if ($public) { '' } else { '-INTERNAL' }
+          $name = "EnviousWispr-$env:VERSION-Setup$suffix.exe"
+          $setup = Join-Path $folder $name
+          $sha256 = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          $assets = @($setup)
+          $notes = @()
+          if (-not $public) {
+            $notes += 'Signed internal test build. It sends no reports. Do not publish it.'
+            $notes += ''
+          }
+          $notes += 'SHA-256'
+          $notes += ''
+          $notes += "- ``$name``: ``$sha256``"
+
+          if ($public) {
+            $fixed = Join-Path $folder 'EnviousWispr-Setup.exe'
+            Copy-Item -LiteralPath $setup -Destination $fixed
+            $update = Join-Path $folder 'update.json'
+            [ordered]@{
+              version = $env:VERSION
+              url     = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:TAG/$name"
+              size    = (Get-Item -LiteralPath $setup).Length
+              sha256  = $sha256
+            } | ConvertTo-Json | Set-Content -LiteralPath $update -Encoding utf8NoBOM
+            $assets += $fixed, $update
+            $notes += "- ``EnviousWispr-Setup.exe``: ``$sha256`` (the same file)"
+            $notes += "- ``update.json``: ``$((Get-FileHash -LiteralPath $update -Algorithm SHA256).Hash.ToLowerInvariant())``"
+          }
+
+          $notesFile = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          $notes | Set-Content -LiteralPath $notesFile -Encoding utf8NoBOM
+          $options = @('--draft', '--verify-tag', '--title', "EnviousWispr $env:VERSION", '--notes-file', $notesFile)
+          if (-not $public) { $options += '--prerelease' }
+          gh release create $env:TAG @assets @options
+          if ($LASTEXITCODE -ne 0) { throw 'The draft release could not be made.' }

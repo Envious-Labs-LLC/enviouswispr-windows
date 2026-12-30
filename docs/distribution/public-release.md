@@ -85,17 +85,34 @@ The script publishes the same self-contained app with its own .NET, Windows App 
 checks that both helper programs start, and wraps the result in one per-user `Setup.exe` with Velopack. Setup
 downloads the Microsoft Visual C++ runtime from Microsoft when the PC does not have version 14.40.33810 or newer.
 
+## Signed installers from a release tag
+
+A local run of `package-direct.ps1` makes an unsigned installer for named testers, never published. Signed
+installers come from GitHub: `.github/workflows/release.yml` starts when a tag `v*` is pushed. The tagged commit
+must be on `main`, and the numbers in the tag must equal `<Version>` in
+`src/Production/EnviousWispr.App/EnviousWispr.App.csproj`.
+
+- **Signed test build:** a tag with a suffix, for example `v0.19.0-rc.1`. It is signed, carries no reporting
+  keys, and is named `...-Setup-INTERNAL.exe`. It stays with us.
+- **Public build:** a plain tag, for example `v1.0.0`. It is signed, carries both reporting keys, needs every
+  licence approved, and is named `...-Setup.exe`.
+
+The founder approves the signing run in the GitHub environment `release`. The run signs the files, checks every
+signature, installs and removes the app once, and makes a **draft** release. Nobody can download a draft. A person
+publishes it, after the checklist below passes. A test build is marked as a prerelease and is not published.
+
+The run refuses a tag that already has a release. To run it again, delete that draft first.
+
 ## Direct-download release acceptance checklist
 
-The installer is unsigned today, so it is for named testers only and is never published. Before a public
-download, the candidate must satisfy every item:
+Before a public download, the candidate must satisfy every item:
 
 1. **Signature:** `Setup.exe` and every program file EnviousWispr builds carry a valid, timestamped Envious Labs LLC signature.
 2. **Licenses:** `validate-artifact-license-inventory.ps1 -RequireApproved` passes, as it must for a Store upload.
 3. **Clean-User End-to-End Acceptance:** The Store checklist's clean-PC item below, on a PC without the Visual C++ runtime.
 4. **Updates:** Installing a newer version over an older one keeps settings, history, and models. In-app updates verify the Envious Labs signature before anything is installed, and never run during a dictation, file transcription, or meeting.
 5. **Uninstall:** Windows Settings removes the app, its shortcut, and its sign-in startup entry, and leaves the person's data in place.
-6. **Reporting settings:** the public build carries both. Nothing checks this yet, because the same command builds test installers. The switch that marks a build as public comes with signing and must run the check a Store upload runs (`Assert-ReportingKeys` in `scripts/packaging-common.ps1`).
+6. **Reporting settings:** the public build carries both. `package-direct.ps1 -Public` checks this with the check a Store upload runs (`Assert-ReportingKeys` in `scripts/packaging-common.ps1`), and a signed test build is refused if it carries either.
 
 ## Microsoft Store release acceptance checklist
 

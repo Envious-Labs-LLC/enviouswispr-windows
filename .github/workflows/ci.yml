@@ -248,15 +248,36 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # The real pinned llama.cpp build, so a bad pin or a server that cannot start is found here.
       - name: Build and check the direct installer
         if: steps.changes.outputs.needs_store_package == 'true'
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $fixtureDir = Join-Path $env:RUNNER_TEMP 'llama-runtime-fixture'
-          ./scripts/ci-llama-fixture.ps1 -Directory $fixtureDir
-          powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version 0.0.1-ci.1 -LlamaRuntimeDirectory $fixtureDir -OutputDirectory "$env:RUNNER_TEMP\direct-package"
+          $llamaDir = ./scripts/fetch-llama-runtime.ps1
+          powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version 0.0.1-ci.1 -LlamaRuntimeDirectory $llamaDir -OutputDirectory "$env:RUNNER_TEMP\direct-package" -KeepPackageDirectory "$env:RUNNER_TEMP\direct-package-folder"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # A check that never refuses proves nothing: this package is unsigned, so it must be refused as such.
+      - name: The signature check refuses the unsigned installer
+        if: steps.changes.outputs.needs_store_package == 'true'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = "$env:RUNNER_TEMP\direct-package-folder"
+          $setups = @(Get-ChildItem -LiteralPath $folder -Filter '*-Setup.exe' -File)
+          if ($setups.Count -ne 1) { throw "Expected one Setup.exe in the package folder, found $($setups.Count)." }
+          $refusal = $null
+          try { ./scripts/check-signatures.ps1 -PackageDirectory $folder -SetupPath $setups[0].FullName }
+          catch { $refusal = $_.Exception.Message }
+          if ($null -eq $refusal) { throw 'The signature check accepted an unsigned installer.' }
+          Write-Host $refusal
+          $lines = $refusal -split "`n"
+          foreach ($expected in @('^NOT SIGNED: Setup\.exe$', '^NOT SIGNED: .*Squirrel\.exe$', '^NOT SIGNED: .*EnviousWispr\.App\.exe$')) {
+            if (@($lines | Where-Object { $_ -cmatch $expected }).Count -eq 0) { throw "The refusal has no line matching $expected" }
+          }
+          $other = @($lines | Where-Object { $_ -cmatch '^(MISSING|VERSION):' })
+          if ($other.Count -gt 0) { throw "The unsigned package also failed for another reason: $($other -join '; ')" }
 
   # The required check. `always()` because a skipped required job counts as passed.
   build-and-test:

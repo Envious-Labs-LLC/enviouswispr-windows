@@ -37,6 +37,10 @@ The r2.15 training files on disk matched the upstream Git blobs. Of the 23 treeb
 | Polish | [Polish-PDB](https://github.com/UniversalDependencies/UD_Polish-PDB/tree/r2.15) | CC BY-NC-SA 4.0 |
 | Ukrainian | [Ukrainian-IU](https://github.com/UniversalDependencies/UD_Ukrainian-IU/tree/r2.15) | CC BY-NC-SA 4.0 |
 
+The llama.cpp hashes above are of the upstream files. A signed build adds a signature to each program file, so
+the shipped bytes of those files differ from the recorded hashes. `scripts/llama-runtime.json` pins the upstream
+archive.
+
 Run the structural gate at any time:
 
 ```powershell
