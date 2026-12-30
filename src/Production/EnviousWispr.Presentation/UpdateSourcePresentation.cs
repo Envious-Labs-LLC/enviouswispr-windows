@@ -2,22 +2,100 @@ using EnviousWispr.Core.Distribution;
 
 namespace EnviousWispr.Presentation;
 
-/// <summary>What the Updates card says, by where this copy came from.</summary>
+/// <summary>What the Updates card and the update messages say, by where this copy came from.</summary>
 /// <remarks>
-/// A DIRECT DOWNLOAD DOES NOT UPDATE ITSELF YET. Installing a download without a person choosing it needs
-/// a signature to check, and these builds are unsigned and sent only to testers, so the card says who has
-/// the next one instead of offering a button that leads nowhere.
+/// A DIRECT COPY NEVER READS THE WORD STORE. The Microsoft Store does not update it, so every sentence that names the
+/// Store has its own version here; the sentences that are the same for both come from <see cref="UpdateUrgencyPolicy"/>.
 /// </remarks>
 public static class UpdateSourcePresentation
 {
     public const string DirectDownloadSourceText =
-        "Newer test builds come from the person who sent you this one. Installing a newer build keeps your settings, history, and models.";
+        "EnviousWispr looks for a new version once a day. It installs one only when you choose Install update. Your settings, history, and models stay on this PC.";
+
+    /// <summary>The last sentence before the app closes and Setup opens.</summary>
+    public const string DirectHandOverText =
+        "Setup opens now. If EnviousWispr does not open again, run the installer from enviouswispr.com/windows. Your settings and history stay on this PC.";
+
+    /// <summary>What a screen reader adds to Check for updates in a direct copy.</summary>
+    public const string DirectCheckHelpText =
+        "Asks enviouswispr.com whether a newer version is available. Checking never interrupts a dictation.";
+
+    /// <summary>What a screen reader adds to Install update in a direct copy.</summary>
+    public const string DirectInstallHelpText =
+        "Downloads the new version while you keep working. EnviousWispr closes when the download is ready, and Setup opens.";
+
+    /// <summary>What replaces the downloading sentence once the download is there: from then on the session is held.</summary>
+    public const string DirectVerifyingText = "Checking the download. Dictation is paused for a moment.";
+
+    public const string DirectDownloadingTitle = "Updating EnviousWispr";
+
+    public const string DirectHandOverTitle = "Update ready";
+
+    private const string DirectCheckFailedText =
+        "EnviousWispr could not check for updates. Your current version is unchanged. Try again later.";
+
+    private const string DirectDownloadFailedText =
+        "The download did not finish. Your current version is unchanged. Try again later.";
+
+    private const string DirectUnverifiedText =
+        "EnviousWispr did not install the update, because the file could not be confirmed as ours. Your current version is unchanged. Get the installer from enviouswispr.com/windows.";
 
     /// <summary>The card's resting sentence, before any check.</summary>
     public static string InstalledSentence(InstallOrigin origin, string? version) => origin switch
     {
         InstallOrigin.MicrosoftStore => $"Version {version} is installed from the Microsoft Store.",
-        InstallOrigin.DirectDownload => $"You have test version {version}. It does not update itself.",
+        InstallOrigin.DirectDownload => $"You have version {version}.",
         _ => "This copy of EnviousWispr was not installed from the Microsoft Store, so it cannot check for updates.",
+    };
+
+    /// <summary>The card's sentence while a check runs.</summary>
+    public static string CheckingText(InstallOrigin origin) => origin == InstallOrigin.DirectDownload
+        ? "Checking for updates…"
+        : "Checking the Microsoft Store for updates…";
+
+    /// <summary>The card's sentence after Install update: the Store is asked, or a direct copy downloads.</summary>
+    public static string InstallingText(InstallOrigin origin, string? version) => origin == InstallOrigin.DirectDownload
+        ? $"Downloading version {UpdateUrgencyPolicy.FormatDisplayVersion(version)}. You can keep dictating. EnviousWispr closes when the download is ready."
+        : "Asking the Microsoft Store to install the update…";
+
+    /// <summary>The card's sentence for the outcome of a check or an install.</summary>
+    public static string StatusText(
+        InstallOrigin origin,
+        UpdateOperationResult result,
+        string? currentVersion,
+        int? uatBehindOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return (origin == InstallOrigin.DirectDownload ? DirectStatusText(result.Status) : null)
+            ?? UpdateUrgencyPolicy.BuildSettingsUpdateStatusText(result, currentVersion, uatBehindOverride);
+    }
+
+    /// <summary>The message for an outcome that ends an Update now pressed on the banner, or null when it has none.</summary>
+    public static (string Title, string Message, bool IsWarning)? OutcomeNotice(
+        InstallOrigin origin,
+        UpdateOperationStatus status) => (origin, status) switch
+        {
+            (InstallOrigin.DirectDownload, UpdateOperationStatus.NotPackaged or UpdateOperationStatus.Failed) =>
+                ("Update not started", DirectCheckFailedText, true),
+            (InstallOrigin.DirectDownload, UpdateOperationStatus.DownloadFailed) =>
+                ("Update not downloaded", DirectDownloadFailedText, true),
+            (InstallOrigin.DirectDownload, UpdateOperationStatus.Unverified) =>
+                ("Update not installed", DirectUnverifiedText, true),
+            _ => UpdateUrgencyPolicy.ResolveBannerOutcomeNotice(status, origin == InstallOrigin.MicrosoftStore),
+        };
+
+    /// <summary>A direct copy's own sentence, or null where it says what a Store copy says.</summary>
+    private static string? DirectStatusText(UpdateOperationStatus status) => status switch
+    {
+        UpdateOperationStatus.Installing => DirectHandOverText,
+        UpdateOperationStatus.NotPackaged or UpdateOperationStatus.Failed => DirectCheckFailedText,
+        UpdateOperationStatus.DownloadFailed => DirectDownloadFailedText,
+        UpdateOperationStatus.Unverified => DirectUnverifiedText,
+        UpdateOperationStatus.BusyDictating or
+            UpdateOperationStatus.BusyTranscribingFile or
+            UpdateOperationStatus.BusyRecordingMeeting or
+            UpdateOperationStatus.NoUpdate or
+            UpdateOperationStatus.UpdateAvailable or
+            UpdateOperationStatus.Cancelled => null,
     };
 }

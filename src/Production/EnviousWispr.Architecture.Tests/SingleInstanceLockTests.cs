@@ -20,6 +20,23 @@ public sealed class SingleInstanceLockTests
         Assert.False(SingleInstanceLock.IsHeld(key));
     }
 
+    [Fact]
+    public void AnotherThreadCanLetGoOfTheLock()
+    {
+        // A forced exit ends on another thread than the one that took the lock at the start.
+        var key = $"EnviousWispr.Tests.{Guid.NewGuid():N}";
+        Assert.True(SingleInstanceLock.TryAcquire(key, out var held));
+        Assert.NotNull(held);
+
+        Exception? failure = null;
+        var other = new Thread(() => failure = Record.Exception(held.Dispose));
+        other.Start();
+        other.Join();
+
+        Assert.Null(failure);
+        Assert.False(SingleInstanceLock.IsHeld(key));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
