@@ -66,7 +66,7 @@
       "upstreamIdentity": "ggml-org/llama.cpp",
       "observedLicense": "MIT",
       "sourceUrl": "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE",
-      "sourceRevision": "ggml-org/llama.cpp build b10615 commit f280b2698 (Clang 20.1.8 win-vulkan-x64; llama-server.exe SHA-256 ba3d12e43cc2867d977dfa0501a8487561a6490833da05a98318900c7584ea1f, llama-server-impl.dll SHA-256 2e20b3f59c6a9ef091421e05ee3faa3a5f7823013fc5d89f8fc4033521f126e3, ggml-vulkan.dll SHA-256 6df2ece02584d5fc33b6db7fb8dfb0637dfa30549a73f9213073f03152757b22)",
+      "sourceRevision": "ggml-org/llama.cpp build b10615 commit f280b2698 (Clang 20.1.8 win-vulkan-x64; release archive SHA-256 3289f3f3ac986a1ccd431628fdd068ecb960fe8b34f65d55f72490979ee807ce, pinned in scripts/llama-runtime.json; llama-server.exe SHA-256 ba3d12e43cc2867d977dfa0501a8487561a6490833da05a98318900c7584ea1f, llama-server-impl.dll SHA-256 2e20b3f59c6a9ef091421e05ee3faa3a5f7823013fc5d89f8fc4033521f126e3, ggml-vulkan.dll SHA-256 6df2ece02584d5fc33b6db7fb8dfb0637dfa30549a73f9213073f03152757b22)",
       "shipDisposition": "approved-to-ship",
       "approvedBy": "Saurabh Vaish",
       "approvedAt": "2026-12-01",

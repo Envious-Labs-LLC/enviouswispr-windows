@@ -3,8 +3,11 @@ Builds the direct-download installer (one Setup.exe) for EnviousWispr. Ref #42.
 
   powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version 0.19.1-beta.1
 
-THE INSTALLER IS UNSIGNED, so Windows SmartScreen warns anyone who opens it. It is for a small group of
-testers who expect that warning. A public download waits for the Envious Labs signature.
+THREE KINDS OF INSTALLER, named so they cannot be confused:
+  no switch                            ...-Setup-UNSIGNED.exe  Windows SmartScreen warns. Named testers only.
+  -SigningMetadata <file>              ...-Setup-INTERNAL.exe  Signed, carries no reporting keys, stays with us.
+  -SigningMetadata <file> -Public      ...-Setup.exe           Signed, carries both reporting keys, for download.
+The release workflow (.github/workflows/release.yml) makes the signed ones.
 
 ONE PACKAGE ID FOR TESTS AND RELEASES. Running a newer installer replaces the installed copy, so a tester
 moves to the public version without reinstalling. The person's data lives in another folder and is not
@@ -18,8 +21,18 @@ param(
 
     [string]$OutputDirectory,
 
-    # Optional explicit directory containing llama-server.exe and its DLL dependencies.
-    [string]$LlamaRuntimeDirectory
+    # Optional explicit directory containing llama-server.exe and its DLL dependencies. Unsigned builds only:
+    # a signed build always takes the pinned download.
+    [string]$LlamaRuntimeDirectory,
+
+    # The Azure signing metadata file. Signs every program file and Setup.exe; needs an Azure CLI sign-in.
+    [string]$SigningMetadata,
+
+    # The build other people download. Needs -SigningMetadata and both reporting keys.
+    [switch]$Public,
+
+    # Also leave a copy of the packaging tool's output folder here (the .nupkg and Setup.exe), for checks.
+    [string]$KeepPackageDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,13 +43,46 @@ $channel = 'win-x64'
 
 . (Join-Path $PSScriptRoot 'packaging-common.ps1')
 
+# Everything that can be refused without a build is refused here.
+if ($Public -and [string]::IsNullOrWhiteSpace($SigningMetadata)) {
+    throw '-Public needs -SigningMetadata: a public download is always signed.'
+}
+if ($Public -and $Version.Contains('-')) {
+    throw "-Public refuses a prerelease version ($Version). Use a plain x.y.z version."
+}
+$signingArguments = @()
+if ($PSBoundParameters.ContainsKey('SigningMetadata')) {
+    if ([string]::IsNullOrWhiteSpace($SigningMetadata) -or -not (Test-Path -LiteralPath $SigningMetadata -PathType Leaf)) {
+        throw "The signing metadata file does not exist: '$SigningMetadata'"
+    }
+    $signingArguments = @('--azureTrustedSignFile', (Resolve-Path -LiteralPath $SigningMetadata).ProviderPath)
+}
+$signed = $signingArguments.Count -gt 0
+if ($signed -and -not [string]::IsNullOrWhiteSpace($LlamaRuntimeDirectory)) {
+    throw 'A signed build takes the pinned llama.cpp download. Remove -LlamaRuntimeDirectory.'
+}
+if ($Public) {
+    & powershell -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'scripts\validate-artifact-license-inventory.ps1') -RequireApproved
+    if ($LASTEXITCODE -ne 0) {
+        throw 'A public build needs every licence approved.'
+    }
+}
+if (-not [string]::IsNullOrWhiteSpace($KeepPackageDirectory)) {
+    $KeepPackageDirectory = [IO.Path]::GetFullPath($KeepPackageDirectory)
+}
+
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $OutputDirectory = Join-Path $repoRoot 'dist\windows\direct'
 }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 
 $dotnet10 = Resolve-DotNet10
-$resolvedLlamaDirectory = Resolve-LlamaRuntimeDirectory -ExplicitDirectory $LlamaRuntimeDirectory
+$resolvedLlamaDirectory = if ($signed) {
+    & (Join-Path $PSScriptRoot 'fetch-llama-runtime.ps1')
+}
+else {
+    Resolve-LlamaRuntimeDirectory -ExplicitDirectory $LlamaRuntimeDirectory
+}
 $resolvedTranscribeDirectory = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
 $scratchRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) "EnviousWisprDirect-$([Guid]::NewGuid().ToString('N'))"))
 $publishDirectory = Join-Path $scratchRoot 'publish'
@@ -103,6 +149,17 @@ try {
     Assert-NoForeignNatives -Paths @(Get-ChildItem -LiteralPath $publishDirectory -Recurse -File | ForEach-Object { $_.FullName.Substring($publishDirectory.Length + 1) })
     Assert-ShippedSymbols -Directory $publishDirectory
 
+    $appAssembly = Join-Path $publishDirectory 'EnviousWispr.App.dll'
+    if ($Public) {
+        Assert-ReportingKeys -AssemblyPath $appAssembly
+    }
+    elseif ($signed) {
+        $keys = Get-ReportingKeyState -AssemblyPath $appAssembly
+        if ($keys.UsageKey -ne 'no' -or $keys.CrashAddress -ne 'no') {
+            throw 'An internal signed build must send nothing, and a reporting key is inside this one. Clear EnviousWisprPostHogApiKey and EnviousWisprSentryDsn in the environment of this command, or add -Public.'
+        }
+    }
+
     # Both helper programs must start from the payload alone. The worker answers 2 when it is given no work.
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -146,7 +203,8 @@ try {
         --channel $channel `
         --runtime 'win11-x64' `
         --noPortable `
-        --outputDir $packageDirectory
+        --outputDir $packageDirectory `
+        @signingArguments
     if ($LASTEXITCODE -ne 0) {
         throw 'Velopack packaging failed.'
     }
@@ -156,14 +214,33 @@ try {
         throw "Expected exactly one Setup.exe, found $($setups.Count)."
     }
 
+    # The packaging tool only warns when it signs nothing, so a signed build is checked before it is handed out.
+    if ($signed) {
+        & (Join-Path $PSScriptRoot 'check-signatures.ps1') -PackageDirectory $packageDirectory -SetupPath $setups[0].FullName
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($KeepPackageDirectory)) {
+        New-Item -ItemType Directory -Force -Path $KeepPackageDirectory | Out-Null
+        Copy-Item -Path (Join-Path $packageDirectory '*') -Destination $KeepPackageDirectory -Recurse -Force
+    }
+
+    $suffix = if ($Public) { '' } elseif ($signed) { '-INTERNAL' } else { '-UNSIGNED' }
     New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-    $destination = Join-Path $OutputDirectory "EnviousWispr-$Version-Setup-UNSIGNED.exe"
+    $destination = Join-Path $OutputDirectory "EnviousWispr-$Version-Setup$suffix.exe"
     Copy-Item -LiteralPath $setups[0].FullName -Destination $destination -Force
 
     Write-Host "Installer: $destination"
     Write-Host ("Size: {0:N0} MB" -f ((Get-Item -LiteralPath $destination).Length / 1MB))
     Write-Host "SHA-256: $((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash)"
-    Write-Host 'UNSIGNED: for named testers only. Do not publish this file.'
+    if ($Public) {
+        Write-Host 'PUBLIC: signed, with both reporting keys. Publish only after the release checklist passes.'
+    }
+    elseif ($signed) {
+        Write-Host 'INTERNAL: signed, sends no reports. It stays with us. Do not publish this file.'
+    }
+    else {
+        Write-Host 'UNSIGNED: for named testers only. Do not publish this file.'
+    }
 }
 finally {
     Pop-Location
