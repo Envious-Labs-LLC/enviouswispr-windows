@@ -608,6 +608,24 @@ public sealed class DirectUpdateTests : IDisposable
     }
 
     [Fact]
+    public void TheButtonInstallsTheVersionTheScreenShows()
+    {
+        // A check that ends during a download is not shown, so only the branch that shows an answer may change the offer.
+        var service = AppSource("DirectUpdateService.cs");
+        var check = service[
+            service.IndexOf("Task<UpdateOperationResult> CheckAsync(", StringComparison.Ordinal)..
+            service.IndexOf("public void AcceptCheck()", StringComparison.Ordinal)];
+        Assert.DoesNotContain("_offer = ", check, StringComparison.Ordinal);
+        AssertInOrder(
+            AppSource("App.TrayAndLifecycle.cs"),
+            "Task<UpdateOperationResult> ExecuteStoreUpdateCheckAsync()",
+            "if (!Leaving && ShowsUpdateCheck(result))",
+            "_directUpdate?.AcceptCheck();",
+            "ApplyStoreUpdateResult(result);",
+            "_window?.SetUpdateStatus(result);");
+    }
+
+    [Fact]
     public void TheDownloadHoldsNoSessionAndSetupStartsAfterTheExit()
     {
         Assert.DoesNotContain("TryHold", AppSource("App.DirectUpdate.cs"), StringComparison.Ordinal);

@@ -13,6 +13,7 @@ namespace EnviousWispr.App;
 internal sealed class DirectUpdateService : IAppUpdateService
 {
     private readonly DirectUpdateDownloader _downloader;
+    private DirectUpdateOffer? _found;
     private DirectUpdateOffer? _offer;
     private DownloadedSetup? _downloaded;
     private FileStream? _verified;
@@ -40,7 +41,7 @@ internal sealed class DirectUpdateService : IAppUpdateService
                 Environment.GetEnvironmentVariable(UpdateUrgencyPolicy.UatBehindEnvironmentVariable),
                 out var uatResult))
         {
-            _offer = null;
+            _found = null;
             return uatResult;
         }
 
@@ -48,13 +49,21 @@ internal sealed class DirectUpdateService : IAppUpdateService
         // Install button it leaves on the screen must still work.
         if (await _downloader.ReadOfferAsync(cancellationToken).ConfigureAwait(true) is not { } offer)
         {
+            _found = _offer;
             return new UpdateOperationResult(UpdateOperationStatus.Failed);
         }
 
         var result = DirectUpdatePolicy.Decide(InstalledVersion, offer);
-        _offer = result.CanApply ? offer : null;
+        _found = result.CanApply ? offer : null;
         return result;
     }
+
+    /// <summary>Makes what the last check found the update that Install uses.</summary>
+    /// <remarks>
+    /// CALLED ONLY WHERE THE SCREEN IS TOLD THE SAME ANSWER. A check that ends while an earlier offer downloads is not
+    /// shown, so it must not change what the button installs either.
+    /// </remarks>
+    public void AcceptCheck() => _offer = _found;
 
     /// <summary>Never: a direct copy installs an update only when the person chooses it.</summary>
     public bool CanSilentlyInstallUpdates() => false;

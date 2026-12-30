@@ -3,16 +3,16 @@ using System.Text;
 
 namespace EnviousWispr.Services.Lifecycle;
 
+/// <summary>Keeps a second copy from starting for as long as this one holds the name.</summary>
+/// <remarks>
+/// THE OPEN NAME IS THE LOCK, not the ownership of the mutex. Windows lets only the owning thread release an owned mutex,
+/// and a forced exit lets go from another thread.
+/// </remarks>
 public sealed class SingleInstanceLock : IDisposable
 {
     private readonly Mutex _mutex;
-    private bool _ownsMutex;
 
-    private SingleInstanceLock(Mutex mutex)
-    {
-        _mutex = mutex;
-        _ownsMutex = true;
-    }
+    private SingleInstanceLock(Mutex mutex) => _mutex = mutex;
 
     public static string ResolveKey(string baseKey, string? customDataDirectory)
     {
@@ -51,7 +51,7 @@ public sealed class SingleInstanceLock : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
-        var mutex = new Mutex(initiallyOwned: true, $@"Local\{key}", out var createdNew);
+        var mutex = new Mutex(initiallyOwned: false, $@"Local\{key}", out var createdNew);
         if (!createdNew)
         {
             mutex.Dispose();
@@ -63,14 +63,5 @@ public sealed class SingleInstanceLock : IDisposable
         return true;
     }
 
-    public void Dispose()
-    {
-        if (_ownsMutex)
-        {
-            _mutex.ReleaseMutex();
-            _ownsMutex = false;
-        }
-
-        _mutex.Dispose();
-    }
+    public void Dispose() => _mutex.Dispose();
 }

@@ -307,6 +307,7 @@ public partial class App
             // THE APP MAY HAVE LEFT WHILE THE ANSWER CAME; the window is not told anything then.
             if (!Leaving && ShowsUpdateCheck(result))
             {
+                _directUpdate?.AcceptCheck();
                 ApplyStoreUpdateResult(result);
                 _window?.SetUpdateStatus(result);
                 TryAutoApplyIdleStoreUpdate();
