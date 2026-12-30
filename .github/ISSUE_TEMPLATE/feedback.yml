@@ -1,6 +1,6 @@
-name: Private beta product feedback
-description: Share a content-free founder/private-beta observation or request.
-title: "[Private beta feedback] "
+name: Idea or feedback
+description: Tell us what would make EnviousWispr better, without sharing private content.
+title: "[Feedback] "
 labels:
   - enhancement
 body:
@@ -11,10 +11,11 @@ body:
   - type: dropdown
     id: channel
     attributes:
-      label: Release channel
+      label: Where did you get the app?
       options:
-        - Founder
-        - Beta
+        - enviouswispr.com
+        - Microsoft Store
+        - Test build
     validations:
       required: true
   - type: input

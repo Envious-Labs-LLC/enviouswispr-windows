@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/status-pre--release%20(in%20development)-f59e0b?style=flat-square" alt="Status: Pre-release" />
+  <a href="https://enviouswispr.com/windows/"><img src="https://img.shields.io/badge/download-Windows%2011-7c3aed?style=flat-square" alt="Download for Windows 11" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-7c3aed?style=flat-square" alt="License GPLv3" /></a>
   <a href="https://enviouswispr.com"><img src="https://img.shields.io/badge/web-enviouswispr.com-7c3aed?style=flat-square" alt="Website" /></a>
@@ -22,14 +22,14 @@
   <a href="#why-enviouswispr-for-windows">Overview</a> ·
   <a href="#how-dictation-works">How It Works</a> ·
   <a href="#features">Features</a> ·
-  <a href="#pre-release-status">Pre-release Status</a> ·
+  <a href="#download">Download</a> ·
   <a href="#build-and-validate">Build &amp; Validate</a> ·
   <a href="#security-privacy-support-and-license">Privacy &amp; License</a>
 </p>
 
 ---
 
-> **Pre-release notice:** EnviousWispr for Windows is currently in active development. There is no public Microsoft Store listing or public direct-download release available yet. Looking for a shipping version today? EnviousWispr is already live for [macOS](https://github.com/saurabhav88/EnviousWispr) and [Android](https://github.com/Envious-Labs-LLC/EnviousWispr-Android) ([enviouswispr.com](https://enviouswispr.com)).
+> **[Download EnviousWispr for Windows](https://enviouswispr.com/windows/)**: free, for Windows 11 on a 64-bit Intel or AMD PC. Also available for [macOS](https://github.com/saurabhav88/EnviousWispr) and [Android](https://github.com/Envious-Labs-LLC/EnviousWispr-Android).
 
 ## Why EnviousWispr for Windows
 
@@ -56,7 +56,7 @@ EnviousWispr brings fast, private voice-to-text natively to Windows 11 (.NET 10 
 
 ## Features
 
-- **EnviousMeet (in development):** Dual-track call and microphone capture without bots joining your call, automatic call detection across desktop apps and 22 browser calling sites, **Follow call mute** for Zoom, Microsoft Teams, and Google Meet, Live Words, and structured local or cloud AI summaries.
+- **EnviousMeet (Beta):** Dual-track call and microphone capture without bots joining your call, automatic call detection across desktop apps and 22 browser calling sites, **Follow call mute** for Zoom, Microsoft Teams, and Google Meet, Live Words, and structured local or cloud AI summaries.
 - **Self-Learning Dictionary & Snippets:** Learn corrections and look-alike spellings from your edits, configure Hard Swap vs. Self-Learning rules, import/export custom vocabulary, and trigger spoken shortcuts.
 - **Live Preview:** See preliminary text in the overlay while you speak. Live Preview supports Parakeet and multilingual Whisper, and stays separate from the final transcript.
 - **Transcribe a File & Subtitles:** Drop or choose an audio or video file, switch between Cleaned and Original transcripts, and export SRT or WebVTT subtitles.
@@ -64,18 +64,16 @@ EnviousWispr brings fast, private voice-to-text natively to Windows 11 (.NET 10 
 - **Ranked Settings Search (`Ctrl+F`):** Jump straight to any setting across pages and tabs using everyday terms.
 - **Onboarding, Tray & Diagnostics:** Guided first-run setup with model recommendations, system tray controls, privacy-safe local diagnostics, accessibility support, and localization foundations.
 
-## Pre-release status
+## Download
 
-EnviousWispr for Windows is **pre-release** and is not publicly distributed yet. This repository contains the .NET 10 / WinUI 3 production application alongside a preserved founder-tested WPF/.NET 8 proof that it is replacing capability by capability. No Windows app build has been approved for public distribution yet.
+Get the signed installer from [enviouswispr.com/windows](https://enviouswispr.com/windows/) or from [Releases](https://github.com/Envious-Labs-LLC/enviouswispr-windows/releases/latest).
 
-Two public distribution routes are planned once release gates pass:
+- **What you need:** Windows 11 on a 64-bit Intel or AMD PC, a microphone, and an internet connection for setup. A graphics card is optional.
+- **If Windows shows "Windows protected your PC":** press **More info**, check that the publisher is **Envious Labs LLC**, then press **Run anyway**.
+- **Updates:** the app looks for a new version once a day and installs it only when you press **Install update**. It checks our signature first.
+- **Your data:** settings, history and downloaded models stay on your PC across updates and after an uninstall. **Delete all EnviousWispr data**, in **App Settings** under **Backup**, removes them.
 
-- **Microsoft Store:** A Store-signed MSIX package with Store-managed idle updates.
-- **Direct download:** A signed per-user installer (`Setup.exe`) that preserves settings, history, and downloaded models across updates. Today it exists only as an unsigned test build for engineering validation.
-
-See the [public-release gate](docs/distribution/public-release.md) for the full Store and direct-download admission checklists, capability justifications, and sign-off requirements.
-
-Hardware requirements are not published yet; they will be stated once a release candidate has been measured on more than one machine.
+Maintainers: the [public-release gate](docs/distribution/public-release.md) lists what every release must pass. The repository also keeps the earlier WPF/.NET 8 proof that this app replaced.
 
 ## Build and validate
 
@@ -110,8 +108,8 @@ models/                    local model packs (ignored by Git) and tracked model 
 ## Security, privacy, support, and license
 
 - **Security:** Report vulnerabilities through [GitHub private vulnerability reporting](https://github.com/Envious-Labs-LLC/enviouswispr-windows/security/advisories/new), not a public issue. See [SECURITY.md](SECURITY.md) (baseline security policy; cloud polish sends text only to whichever provider the user explicitly selects).
-- **Privacy:** Read the engineering privacy notice in [PRIVACY.md](PRIVACY.md): what stays on your PC, what a cloud provider receives when you choose one, and what usage counts and crash reports are sent and how to turn them off.
-- **Support:** Use the bounded private-beta reporting rules in [SUPPORT.md](SUPPORT.md).
+- **Privacy:** Read [PRIVACY.md](PRIVACY.md) and the [privacy policy](https://enviouswispr.com/privacy-policy/#windowsapp): what stays on your PC, what a cloud provider receives when you choose one, and what usage counts and crash reports are sent and how to turn them off.
+- **Support:** See [SUPPORT.md](SUPPORT.md) and the [help pages](https://enviouswispr.com/help/windows/).
 - **App license (open source):** EnviousWispr source code is open source under the GNU General Public License v3 only; see [LICENSE](LICENSE). The EnviousWispr name and logo are trademarks of Envious Labs LLC and are not covered by the GPL. Production NuGet notices are generated in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and separate model and native runtime evidence is tracked in the [artifact license inventory](docs/distribution/artifact-license-inventory.md).
 - **EG-1 model license (not open source):** **EG-1, EG-1 Mini, and EG-1 Micro are not open source.** They are Envious Labs LLC's free on-device polish models downloaded separately under the [EG-1 Community Model License v1.0](https://models.enviouswispr.com/eg1/EG-1-MODEL-LICENSE.txt) (fine-tuned from Qwen3.5-4B, Qwen3.5-2B, and Qwen3.5-0.8B, which are Apache-2.0). You may use them inside EnviousWispr and for personal, research, or benchmarking use, but you may not redistribute, mirror, or bundle the weights into other products, or use them to train or distill competing commercial models.
 

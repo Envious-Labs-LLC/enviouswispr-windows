@@ -97,7 +97,8 @@ must be on `main`, and the numbers in the tag must equal `<Version>` in
 - **Public build:** a plain tag, for example `v1.0.0`. It is signed, carries both reporting keys, needs every
   licence approved, and is named `...-Setup.exe`.
 
-The founder approves the signing run in the GitHub environment `release`. The run signs the files, checks every
+The GitHub environment `release` holds the signing run until a maintainer confirms that it is the intended tag. The
+founder decides only whether a tested release is published. The run signs the files, checks every
 signature, installs and removes the app once, and makes a **draft** release. Only people who can
 write to this repository can download a draft. A person publishes it, after the checklist below passes. A test
 build is marked as a prerelease and is not published.

@@ -1,8 +1,7 @@
 # Engineering privacy notice
 
-This notice describes the implemented EnviousWispr for Windows privacy boundary. It is a prerelease
-engineering notice and requires founder/legal approval, final product links, and the approved telemetry
-operating record before public distribution.
+This notice describes what EnviousWispr for Windows does with your information, in the words of the people who
+build it. The [privacy policy](https://enviouswispr.com/privacy-policy/#windowsapp) is the notice for users.
 
 ## Local dictation
 
@@ -106,15 +105,17 @@ from your message. It cannot recognize every key, so do not paste passwords or k
 
 The app downloads speech and polish models when you ask, from Envious Labs' model servers or Hugging Face, and
 checks enviouswispr.com at most once a day for updated setup rules, sending nothing about you. While Ollama is
-running on your PC, the app also asks ollama.com which hosted models exist, sending no text. An install from the
-Microsoft Store uses the Store to check for updates.
+running on your PC, the app also asks ollama.com which hosted models exist, sending no text. A copy installed
+from our website asks enviouswispr.com for the newest version when it starts, once a day, and when you press Check for
+updates. The answer comes from our release on GitHub. The request carries no ID and nothing about you, and an update is
+downloaded only when you press Install update. An install from the Microsoft Store uses the Store to check for updates.
 
 ## User control and deletion
 
 Users can disable local diagnostics, export the allowlisted diagnostic record, clear optional history and
 recovery text, delete provider keys, and uninstall the app. Repair, update, and uninstall preserve the user
-data directory by design; a public release must provide a separate documented procedure for deleting all
-retained local product data. Cloud providers control data already sent to them under the user's account and
+data directory by design. "Delete all EnviousWispr data", in App Settings under Backup, removes everything the app
+saved on the PC, including provider keys and downloaded models. Cloud providers control data already sent to them under the user's account and
 their own retention policy.
 
 EnviousWispr does not require an Envious Labs account in the implemented offline product. This notice must
