@@ -111,6 +111,15 @@ public partial class App
         return ready && !Leaving;
     }
 
+    /// <summary>Tells the window that dictation waits while a direct copy checks its download. A Store copy says what it always said.</summary>
+    private void ShowDirectVerification()
+    {
+        if (_directUpdate is not null)
+        {
+            _window?.SetUpdateVerificationInProgress();
+        }
+    }
+
     /// <summary>Tells the window how a direct copy's install ended before Setup was asked for. A Store copy has nothing to undo.</summary>
     private void ReportDirectUpdate(UpdateOperationStatus status)
     {

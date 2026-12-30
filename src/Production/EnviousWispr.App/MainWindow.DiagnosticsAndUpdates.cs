@@ -116,7 +116,7 @@ public sealed partial class MainWindow
 
         CheckForUpdatesButton.IsEnabled = false;
         ApplyUpdateButton.IsEnabled = false;
-        SetLiveText(UpdateStatusText, UpdateSourcePresentation.InstallingText(_installOrigin, _latestOfferedUpdateVersion));
+        SetLiveText(UpdateStatusText, InstallInProgressText());
     }
 
     public void SetUpdateStatus(UpdateOperationResult result)
@@ -125,6 +125,7 @@ public sealed partial class MainWindow
         var effectiveResult = NormalizeUpdateResultWithUatOverride(result);
         _updateCheckInProgress = false;
         _updateInstallInProgress = false;
+        _directUpdateVerifying = false;
         _latestUpdateResult = effectiveResult;
 
         var isBusyRefusal = effectiveResult.Status is UpdateOperationStatus.BusyDictating

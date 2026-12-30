@@ -8,8 +8,8 @@ namespace EnviousWispr.Architecture.Tests;
 
 /// <summary>A copy installed from our website finds, downloads and accepts only its own newer Setup. Ref: #42.</summary>
 /// <remarks>
-/// WHAT IS NOT PROVED HERE: that our own signed Setup is accepted. No signed build exists yet, so the publisher ID, the
-/// version rule and Windows' answer are each checked, and the first signed build checks them together.
+/// WHAT IS NOT PROVED HERE: that our own signed Setup is accepted. The machine that runs this has none, so the publisher
+/// ID, the version rule and Windows' answer are each checked, and an update of a signed test build checks them together.
 /// </remarks>
 public sealed class DirectUpdateTests : IDisposable
 {
@@ -415,6 +415,19 @@ public sealed class DirectUpdateTests : IDisposable
         AssertRefusedAndDeleted(changed);
     }
 
+    [Theory]
+    [InlineData(unchecked((int)0x80092012), true)]
+    [InlineData(unchecked((int)0x80092013), true)]
+    [InlineData(unchecked((int)0x800B010E), true)]
+    [InlineData(unchecked((int)0x80092010), false)]
+    [InlineData(unchecked((int)0x800B010C), false)]
+    [InlineData(unchecked((int)0x800B0100), false)]
+    [InlineData(unchecked((int)0x800B0109), false)]
+    [InlineData(unchecked((int)0x80096010), false)]
+    [InlineData(0, false)]
+    public void OnlyAnUnansweredRevocationQuestionIsAskedAgainWithoutIt(int answer, bool unanswered) =>
+        Assert.Equal(unanswered, SignedSetupVerifier.RevocationWasNotAnswered(answer));
+
     [Fact]
     public void AFileBeingVerifiedCannotBeSwapped()
     {
@@ -445,6 +458,7 @@ public sealed class DirectUpdateTests : IDisposable
         Assert.Equal(
             "Downloading version 1.2.3. You can keep dictating. EnviousWispr closes when the download is ready.",
             UpdateSourcePresentation.InstallingText(Direct, "1.2.3"));
+        Assert.Equal("Checking the download. Dictation is paused for a moment.", UpdateSourcePresentation.DirectVerifyingText);
         Assert.Equal(
             "Setup opens now. If EnviousWispr does not open again, run the installer from enviouswispr.com/windows. Your settings and history stay on this PC.",
             Status(Direct, UpdateOperationStatus.Installing));
@@ -469,6 +483,7 @@ public sealed class DirectUpdateTests : IDisposable
             UpdateSourcePresentation.DirectDownloadSourceText,
             UpdateSourcePresentation.DirectCheckHelpText,
             UpdateSourcePresentation.DirectInstallHelpText,
+            UpdateSourcePresentation.DirectVerifyingText,
             UpdateSourcePresentation.DirectDownloadingTitle,
             UpdateSourcePresentation.DirectHandOverTitle,
             UpdateSourcePresentation.CheckingText(Direct),
@@ -602,6 +617,12 @@ public sealed class DirectUpdateTests : IDisposable
             "async void OnUpdateApplyRequested()",
             "DownloadDirectUpdateAsync()",
             "ExecuteStoreUpdateInstallAsync(isAutomatic: false)");
+        AssertInOrder(
+            lifecycle,
+            "Volatile.Write(ref _updateInstallHold, hold);",
+            "ShowDirectVerification();",
+            "MayLeaveFileWordsAsync()",
+            "RequestInstallAsync(silentOnly: isAutomatic)");
         AssertInOrder(
             lifecycle,
             "Task FinishStoreUpdateInstallAndExitAsync(bool relaunchAfterExit)",

@@ -9,6 +9,9 @@ namespace EnviousWispr.App;
 /// <summary>The update card and messages in a direct download, which updates from our website and not from the Microsoft Store. Ref: #42.</summary>
 public sealed partial class MainWindow
 {
+    // Whether a direct copy has its download and checks it now. Dictation waits then, so the card may not say otherwise.
+    private bool _directUpdateVerifying;
+
     /// <summary>Whether this copy can look for updates and install them: a Store copy or a direct one.</summary>
     private bool CanUpdate => _installOrigin.CanUpdate();
 
@@ -39,6 +42,26 @@ public sealed partial class MainWindow
                 InfoBarSeverity.Informational);
         }
     }
+
+    /// <summary>Says that a direct copy checks its download, and that dictation waits, until the outcome is known.</summary>
+    public void SetUpdateVerificationInProgress()
+    {
+        _directUpdateVerifying = true;
+        if (_updateApplyTriggeredFromBanner)
+        {
+            ShowMessage(
+                UpdateSourcePresentation.DirectDownloadingTitle,
+                UpdateSourcePresentation.DirectVerifyingText,
+                InfoBarSeverity.Informational);
+        }
+
+        SetUpdateInstallInProgress();
+    }
+
+    /// <summary>What the card says while an install goes on.</summary>
+    private string InstallInProgressText() => _directUpdateVerifying
+        ? UpdateSourcePresentation.DirectVerifyingText
+        : UpdateSourcePresentation.InstallingText(_installOrigin, _latestOfferedUpdateVersion);
 
     /// <summary>Says on every page that Setup opens now: the download may have ended while the person was elsewhere.</summary>
     private void ShowDirectHandOver(UpdateOperationStatus status)

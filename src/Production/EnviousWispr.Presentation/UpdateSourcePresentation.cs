@@ -24,6 +24,9 @@ public static class UpdateSourcePresentation
     public const string DirectInstallHelpText =
         "Downloads the new version while you keep working. EnviousWispr closes when the download is ready, and Setup opens.";
 
+    /// <summary>What replaces the downloading sentence once the download is there: from then on the session is held.</summary>
+    public const string DirectVerifyingText = "Checking the download. Dictation is paused for a moment.";
+
     public const string DirectDownloadingTitle = "Updating EnviousWispr";
 
     public const string DirectHandOverTitle = "Update ready";

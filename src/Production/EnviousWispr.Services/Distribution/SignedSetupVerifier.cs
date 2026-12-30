@@ -41,9 +41,10 @@ public static class SignedSetupVerifier
     private const uint ProviderRevocationNone = 0x10;
     private const uint ProviderRevocationExcludeRoot = 0x80;
 
-    // The two answers that say the revocation service could not be reached. Every other error refuses the file.
+    // The answers that say whether a certificate was revoked could not be asked. Every other error refuses the file.
     private const int NoRevocationCheck = unchecked((int)0x80092012);
     private const int RevocationOffline = unchecked((int)0x80092013);
+    private const int RevocationFailure = unchecked((int)0x800B010E);
 
     private static readonly Guid GenericVerifyV2 = new("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
 
@@ -83,7 +84,7 @@ public static class SignedSetupVerifier
     {
         ArgumentNullException.ThrowIfNull(setup);
         var (answer, signerUsages) = AskWindows(setup, checkRevocation: true);
-        if (answer is NoRevocationCheck or RevocationOffline)
+        if (RevocationWasNotAnswered(answer))
         {
             (answer, signerUsages) = AskWindows(setup, checkRevocation: false);
         }
@@ -106,6 +107,10 @@ public static class SignedSetupVerifier
             ? SetupVerdict.Ours
             : SetupVerdict.OtherVersion;
     }
+
+    /// <summary>Whether Windows could not find out if a certificate was revoked, which is not the same as a revoked one.</summary>
+    internal static bool RevocationWasNotAnswered(int answer) =>
+        answer is NoRevocationCheck or RevocationOffline or RevocationFailure;
 
     /// <summary>Asks Windows about the signature: its answer (0 is trusted), and what the signer's certificate may be used for.</summary>
     private static (int Answer, string[]? SignerUsages) AskWindows(FileStream setup, bool checkRevocation)

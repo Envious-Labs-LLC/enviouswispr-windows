@@ -530,6 +530,7 @@ public partial class App
         // closes admission and takes this hold on its way out; a hold still in a local here would be one
         // the session's shutdown waits its whole budget for, and the exit would read as unclean.
         Volatile.Write(ref _updateInstallHold, hold);
+        ShowDirectVerification();
         var status = UpdateOperationStatus.Failed;
         try
         {
