@@ -21,7 +21,8 @@ param(
 
     [string]$OutputDirectory,
 
-    # Optional explicit directory containing llama-server.exe and its DLL dependencies.
+    # Optional explicit directory containing llama-server.exe and its DLL dependencies. Unsigned builds only:
+    # a signed build always takes the pinned download.
     [string]$LlamaRuntimeDirectory,
 
     # The Azure signing metadata file. Signs every program file and Setup.exe; needs an Azure CLI sign-in.
@@ -57,6 +58,9 @@ if ($PSBoundParameters.ContainsKey('SigningMetadata')) {
     $signingArguments = @('--azureTrustedSignFile', (Resolve-Path -LiteralPath $SigningMetadata).ProviderPath)
 }
 $signed = $signingArguments.Count -gt 0
+if ($signed -and -not [string]::IsNullOrWhiteSpace($LlamaRuntimeDirectory)) {
+    throw 'A signed build takes the pinned llama.cpp download. Remove -LlamaRuntimeDirectory.'
+}
 if ($Public) {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'scripts\validate-artifact-license-inventory.ps1') -RequireApproved
     if ($LASTEXITCODE -ne 0) {
@@ -73,7 +77,12 @@ if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 
 $dotnet10 = Resolve-DotNet10
-$resolvedLlamaDirectory = Resolve-LlamaRuntimeDirectory -ExplicitDirectory $LlamaRuntimeDirectory
+$resolvedLlamaDirectory = if ($signed) {
+    & (Join-Path $PSScriptRoot 'fetch-llama-runtime.ps1')
+}
+else {
+    Resolve-LlamaRuntimeDirectory -ExplicitDirectory $LlamaRuntimeDirectory
+}
 $resolvedTranscribeDirectory = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
 $scratchRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) "EnviousWisprDirect-$([Guid]::NewGuid().ToString('N'))"))
 $publishDirectory = Join-Path $scratchRoot 'publish'

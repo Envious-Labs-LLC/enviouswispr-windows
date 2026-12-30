@@ -124,6 +124,27 @@ if ($artifacts.Count -ne $requiredIds.Count -or
     throw 'The artifact inventory does not contain the exact required artifact set.'
 }
 
+# An approval covers one build. The record must name the exact archive a package takes, so a new pin needs a new
+# record and a new approval.
+$pins = @{
+    'llama-server-windows' = 'llama-runtime.json'
+    'transcribe-cpp-windows' = 'transcribe-runtime.json'
+}
+foreach ($id in $pins.Keys)
+{
+    $pin = Get-Content -LiteralPath (Join-Path $PSScriptRoot $pins[$id]) -Raw |
+        ConvertFrom-Json -ErrorAction Stop
+    if ([string]$pin.sha256 -cnotmatch '\A[0-9a-f]{64}\z')
+    {
+        throw "scripts/$($pins[$id]) has no valid SHA-256."
+    }
+    $record = @($artifacts | Where-Object { $_.id -ceq $id })
+    if ($record.Count -ne 1 -or -not ([string]$record[0].sourceRevision).Contains([string]$pin.sha256))
+    {
+        throw "Artifact $id does not name the archive that scripts/$($pins[$id]) downloads. Update the record and ask for approval again."
+    }
+}
+
 $pending = [System.Collections.Generic.List[string]]::new()
 foreach ($artifact in $artifacts)
 {

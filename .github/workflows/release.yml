@@ -144,8 +144,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $llamaDir = ./scripts/fetch-llama-runtime.ps1
-          powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version $env:VERSION -LlamaRuntimeDirectory $llamaDir -SigningMetadata "$env:RUNNER_TEMP\signing-metadata.json" -OutputDirectory "$env:RUNNER_TEMP\release"
+          powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version $env:VERSION -SigningMetadata "$env:RUNNER_TEMP\signing-metadata.json" -OutputDirectory "$env:RUNNER_TEMP\release"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build and sign the public installer
@@ -156,8 +155,7 @@ jobs:
           EnviousWisprSentryDsn: ${{ secrets.EnviousWisprSentryDsn }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $llamaDir = ./scripts/fetch-llama-runtime.ps1
-          powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version $env:VERSION -LlamaRuntimeDirectory $llamaDir -SigningMetadata "$env:RUNNER_TEMP\signing-metadata.json" -OutputDirectory "$env:RUNNER_TEMP\release" -Public
+          powershell -ExecutionPolicy Bypass -File scripts/package-direct.ps1 -Version $env:VERSION -SigningMetadata "$env:RUNNER_TEMP\signing-metadata.json" -OutputDirectory "$env:RUNNER_TEMP\release" -Public
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Setup answers success even when it installed nothing, so the files and the registry are looked at.

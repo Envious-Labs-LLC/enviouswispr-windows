@@ -7,7 +7,8 @@
   against the pin on every run, and unpacked again from that checked file, so an edited or half-written copy
   never reaches a package. The folder it prints holds only the files the app ships, plus the two licence files.
   The archive carries no llama.cpp licence, so that one comes from scripts\llama-runtime-license.txt.
-  Changing the build means changing the pin (and checking the licence text). Ref: #42.
+  Changing the build means changing the pin, checking the licence text, and updating its record in
+  docs\distribution\artifact-license-inventory.json, which needs a new approval. Ref: #42.
 
   The default folder is not tools\llama.cpp on purpose: a package takes this build only when told to.
 #>
