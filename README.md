@@ -71,7 +71,7 @@ Get the signed installer from [enviouswispr.com/windows](https://enviouswispr.co
 - **What you need:** Windows 11 on a 64-bit Intel or AMD PC, a microphone, and an internet connection for setup. A graphics card is optional.
 - **If Windows shows "Windows protected your PC":** press **More info**, check that the publisher is **Envious Labs LLC**, then press **Run anyway**.
 - **Updates:** the app looks for a new version once a day and installs it only when you press **Install update**. It checks our signature first.
-- **Your data:** settings, history and downloaded models stay on your PC across updates and after an uninstall. **Delete all EnviousWispr data**, in **App Settings** under **Backup**, removes them.
+- **Your data:** settings, history and downloaded models stay on your PC across updates and after an uninstall. **Delete all EnviousWispr data**, in **App Settings** under **Backup**, removes them after you confirm.
 
 Maintainers: the [public-release gate](docs/distribution/public-release.md) lists what every release must pass. The repository also keeps the earlier WPF/.NET 8 proof that this app replaced.
 

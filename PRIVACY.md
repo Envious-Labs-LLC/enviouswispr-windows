@@ -21,8 +21,8 @@ until the words are recovered, you discard it, or you delete all data.
 
 ## Use what’s on screen
 
-This setting is on by default and works only when AI polish is on and dictations are pasted. You can turn it off
-in Settings, under Clipboard, or leave single apps out under "Apps to skip".
+This setting is on by default. It is used when AI polish and automatic paste are on. A dictation that skips AI polish also
+skips it. You can turn it off in Dictation Settings, under Clipboard, or leave single apps out under "Apps to skip".
 
 When you start a dictation, the app reads the window you are dictating into: the text box you are in, the
 window's title and visible text, and, when you are in a large text box on a web page, the address of that page.
@@ -55,7 +55,7 @@ The provider receives:
   dictation, in a recovered dictation, and when you polish a History entry again. A History entry saved by a
   version of the app that could not do this yet is sent as it reads, snippets included. A file transcript has no
   snippets filled into it;
-- for a dictation, and for a cancelled dictation that you recover, the name of the program you were dictating into
+- for a live dictation, and for a cancelled dictation that is recovered, the name of the program you were dictating into
   (from the program's own name, never a window title);
 - our cleanup instructions, the name of the model, and your language or translation setting.
 
@@ -98,7 +98,7 @@ service does. Both pipelines run a dual-stage privacy sanitizer that strips user
 ## Send Feedback
 
 Send Feedback sends what you write to Sentry, with the email address if you type one and, while "Include
-privacy-safe diagnostics" is on, app and system facts and recent event codes. It sends no logs, screenshots, or
+privacy-safe diagnostics" is on, app and system facts, some setting choices and recent event codes. It sends no logs, screenshots, or
 recordings. Before sending, the app removes email addresses, the user name in file paths, and keys it recognizes
 from your message. It cannot recognize every key, so do not paste passwords or keys there.
 
@@ -106,7 +106,8 @@ from your message. It cannot recognize every key, so do not paste passwords or k
 
 The app downloads speech and polish models when you ask, from Envious Labs' model servers or Hugging Face, and
 checks enviouswispr.com at most once a day for updated setup rules, sending nothing about you. While Ollama is
-running on your PC, the app also asks ollama.com which hosted models exist, sending no text. A copy installed
+running on your PC, the app also asks ollama.com which hosted models exist, sending no text. When you
+download an Ollama model, the app asks the Ollama app on your PC to fetch it. A copy installed
 from our website asks enviouswispr.com for the newest version when it starts, once a day, and when you press Check for
 updates. The answer comes from our release on GitHub. The request carries no ID and nothing about you, and an update is
 downloaded only when you press Install update. An install from the Microsoft Store uses the Store to check for updates.
@@ -121,7 +122,8 @@ services to check our signature. None of these requests carries anything you sai
 Users can disable local diagnostics, export the allowlisted diagnostic record, clear optional history and
 recovery text, delete provider keys, and uninstall the app. Repair, update, and uninstall preserve the user
 data directory by design. "Delete all EnviousWispr data", in App Settings under Backup, removes everything the app
-saved on the PC, including provider keys and the models it downloaded. Models kept by Ollama and files you exported stay. Cloud providers control data already sent to them under the user's account and
+saved on the PC, including provider keys and the models it downloaded. Models kept by Ollama and files you exported stay.
+The app asks you to confirm, closes, and tells you the next time it opens if something could not be removed. Cloud providers control data already sent to them under the user's account and
 their own retention policy.
 
 EnviousWispr does not require an Envious Labs account in the implemented offline product. This notice must
