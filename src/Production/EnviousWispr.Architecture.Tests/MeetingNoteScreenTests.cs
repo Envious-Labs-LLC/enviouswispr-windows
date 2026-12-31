@@ -392,4 +392,22 @@ public sealed class MeetingNoteScreenTests
         Assert.Equal(words, MeetingNoteAppsText.Notion.PageProblem(reason, "Calls"));
 
     private static string Labels(NoteLine line) => string.Join('|', line.Buttons.Select(button => button.Label));
+    [Theory]
+    [InlineData(NotionAccountRow.SignedOut, NotionSetupStep.SignIn)]
+    [InlineData(NotionAccountRow.Waiting, NotionSetupStep.OpenBrowserAgain)]
+    [InlineData(NotionAccountRow.Finishing, NotionSetupStep.Close)]
+    [InlineData(NotionAccountRow.Denied, NotionSetupStep.TryAgain)]
+    [InlineData(NotionAccountRow.NotFinished, NotionSetupStep.TryAgain)]
+    [InlineData(NotionAccountRow.NotAllowed, NotionSetupStep.TryAgain)]
+    [InlineData(NotionAccountRow.Unreadable, NotionSetupStep.TryAgain)]
+    [InlineData(NotionAccountRow.Ready, NotionSetupStep.ChoosePage)]
+    public void WhenTheKeyboardsControlGoesItMovesToTheStatesNextStep(NotionAccountRow account, NotionSetupStep step) =>
+        Assert.Equal(step, NotionSetupFocus.Next(account, picking: false, signingOut: false, making: false));
+
+    [Theory]
+    [InlineData(true, false, false, NotionSetupStep.SearchPages)]
+    [InlineData(true, false, true, NotionSetupStep.Close)]
+    [InlineData(false, true, false, NotionSetupStep.Close)]
+    public void ThePageListAndABusyDialogHaveTheirOwnNextStep(bool picking, bool signingOut, bool making, NotionSetupStep step) =>
+        Assert.Equal(step, NotionSetupFocus.Next(NotionAccountRow.Ready, picking, signingOut, making));
 }
