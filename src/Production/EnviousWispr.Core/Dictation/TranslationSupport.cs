@@ -31,7 +31,12 @@ public sealed record DictationTranslationTarget(
     public bool MatchesSpokenLanguage(string? spokenLanguage) =>
         TranslationTargetCatalog.AreEquivalentLanguages(Code, spokenLanguage);
 
-    public override string ToString() => DisplayName;
+    /// <summary>The list's row, in the app's language. A combo box types ahead by <see cref="ToString"/>.</summary>
+    public string ScreenName => LanguageCatalog.TryGetEntry(Code, out var entry)
+        ? LanguageScreenNames.InList(entry)
+        : DisplayName;
+
+    public override string ToString() => ScreenName;
 }
 
 /// <summary>Supported translation targets for "Record and translate", reusing the app's canonical Whisper language catalog.</summary>
@@ -43,7 +48,22 @@ public static class TranslationTargetCatalog
     private static readonly FrozenDictionary<string, DictationTranslationTarget> TargetsByCode =
         AllTargets.ToFrozenDictionary(entry => entry.Code, StringComparer.OrdinalIgnoreCase);
 
-    public static IReadOnlyList<DictationTranslationTarget> All => AllTargets;
+    /// <summary>The list as it is shown: by English name in English, else by the shown name.</summary>
+    public static IReadOnlyList<DictationTranslationTarget> All => Loc.Language == LocCatalog.English.Language
+        ? AllTargets
+        : InScreenOrder(Loc.Current);
+
+    public static IReadOnlyList<DictationTranslationTarget> InScreenOrder(LocCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        if (catalog.Language == LocCatalog.English.Language)
+        {
+            return AllTargets;
+        }
+
+        var entries = LanguageScreenNames.InScreenOrder(LanguageCatalog.All, catalog);
+        return entries.Select(entry => TargetsByCode[entry.Code]).ToArray();
+    }
 
     public static DictationTranslationTarget Default => TargetsByCode[DefaultCode];
 
@@ -85,9 +105,10 @@ public static class TranslationTargetCatalog
     public static int IndexOf(string? code)
     {
         var normalized = NormalizeOrDefault(code);
-        for (var i = 0; i < AllTargets.Length; i++)
+        var shown = All;
+        for (var i = 0; i < shown.Count; i++)
         {
-            if (string.Equals(AllTargets[i].Code, normalized, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(shown[i].Code, normalized, StringComparison.OrdinalIgnoreCase))
             {
                 return i;
             }

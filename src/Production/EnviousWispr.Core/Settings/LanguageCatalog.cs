@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Localization;
 
 using EnviousWispr.Core.Runtime;
 
@@ -21,11 +22,12 @@ public sealed record LanguageEntry(
         ? EnglishName
         : $"{NativeName} ({EnglishName})";
 
+    /// <summary>The line under the name in a list. Outside English only the code: no English under a translated name.</summary>
     public string PickerSubtitle => Code switch
     {
-        LanguageCatalog.EnglishUkCode => "British spelling: colour, organise, centre",
-        "en" => "American spelling: color, organize, center",
-        _ => $"{EnglishName} \u00B7 {Code}",
+        LanguageCatalog.EnglishUkCode => Loc.T("British spelling: colour, organise, centre"),
+        "en" => Loc.T("American spelling: color, organize, center"),
+        _ => Loc.Language == LocCatalog.English.Language ? $"{EnglishName} \u00B7 {Code}" : Code,
     };
 
     public override string ToString() => DisplayName;
@@ -249,10 +251,7 @@ public static class LanguageCatalog
 
         var typed = query.Trim();
         var every = FilterEntries(FinalAsrEngine.Whisper, typed);
-        var asked = every.FirstOrDefault(entry =>
-                string.Equals(entry.Code, typed, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(entry.EnglishName, typed, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(entry.NativeName, typed, StringComparison.OrdinalIgnoreCase))
+        var asked = every.FirstOrDefault(entry => LanguageScreenNames.IsNamed(entry, typed, Loc.Current))
             ?? (FilterEntries(engine, typed).Count == 0
                 ? every.FirstOrDefault(entry => !IsSupported(engine, entry.LockCode))
                 : null);
@@ -265,6 +264,11 @@ public static class LanguageCatalog
         if (string.IsNullOrWhiteSpace(query))
         {
             return true;
+        }
+
+        if (Loc.Language != LocCatalog.English.Language)
+        {
+            return LanguageScreenNames.Matches(entry, query, Loc.Current);
         }
 
         return entry.EnglishName.Contains(query, StringComparison.OrdinalIgnoreCase) ||

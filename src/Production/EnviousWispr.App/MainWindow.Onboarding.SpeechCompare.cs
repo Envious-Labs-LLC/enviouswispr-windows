@@ -42,7 +42,7 @@ public sealed partial class MainWindow
 
         var hasParakeetAdvisory = !parakeetAllowed || !string.IsNullOrWhiteSpace(rec.Speech.ParakeetUnavailableReason);
         var parakeetStatusText = hasParakeetAdvisory
-            ? (rec.Speech.ParakeetUnavailableReason ?? Loc.Format("Doesn't support {0}", rec.EffectiveLanguageEntry?.DisplayName ?? Loc.T("this language")))
+            ? (rec.Speech.ParakeetUnavailableReason ?? Loc.Format("Doesn't support {0}", rec.EffectiveLanguageEntry is { } asked ? LanguageScreenNames.InSentence(asked.Code, asked.DisplayName) : Loc.T("this language")))
             : ModelStateFor(FinalAsrEngine.Parakeet).IsInstalled
                 ? Loc.T("Installed \u00B7 25 languages")
                 : Loc.T("25 European languages");
@@ -120,7 +120,7 @@ public sealed partial class MainWindow
 
         recommendedBadge.Visibility = rec.Speech.PrimaryEngine == engine ? Visibility.Visible : Visibility.Collapsed;
         statusText.Text = !supported
-            ? Loc.Format("Doesn't support {0}", language!.DisplayName)
+            ? Loc.Format("Doesn't support {0}", LanguageScreenNames.InSentence(language!.Code, language.DisplayName))
             : state.IsInstalled
                 ? Loc.T("Installed \u00B7 14 languages")
                 : Loc.T("14 languages");
