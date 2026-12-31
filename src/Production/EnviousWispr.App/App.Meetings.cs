@@ -814,11 +814,11 @@ public partial class App
         }
     }
 
-    private sealed class WindowsMeetingUiHost : IMeetingUiHost, INoteSendHost
+    private sealed class WindowsMeetingUiHost : IMeetingUiHost
     {
         private readonly App _app;
 
-        public INoteSendService? NoteSend => _app._noteSendService;
+        public NoteSendService? NoteSend => _app._noteSendService;
 
         public WindowsMeetingUiHost(App app)
         {

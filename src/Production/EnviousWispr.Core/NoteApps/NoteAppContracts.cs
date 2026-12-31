@@ -1,11 +1,5 @@
 namespace EnviousWispr.Core.NoteApps;
 
-/// <summary>A notes app a meeting note can go to.</summary>
-public enum NoteApp
-{
-    Obsidian,
-}
-
 /// <summary>Which parts of a meeting go into its note.</summary>
 public sealed record NoteParts(bool Summary, bool OwnNotes, bool Transcript)
 {
@@ -125,40 +119,7 @@ public sealed record NotePageState(
     NoteSendReason? Reason = null);
 
 /// <summary>What a usage count may say about a send. Never a path, a folder, a title or any text.</summary>
-public sealed record NoteSendEvent(NoteApp App, bool IsUpdate, NoteSendOutcome Outcome, NoteSendReason? Reason);
+public sealed record NoteSendEvent(bool IsUpdate, NoteSendOutcome Outcome, NoteSendReason? Reason);
 
-/// <summary>
-/// Sends a meeting's note to the notes apps. Every call may be made from the screen's thread: it reads and writes
-/// off it, comes back within its own time limit, and reports a failure as a result instead of throwing.
-/// </summary>
-public interface INoteSendService
-{
-    NoteAppsSetupRead ReadSetup();
-
-    /// <summary>False when it was not saved.</summary>
-    bool SaveSetup(NoteAppsSetup setup);
-
-    /// <summary>The vaults Obsidian knows, the open or newest one first. Empty when there are none or none can be read.</summary>
-    Task<IReadOnlyList<string>> FindVaultsAsync(CancellationToken cancellationToken = default);
-
-    Task<bool> IsVaultAsync(string folder, CancellationToken cancellationToken = default);
-
-    /// <summary>The vault's folders, with "/" between levels. Null when they could not be read.</summary>
-    Task<IReadOnlyList<string>?> ListFoldersAsync(string vaultPath, CancellationToken cancellationToken = default);
-
-    Task<NotePageState> GetStateAsync(Guid meetingId, CancellationToken cancellationToken = default);
-
-    Task<NoteSendResult> SendAsync(NoteSendRequest request, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Writes the meeting's new text into the note that was sent. A note edited in the app is left alone and reported
-    /// as a conflict unless <paramref name="replaceEdits"/>; then its old text is kept in the Recycle Bin first.
-    /// </summary>
-    Task<NoteSendResult> UpdateAsync(Guid meetingId, bool replaceEdits, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Waits for a running send of this meeting and refuses new ones until disposed, so it can be deleted.
-    /// Null stops every meeting, for "Delete all data".
-    /// </summary>
-    Task<IDisposable> HoldAsync(Guid? meetingId, CancellationToken cancellationToken = default);
-}
+/// <param name="Offer">The vault to put forward: the saved one while it is still a vault, else the first.</param>
+public sealed record VaultChoices(IReadOnlyList<string> Vaults, string? Offer);

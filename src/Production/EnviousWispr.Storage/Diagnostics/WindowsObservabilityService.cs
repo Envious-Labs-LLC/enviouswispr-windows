@@ -448,11 +448,7 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(sent);
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            ["note_app"] = sent.App switch
-            {
-                NoteApp.Obsidian => "obsidian",
-                _ => "other",
-            },
+            ["note_app"] = "obsidian",
             ["action"] = sent.IsUpdate ? "updated" : "sent",
             ["result"] = sent.Outcome == NoteSendOutcome.Done ? "done" : sent.Reason switch
             {

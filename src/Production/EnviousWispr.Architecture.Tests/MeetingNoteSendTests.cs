@@ -54,6 +54,22 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
+    // The user sees the folder they chose before in the same vault, and the default in another one.
+    [Fact]
+    public async Task ASetupKeepsItsFolderOnlyInTheSameVaultAndOffersOnlyAVaultThatIsThere()
+    {
+        Assert.True(_service.SaveSetup(new(new ObsidianSetup(true, NoteParts.Default, _vault, "Calls"))));
+        Assert.True(_service.TurnOffObsidian());
+        Assert.False(_service.ReadSetup().Setup.Obsidian!.IsOn);
+        Assert.True(_service.SaveObsidian(_vault, NoteParts.Default));
+        Assert.Equal((true, "Calls"), (_service.ReadSetup().Setup.Obsidian!.IsOn, _service.ReadSetup().Setup.Obsidian!.Folder));
+        Assert.Equal(_vault, (await _service.FindVaultsAsync(_vault)).Offer);
+
+        Assert.True(_service.SaveObsidian(Vault("Other"), NoteParts.Default));
+        Assert.Equal("Meetings", _service.ReadSetup().Setup.Obsidian!.Folder);
+        Assert.Null((await _service.FindVaultsAsync(Path.Combine(_root, "gone"))).Offer);
+    }
+
     // The user sees "Open" go to the note where they put it, not to the place it was first saved.
     [Fact]
     public async Task ANoteMovedInTheVaultIsFoundAgain()
@@ -90,8 +106,8 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
         Assert.Equal(NotePageStatus.Sent, (await _service.GetStateAsync(_id)).Status);
         NoteSendEvent[] counted =
         [
-            new(NoteApp.Obsidian, false, NoteSendOutcome.Done, null),
-            new(NoteApp.Obsidian, true, NoteSendOutcome.Done, null),
+            new(false, NoteSendOutcome.Done, null),
+            new(true, NoteSendOutcome.Done, null),
         ];
         Assert.Equal(counted, _events);
     }
@@ -366,7 +382,7 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
             + $"\"d\":{Entry(Path.Combine(_root, "not-a-vault"), 9)}}}}}");
 
         string[] vaults = [open, recent, old];
-        Assert.Equal(vaults, await _service.FindVaultsAsync());
+        Assert.Equal(vaults, (await _service.FindVaultsAsync()).Vaults);
         Directory.CreateDirectory(Path.Combine(open, "B"));
         Directory.CreateDirectory(Path.Combine(open, "a", "inner", "deep", "deeper"));
         Directory.CreateDirectory(Path.Combine(open, ".trash"));

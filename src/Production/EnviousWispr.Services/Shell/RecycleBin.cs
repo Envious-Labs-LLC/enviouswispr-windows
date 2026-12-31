@@ -11,12 +11,14 @@ public static class RecycleBin
     private const ushort RecycleFlags = 0x0040 | 0x0004 | 0x0010 | 0x0400;
 
     /// <summary>True only when a copy of the file is in the Recycle Bin. The file itself is left as it was.</summary>
-    public static bool TryRecycleCopy(string filePath) => TryRecycleCopy(filePath, HasRecycleBin, MoveToRecycleBin);
+    public static bool TryRecycleCopy(string filePath) =>
+        TryRecycleCopy(filePath, HasRecycleBin, ShellDelete, ItemsInBin);
 
     internal static bool TryRecycleCopy(
         string filePath,
         Func<string, bool> hasRecycleBin,
-        Func<string, bool> moveToRecycleBin)
+        Func<string, bool> shellDelete,
+        Func<string, long?> itemsInBin)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         string? copy = null;
@@ -31,7 +33,10 @@ public static class RecycleBin
             var free = FreeCopyName(original);
             File.Copy(original, free, overwrite: false);
             copy = free;
-            if (moveToRecycleBin(copy) && !File.Exists(copy))
+            // With its bin turned off, or with no desktop, Windows deletes for good and still reports success.
+            // Only a bin that holds one item more counts.
+            var root = Path.GetPathRoot(original)!;
+            if (itemsInBin(root) is { } before && shellDelete(copy) && !File.Exists(copy) && itemsInBin(root) > before)
             {
                 return true;
             }
@@ -82,23 +87,14 @@ public static class RecycleBin
         !root.StartsWith(@"\\", StringComparison.Ordinal) &&
         new DriveInfo(root).DriveType == DriveType.Fixed;
 
-    private static bool MoveToRecycleBin(string fullPath)
+    private static bool ShellDelete(string fullPath)
     {
-        // A bin that is turned off deletes for good and still reports success, so the bin is counted.
-        var root = Path.GetPathRoot(fullPath)!;
-        if (ItemsInBin(root) is not { } before)
-        {
-            return false;
-        }
-
         // The list of names ends in two nulls; the marshaller adds the second.
         var from = Marshal.StringToHGlobalUni(fullPath + '\0');
         try
         {
             var operation = new FileOperation { Function = DeleteOperation, From = from, Flags = RecycleFlags };
-            return SHFileOperationW(ref operation) == 0 &&
-                operation.AnyOperationsAborted == 0 &&
-                ItemsInBin(root) > before;
+            return SHFileOperationW(ref operation) == 0 && operation.AnyOperationsAborted == 0;
         }
         finally
         {

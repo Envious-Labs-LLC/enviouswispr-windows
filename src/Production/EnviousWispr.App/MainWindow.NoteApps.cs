@@ -1,5 +1,6 @@
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.NoteApps;
+using EnviousWispr.Pipeline.NoteApps;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Shell;
 using Microsoft.UI.Xaml;
@@ -9,12 +10,6 @@ using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
 
 namespace EnviousWispr.App;
-
-/// <summary>Hands the window the one note sending service, built beside the meeting host.</summary>
-internal interface INoteSendHost
-{
-    INoteSendService? NoteSend { get; }
-}
 
 /// <summary>Sending a meeting note to a notes app: the menu, the dialogs, the line and the tab. Ref: #842.</summary>
 public sealed partial class MainWindow
@@ -27,11 +22,10 @@ public sealed partial class MainWindow
     private int _noteRefreshVersion;
     private bool _noteChoiceNotSaved;
 
-    /// <param name="Send">What was asked to be sent; null for an update.</param>
     /// <param name="Result">How it failed; null while it runs.</param>
-    private sealed record NoteAttempt(NoteSendRequest? Send, bool ReplaceEdits, NoteSendResult? Result);
+    private sealed record NoteAttempt(NoteAsk Ask, NoteSendResult? Result);
 
-    private INoteSendService? NoteSend => (_meetingHost as INoteSendHost)?.NoteSend;
+    private NoteSendService? NoteSend => _meetingHost?.NoteSend;
 
     private TextBlock? NoteAppsProblemText => _meetingsPageView?.NoteAppsProblemText;
 
@@ -78,7 +72,7 @@ public sealed partial class MainWindow
         var line = MeetingNoteAppsText.Line(
             state,
             attempt?.Result,
-            lastWasUpdate: attempt is { Send: null },
+            lastWasUpdate: attempt is { Ask.Send: null },
             sending: attempt is { Result: null },
             NoteSend?.ReadSetup().Setup.Obsidian?.VaultName);
         if (view.ShowNoteLine(line) && line is not null)
@@ -122,7 +116,7 @@ public sealed partial class MainWindow
                     state.FilePath is not null));
                 note.Items.Add(NoteItem(
                     MeetingNoteAppsText.UpdateItem,
-                    () => _ = RunNoteClickAsync(() => AttemptNoteAsync(id, send: null), NoteNotSent),
+                    () => _ = RunNoteClickAsync(() => AttemptNoteAsync(id, new NoteAsk((NoteSendRequest?)null)), NoteNotSent),
                     state.IsOn));
                 menu.Items.Add(note);
                 break;
@@ -141,22 +135,14 @@ public sealed partial class MainWindow
 
         var last = _noteAttempts.GetValueOrDefault(id);
         var state = NoteStateOf(id);
-        var folder = last?.Result?.Folder ?? last?.Send?.Folder ?? state?.Folder;
-
-        // A send asked for as a second copy stays one when another folder is chosen for it. With a note already
-        // recorded, only a second copy can have failed on the folder, also after this window has forgotten it.
-        var again = last?.Send?.Again == true || state?.HasNote == true;
+        var ask = NoteAsk.For(action, id, last?.Ask, state, last?.Result?.Folder);
         Func<Task> press = action switch
         {
             NoteLineAction.Open => () => OpenNoteAsync(id),
-            NoteLineAction.UpdateNote => () => AttemptNoteAsync(id, send: null),
-            NoteLineAction.Replace => () => AttemptNoteAsync(id, send: null, replaceEdits: true),
             NoteLineAction.Keep => () => KeepNoteAsync(id),
             NoteLineAction.ChooseVault => ShowObsidianSetupAsync,
-            NoteLineAction.ChooseFolder => () => SendToChosenFolderAsync(id, again),
-            NoteLineAction.CreateFolder => () => AttemptNoteAsync(id, new NoteSendRequest(id, folder, CreateFolder: true, Again: again)),
-            NoteLineAction.SendAgain => () => AttemptNoteAsync(id, new NoteSendRequest(id, last?.Send?.Folder, Again: true)),
-            _ => () => TryNoteAgainAsync(id),
+            NoteLineAction.ChooseFolder => () => SendToChosenFolderAsync(id, NoteAsk.IsSecondCopy(last?.Ask, state)),
+            _ => () => ask is null ? Task.CompletedTask : AttemptNoteAsync(id, ask),
         };
         _ = RunNoteClickAsync(press, action == NoteLineAction.Open ? MeetingNoteAppsText.NoteNotFound : NoteNotSent);
     }
@@ -169,20 +155,14 @@ public sealed partial class MainWindow
         return Task.CompletedTask;
     }
 
-    // The same attempt again: what this window last asked for, or what the note's record calls for.
-    private Task TryNoteAgainAsync(Guid id) =>
-        _noteAttempts.GetValueOrDefault(id) is { } last
-            ? AttemptNoteAsync(id, last.Send, last.ReplaceEdits)
-            : AttemptNoteAsync(id, NoteStateOf(id)?.HasNote == true ? null : new NoteSendRequest(id));
-
-    private async Task AttemptNoteAsync(Guid id, NoteSendRequest? send, bool replaceEdits = false)
+    private async Task AttemptNoteAsync(Guid id, NoteAsk ask)
     {
         if (NoteSend is not { } service || IsNoteSending(id))
         {
             return;
         }
 
-        var attempt = new NoteAttempt(send, replaceEdits, Result: null);
+        var attempt = new NoteAttempt(ask, Result: null);
         _noteAttempts[id] = attempt;
         DrawNoteSend();
         NoteSendResult? result = null;
@@ -198,9 +178,9 @@ public sealed partial class MainWindow
             else
             {
                 asked = true;
-                result = send is null
-                    ? await service.UpdateAsync(id, replaceEdits).ConfigureAwait(true)
-                    : await service.SendAsync(send).ConfigureAwait(true);
+                result = ask.Send is null
+                    ? await service.UpdateAsync(id, ask.ReplaceEdits).ConfigureAwait(true)
+                    : await service.SendAsync(ask.Send).ConfigureAwait(true);
             }
         }
         catch (Exception)
@@ -293,7 +273,8 @@ public sealed partial class MainWindow
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary &&
             !_shuttingDownProductWindows && list.SelectedIndex >= 0)
         {
-            await AttemptNoteAsync(id, new NoteSendRequest(id, folders[list.SelectedIndex], Again: again)).ConfigureAwait(true);
+            await AttemptNoteAsync(id, new NoteAsk(new NoteSendRequest(id, folders[list.SelectedIndex], Again: again)))
+                .ConfigureAwait(true);
         }
     }
 
@@ -469,15 +450,15 @@ public sealed partial class MainWindow
 
         async Task FindAsync()
         {
-            found = await service.FindVaultsAsync().ConfigureAwait(true);
-            // A saved vault that is gone is not offered again as if it were there.
-            if (vault is not null && !found.Contains(vault, StringComparer.OrdinalIgnoreCase) &&
-                !await service.IsVaultAsync(vault).ConfigureAwait(true))
+            var saved = vault;
+            var choices = await service.FindVaultsAsync(saved).ConfigureAwait(true);
+            found = choices.Vaults;
+            // A vault picked while we looked stays.
+            if (vault == saved)
             {
-                vault = null;
+                vault = choices.Offer;
             }
 
-            vault ??= found.Count > 0 ? found[0] : null;
             Draw();
         }
 
@@ -504,17 +485,9 @@ public sealed partial class MainWindow
             return;
         }
 
-        // The folder chosen before is kept only in the vault it was chosen in.
-        var next = answer == ContentDialogResult.Secondary
-            ? current! with { IsOn = false }
-            : new ObsidianSetup(
-                true,
-                Ticked(),
-                vault!,
-                current is not null && string.Equals(current.VaultPath, vault, StringComparison.OrdinalIgnoreCase)
-                    ? current.Folder
-                    : ObsidianSetup.DefaultFolder);
-        _noteChoiceNotSaved = !service.SaveSetup(read.Setup with { Obsidian = next });
+        _noteChoiceNotSaved = !(answer == ContentDialogResult.Secondary
+            ? service.TurnOffObsidian()
+            : service.SaveObsidian(vault!, Ticked()));
         RefreshNoteAppsTab();
         if (_noteChoiceNotSaved && _meetingDetailView?.MeetingDetailPage.Visibility == Visibility.Visible)
         {

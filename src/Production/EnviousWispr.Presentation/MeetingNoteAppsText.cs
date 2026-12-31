@@ -26,6 +26,35 @@ public enum NoteLineKind
 
 public sealed record NoteLineButton(string Label, NoteLineAction Action);
 
+/// <summary>One thing asked of the sender.</summary>
+/// <param name="Send">The send; null asks for an update of the sent note.</param>
+public sealed record NoteAsk(NoteSendRequest? Send, bool ReplaceEdits = false)
+{
+    /// <summary>
+    /// Whether a send from here makes a second copy. With a note already recorded, only a second copy can have
+    /// failed, also after the window has forgotten what it asked for.
+    /// </summary>
+    public static bool IsSecondCopy(NoteAsk? last, NotePageState? state) =>
+        last?.Send?.Again == true || state?.HasNote == true;
+
+    /// <summary>What a button on the line asks for; null for a button that sends nothing.</summary>
+    public static NoteAsk? For(
+        NoteLineAction action, Guid meetingId, NoteAsk? last, NotePageState? state, string? failedFolder) => action switch
+    {
+        NoteLineAction.UpdateNote => new NoteAsk((NoteSendRequest?)null),
+        NoteLineAction.Replace => new NoteAsk(null, ReplaceEdits: true),
+        NoteLineAction.CreateFolder => new NoteAsk(new NoteSendRequest(
+            meetingId,
+            failedFolder ?? last?.Send?.Folder ?? state?.Folder,
+            CreateFolder: true,
+            Again: IsSecondCopy(last, state))),
+        NoteLineAction.SendAgain => new NoteAsk(new NoteSendRequest(meetingId, last?.Send?.Folder, Again: true)),
+        NoteLineAction.TryAgain => last ??
+            new NoteAsk(state?.HasNote == true ? null : new NoteSendRequest(meetingId)),
+        _ => null,
+    };
+}
+
 /// <summary>The line under a meeting's title about its note in a notes app.</summary>
 public sealed record NoteLine(NoteLineKind Kind, string Text, IReadOnlyList<NoteLineButton> Buttons);
 

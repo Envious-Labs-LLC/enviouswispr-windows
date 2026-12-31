@@ -143,6 +143,7 @@ public sealed class MeetingNoteScreenTests
             var taken = Path.Combine(folder, "Call (old copy).md");
             File.WriteAllText(taken, "an earlier one");
             string? binned = null;
+            long inBin = 3;
 
             var recycled = RecycleBin.TryRecycleCopy(note, _ => hasBin, path =>
             {
@@ -150,10 +151,11 @@ public sealed class MeetingNoteScreenTests
                 if (moved)
                 {
                     File.Delete(path);
+                    inBin++;
                 }
 
                 return moved;
-            });
+            }, _ => inBin);
 
             Assert.Equal(expected, recycled);
             Assert.Equal(hasBin ? "Call (old copy 2).md: mine" : null, binned);
@@ -175,13 +177,64 @@ public sealed class MeetingNoteScreenTests
             var note = Path.Combine(folder, "Call.md");
             File.WriteAllText(note, "mine");
 
-            Assert.False(RecycleBin.TryRecycleCopy(note, _ => true, _ => true));
+            Assert.False(RecycleBin.TryRecycleCopy(note, _ => true, _ => true, _ => 3));
             Assert.Equal([note], Directory.GetFiles(folder));
         }
         finally
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    // The user keeps the old note when Windows would have deleted the copy for good and called it done.
+    [Theory]
+    [InlineData(3L)]
+    [InlineData(null)]
+    public void ADeleteTheBinNeverShowsIsNotACopyKept(long? inBin)
+    {
+        var folder = Directory.CreateTempSubdirectory("ew-note-copy-").FullName;
+        try
+        {
+            var note = Path.Combine(folder, "Call.md");
+            File.WriteAllText(note, "mine");
+
+            var recycled = RecycleBin.TryRecycleCopy(note, _ => true, path =>
+            {
+                File.Delete(path);
+                return true;
+            }, _ => inBin);
+
+            Assert.False(recycled);
+            Assert.Equal("mine", File.ReadAllText(note));
+            Assert.Equal([note], Directory.GetFiles(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    // The user's press on "Create it" or "Try again" does what the failed one set out to do.
+    [Fact]
+    public void AButtonAsksForWhatFailedAlsoAfterTheWindowForgot()
+    {
+        var id = Guid.NewGuid();
+        var sentBefore = new NotePageState(NotePageStatus.Failed, IsOn: true, CanSend: true, HasNote: true, Folder: "Calls");
+        var neverSent = sentBefore with { HasNote = false };
+        var last = new NoteAsk(new NoteSendRequest(id, "Work", Again: true));
+
+        Assert.Equal(
+            new NoteSendRequest(id, "Calls", CreateFolder: true, Again: true),
+            NoteAsk.For(NoteLineAction.CreateFolder, id, null, sentBefore, null)!.Send);
+        Assert.Equal(
+            new NoteSendRequest(id, "Calls", CreateFolder: true),
+            NoteAsk.For(NoteLineAction.CreateFolder, id, null, neverSent, null)!.Send);
+        Assert.Same(last, NoteAsk.For(NoteLineAction.TryAgain, id, last, sentBefore, null));
+        Assert.Null(NoteAsk.For(NoteLineAction.TryAgain, id, null, sentBefore, null)!.Send);
+        Assert.Equal(new NoteSendRequest(id), NoteAsk.For(NoteLineAction.TryAgain, id, null, neverSent, null)!.Send);
+        Assert.Equal(new NoteSendRequest(id, "Work", Again: true), NoteAsk.For(NoteLineAction.SendAgain, id, last, sentBefore, null)!.Send);
+        Assert.True(NoteAsk.For(NoteLineAction.Replace, id, null, sentBefore, null)!.ReplaceEdits);
+        Assert.Null(NoteAsk.For(NoteLineAction.Open, id, null, sentBefore, null));
     }
 
     [Theory]
@@ -192,7 +245,7 @@ public sealed class MeetingNoteScreenTests
         bool isUpdate, NoteSendOutcome outcome, NoteSendReason? reason, string action, string result)
     {
         var properties = WindowsObservabilityService.BuildMeetingNoteSentProperties(
-            new NoteSendEvent(NoteApp.Obsidian, isUpdate, outcome, reason));
+            new NoteSendEvent(isUpdate, outcome, reason));
 
         Assert.Equal(
             [("action", action), ("note_app", "obsidian"), ("result", result)],
