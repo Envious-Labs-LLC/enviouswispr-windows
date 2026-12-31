@@ -357,6 +357,13 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
                     {
                         _runtime.EndModelRequest();
                     }
+                    // THE WORDS SAID ARE KEPT, AND IT IS NOT A FAILURE, when S1-mini answers a take of
+                    // only hesitation sounds with nothing. An empty answer to real words stays a failure.
+                    if (parsed is { Length: 0 } && S1MiniPrompt.IsOnlyHesitation(input.Text))
+                    {
+                        return new PolishResult(input, PolishAttemptStatus.Unchanged, ElapsedMilliseconds: timer.ElapsedMilliseconds);
+                    }
+
                     if (parsed is null || !IsSafeOutput(input.Text, parsed))
                     {
                         return Fallback(
@@ -634,7 +641,9 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
             return null;
         }
 
-        return CleanOutput(content.GetString());
+        // S1-mini's card: filler-only or noise-only input correctly yields an empty string (#841).
+        var text = content.GetString();
+        return IsS1Mini && text is not null && string.IsNullOrWhiteSpace(text) ? string.Empty : CleanOutput(text);
     }
 
     internal static string? CleanOutput(string? content)

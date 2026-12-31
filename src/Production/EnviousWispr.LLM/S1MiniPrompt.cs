@@ -17,6 +17,24 @@ public static class S1MiniPrompt
         "specifying the styling, structure, and context settings; clean the transcript to match those " +
         "settings and output only the cleaned text.";
 
+    // The macOS list: sounds only, never a word that means something ("so", "like", "right").
+    private static readonly HashSet<string> Hesitations = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "um", "umm", "ummm", "uh", "uhh", "uhhh", "er", "err", "erm",
+        "ah", "ahh", "eh", "hm", "hmm", "hmmm", "mm", "mmm", "mhm", "uhhuh",
+    };
+
+    /// <summary>Whether the text holds hesitation sounds and nothing else.</summary>
+    public static bool IsOnlyHesitation(string transcript)
+    {
+        ArgumentNullException.ThrowIfNull(transcript);
+        var words = transcript.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => new string(word.Where(char.IsLetterOrDigit).ToArray()))
+            .Where(word => word.Length > 0)
+            .ToList();
+        return words.Count > 0 && words.TrueForAll(Hesitations.Contains);
+    }
+
     public static string BuildUserMessage(S1ControlSettings? control, string transcript)
     {
         ArgumentNullException.ThrowIfNull(transcript);

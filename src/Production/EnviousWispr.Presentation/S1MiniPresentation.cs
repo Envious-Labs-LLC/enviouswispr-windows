@@ -44,7 +44,7 @@ public static class S1MiniPresentation
                 SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled
                 when !string.IsNullOrWhiteSpace(state.StatusDetail) => state.StatusDetail!,
             _ when state.IsInstalled => serverExecutableExists
-                ? "Installed. Verified on this PC for offline dictation polish."
+                ? "Installed. The downloaded file was checked on this PC."
                 : "Installed, but the local runtime was not found.",
             _ when !canDownload => EnginePolishPresentation.DescribeEgOneUnavailableNotice(EgOneModelCatalog.S1MiniId),
             _ => "Not installed",

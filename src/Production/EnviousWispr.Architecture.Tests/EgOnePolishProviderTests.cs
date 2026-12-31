@@ -198,6 +198,24 @@ public sealed class EgOnePolishProviderTests
         Assert.Equal(controlLine + "\nso um hello there", messages[1].GetProperty("content").GetString());
     }
 
+    // A take of only "um" must not report a failed polish; an empty answer to real words must (#841).
+    [Theory]
+    [InlineData("Um, uh.", PolishAttemptStatus.Unchanged)]
+    [InlineData("um right", PolishAttemptStatus.Failed)]
+    public async Task S1MiniEmptyAnswerKeepsTheWordsSaid(string said, PolishAttemptStatus expected)
+    {
+        await using var provider = new EgOnePolishProvider(
+            new FakeRuntime(),
+            Options with { ModelId = EgOneModelCatalog.S1MiniId },
+            new StubHandler((_, _) => Task.FromResult(JsonResponse(string.Empty))));
+        var input = Input(said);
+
+        var result = await provider.TryPolishAsync(new PolishRequest(input));
+
+        Assert.Equal(expected, result.Status);
+        Assert.Equal(input, result.Output);
+    }
+
     // Without the two thinking-off flags the model answers with empty text; EG-1 must not get them (#841).
     [Fact]
     public void OnlyS1MiniStartsWithThinkingTurnedOff()

@@ -218,7 +218,7 @@ public static class EnginePolishPresentation
     public const string SpeechDownloadBlockedBusyNotice =
         "Finish the current dictation or file transcription, then download.";
     public const string EgOneRemovalBlockedBusyNotice =
-        "Finish the current dictation or file transcription before removing an EG-1 model.";
+        "Finish the current dictation or file transcription before removing this model.";
     public const string EgOneDownloadBlockedBusyNotice =
         "Finish the current dictation or file transcription, then download.";
     public const string ModelDeliveryBusyNotice =
