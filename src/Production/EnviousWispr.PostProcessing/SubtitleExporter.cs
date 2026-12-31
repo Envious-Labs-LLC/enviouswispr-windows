@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.PostProcessing;
 
@@ -21,9 +22,9 @@ public static class SubtitleFormatExtensions
 
     public static string PickerLabel(this SubtitleFormat format) => format switch
     {
-        SubtitleFormat.Srt => "SRT subtitles",
-        SubtitleFormat.Vtt => "WebVTT subtitles",
-        _ => "Subtitles",
+        SubtitleFormat.Srt => Loc.T("SRT subtitles"),
+        SubtitleFormat.Vtt => Loc.T("WebVTT subtitles"),
+        _ => Loc.T("Subtitles"),
     };
 }
 
@@ -47,13 +48,13 @@ public static class SubtitleUnavailableMessages
 {
     public static string ToUserMessage(this SubtitleUnavailableReason reason) => reason switch
     {
-        SubtitleUnavailableReason.EmptyTranscript => "There is no speech text to export.",
-        SubtitleUnavailableReason.IneligibleTranscript => "Subtitle export is only available for transcribed files.",
-        SubtitleUnavailableReason.MissingOrInvalidTiming => "Timing is unavailable for parts of this transcript.",
-        SubtitleUnavailableReason.CleanedTimingUnavailable => "Timing is unavailable for this cleaned text. Try exporting Original.",
-        SubtitleUnavailableReason.OverlapPaginationExhausted => "Timing is too dense to split overlapping speakers cleanly.",
-        SubtitleUnavailableReason.SpeakerNamesPreventFit => "Speaker names do not fit cleanly in a brief overlapping moment. Try exporting without speaker names.",
-        _ => "Subtitles cannot be exported for this transcript.",
+        SubtitleUnavailableReason.EmptyTranscript => Loc.T("There is no speech text to export."),
+        SubtitleUnavailableReason.IneligibleTranscript => Loc.T("Subtitle export is only available for transcribed files."),
+        SubtitleUnavailableReason.MissingOrInvalidTiming => Loc.T("Timing is unavailable for parts of this transcript."),
+        SubtitleUnavailableReason.CleanedTimingUnavailable => Loc.T("Timing is unavailable for this cleaned text. Try exporting Original."),
+        SubtitleUnavailableReason.OverlapPaginationExhausted => Loc.T("Timing is too dense to split overlapping speakers cleanly."),
+        SubtitleUnavailableReason.SpeakerNamesPreventFit => Loc.T("Speaker names do not fit cleanly in a brief overlapping moment. Try exporting without speaker names."),
+        _ => Loc.T("Subtitles cannot be exported for this transcript."),
     };
 }
 

@@ -232,11 +232,11 @@ public sealed class Wave4BCapsuleAndSettingsCraftTests
         Assert.Contains(
             mainWindowDoc.Descendants(),
             el => el.Name.LocalName == "TextBlock"
-                && (string?)el.Attribute("Text") == "CHOOSE A CHIME");
+                && (string?)el.Attribute("Text") == "{l:T Text='CHOOSE A CHIME'}");
         Assert.Contains(
             mainWindowDoc.Descendants(),
             el => el.Name.LocalName == "TextBlock"
-                && (string?)el.Attribute("Text") == "RECORDINGS");
+                && (string?)el.Attribute("Text") == "{l:T Text='RECORDINGS'}");
 
         foreach (var expectedName in new[]
         {

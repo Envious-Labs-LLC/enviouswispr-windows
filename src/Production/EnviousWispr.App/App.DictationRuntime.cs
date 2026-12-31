@@ -6,6 +6,7 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Runtime;
@@ -163,7 +164,7 @@ public partial class App
         var parsed = HotkeyGestureParser.Parse(gestureText);
         if (!parsed.Succeeded || parsed.Gesture is not { } parsedGesture || !Enum.IsDefined(recordingMode))
         {
-            return (false, "Use a supported shortcut like Ctrl+Win, RightCtrl, or F8.");
+            return (false, Loc.T("Use a supported shortcut like Ctrl+Win, RightCtrl, or F8."));
         }
 
         var canonicalGesture = parsedGesture.ToString();
@@ -233,7 +234,7 @@ public partial class App
         {
             return await SaveShortcutAsync().ConfigureAwait(true)
                 ? (true, null)
-                : (false, "Could not save the new dictation shortcut right now.");
+                : (false, Loc.T("Could not save the new dictation shortcut right now."));
         }
 
         var attempt = _sessionCoordinator?.TryHold(SessionHolder.SpeechEngineSwitch)
@@ -241,8 +242,8 @@ public partial class App
         if (attempt.Hold is not { } hold)
         {
             return (false, attempt.Refusal == SessionHoldRefusal.Closed
-                ? "Closing EnviousWispr."
-                : "Finish the active dictation before changing the shortcut.");
+                ? Loc.T("Closing EnviousWispr.")
+                : Loc.T("Finish the active dictation before changing the shortcut."));
         }
 
         using (hold)
@@ -270,7 +271,7 @@ public partial class App
             if (!await SaveShortcutAsync().ConfigureAwait(true))
             {
                 await nextHook.DisposeAsync().ConfigureAwait(true);
-                return (false, "Could not save the new dictation shortcut right now.");
+                return (false, Loc.T("Could not save the new dictation shortcut right now."));
             }
 
             if (_pushToTalkHook is { } existingHook)
@@ -471,7 +472,7 @@ public partial class App
         if (suppressGlobalHook)
         {
             _pushToTalkHook = null;
-            _window?.SetHotkeyUnavailable("Secondary window: global hotkeys remain owned by the running EnviousWispr instance");
+            _window?.SetHotkeyUnavailable(Loc.T("Secondary window: global hotkeys remain owned by the running EnviousWispr instance"));
             _logger.Write(new AppLogEntry(
                 DateTimeOffset.UtcNow,
                 AppEventCode.HotkeyFailed,
@@ -1056,7 +1057,7 @@ public partial class App
                 if (signal == PushToTalkSignal.Pressed)
                 {
                     PostToLiveWindow(window => window.SetSessionStatus(DictationStatus.Warning(
-                        "Dictation is still starting up. Try again in a moment")));
+                        Loc.T("Dictation is still starting up. Try again in a moment"))));
                 }
 
                 return;
@@ -1162,7 +1163,7 @@ public partial class App
             if (_sessionController?.CurrentSession?.State != EnviousWispr.Core.Sessions.DictationSessionState.Recording)
             {
                 window.ShowPassingNote(DictationStatus.Warning(
-                    "EnviousWispr is busy with a dictation. Try again in a moment"));
+                    Loc.T("EnviousWispr is busy with a dictation. Try again in a moment")));
             }
         });
 
@@ -1247,7 +1248,7 @@ public partial class App
                     DateTimeOffset.UtcNow,
                     AppEventCode.LastDictationReuseFailed,
                     AppFailureCategory.Recovery));
-                ShowLastDictationStatus(DictationStatus.Error("Your last dictation could not be reused"));
+                ShowLastDictationStatus(DictationStatus.Error(Loc.T("Your last dictation could not be reused")));
                 return;
             }
         }
@@ -1423,30 +1424,30 @@ public partial class App
     }
 
     private static DictationStatus HistoryRerunBusyStatus => DictationStatus.Busy(
-        "Transcribing again. Please wait.",
-        new PillAction("View progress", PillActionKind.OpenHistory, "Open History to watch its progress or stop it"));
+        Loc.T("Transcribing again. Please wait."),
+        new PillAction(Loc.T("View progress"), PillActionKind.OpenHistory, Loc.T("Open History to watch its progress or stop it")));
 
     /// <summary>The pill for each holder, in macOS's words where macOS has them; null where nothing is worth saying.</summary>
     internal static DictationStatus? SessionBusyStatus(SessionHolder holder) => holder switch
     {
         SessionHolder.FileTranscription => DictationStatus.Busy(
-            "Transcribing a file. Please wait.",
+            Loc.T("Transcribing a file. Please wait."),
             new PillAction(
-                "View progress",
+                Loc.T("View progress"),
                 PillActionKind.OpenFileTranscription,
-                "Open Transcribe a File to watch its progress or stop it")),
-        SessionHolder.LastDictationReuse => DictationStatus.Busy("Pasting your last dictation. Please wait."),
+                Loc.T("Open Transcribe a File to watch its progress or stop it"))),
+        SessionHolder.LastDictationReuse => DictationStatus.Busy(Loc.T("Pasting your last dictation. Please wait.")),
         // SAID, BECAUSE THE HOLD NOW LASTS. The Store's prompt and download run inside it, which can be
         // minutes, and a press refused in silence for that long reads as a broken key.
-        SessionHolder.UpdateApply => DictationStatus.Busy("Installing an update. Please wait."),
+        SessionHolder.UpdateApply => DictationStatus.Busy(Loc.T("Installing an update. Please wait.")),
         // SAID FOR THE SAME REASON: the exit and the deletion run inside the hold, and a press refused in
         // silence then reads as a broken key rather than an app on its way out.
-        SessionHolder.DataDeletion => DictationStatus.Busy("Deleting your EnviousWispr data. Please wait."),
+        SessionHolder.DataDeletion => DictationStatus.Busy(Loc.T("Deleting your EnviousWispr data. Please wait.")),
         // SAID, BECAUSE THE ENGINE IS DOWN FOR THE SECONDS IT TAKES TO START ON THE CARD, and a press refused in
         // silence for that long reads as a broken key.
-        SessionHolder.SpeechEngineSwitch => DictationStatus.Busy("Updating the local speech engine. Please wait."),
+        SessionHolder.SpeechEngineSwitch => DictationStatus.Busy(Loc.T("Updating the local speech engine. Please wait.")),
         // SAID LIKE THE LAST-DICTATION PASTE: a press refused while saved words are being pasted back.
-        SessionHolder.SavedDictationPaste => DictationStatus.Busy("Pasting your dictation. Please wait."),
+        SessionHolder.SavedDictationPaste => DictationStatus.Busy(Loc.T("Pasting your dictation. Please wait.")),
         _ => null,
     };
 
@@ -1503,13 +1504,13 @@ public partial class App
     private static DictationStatus? LastDictationStatus(LastDictationOutcome outcome) => outcome switch
     {
         LastDictationOutcome.Pasted => null,
-        LastDictationOutcome.Copied => DictationStatus.Success("Your last dictation is on the clipboard"),
-        LastDictationOutcome.NothingToReuse => DictationStatus.Warning("There is no dictation to reuse yet"),
+        LastDictationOutcome.Copied => DictationStatus.Success(Loc.T("Your last dictation is on the clipboard")),
+        LastDictationOutcome.NothingToReuse => DictationStatus.Warning(Loc.T("There is no dictation to reuse yet")),
         LastDictationOutcome.DictationInProgress or LastDictationOutcome.Busy =>
-            DictationStatus.Warning("EnviousWispr is busy with a dictation. Try again in a moment"),
+            DictationStatus.Warning(Loc.T("EnviousWispr is busy with a dictation. Try again in a moment")),
         LastDictationOutcome.NoTarget or LastDictationOutcome.OwnWindow =>
-            DictationStatus.Warning("Click into the app you want it in, then try again"),
-        LastDictationOutcome.Failed => DictationStatus.Error("Your last dictation could not be pasted"),
+            DictationStatus.Warning(Loc.T("Click into the app you want it in, then try again")),
+        LastDictationOutcome.Failed => DictationStatus.Error(Loc.T("Your last dictation could not be pasted")),
         _ => null,
     };
 
@@ -1600,7 +1601,7 @@ public partial class App
         var target = new WindowsForegroundTargetProvider().CaptureForegroundTarget();
         if (target is null || !target.Value.IsValid)
         {
-            OpenQuickAddUnlessLeaving(null, "Select a word in another app, then press the \"Add selected word to Dictionary\" shortcut again.");
+            OpenQuickAddUnlessLeaving(null, Loc.T("Select a word in another app, then press the \"Add selected word to Dictionary\" shortcut again."));
             return;
         }
 
@@ -1667,11 +1668,11 @@ public partial class App
                     : read.Outcome switch
                     {
                         SelectionReadOutcome.KeysHeld =>
-                            "A key was still held down. Let go of the keys, then use the shortcut again.",
+                            Loc.T("A key was still held down. Let go of the keys, then use the shortcut again."),
                         SelectionReadOutcome.NothingCopied when context.Status == TargetContextStatus.Available =>
-                            "Nothing was selected in that app. Select a misheard word, then try the shortcut again.",
+                            Loc.T("Nothing was selected in that app. Select a misheard word, then try the shortcut again."),
                         // NOT "NOTHING WAS SELECTED" for a field that could not be read, or a window that changed.
-                        _ => "EnviousWispr could not read the selected word here. Try again, or type the word.",
+                        _ => Loc.T("EnviousWispr could not read the selected word here. Try again, or type the word."),
                     };
                 break;
 
@@ -1829,8 +1830,8 @@ public partial class App
 
     private static string HotkeyFailureStatus(AppError? error) => error?.Code switch
     {
-        AppErrorCode.HotkeyConflict => "Configured shortcut is already in use",
-        AppErrorCode.HotkeyInvalid => "Configured shortcut is invalid",
-        _ => "Global shortcut is unavailable",
+        AppErrorCode.HotkeyConflict => Loc.T("Configured shortcut is already in use"),
+        AppErrorCode.HotkeyInvalid => Loc.T("Configured shortcut is invalid"),
+        _ => Loc.T("Global shortcut is unavailable"),
     };
 }

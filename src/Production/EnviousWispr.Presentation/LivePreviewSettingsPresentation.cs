@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -76,18 +77,18 @@ public sealed record LivePreviewSectionPresentation(
 /// </summary>
 public static class LivePreviewSettingsPresentation
 {
-    public const string ParakeetCardTitle = "Parakeet (Fast - Default)";
-    public const string ParakeetCardDescription =
-        "Fast everyday live preview in 25 languages. Reuses the default speech model (no extra download) and runs smoothly even without a graphics card.";
+    public static string ParakeetCardTitle => Loc.T("Parakeet (Fast - Default)");
+    public static string ParakeetCardDescription =>
+        Loc.T("Fast everyday live preview in 25 languages. Reuses the default speech model (no extra download) and runs smoothly even without a graphics card.");
 
-    public const string WhisperCardTitle = "Whisper (Full Multilingual)";
-    public const string PreviewEngineHelpCopy =
-        "Choose which local engine drives on-screen preview words while you speak. Picking Whisper starts downloading its 190 MB model if needed.";
-    public const string WhisperCardDescription =
-        "Covers 99 languages with automatic language detection. Needs one optional 190 MB download. Uses your graphics card when your Whisper or Cohere speech engine does.";
+    public static string WhisperCardTitle => Loc.T("Whisper (Full Multilingual)");
+    public static string PreviewEngineHelpCopy =>
+        Loc.T("Choose which local engine drives on-screen preview words while you speak. Picking Whisper starts downloading its 190 MB model if needed.");
+    public static string WhisperCardDescription =>
+        Loc.T("Covers 99 languages with automatic language detection. Needs one optional 190 MB download. Uses your graphics card when your Whisper or Cohere speech engine does.");
 
-    public const string PrivacyReassuranceCopy =
-        "Live Preview is display-only, stays on this PC, is discarded when the recording ends, and never changes a character of what gets pasted.";
+    public static string PrivacyReassuranceCopy =>
+        Loc.T("Live Preview is display-only, stays on this PC, is discarded when the recording ends, and never changes a character of what gets pasted.");
 
     public static LivePreviewSectionPresentation Present(
         bool isEnabled,
@@ -118,11 +119,11 @@ public static class LivePreviewSettingsPresentation
                 ? preview with
                 {
                     ReadinessKind = LivePreviewReadinessKind.NeedsSpeechModel,
-                    StatusBadgeText = "Needs a speech model",
+                    StatusBadgeText = Loc.T("Needs a speech model"),
                     StatusTone = LivePreviewStatusTone.Warning,
-                    StatusDetailText = "Live Preview starts once a speech model is ready. See the Engine tab.",
+                    StatusDetailText = Loc.T("Live Preview starts once a speech model is ready. See the Engine tab."),
                     ActionKind = LivePreviewActionKind.OpenEngineSettings,
-                    ActionButtonText = "Open Engine settings",
+                    ActionButtonText = Loc.T("Open Engine settings"),
                 }
                 : preview;
     }
@@ -143,16 +144,16 @@ public static class LivePreviewSettingsPresentation
             whisperDeliveryStage is SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating;
 
         var parakeetCardStatus = !parakeetInstalled
-            ? "Requires the default Parakeet speech model on the Engine tab."
+            ? Loc.T("Requires the default Parakeet speech model on the Engine tab.")
             : whisperSelected && !whisperPreviewInstalled && isEnabled
-                ? "Standing in while the Whisper preview model is not downloaded yet."
-                : "Included with the default speech model (0 MB extra download).";
+                ? Loc.T("Standing in while the Whisper preview model is not downloaded yet.")
+                : Loc.T("Included with the default speech model (0 MB extra download).");
 
         var parakeetStatusHeadline = !parakeetInstalled
-            ? "Model missing"
+            ? Loc.T("Model missing")
             : whisperSelected && !whisperPreviewInstalled && isEnabled
-                ? "Standing in"
-                : "Included";
+                ? Loc.T("Standing in")
+                : Loc.T("Included");
 
         var parakeetCard = new LivePreviewEngineCardPresentation(
             LivePreviewEngineChoice.Parakeet,
@@ -160,12 +161,12 @@ public static class LivePreviewSettingsPresentation
             ParakeetCardDescription,
             parakeetCardStatus,
             IsSelected: parakeetSelected,
-            BadgeText: "Recommended",
-            Tagline: "Fast everyday live preview",
+            BadgeText: Loc.T("Recommended"),
+            Tagline: Loc.T("Fast everyday live preview"),
             ModelName: ParakeetModelIds.Final,
-            LanguagesText: "25 languages",
-            DownloadSizeText: "0 MB extra",
-            HardwareNote: "Runs fast on CPU",
+            LanguagesText: Loc.T("25 languages"),
+            DownloadSizeText: Loc.T("0 MB extra"),
+            HardwareNote: Loc.T("Runs fast on CPU"),
             StatusHeadline: parakeetStatusHeadline);
 
         var whisperCard = BuildWhisperCard(
@@ -182,9 +183,9 @@ public static class LivePreviewSettingsPresentation
         {
             return new LivePreviewSectionPresentation(
                 LivePreviewReadinessKind.Off,
-                StatusBadgeText: "Off",
+                StatusBadgeText: Loc.T("Off"),
                 LivePreviewStatusTone.Off,
-                StatusDetailText: "Switch it on and this bar will show whether anything else is needed.",
+                StatusDetailText: Loc.T("Switch it on and this bar will show whether anything else is needed."),
                 PrivacyReassuranceCopy,
                 parakeetCard,
                 whisperCard);
@@ -195,42 +196,42 @@ public static class LivePreviewSettingsPresentation
             return parakeetInstalled
                 ? new LivePreviewSectionPresentation(
                     LivePreviewReadinessKind.Ready,
-                    StatusBadgeText: "Ready",
+                    StatusBadgeText: Loc.T("Ready"),
                     LivePreviewStatusTone.Ready,
-                    StatusDetailText: "Ready to show your words while you speak.",
+                    StatusDetailText: Loc.T("Ready to show your words while you speak."),
                     PrivacyReassuranceCopy,
                     parakeetCard,
                     whisperCard)
                 : whisperPreviewInstalled
                 ? new LivePreviewSectionPresentation(
                     LivePreviewReadinessKind.StandingInWithWhisper,
-                    StatusBadgeText: "Using Multilingual",
+                    StatusBadgeText: Loc.T("Using Multilingual"),
                     LivePreviewStatusTone.Warning,
-                    StatusDetailText: "Multilingual is showing your live words until the Parakeet speech model is downloaded.",
+                    StatusDetailText: Loc.T("Multilingual is showing your live words until the Parakeet speech model is downloaded."),
                     PrivacyReassuranceCopy,
                     parakeetCard,
                     whisperCard,
                     LivePreviewActionKind.OpenEngineSettings,
-                    "Open Engine settings")
+                    Loc.T("Open Engine settings"))
                 : new LivePreviewSectionPresentation(
                     LivePreviewReadinessKind.ParakeetModelMissing,
-                    StatusBadgeText: "Needs download",
+                    StatusBadgeText: Loc.T("Needs download"),
                     LivePreviewStatusTone.Warning,
-                    StatusDetailText: "Download the default Parakeet speech model on the Engine tab to start Live Preview.",
+                    StatusDetailText: Loc.T("Download the default Parakeet speech model on the Engine tab to start Live Preview."),
                     PrivacyReassuranceCopy,
                     parakeetCard,
                     whisperCard,
                     LivePreviewActionKind.OpenEngineSettings,
-                    "Open Engine settings");
+                    Loc.T("Open Engine settings"));
         }
 
         if (whisperPreviewInstalled)
         {
             return new LivePreviewSectionPresentation(
                 LivePreviewReadinessKind.Ready,
-                StatusBadgeText: "Ready",
+                StatusBadgeText: Loc.T("Ready"),
                 LivePreviewStatusTone.Ready,
-                StatusDetailText: "Ready to show your words while you speak.",
+                StatusDetailText: Loc.T("Ready to show your words while you speak."),
                 PrivacyReassuranceCopy,
                 parakeetCard,
                 whisperCard);
@@ -241,17 +242,17 @@ public static class LivePreviewSettingsPresentation
             return parakeetInstalled
                 ? new LivePreviewSectionPresentation(
                     LivePreviewReadinessKind.DownloadingWithParakeetStandIn,
-                    StatusBadgeText: "Using Parakeet while Multilingual downloads",
+                    StatusBadgeText: Loc.T("Using Parakeet while Multilingual downloads"),
                     LivePreviewStatusTone.Warning,
-                    StatusDetailText: "Parakeet shows your live words right now and switches to Whisper when the 190 MB download finishes.",
+                    StatusDetailText: Loc.T("Parakeet shows your live words right now and switches to Whisper when the 190 MB download finishes."),
                     PrivacyReassuranceCopy,
                     parakeetCard,
                     whisperCard)
                 : new LivePreviewSectionPresentation(
                     LivePreviewReadinessKind.Downloading,
-                    StatusBadgeText: "Downloading",
+                    StatusBadgeText: Loc.T("Downloading"),
                     LivePreviewStatusTone.Warning,
-                    StatusDetailText: "Live Preview starts when the 190 MB Whisper download finishes.",
+                    StatusDetailText: Loc.T("Live Preview starts when the 190 MB Whisper download finishes."),
                     PrivacyReassuranceCopy,
                     parakeetCard,
                     whisperCard);
@@ -260,21 +261,21 @@ public static class LivePreviewSettingsPresentation
         if (whisperDeliveryStage == SpeechModelDelivery.Failed)
         {
             var failureReason = string.IsNullOrWhiteSpace(whisperDeliveryDetail)
-                ? "The Whisper preview download did not finish."
+                ? Loc.T("The Whisper preview download did not finish.")
                 : whisperDeliveryDetail.Trim();
             var detail = parakeetInstalled
-                ? $"{failureReason} Parakeet is standing in meanwhile."
+                ? Loc.Format("{0} Parakeet is standing in meanwhile.", failureReason)
                 : failureReason;
             return new LivePreviewSectionPresentation(
                 LivePreviewReadinessKind.DownloadFailed,
-                StatusBadgeText: "Download did not finish",
+                StatusBadgeText: Loc.T("Download did not finish"),
                 LivePreviewStatusTone.Error,
                 StatusDetailText: detail,
                 PrivacyReassuranceCopy,
                 parakeetCard,
                 whisperCard,
                 LivePreviewActionKind.RetryWhisperDownload,
-                "Retry download");
+                Loc.T("Retry download"));
         }
 
         if (!whisperCard.CanDownload)
@@ -282,17 +283,17 @@ public static class LivePreviewSettingsPresentation
             return parakeetInstalled
                 ? new LivePreviewSectionPresentation(
                     LivePreviewReadinessKind.StandingInWithParakeet,
-                    StatusBadgeText: "Using Parakeet",
+                    StatusBadgeText: Loc.T("Using Parakeet"),
                     LivePreviewStatusTone.Warning,
-                    StatusDetailText: "Parakeet is standing in right now. The Whisper preview download is unavailable in this build.",
+                    StatusDetailText: Loc.T("Parakeet is standing in right now. The Whisper preview download is unavailable in this build."),
                     PrivacyReassuranceCopy,
                     parakeetCard,
                     whisperCard)
                 : new LivePreviewSectionPresentation(
                     LivePreviewReadinessKind.NeedsDownload,
-                    StatusBadgeText: "Unavailable",
+                    StatusBadgeText: Loc.T("Unavailable"),
                     LivePreviewStatusTone.Warning,
-                    StatusDetailText: "The Whisper preview model is not installed and its download is unavailable in this build.",
+                    StatusDetailText: Loc.T("The Whisper preview model is not installed and its download is unavailable in this build."),
                     PrivacyReassuranceCopy,
                     parakeetCard,
                     whisperCard);
@@ -301,24 +302,24 @@ public static class LivePreviewSettingsPresentation
         return parakeetInstalled
             ? new LivePreviewSectionPresentation(
                 LivePreviewReadinessKind.StandingInWithParakeet,
-                StatusBadgeText: "Using Parakeet",
+                StatusBadgeText: Loc.T("Using Parakeet"),
                 LivePreviewStatusTone.Warning,
-                StatusDetailText: "Parakeet is standing in right now. Download the 190 MB Whisper preview model below for 99-language live preview.",
+                StatusDetailText: Loc.T("Parakeet is standing in right now. Download the 190 MB Whisper preview model below for 99-language live preview."),
                 PrivacyReassuranceCopy,
                 parakeetCard,
                 whisperCard,
                 LivePreviewActionKind.DownloadWhisper,
-                "Download Whisper (190 MB)")
+                Loc.T("Download Whisper (190 MB)"))
             : new LivePreviewSectionPresentation(
                 LivePreviewReadinessKind.NeedsDownload,
-                StatusBadgeText: "Needs download",
+                StatusBadgeText: Loc.T("Needs download"),
                 LivePreviewStatusTone.Warning,
-                StatusDetailText: "Download the 190 MB Whisper preview model from the card below.",
+                StatusDetailText: Loc.T("Download the 190 MB Whisper preview model from the card below."),
                 PrivacyReassuranceCopy,
                 parakeetCard,
                 whisperCard,
                 LivePreviewActionKind.DownloadWhisper,
-                "Download Whisper (190 MB)");
+                Loc.T("Download Whisper (190 MB)"));
     }
 
     public static double? RenderableProgress(double? percent)
@@ -339,20 +340,20 @@ public static class LivePreviewSettingsPresentation
         var message = (whisperSelected && livePreviewEnabled, parakeetInstalled) switch
         {
             (true, true) =>
-                "Whisper is currently selected for Live Preview. Removing the 190 MB preview model deletes it from this PC and falls back to Parakeet until you download Whisper again.",
+                Loc.T("Whisper is currently selected for Live Preview. Removing the 190 MB preview model deletes it from this PC and falls back to Parakeet until you download Whisper again."),
             (true, false) =>
-                "Whisper is currently selected for Live Preview. Removing the 190 MB preview model deletes it from this PC, and Live Preview will stay unavailable until you download Whisper or Parakeet again.",
+                Loc.T("Whisper is currently selected for Live Preview. Removing the 190 MB preview model deletes it from this PC, and Live Preview will stay unavailable until you download Whisper or Parakeet again."),
             (false, true) =>
-                "This deletes the 190 MB Whisper preview model from this PC. Parakeet remains available for Live Preview, and you can re-download Whisper here anytime.",
+                Loc.T("This deletes the 190 MB Whisper preview model from this PC. Parakeet remains available for Live Preview, and you can re-download Whisper here anytime."),
             (false, false) =>
-                "This deletes the 190 MB Whisper preview model from this PC. No local Live Preview model is installed right now, and you can re-download Whisper or Parakeet anytime.",
+                Loc.T("This deletes the 190 MB Whisper preview model from this PC. No local Live Preview model is installed right now, and you can re-download Whisper or Parakeet anytime."),
         };
 
         return new LivePreviewWhisperRemovalConfirmation(
-            Title: "Remove Whisper preview model?",
+            Title: Loc.T("Remove Whisper preview model?"),
             Message: message,
-            ConfirmButtonText: "Remove Whisper model",
-            CancelButtonText: "Keep model");
+            ConfirmButtonText: Loc.T("Remove Whisper model"),
+            CancelButtonText: Loc.T("Keep model"));
     }
 
     private static LivePreviewEngineCardPresentation BuildWhisperCard(
@@ -365,11 +366,11 @@ public static class LivePreviewSettingsPresentation
         string? deliveryDetail,
         bool canRemove)
     {
-        const string badgeText = "99+ languages";
-        const string tagline = "Multilingual live preview";
-        const string languagesText = "99+ languages";
-        const string downloadSizeText = "190 MB";
-        const string hardwareNote = "CPU or graphics card";
+        var badgeText = Loc.T("99+ languages");
+        var tagline = Loc.T("Multilingual live preview");
+        var languagesText = Loc.T("99+ languages");
+        var downloadSizeText = Loc.T("190 MB");
+        var hardwareNote = Loc.T("CPU or graphics card");
 
         if (whisperPreviewInstalled)
         {
@@ -377,8 +378,9 @@ public static class LivePreviewSettingsPresentation
                 LivePreviewEngineChoice.Whisper,
                 WhisperCardTitle,
                 WhisperCardDescription,
-                StatusText: "190 MB preview model installed and verified.",
+                StatusText: Loc.T("190 MB preview model installed and verified."),
                 IsSelected: isSelected,
+                DownloadButtonText: Loc.T("Download (190 MB)"),
                 CanRemove: canRemove && deliveryStage is not (SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating),
                 BadgeText: badgeText,
                 Tagline: tagline,
@@ -386,7 +388,7 @@ public static class LivePreviewSettingsPresentation
                 LanguagesText: languagesText,
                 DownloadSizeText: downloadSizeText,
                 HardwareNote: hardwareNote,
-                StatusHeadline: isSelected ? "Installed · Active" : "Installed");
+                StatusHeadline: isSelected ? Loc.T("Installed · Active") : Loc.T("Installed"));
         }
 
         if (deliveryStage is SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating)
@@ -394,8 +396,8 @@ public static class LivePreviewSettingsPresentation
             var progressText = !string.IsNullOrWhiteSpace(deliveryDetail)
                 ? deliveryDetail.Trim()
                 : isSelected && isEnabled && parakeetInstalled
-                    ? "Downloading 190 MB preview model... Parakeet is standing in meanwhile."
-                    : "Downloading 190 MB preview model...";
+                    ? Loc.T("Downloading 190 MB preview model... Parakeet is standing in meanwhile.")
+                    : Loc.T("Downloading 190 MB preview model...");
             return new LivePreviewEngineCardPresentation(
                 LivePreviewEngineChoice.Whisper,
                 WhisperCardTitle,
@@ -403,6 +405,7 @@ public static class LivePreviewSettingsPresentation
                 StatusText: progressText,
                 IsSelected: isSelected,
                 ProgressPercent: RenderableProgress(downloadPercent),
+                DownloadButtonText: Loc.T("Download (190 MB)"),
                 CanCancel: true,
                 BadgeText: badgeText,
                 Tagline: tagline,
@@ -410,14 +413,14 @@ public static class LivePreviewSettingsPresentation
                 LanguagesText: languagesText,
                 DownloadSizeText: downloadSizeText,
                 HardwareNote: hardwareNote,
-                StatusHeadline: deliveryStage == SpeechModelDelivery.Activating ? "Activating..." : "Downloading...");
+                StatusHeadline: deliveryStage == SpeechModelDelivery.Activating ? Loc.T("Activating...") : Loc.T("Downloading..."));
         }
 
         if (deliveryStage == SpeechModelDelivery.Failed)
         {
             var failureText = !string.IsNullOrWhiteSpace(deliveryDetail)
                 ? deliveryDetail.Trim()
-                : "The download did not finish. Check your connection and try again.";
+                : Loc.T("The download did not finish. Check your connection and try again.");
             return new LivePreviewEngineCardPresentation(
                 LivePreviewEngineChoice.Whisper,
                 WhisperCardTitle,
@@ -425,14 +428,14 @@ public static class LivePreviewSettingsPresentation
                 StatusText: failureText,
                 IsSelected: isSelected,
                 CanDownload: true,
-                DownloadButtonText: "Try again",
+                DownloadButtonText: Loc.T("Try again"),
                 BadgeText: badgeText,
                 Tagline: tagline,
                 ModelName: WhisperModelIds.Preview,
                 LanguagesText: languagesText,
                 DownloadSizeText: downloadSizeText,
                 HardwareNote: hardwareNote,
-                StatusHeadline: "Download failed");
+                StatusHeadline: Loc.T("Download failed"));
         }
 
         if (deliveryStage == SpeechModelDelivery.Cancelled)
@@ -441,22 +444,22 @@ public static class LivePreviewSettingsPresentation
                 LivePreviewEngineChoice.Whisper,
                 WhisperCardTitle,
                 WhisperCardDescription,
-                StatusText: "Download paused. It will pick up where it stopped.",
+                StatusText: Loc.T("Download paused. It will pick up where it stopped."),
                 IsSelected: isSelected,
                 CanDownload: true,
-                DownloadButtonText: "Resume download",
+                DownloadButtonText: Loc.T("Resume download"),
                 BadgeText: badgeText,
                 Tagline: tagline,
                 ModelName: WhisperModelIds.Preview,
                 LanguagesText: languagesText,
                 DownloadSizeText: downloadSizeText,
                 HardwareNote: hardwareNote,
-                StatusHeadline: "Download paused");
+                StatusHeadline: Loc.T("Download paused"));
         }
 
         var notDownloadedStatus = isSelected && isEnabled && parakeetInstalled
-            ? "Not downloaded yet (190 MB). Parakeet is standing in until you download it."
-            : "Not downloaded yet (190 MB optional download).";
+            ? Loc.T("Not downloaded yet (190 MB). Parakeet is standing in until you download it.")
+            : Loc.T("Not downloaded yet (190 MB optional download).");
         return new LivePreviewEngineCardPresentation(
             LivePreviewEngineChoice.Whisper,
             WhisperCardTitle,
@@ -464,13 +467,13 @@ public static class LivePreviewSettingsPresentation
             StatusText: notDownloadedStatus,
             IsSelected: isSelected,
             CanDownload: deliveryStage != SpeechModelDelivery.CannotDownload,
-            DownloadButtonText: "Download (190 MB)",
+            DownloadButtonText: Loc.T("Download (190 MB)"),
             BadgeText: badgeText,
             Tagline: tagline,
             ModelName: WhisperModelIds.Preview,
             LanguagesText: languagesText,
             DownloadSizeText: downloadSizeText,
             HardwareNote: hardwareNote,
-            StatusHeadline: "Not installed");
+            StatusHeadline: Loc.T("Not installed"));
     }
 }

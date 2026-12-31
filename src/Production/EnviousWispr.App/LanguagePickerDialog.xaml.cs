@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -19,7 +20,7 @@ public sealed record LanguagePickerOption(
     public Visibility SelectedVisibility => IsSelected ? Visibility.Visible : Visibility.Collapsed;
 
     public string AccessibilityLabel => IsSelected
-        ? $"{DisplayTitle}, {Subtitle}, Selected"
+        ? Loc.Format("{0}, {1}, Selected", DisplayTitle, Subtitle)
         : $"{DisplayTitle}, {Subtitle}";
 
     public override string ToString() => DisplayTitle;
@@ -62,14 +63,14 @@ public sealed partial class LanguagePickerDialog : ContentDialog
 
         ScopeText.Text = engine switch
         {
-            FinalAsrEngine.Parakeet => "Parakeet supports 25 European languages with script pinning, or use Automatic detection.",
-            FinalAsrEngine.Whisper => "Whisper supports 99+ languages, or use Automatic detection.",
-            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "Cohere supports 14 languages, or use Automatic detection. Other languages may be transcribed incorrectly.",
+            FinalAsrEngine.Parakeet => Loc.T("Parakeet supports 25 European languages with script pinning, or use Automatic detection."),
+            FinalAsrEngine.Whisper => Loc.T("Whisper supports 99+ languages, or use Automatic detection."),
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => Loc.T("Cohere supports 14 languages, or use Automatic detection. Other languages may be transcribed incorrectly."),
         };
         AutomaticCheckIcon.Visibility = _isAutomaticSelected ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetItemStatus(
             AutomaticOptionButton,
-            _isAutomaticSelected ? "Selected" : string.Empty);
+            _isAutomaticSelected ? Loc.T("Selected") : string.Empty);
 
         RefreshOptions(string.Empty);
     }
@@ -99,11 +100,12 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         var onPc = knowing.FirstOrDefault(model => _isInstalled!(model.Engine));
         _needsModelChoice = onPc?.Engine;
         var inUse = SpeechModels.All.First(model => model.Engine == _engine).Name;
-        var second = onPc is not null
-            ? $"{onPc.Name} does, and it is on this PC."
-            : $"{string.Join(", ", knowing.Select(model => model.Name))} {(knowing.Length == 1 ? "does" : "do")}.";
-        NeedsModelText.Text = $"{inUse} does not know {entry.DisplayName}. {second}";
-        NeedsModelButton.Content = onPc is null ? "See models" : $"Use {onPc.Name}";
+        NeedsModelText.Text = onPc is not null
+            ? Loc.Format("{0} does not know {1}. {2} does, and it is on this PC.", inUse, entry.DisplayName, onPc.Name)
+            : knowing.Length == 1
+                ? Loc.Format("{0} does not know {1}. {2} does.", inUse, entry.DisplayName, knowing[0].Name)
+                : Loc.Format("{0} does not know {1}. {2} do.", inUse, entry.DisplayName, string.Join(", ", knowing.Select(model => model.Name)));
+        NeedsModelButton.Content = onPc is null ? Loc.T("See models") : Loc.Format("Use {0}", onPc.Name);
     }
 
     private void NeedsModelButton_Click(object sender, RoutedEventArgs e)
@@ -362,7 +364,7 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         }
 
         AutomationProperties.SetName(args.ItemContainer, option.AccessibilityLabel);
-        AutomationProperties.SetItemStatus(args.ItemContainer, option.IsSelected ? "Selected" : string.Empty);
+        AutomationProperties.SetItemStatus(args.ItemContainer, option.IsSelected ? Loc.T("Selected") : string.Empty);
     }
 
     private void SelectAndClose(string pickerCode)
@@ -393,12 +395,12 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         _visibleOptions = matches;
 
         CatalogHeaderText.Text = isSearching
-            ? "MATCHING LANGUAGES"
+            ? Loc.T("MATCHING LANGUAGES")
             : _engine switch
             {
-                FinalAsrEngine.Parakeet => "EUROPEAN LANGUAGES (25)",
-                FinalAsrEngine.Whisper => "ALL LANGUAGES",
-                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "COHERE LANGUAGES (14)",
+                FinalAsrEngine.Parakeet => Loc.T("EUROPEAN LANGUAGES (25)"),
+                FinalAsrEngine.Whisper => Loc.T("ALL LANGUAGES"),
+                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => Loc.T("COHERE LANGUAGES (14)"),
             };
 
         AllLanguagesListView.ItemsSource = matches;
@@ -411,8 +413,8 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         {
             AllLanguagesListView.Visibility = Visibility.Collapsed;
             EmptyStateText.Text = isSearching
-                ? $"No languages match \"{trimmed}\"."
-                : "No languages available.";
+                ? Loc.Format("No languages match \"{0}\".", trimmed)
+                : Loc.T("No languages available.");
             EmptyStateText.Visibility = Visibility.Visible;
         }
         else

@@ -258,8 +258,11 @@ public sealed class UatRegressionGuardsTests
                 .SingleOrDefault(text => !string.IsNullOrWhiteSpace(text));
 
             Assert.False(string.IsNullOrWhiteSpace(labelText), $"Top-tab button {xName} must contain a label TextBlock.");
+            const string Lookup = "{l:T Text='";
             Assert.Equal(
-                $"{labelText} tab",
+                labelText!.StartsWith(Lookup, StringComparison.Ordinal)
+                    ? $"{Lookup}{labelText[Lookup.Length..^2]} tab'}}"
+                    : $"{labelText} tab",
                 (string?)button.Attribute("AutomationProperties.Name"));
 
             foreach (var inner in button.Descendants().Where(el => el.Name.LocalName is "FontIcon" or "TextBlock"))

@@ -527,7 +527,7 @@ public sealed class LivePreviewTwoEngineParityTests
         var moreButton = FindNamed(section, "LivePreviewWhisperMoreButton");
         Assert.NotNull(moreButton);
         var removeMenuItem = FindNamed(moreButton, "RemoveLivePreviewWhisperMenuItem");
-        Assert.Equal("Remove Whisper model", (string?)removeMenuItem.Attribute("Text"));
+        Assert.Equal("{l:T Text='Remove Whisper model'}", (string?)removeMenuItem.Attribute("Text"));
     }
 
     private static XElement FindNamed(XContainer container, string name) =>

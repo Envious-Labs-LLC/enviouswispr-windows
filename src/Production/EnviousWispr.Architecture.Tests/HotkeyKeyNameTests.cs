@@ -50,6 +50,24 @@ public sealed partial class HotkeyKeyNameTests
         Assert.Equal("Umschalt", german.T("Shift", "key"));
     }
 
+    [Fact]
+    public void AShortcutSavedInOneLanguageIsReadBackInAnother()
+    {
+        // Saving and reading both use the saved spelling, and the type that owns it asks for no translation.
+        var owner = File.ReadAllText(Path.Combine(
+            RepositoryRoot(), "src", "Production", "EnviousWispr.Core", "Input", "HotkeyContracts.cs"));
+        Assert.DoesNotContain("Loc.", owner, StringComparison.Ordinal);
+
+        foreach (var saved in new[] { "RightCtrl", "Ctrl+Win", "Ctrl+Alt+Delete", "Ctrl+Shift+Escape", "Ctrl+Alt+Space", "MouseBack" })
+        {
+            Assert.Equal(saved, HotkeyGestureParser.Parse(saved).Gesture?.ToString());
+        }
+
+        // The German name on screen is not a spelling anything reads, so it must never be what is saved.
+        var german = LocCatalog.Load("de");
+        Assert.Null(HotkeyGestureParser.Parse(german.T("Right Ctrl", "key")).Gesture);
+    }
+
     private static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

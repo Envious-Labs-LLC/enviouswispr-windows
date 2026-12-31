@@ -1,5 +1,6 @@
 using System.Globalization;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Presentation;
 
@@ -16,9 +17,9 @@ public sealed record AudioStorageUsagePresentation(
 /// <summary>Pure formatting and capacity math for the App Settings dictation audio storage section.</summary>
 public static class AudioStoragePresentation
 {
-    public const string DeleteTitle = "Delete all dictation recordings?";
-    public const string DeleteConfirmText = "Delete all recordings";
-    public const string DeleteCancelText = "Keep recordings";
+    public static string DeleteTitle => Loc.T("Delete all dictation recordings?");
+    public static string DeleteConfirmText => Loc.T("Delete all recordings");
+    public static string DeleteCancelText => Loc.T("Keep recordings");
 
     public static AudioStorageUsagePresentation Present(
         DictationAudioStorageSnapshot snapshot,
@@ -34,22 +35,22 @@ public static class AudioStoragePresentation
         string summaryText;
         if (!hasRecordings)
         {
-            summaryText = "No saved dictation recordings on this PC.";
+            summaryText = Loc.T("No saved dictation recordings on this PC.");
         }
         else
         {
-            var countLabel = count == 1 ? "1 recording" : $"{count.ToString(effectiveCulture)} recordings";
+            var countLabel = Loc.Plural(count, "{0} recording", "{0} recordings");
             var usedText = FormatByteCount(bytes, effectiveCulture);
             var budgetText = FormatByteCount(budget, effectiveCulture);
-            summaryText = $"{countLabel} \u00B7 {usedText} of {budgetText} limit";
+            summaryText = Loc.Format("{0} \u00B7 {1} of {2} limit", countLabel, usedText, budgetText);
         }
 
         var fraction = Math.Clamp((double)bytes / budget, 0d, 1d);
         var percent = Math.Clamp(fraction * 100d, 0d, 100d);
         var formattedTotal = FormatByteCount(bytes, effectiveCulture);
         var dialogMessage = hasRecordings
-            ? $"Every saved dictation audio recording ({formattedTotal}) is permanently deleted from this PC. Your saved transcript text stays. This can't be undone."
-            : "Every saved dictation audio recording is permanently deleted from this PC. Your saved transcript text stays. This can't be undone.";
+            ? Loc.Format("Every saved dictation audio recording ({0}) is permanently deleted from this PC. Your saved transcript text stays. This can't be undone.", formattedTotal)
+            : Loc.T("Every saved dictation audio recording is permanently deleted from this PC. Your saved transcript text stays. This can't be undone.");
 
         return new AudioStorageUsagePresentation(
             SummaryText: summaryText,

@@ -1,6 +1,7 @@
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
@@ -305,8 +306,8 @@ public sealed partial class MainWindow
                 },
                 Tag = choice.Pairing,
             };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(playButton, $"Play {choice.DisplayName} preview");
-            ToolTipService.SetToolTip(playButton, $"Play {choice.DisplayName} preview");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(playButton, Loc.Format("Play {0} preview", choice.DisplayName));
+            ToolTipService.SetToolTip(playButton, Loc.Format("Play {0} preview", choice.DisplayName));
             playButton.Tapped += (_, args) => args.Handled = true;
             playButton.Click += (s, e) =>
             {
@@ -346,7 +347,7 @@ public sealed partial class MainWindow
             peer?.RaiseNotificationEvent(
                 AutomationNotificationKind.Other,
                 AutomationNotificationProcessing.CurrentThenMostRecent,
-                $"{name} selected",
+                Loc.Format("{0} selected", name),
                 "EnviousWisprChimeSelection");
         }
         if (triggerSave && !_isApplyingSettings && _settings is not null)
@@ -386,7 +387,7 @@ public sealed partial class MainWindow
             {
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(
                     selectButton,
-                    isSelected ? "Selected" : "Not selected");
+                    isSelected ? Loc.T("Selected") : Loc.T("Not selected"));
             }
 
             if (_chimeBadges.TryGetValue(pairing, out var badge))
@@ -419,7 +420,7 @@ public sealed partial class MainWindow
                     icon.Glyph = isPlayingThis ? "\uE71A" : "\uE768";
                 }
 
-                var label = isPlayingThis ? $"Stop {name} preview" : $"Play {name} preview";
+                var label = isPlayingThis ? Loc.Format("Stop {0} preview", name) : Loc.Format("Play {0} preview", name);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(playButton, label);
                 ToolTipService.SetToolTip(playButton, label);
                 playButton.IsEnabled = _currentOverlayState != DictationOverlayState.Recording;
@@ -467,8 +468,8 @@ public sealed partial class MainWindow
             if (!_recordingSoundPlayer.PlayPreview(pairing, RecordingSoundMoment.Start, cancellation.Token))
             {
                 ShowMessage(
-                    "Sound preview unavailable",
-                    "Windows could not open the current audio output device.",
+                    Loc.T("Sound preview unavailable"),
+                    Loc.T("Windows could not open the current audio output device."),
                     InfoBarSeverity.Warning);
                 return;
             }
@@ -535,12 +536,12 @@ public sealed partial class MainWindow
         {
             SetLiveText(
                 MicrophoneTestResultText,
-                "A recording is running. Finish it, then test the microphone.");
+                Loc.T("A recording is running. Finish it, then test the microphone."));
             return;
         }
 
         MicrophoneTestButton.IsEnabled = false;
-        SetLiveText(MicrophoneTestResultText, "Listening. Say a few words.");
+        SetLiveText(MicrophoneTestResultText, Loc.T("Listening. Say a few words."));
         _session.MicrophoneTest.Frame += OnMicrophoneTestFrame;
         try
         {
@@ -564,17 +565,15 @@ public sealed partial class MainWindow
                 case MicrophoneTestOutcome.DeviceWouldNotOpen:
                     SetLiveText(
                         MicrophoneTestResultText,
-                        "Windows would not open that microphone. Check it is plugged in and that "
-                            + "microphone privacy allows desktop apps.");
+                        Loc.T("Windows would not open that microphone. Check it is plugged in and that microphone privacy allows desktop apps."));
                     break;
                 case MicrophoneTestOutcome.StoppedPartWay:
                     SetLiveText(
                         MicrophoneTestResultText,
-                        "The microphone stopped part way through the test. It may have been unplugged, "
-                            + "or taken by another app.");
+                        Loc.T("The microphone stopped part way through the test. It may have been unplugged, or taken by another app."));
                     break;
                 case MicrophoneTestOutcome.Cancelled:
-                    SetLiveText(MicrophoneTestResultText, "Microphone test stopped.");
+                    SetLiveText(MicrophoneTestResultText, Loc.T("Microphone test stopped."));
                     break;
                 default:
                     // Already running: the controller refused, and the page has nothing new to say.
@@ -668,16 +667,16 @@ public sealed partial class MainWindow
             if (!opened)
             {
                 ShowMessage(
-                    "Microphone privacy settings did not open",
-                    "Open Windows Settings, then choose Privacy & security > Microphone.",
+                    Loc.T("Microphone privacy settings did not open"),
+                    Loc.T("Open Windows Settings, then choose Privacy & security > Microphone."),
                     InfoBarSeverity.Warning);
             }
         }
         catch
         {
             ShowMessage(
-                "Microphone privacy settings did not open",
-                "Open Windows Settings, then choose Privacy & security > Microphone.",
+                Loc.T("Microphone privacy settings did not open"),
+                Loc.T("Open Windows Settings, then choose Privacy & security > Microphone."),
                 InfoBarSeverity.Warning);
         }
     }
@@ -719,11 +718,11 @@ public sealed partial class MainWindow
                 if (selected is null)
                 {
                     var fallbackSuffix = effectiveResolution.SelectedDevice is { } fallbackDevice
-                        ? $"Auto using {fallbackDevice.DisplayName}"
-                        : "no active microphone";
+                        ? Loc.Format("Auto using {0}", fallbackDevice.DisplayName)
+                        : Loc.T("no active microphone");
                     selected = new MicrophoneChoice(
                         preferredId,
-                        $"Saved microphone (unavailable · {fallbackSuffix})");
+                        Loc.Format("Saved microphone (unavailable · {0})", fallbackSuffix));
                     choices.Add(selected);
                 }
             }
@@ -759,7 +758,7 @@ public sealed partial class MainWindow
             _isRefreshingMicrophones = true;
             try
             {
-                _microphones = (MicrophoneChoice[])[new MicrophoneChoice(null, "Auto")];
+                _microphones = (MicrophoneChoice[])[new MicrophoneChoice(null, Loc.T("Auto"))];
                 _selectedMicrophoneChoice = _microphones[0];
                 if (MicrophoneComboBox is not null)
                 {
@@ -847,12 +846,12 @@ public sealed partial class MainWindow
                 await LoadMicrophonesAsync().ConfigureAwait(true);
                 var resolution = InputDeviceResolver.Resolve(_activeMicrophones, _settings.PreferredMicrophoneId);
                 var noticeDetail = resolution.FallbackFromPinned && resolution.SelectedDevice is { } fallback
-                    ? $"Your pinned microphone is unavailable; falling back to {fallback.DisplayName}."
+                    ? Loc.Format("Your pinned microphone is unavailable; falling back to {0}.", fallback.DisplayName)
                     : resolution.BypassedDefaultDevice is not null && resolution.SelectedDevice is { } physical
-                        ? $"EnviousWispr refreshed active microphones and selected {physical.DisplayName} instead of virtual default."
-                        : "EnviousWispr refreshed the active recording-device list. A missing preferred microphone falls back to the resolved device.";
+                        ? Loc.Format("EnviousWispr refreshed active microphones and selected {0} instead of virtual default.", physical.DisplayName)
+                        : Loc.T("EnviousWispr refreshed the active recording-device list. A missing preferred microphone falls back to the resolved device.");
                 ShowMessage(
-                    "Microphone devices updated",
+                    Loc.T("Microphone devices updated"),
                     noticeDetail,
                     InfoBarSeverity.Informational);
             }

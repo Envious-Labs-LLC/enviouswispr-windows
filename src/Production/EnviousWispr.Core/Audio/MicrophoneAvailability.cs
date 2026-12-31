@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Audio;
 
 /// <summary>Whether Windows lets this user's apps reach a microphone at all.</summary>
@@ -61,8 +63,7 @@ public static class MicrophoneReadinessReport
         if (consent == MicrophoneConsent.Blocked)
         {
             return new MicrophoneReadiness(
-                "Windows is blocking microphone access for desktop apps, so dictation cannot hear "
-                    + "you. Turn it on in microphone privacy settings.",
+                Loc.T("Windows is blocking microphone access for desktop apps, so dictation cannot hear you. Turn it on in microphone privacy settings."),
                 OffersPrivacySettings: true,
                 IsReady: false);
         }
@@ -70,8 +71,7 @@ public static class MicrophoneReadinessReport
         if (enumerationFailed)
         {
             return new MicrophoneReadiness(
-                "Windows could not list microphones. Settings remain available and dictation will "
-                    + "fail safely.",
+                Loc.T("Windows could not list microphones. Settings remain available and dictation will fail safely."),
                 OffersPrivacySettings: false,
                 IsReady: false);
         }
@@ -83,16 +83,14 @@ public static class MicrophoneReadinessReport
             // known about it, and inventing a cause is what the old sentence did.
             return new MicrophoneReadiness(
                 consent == MicrophoneConsent.Allowed
-                    ? "No microphone is available. Plug one in, or switch it on in Windows sound "
-                        + "settings."
-                    : "No microphone is available. Check that one is plugged in and that Windows "
-                        + "allows microphone access.",
+                    ? Loc.T("No microphone is available. Plug one in, or switch it on in Windows sound settings.")
+                    : Loc.T("No microphone is available. Check that one is plugged in and that Windows allows microphone access."),
                 OffersPrivacySettings: consent != MicrophoneConsent.Allowed,
                 IsReady: false);
         }
 
         return new MicrophoneReadiness(
-            $"{defaultDeviceName} is available.",
+            Loc.Format("{0} is available.", defaultDeviceName),
             OffersPrivacySettings: false,
             IsReady: true);
     }

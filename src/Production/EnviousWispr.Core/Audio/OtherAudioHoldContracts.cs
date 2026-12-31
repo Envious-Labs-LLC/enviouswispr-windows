@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Audio;
@@ -7,26 +8,26 @@ namespace EnviousWispr.Core.Audio;
 /// </summary>
 public static class OtherAudioCopy
 {
-    public const string Title = "Media during dictation";
-    public const string Subtitle = "What music and video do while you dictate.";
-    public const string HelpDescription = "Quiet or pause other music and video while EnviousWispr listens, then restore it cleanly as soon as you finish. Recording chimes still play normally.";
+    public static string Title => Loc.T("Media during dictation");
+    public static string Subtitle => Loc.T("What music and video do while you dictate.");
+    public static string HelpDescription => Loc.T("Quiet or pause other music and video while EnviousWispr listens, then restore it cleanly as soon as you finish. Recording chimes still play normally.");
 
     public static string Label(OtherAudioBehavior behavior) => behavior switch
     {
-        OtherAudioBehavior.Off => "Continue",
-        OtherAudioBehavior.TurnDown => "Lower",
-        OtherAudioBehavior.Mute => "Mute",
-        OtherAudioBehavior.Pause => "Pause",
-        _ => "Continue",
+        OtherAudioBehavior.Off => Loc.T("Continue"),
+        OtherAudioBehavior.TurnDown => Loc.T("Lower"),
+        OtherAudioBehavior.Mute => Loc.T("Mute"),
+        OtherAudioBehavior.Pause => Loc.T("Pause"),
+        _ => Loc.T("Continue"),
     };
 
     public static string Footnote(OtherAudioBehavior behavior) => behavior switch
     {
-        OtherAudioBehavior.Off => "Leaves other audio untouched.",
-        OtherAudioBehavior.TurnDown => "Lowers other apps playing sound to half while you dictate, then puts them back.",
-        OtherAudioBehavior.Mute => "Mutes other apps playing sound while you dictate, then unmutes them.",
-        OtherAudioBehavior.Pause => "Pauses media that reports playback controls, then resumes it when dictation ends.",
-        _ => "Leaves other audio untouched.",
+        OtherAudioBehavior.Off => Loc.T("Leaves other audio untouched."),
+        OtherAudioBehavior.TurnDown => Loc.T("Lowers other apps playing sound to half while you dictate, then puts them back."),
+        OtherAudioBehavior.Mute => Loc.T("Mutes other apps playing sound while you dictate, then unmutes them."),
+        OtherAudioBehavior.Pause => Loc.T("Pauses media that reports playback controls, then resumes it when dictation ends."),
+        _ => Loc.T("Leaves other audio untouched."),
     };
 }
 

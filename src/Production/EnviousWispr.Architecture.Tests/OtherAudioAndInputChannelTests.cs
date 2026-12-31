@@ -583,7 +583,7 @@ public sealed class OtherAudioAndInputChannelTests
 
         var inputLabel = document.Descendants()
             .FirstOrDefault(e => (string?)e.Attribute(XamlNamespace + "Name") == "MicrophoneInputChannelLabel");
-        Assert.Equal("Mic is on", (string?)inputLabel?.Attribute("Text"));
+        Assert.Equal("{l:T Text='Mic is on'}", (string?)inputLabel?.Attribute("Text"));
 
         var settingsSearchCatalogCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.Core", "Presentation", "SettingsSearchCatalog.cs"));
         var pageControlsCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.PageControls.cs"));

@@ -318,7 +318,7 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var soundSection = FindNamed(settingsDoc, "SoundSection")!;
         var elements = soundSection.Descendants().ToList();
         var chooseSoundHeading = elements.Single(e =>
-            e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "CHOOSE A CHIME");
+            e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "{l:T Text='CHOOSE A CHIME'}");
         var chimeInstruction = FindNamed(settingsDoc, "ChimeInstructionText");
         Assert.NotNull(chimeInstruction);
         Assert.Null(settingsDoc.Descendants().FirstOrDefault(e => (string?)e.Attribute(XamlNs + "Name") == "ChimeSummaryHeaderCard"));

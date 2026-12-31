@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Audio;
 
 /// <summary>
@@ -176,8 +178,10 @@ public static class InputDeviceResolver
     {
         var resolution = Resolve(devices, preferredDeviceId);
         return resolution is { SelectedDevice: { } used, BypassedDefaultDevice: { } passedOver }
-            ? $"Using {used.DisplayName}. Your Windows default, {passedOver.DisplayName}, is not a physical " +
-                "microphone and may be silent. To use it anyway, choose it above."
+            ? Loc.Format(
+                "Using {0}. Your Windows default, {1}, is not a physical microphone and may be silent. To use it anyway, choose it above.",
+                used.DisplayName,
+                passedOver.DisplayName)
             : null;
     }
 
@@ -197,10 +201,10 @@ public static class InputDeviceResolver
         transport switch
         {
             AudioDeviceTransport.Usb => "USB",
-            AudioDeviceTransport.BuiltIn => "Built-in",
+            AudioDeviceTransport.BuiltIn => Loc.T("Built-in"),
             AudioDeviceTransport.Bluetooth => "Bluetooth",
-            AudioDeviceTransport.DockOrLine => "Dock/Line",
-            AudioDeviceTransport.Virtual => "Virtual",
+            AudioDeviceTransport.DockOrLine => Loc.T("Dock/Line"),
+            AudioDeviceTransport.Virtual => Loc.T("Virtual"),
             _ => null,
         };
 
@@ -211,7 +215,7 @@ public static class InputDeviceResolver
         var transportLabel = FormatTransportLabel(device.Transport);
         if (transportLabel is not null && device.IsDefault)
         {
-            return $"{device.DisplayName} ({transportLabel} · Windows default)";
+            return Loc.Format("{0} ({1} · Windows default)", device.DisplayName, transportLabel);
         }
 
         if (transportLabel is not null)
@@ -220,7 +224,7 @@ public static class InputDeviceResolver
         }
 
         return device.IsDefault
-            ? $"{device.DisplayName} (Windows default)"
+            ? Loc.Format("{0} (Windows default)", device.DisplayName)
             : device.DisplayName;
     }
 
@@ -230,13 +234,13 @@ public static class InputDeviceResolver
 
         if (resolution.SelectedDevice is not { } selected)
         {
-            return "Auto";
+            return Loc.T("Auto");
         }
 
         var transportLabel = FormatTransportLabel(selected.Transport);
         return transportLabel is null
-            ? $"Auto · {selected.DisplayName}"
-            : $"Auto · {selected.DisplayName} ({transportLabel})";
+            ? Loc.Format("Auto · {0}", selected.DisplayName)
+            : Loc.Format("Auto · {0} ({1})", selected.DisplayName, transportLabel);
     }
 
     private static AudioDeviceInfo SelectByPriority(IReadOnlyList<AudioDeviceInfo> devices) =>

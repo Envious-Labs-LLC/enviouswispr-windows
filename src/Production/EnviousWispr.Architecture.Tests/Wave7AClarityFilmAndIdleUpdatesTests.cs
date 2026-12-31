@@ -298,7 +298,7 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
             .Where(e => NameOf(e) is "ReturnToStartWindowPausedText" or "SmartInsertionPausedText" or "RemoteDesktopPausedText")
             .ToArray();
         Assert.Equal(3, pausedNotes.Length);
-        Assert.All(pausedNotes, n => Assert.Equal("Paused while copy-only mode is on.", (string?)n.Attribute("Text")));
+        Assert.All(pausedNotes, n => Assert.Equal("{l:T Text='Paused while copy-only mode is on.'}", (string?)n.Attribute("Text")));
 
         var engineSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.SpeechEngine.cs"));
