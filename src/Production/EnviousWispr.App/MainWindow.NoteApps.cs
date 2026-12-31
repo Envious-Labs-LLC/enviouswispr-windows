@@ -23,7 +23,7 @@ public sealed partial class MainWindow
     private bool _noteChoiceNotSaved;
 
     /// <param name="Result">How it failed; null while it runs.</param>
-    private sealed record NoteAttempt(NoteAsk Ask, NoteSendResult? Result);
+    private sealed record NoteAttempt(NoteAsk Ask, string? PathBefore, NoteSendResult? Result);
 
     private NoteSendService? NoteSend => _meetingHost?.NoteSend;
 
@@ -56,6 +56,12 @@ public sealed partial class MainWindow
         }
 
         _noteState = (meetingId, state);
+        if (_noteAttempts.TryGetValue(meetingId, out var last) && last.Result is { } failure &&
+            last.Ask.IsAnswered(failure, last.PathBefore, state))
+        {
+            _noteAttempts.Remove(meetingId);
+        }
+
         DrawNoteSend();
     }
 
@@ -162,7 +168,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var attempt = new NoteAttempt(ask, Result: null);
+        var attempt = new NoteAttempt(ask, NoteStateOf(id)?.FilePath, Result: null);
         _noteAttempts[id] = attempt;
         DrawNoteSend();
         NoteSendResult? result = null;

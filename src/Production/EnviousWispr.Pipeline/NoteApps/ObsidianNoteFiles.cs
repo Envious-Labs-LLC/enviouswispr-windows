@@ -251,8 +251,7 @@ internal static class ObsidianNoteFiles
                 return conflict;
             }
 
-            File.Move(temporary, path, overwrite: true);
-            return new(NoteSendOutcome.Done, FilePath: path);
+            return Swap(temporary, path, oldHash) ? new(NoteSendOutcome.Done, FilePath: path) : conflict;
         }
         catch (Exception exception) when (IsDiskError(exception))
         {
@@ -262,6 +261,40 @@ internal static class ObsidianNoteFiles
         {
             Delete(temporary);
         }
+    }
+
+    // Puts the new note where the old one is. What was there comes aside and is looked at, so an edit saved after the
+    // last look is put back instead of lost. False: it was, and the note is as that edit left it.
+    internal static bool Swap(string replacement, string path, string expectedHash)
+    {
+        var aside = replacement + ".before";
+        try
+        {
+            File.Replace(replacement, path, aside);
+        }
+        catch (IOException) when (File.Exists(path) && Hash(File.ReadAllBytes(path)) == expectedHash)
+        {
+            // A drive that cannot swap two files. Nothing has changed, so writing over it loses nothing.
+            File.Move(replacement, path, overwrite: true);
+            return true;
+        }
+        finally
+        {
+            // A swap that stopped half way leaves the note aside; it goes back.
+            if (!File.Exists(path) && File.Exists(aside))
+            {
+                File.Move(aside, path);
+            }
+        }
+
+        if (Hash(File.ReadAllBytes(aside)) != expectedHash)
+        {
+            File.Move(aside, path, overwrite: true);
+            return false;
+        }
+
+        Delete(aside);
+        return true;
     }
 
     private static bool Recycled(Func<string, bool> recycle, string path)

@@ -231,7 +231,7 @@ internal sealed record MeetingNoteSource(
                     indents.Clear();
                 }
 
-                paragraph.Add(paragraph.Count == 0 ? content : line);
+                paragraph.Add(line);
             }
         }
 

@@ -16,7 +16,7 @@ internal sealed record PendingNote(
     NoteParts Parts,
     bool Absent = false);
 
-internal sealed record NoteProblem(NoteSendReason Reason, string Folder);
+internal sealed record NoteProblem(NoteSendReason Reason, string Folder, bool SecondCopy = false);
 
 /// <summary>What one meeting's record says about its note in one app.</summary>
 internal sealed record SentNote(

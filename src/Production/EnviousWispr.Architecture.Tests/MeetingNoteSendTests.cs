@@ -54,6 +54,66 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
+    // The user's summary does not vanish from the note because something held its file for a moment.
+    [Fact]
+    public async Task ASummaryThatCannotBeOpenedStopsTheUpdate()
+    {
+        await Send();
+        var before = await File.ReadAllTextAsync(FirstNote);
+        await _store.SaveNotesAsync(_id, "newer");
+
+        using (new FileStream(Path.Combine(_store.GetMeetingDirectory(_id), "summary.md"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal(NoteSendReason.WriteFailed, (await _service.UpdateAsync(_id, replaceEdits: false)).Reason);
+        }
+
+        Assert.Equal(before, await File.ReadAllTextAsync(FirstNote));
+    }
+
+    // The user keeps what they saved in Obsidian while the update was being written.
+    [Fact]
+    public void AnEditSavedDuringTheSwapIsPutBack()
+    {
+        var note = Path.Combine(_vault, "note.md");
+        var replacement = Path.Combine(_vault, ".new.tmp");
+        File.WriteAllText(note, "what we read");
+        var read = ObsidianNoteFiles.Hash(File.ReadAllBytes(note));
+
+        File.WriteAllText(note, "their newer words");
+        File.WriteAllText(replacement, "ours");
+        Assert.False(ObsidianNoteFiles.Swap(replacement, note, read));
+        Assert.Equal("their newer words", File.ReadAllText(note));
+
+        File.WriteAllText(replacement, "ours");
+        Assert.True(ObsidianNoteFiles.Swap(replacement, note, ObsidianNoteFiles.Hash(File.ReadAllBytes(note))));
+        Assert.Equal("ours", File.ReadAllText(note));
+        Assert.Equal([note], Directory.GetFiles(_vault));
+    }
+
+    // The user's "Open" never lands on somebody else's file that took the note's old name.
+    [Fact]
+    public async Task AnotherFileUnderTheOldNameIsNotTakenForTheNote()
+    {
+        await Send();
+        var moved = Path.Combine(_vault, "moved.md");
+        File.Move(FirstNote, moved);
+        await File.WriteAllTextAsync(FirstNote, "something else");
+
+        Assert.Equal(moved, (await _service.GetStateAsync(_id)).FilePath);
+    }
+
+    // The user's "Try again" after a restart still makes the second copy that failed.
+    [Fact]
+    public async Task AFailedSecondCopyIsRememberedAsOne()
+    {
+        await Send();
+        Assert.Equal(NoteSendReason.FolderMissing, (await _service.SendAsync(new(_id, "Gone", Again: true))).Reason);
+
+        var state = await new NoteSendService(Options(), _clock).GetStateAsync(_id);
+
+        Assert.Equal((NotePageStatus.Failed, true), (state.Status, state.FailedSecondCopy));
+    }
+
     // The user sees the folder they chose before in the same vault, and the default in another one.
     [Fact]
     public async Task ASetupKeepsItsFolderOnlyInTheSameVaultAndOffersOnlyAVaultThatIsThere()
