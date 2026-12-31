@@ -71,16 +71,13 @@ internal sealed record NotionStatus(
 /// access token is held in memory only. Sign-out and erasure move <c>_epoch</c> first, so a sign-in waiting for the
 /// browser or a refresh under way saves nothing afterwards.
 /// </remarks>
-internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, TimeProvider time)
+internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, TimeProvider time, Uri? uatOrigin = null)
 {
     /// <summary>Notion ends a sign-in at most this long after the person allowed it.</summary>
     public static readonly TimeSpan SignInLength = TimeSpan.FromDays(180);
 
-    private const string Issuer = "https://mcp.notion.com";
-    public const string Resource = "https://mcp.notion.com/mcp";
     private const string CallbackPath = "/callback";
-    private static readonly Uri RegisterAddress = new("https://mcp.notion.com/register");
-    private static readonly Uri TokenAddress = new("https://mcp.notion.com/token");
+    private static readonly Uri RealOrigin = new("https://mcp.notion.com");
     private static readonly TimeSpan RequestLimit = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan BrowserLimit = TimeSpan.FromMinutes(10);
 
@@ -99,6 +96,13 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
     }
 
     private sealed record Reply(HttpStatusCode Status, JsonObject? Body);
+
+    // Where Notion is: the real address, or a Debug build's fake one (NotionUatOrigin).
+    private readonly string _issuer = (uatOrigin ?? RealOrigin).GetLeftPart(UriPartial.Authority);
+
+    public Uri Resource => new(_issuer + "/mcp");
+
+    private Uri TokenAddress => new(_issuer + "/token");
 
     // All of these are guarded by _sync.
     private readonly object _sync = new();
@@ -159,16 +163,26 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
                 }
             }
 
-            var page = new Uri("https://mcp.notion.com/authorize?" + Form(
+            var page = new Uri(_issuer + "/authorize?" + Form(
                 ("response_type", "code"),
                 ("client_id", clientId),
                 ("redirect_uri", redirect),
                 ("code_challenge", Pkce.CreateCodeChallenge(verifier)),
                 ("code_challenge_method", "S256"),
                 ("state", state),
-                ("resource", Resource)));
+                ("resource", Resource.AbsoluteUri)));
             using var limit = new CancellationTokenSource(BrowserLimit, time);
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(given.Token, limit.Token);
+#if DEBUG
+            if (uatOrigin is not null)
+            {
+                // No browser window for a fake Notion: this request is the visit, and the fake calls us back.
+                openBrowser = async address =>
+                {
+                    using var _ = await http.GetAsync(address, waiting.Token).ConfigureAwait(false);
+                };
+            }
+#endif
             await openBrowser(page).WaitAsync(waiting.Token).ConfigureAwait(false);
             var answer = Query(await listener.WaitForCallbackAsync(waiting.Token).ConfigureAwait(false));
             if (answer.Any(item => item.Name == "error"))
@@ -369,7 +383,7 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
             ["token_endpoint_auth_method"] = "none",
         };
         var reply = await TryPostAsync(
-            RegisterAddress,
+            new Uri(_issuer + "/register"),
             new StringContent(registration.ToJsonString(), Encoding.UTF8, "application/json"),
             cancellationToken).ConfigureAwait(false);
         return reply is { Body: { } body } && (int)reply.Status is >= 200 and < 300 ? Text(body, "client_id") : null;
@@ -387,7 +401,7 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
                 ("redirect_uri", redirect),
                 ("client_id", clientId),
                 ("code_verifier", verifier),
-                ("resource", Resource)),
+                ("resource", Resource.AbsoluteUri)),
             cancellationToken).ConfigureAwait(false);
         lock (_sync)
         {
@@ -543,11 +557,11 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
             .ToList();
 
     // Notion's answer to this sign-in. Any program on this PC can call the local address.
-    private static bool IsAnswer(Uri address, string state)
+    private bool IsAnswer(Uri address, string state)
     {
         var query = Query(address);
         return address.AbsolutePath == CallbackPath &&
             query.Where(item => item.Name == "state").Select(item => item.Value).SequenceEqual([state]) &&
-            query.Where(item => item.Name == "iss").All(item => item.Value == Issuer);
+            query.Where(item => item.Name == "iss").All(item => item.Value == _issuer);
     }
 }
