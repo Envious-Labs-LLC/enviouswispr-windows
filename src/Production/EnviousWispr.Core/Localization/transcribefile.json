@@ -1,0 +1,18 @@
+[
+  {"en": "Speaker {0}", "de": "Sprecher {0}", "es": "Participante {0}", "fr": "Intervenant {0}"},
+  {"en": "Both", "de": "Beide", "es": "Ambos", "fr": "Les deux"},
+  {"en": "{0} speaker", "de": "{0} Sprecher", "es": "{0} participante", "fr": "{0} intervenant"},
+  {"en": "{0} speakers", "de": "{0} Sprecher", "es": "{0} participantes", "fr": "{0} intervenants"},
+  {"en": "Transcript", "de": "Transkript", "es": "Transcripción", "fr": "Transcription"},
+  {"en": "Couldn't add speaker labels to this recording.", "de": "Für diese Aufnahme konnten keine Sprecherkennzeichnungen hinzugefügt werden.", "es": "No se pudieron añadir etiquetas de participantes a esta grabación.", "fr": "Impossible d’ajouter les libellés des intervenants à cet enregistrement."},
+  {"en": "Speaker detection didn't finish for this recording.", "de": "Die Sprechererkennung wurde für diese Aufnahme nicht abgeschlossen.", "es": "No se completó la detección de participantes en esta grabación.", "fr": "La détection des intervenants n’a pas abouti pour cet enregistrement."},
+  {"en": "Speaker labels need the Parakeet or Whisper model.", "de": "Sprecherkennzeichnungen benötigen das Parakeet- oder Whisper-Modell.", "es": "Las etiquetas de participantes necesitan el modelo Parakeet o Whisper.", "fr": "Les libellés des intervenants nécessitent le modèle Parakeet ou Whisper."},
+  {"en": "Speaker name", "de": "Sprechername", "es": "Nombre del participante", "fr": "Nom de l’intervenant"},
+  {"en": "Rename speaker", "de": "Sprecher umbenennen", "es": "Renombrar al participante", "fr": "Renommer l’intervenant"},
+  {"en": "Couldn't save the name.", "de": "Der Name konnte nicht gespeichert werden.", "es": "No se pudo guardar el nombre.", "fr": "Impossible d’enregistrer le nom."},
+  {"en": "Show {0} more", "de": "{0} mehr anzeigen", "es": "Mostrar {0} más", "fr": "En afficher {0} de plus"},
+  {"en": "Show less", "de": "Weniger anzeigen", "es": "Mostrar menos", "fr": "Afficher moins"},
+  {"en": "Finding who said what", "de": "Sprecher werden zugeordnet", "es": "Identificando quién ha dicho cada cosa", "fr": "Identification des intervenants"},
+  {"en": "Who is talking", "de": "Wer spricht", "es": "Quién habla", "fr": "Qui parle"},
+  {"en": "Type a name", "de": "Namen eingeben", "es": "Escribe un nombre", "fr": "Saisir un nom"}
+]
