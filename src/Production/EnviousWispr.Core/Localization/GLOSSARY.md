@@ -49,6 +49,26 @@ reads from a file (spoken commands, CSV headers, emoji names), and text sent to 
 (*) Not yet confirmed on a Microsoft page in that language; confirm before first use. The other rows were read on
 support.microsoft.com (2026-12-31); the Startup apps page names come from the links that open it there.
 
+## Keys: what is printed on the keyboard
+
+| English | German | French | Spanish |
+|---|---|---|---|
+| Ctrl | Strg | Ctrl | Ctrl |
+| Shift | Umschalt | Maj | Mayús |
+| Alt | Alt | Alt | Alt |
+| Delete | Entf | Suppr | Supr |
+| Enter | Eingabe | Entrée | Intro |
+| Space | Leertaste | Espace | Espacio |
+| Esc | Esc | Échap | Esc |
+
+"Press Ctrl+V" is "Drücke Strg+V". The name of a shortcut the person CHOSE comes from
+`Core/Input/HotkeyGestureText.cs`; never translate it inside a sentence. What `HotkeyGesture.ToString` writes is
+the saved form and stays English.
+
+Read on Microsoft's keyboard shortcut pages (2026-12-31), which are partly machine translated: they write
+"Eingabetaste" for the German Enter key, "barre d’espace" for the French Space bar, and "Entrar" and "barra
+espaciadora" in Spanish, where the keyboard prints "Intro" and the key is called "Espacio" here.
+
 ## Words for our own pages: the same as EnviousWispr on macOS
 
 One product, one voice: our own "Settings" is "Einstellungen" / "Réglages" / "Ajustes", even though Windows
