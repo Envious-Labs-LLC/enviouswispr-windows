@@ -704,6 +704,14 @@ public sealed partial class MainWindow : Window, IDisposable
                 DismissRemoteDesktopDiscovery();
                 break;
 
+            case PillActionKind.StarOnGitHub:
+                StarCardStarChosen?.Invoke();
+                break;
+
+            case PillActionKind.DismissStarCard:
+                StarCardDeclined?.Invoke();
+                break;
+
             case PillActionKind.DismissOverlayCard:
                 DismissActiveOverlayCard();
                 break;

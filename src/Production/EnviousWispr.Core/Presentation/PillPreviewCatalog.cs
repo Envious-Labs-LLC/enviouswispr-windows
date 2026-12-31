@@ -59,6 +59,7 @@ public enum PillPreviewKind
     MeetingCallAskCard,
     MeetingCallEndCountdownCard,
     MeetingCallNoteCard,
+    StarCard,
 }
 
 /// <summary>Presentation descriptor for a single entry in the Diagnostics Pill Preview gallery.</summary>
@@ -225,6 +226,7 @@ public static class PillPreviewCatalog
         PillPreviewKind.MeetingCallAskCard => DictationStatus.MeetingCallAsk("Zoom"),
         PillPreviewKind.MeetingCallEndCountdownCard => DictationStatus.MeetingCallEndCountdown("Zoom", 10),
         PillPreviewKind.MeetingCallNoteCard => DictationStatus.MeetingCallNote("Zoom"),
+        PillPreviewKind.StarCard => DictationStatus.StarCard(1240),
         _ => DictationStatus.Quiet("Unknown pill"),
     };
 
@@ -569,5 +571,12 @@ public static class PillPreviewCatalog
             TitleFor(PillPreviewGroup.CardsAndChips),
             "Meeting Call Recording Note",
             "320px theme-aware card saying a recording started by itself, with Stop and save and Close."),
+        new(
+            PillPreviewKind.StarCard,
+            PillPreviewGroup.CardsAndChips,
+            TitleFor(PillPreviewGroup.CardsAndChips),
+            "GitHub Star Card",
+            "320px theme-aware card shown once: the person's word count, a star button and No thanks.",
+            PersistsUntilDismissed: true),
     ];
 }

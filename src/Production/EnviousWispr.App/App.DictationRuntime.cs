@@ -397,6 +397,7 @@ public partial class App
             // The tray and the pill are driven from the same status, so the two surfaces cannot
             // disagree about whether a recording is live.
             _trayIcon?.SetState(TrayIconStates.For(status.State));
+            ObserveStatusForStarCard(status);
             if (status.State == DictationOverlayState.Hidden &&
                 _bluetoothMicDetectedPending &&
                 !_bluetoothAwarenessShownThisLaunch &&

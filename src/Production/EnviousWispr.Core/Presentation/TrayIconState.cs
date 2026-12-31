@@ -45,7 +45,8 @@ public static class TrayIconStates
             or DictationOverlayState.RemoteDesktopDiscovery
             or DictationOverlayState.MeetingCallAsk
             or DictationOverlayState.MeetingCallEndCountdown
-            or DictationOverlayState.MeetingCallNote => TrayIconState.Idle,
+            or DictationOverlayState.MeetingCallNote
+            or DictationOverlayState.StarCard => TrayIconState.Idle,
         _ => TrayIconState.Idle,
     };
 }

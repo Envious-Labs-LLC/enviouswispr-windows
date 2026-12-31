@@ -285,6 +285,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         }
     }
 
+    public void ReportDictationCompleted(string text) => _view.ReportDictationCompleted(text);
+
     public void ReportHistoryNotSaved(DictationSessionId sessionId, AppErrorCode reason)
     {
         _logger.Write(new AppLogEntry(

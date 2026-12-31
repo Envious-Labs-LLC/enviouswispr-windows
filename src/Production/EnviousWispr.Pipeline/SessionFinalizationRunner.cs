@@ -112,6 +112,9 @@ public interface ISessionFinalizationEffects
     /// <summary>History did not keep this take's words; the person is told after their own status. Ref: #627.</summary>
     void ReportHistoryNotSaved(DictationSessionId sessionId, AppErrorCode reason);
 
+    /// <summary>The words of a take that reached the person, pasted or copied. Never stored or sent from here.</summary>
+    void ReportDictationCompleted(string text) { }
+
     /// <summary>The capture ended by itself, so the words may stop short; said after the take's own status. Ref: #621.</summary>
     void ReportCutShort(DictationSessionId sessionId, AppErrorCode reason);
 
@@ -738,6 +741,11 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
                     else
                     {
                         _effects.ReportDelivery(result, language);
+                    }
+
+                    if (accepted is not null)
+                    {
+                        _effects.ReportDictationCompleted(processed.Output.Text);
                     }
 
                     if (result.Delivered &&

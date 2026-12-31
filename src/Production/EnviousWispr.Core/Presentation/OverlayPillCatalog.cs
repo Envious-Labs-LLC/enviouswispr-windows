@@ -17,6 +17,7 @@ public enum OverlayPillSurfaceKind
     RemoteDesktopDiscovery,
     MeetingCallAsk,
     MeetingCallEndCountdown,
+    StarCard,
 }
 
 /// <summary>Theme resource keys describing icon, border edge, and background wash styles.</summary>
@@ -64,6 +65,7 @@ public static class OverlayPillCatalog
         DictationOverlayState.MeetingCallAsk => OverlayPillSurfaceKind.MeetingCallAsk,
         DictationOverlayState.MeetingCallEndCountdown => OverlayPillSurfaceKind.MeetingCallEndCountdown,
         DictationOverlayState.MeetingCallNote => OverlayPillSurfaceKind.MeetingCallAsk,
+        DictationOverlayState.StarCard => OverlayPillSurfaceKind.StarCard,
         _ => OverlayPillSurfaceKind.Notice,
     };
 
@@ -99,7 +101,8 @@ public static class OverlayPillCatalog
                 or DictationOverlayState.RemoteDesktopDiscovery
                 or DictationOverlayState.MeetingCallAsk
                 or DictationOverlayState.MeetingCallEndCountdown
-                or DictationOverlayState.MeetingCallNote =>
+                or DictationOverlayState.MeetingCallNote
+                or DictationOverlayState.StarCard =>
                 ("PillNeutralIconStyle", "PillNeutralEdgeStyle", "PillNeutralWashStyle"),
             DictationOverlayState.CorrectionLearned =>
                 ("PillLearnedIconStyle", "PillLearnedEdgeStyle", "PillLearnedWashStyle"),
@@ -130,7 +133,8 @@ public static class OverlayPillCatalog
                 or DictationOverlayState.RemoteDesktopDiscovery
                 or DictationOverlayState.MeetingCallAsk
                 or DictationOverlayState.MeetingCallEndCountdown
-                or DictationOverlayState.MeetingCallNote => "PillCardEdgeStyle",
+                or DictationOverlayState.MeetingCallNote
+                or DictationOverlayState.StarCard => "PillCardEdgeStyle",
             DictationOverlayState.CorrectionLearned => "PillLearnedEdgeStyle",
             _ => "PillCapsuleEdgeStyle",
         };
@@ -181,6 +185,9 @@ public static class OverlayPillCatalog
             DictationOverlayState.MeetingCallNote => (
                 string.IsNullOrWhiteSpace(detail) ? MeetingCallCardCopy.NoteTitle(null) : detail,
                 "\uE717"),
+            DictationOverlayState.StarCard => (
+                string.IsNullOrWhiteSpace(detail) ? StarCardCopy.AskLine : detail,
+                "\uE735"),
             _ => (fallback, "\uE720"),
         };
     }
@@ -272,6 +279,7 @@ public static class OverlayPillCatalog
         DictationOverlayState.MeetingCallEndCountdown =>
             $"{title}. {status.Subtitle ?? MeetingCallCardCopy.EndCountdownBody(null)} {OverlayCardMenu.MenuHint}",
         DictationOverlayState.MeetingCallNote => $"{title}. {OverlayCardMenu.MenuHint}",
+        DictationOverlayState.StarCard => $"{StarCardCopy.Announcement(status.Words)} {OverlayCardMenu.MenuHint}",
         // A headline that ends in its own full stop is not given a second one (#652).
         _ => string.IsNullOrWhiteSpace(status.Subtitle)
             ? title

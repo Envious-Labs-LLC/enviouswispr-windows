@@ -106,6 +106,15 @@ public sealed record OverlayCardMenu(
                     ]);
             }
 
+            case DictationOverlayState.StarCard:
+                return new OverlayCardMenu(
+                    DictationOverlayState.StarCard,
+                    StarCardCopy.AskLine,
+                    [
+                        new(StarCardCopy.StarLabel, PillActionKind.StarOnGitHub),
+                        new(StarCardCopy.NoThanksLabel, PillActionKind.DismissStarCard),
+                    ]);
+
             default:
                 return null;
         }
