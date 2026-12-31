@@ -243,7 +243,7 @@
                     </Button>
                 </controls:SettingRow>
                 <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                <Grid ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72E;" /><Button Grid.Column="1" AutomationProperties.HelpText="{l:T Text='Opens the Windows microphone privacy controls.'}" Click="OpenMicrophonePrivacyButton_Click" Content="{l:T Text='Open microphone privacy settings'}" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" /></Grid>
+                <Grid ColumnSpacing="{StaticResource BrandSpacingM}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72E;" /><Button Grid.Column="1" AutomationProperties.HelpText="{l:T Text='Opens the Windows microphone privacy controls.'}" AutomationProperties.Name="{l:T Text='Open microphone privacy settings'}" Click="OpenMicrophonePrivacyButton_Click" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}"><TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Open microphone privacy settings'}" TextWrapping="Wrap" /></Button></Grid>
             </StackPanel>
         </Border>
     </StackPanel>

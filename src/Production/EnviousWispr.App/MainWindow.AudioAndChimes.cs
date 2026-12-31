@@ -186,18 +186,22 @@ public sealed partial class MainWindow
 
             var contentStack = new StackPanel { Spacing = 4 };
 
-            var headerPanel = new StackPanel
+            // A long name wraps inside its card, with the tick still right after it.
+            var headerPanel = new Grid
             {
-                Orientation = Orientation.Horizontal,
-                Spacing = 8,
+                HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
             };
+            headerPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            headerPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var titleText = new TextBlock
             {
                 Text = choice.DisplayName,
                 Style = rowLabelStyle,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
             };
 
             var badge = new Border
@@ -205,6 +209,7 @@ public sealed partial class MainWindow
                 CornerRadius = new CornerRadius(10),
                 Style = successChipStyle,
                 Padding = new Thickness(6, 2, 6, 2),
+                Margin = new Thickness(8, 0, 0, 0),
                 Visibility = Visibility.Collapsed,
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new FontIcon
@@ -214,6 +219,7 @@ public sealed partial class MainWindow
                 },
             };
 
+            Grid.SetColumn(badge, 1);
             headerPanel.Children.Add(titleText);
             headerPanel.Children.Add(badge);
             contentStack.Children.Add(headerPanel);
