@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Distribution;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -77,8 +78,8 @@ public sealed partial class MainWindow
                 // which reads as the app ignoring them. The page name is deliberately not in the
                 // message: it is our vocabulary, not theirs.
                 SetReliabilityNotice(
-                    "That settings page could not be opened",
-                    "Use the sidebar to find it. Nothing about your dictation was affected.",
+                    Loc.T("That settings page could not be opened"),
+                    Loc.T("Use the sidebar to find it. Nothing about your dictation was affected."),
                     isError: true);
                 return;
             }
@@ -174,7 +175,7 @@ public sealed partial class MainWindow
         WhatsNewBadge.Visibility = unread ? Visibility.Visible : Visibility.Collapsed;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(
             WhatsNewToolbarButton,
-            unread ? "New release notes you have not read" : string.Empty);
+            unread ? Loc.T("New release notes you have not read") : string.Empty);
 
         // ItemStatus IS READ WHEN SOMEBODY REACHES THE ITEM, WHICH IS NOT THE SAME AS BEING TOLD.
         // It is the right place for the status - Microsoft's own guidance, and what has news is the
@@ -189,8 +190,8 @@ public sealed partial class MainWindow
             AutomationNotificationKind.Other,
             AutomationNotificationProcessing.CurrentThenMostRecent,
             unread
-                ? "New release notes you have not read."
-                : "Release notes marked as read.",
+                ? Loc.T("New release notes you have not read.")
+                : Loc.T("Release notes marked as read."),
             "EnviousWisprReleaseNotes");
     }
 
@@ -233,7 +234,7 @@ public sealed partial class MainWindow
             }
             if (AppTitleBarTitleText is not null)
             {
-                AppTitleBarTitleText.Text = "EnviousWispr Setup";
+                AppTitleBarTitleText.Text = Loc.T("EnviousWispr Setup");
             }
 
             if (OnboardingView is not null)

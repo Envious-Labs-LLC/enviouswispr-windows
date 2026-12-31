@@ -156,11 +156,13 @@ public sealed class KeyboardAndScreenReaderTests
             .SelectMany(path => XDocument.Load(path).Descendants())
             .Where(element => element.Name.LocalName == "Button" &&
                 ((string?)element.Attribute("Style"))?.Contains("ActiveButtonStyle", StringComparison.Ordinal) == true &&
-                (string?)element.Attribute("Content") != "Hide edits")
+                (string?)element.Attribute("Content") is not ("Hide edits" or "{l:T Text='Hide edits'}"))
             .ToArray();
 
         Assert.NotEmpty(chosen);
-        Assert.All(chosen, button => Assert.Equal("Selected", (string?)button.Attribute("AutomationProperties.ItemStatus")));
+        Assert.All(chosen, button => Assert.True(
+            (string?)button.Attribute("AutomationProperties.ItemStatus") is "Selected" or "{l:T Text='Selected'}",
+            button.ToString()));
     }
 
     [Theory]

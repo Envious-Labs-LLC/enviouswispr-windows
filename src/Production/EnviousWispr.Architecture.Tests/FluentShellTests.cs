@@ -124,7 +124,7 @@ public sealed class FluentShellTests
 
         var historyPage = FindNamed(document, "HistoryPage");
         var historyHelpButton = FindNamed(historyPage, "HistoryHelpButton");
-        Assert.Equal("How History works", (string?)historyHelpButton.Attribute("AutomationProperties.Name"));
+        Assert.Equal("{l:T Text='How History works'}", (string?)historyHelpButton.Attribute("AutomationProperties.Name"));
         Assert.NotNull(FindNamed(historyHelpButton, "HistoryHelpFlyout"));
 
         foreach (var sectionName in new[]

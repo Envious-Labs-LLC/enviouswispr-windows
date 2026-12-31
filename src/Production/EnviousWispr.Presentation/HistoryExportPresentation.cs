@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 
 namespace EnviousWispr.Presentation;
@@ -9,7 +10,7 @@ namespace EnviousWispr.Presentation;
 public static class RecordToolbarButtonPresentation
 {
     public static string LabelFor(DictationOverlayState overlayState) =>
-        overlayState == DictationOverlayState.Recording ? "Stop" : "Dictate";
+        overlayState == DictationOverlayState.Recording ? Loc.T("Stop") : Loc.T("Dictate");
 
     public static string TooltipFor(DictationOverlayState overlayState) =>
         TooltipFor(overlayState, isReadyToDictate: true);
@@ -17,15 +18,15 @@ public static class RecordToolbarButtonPresentation
     public static string TooltipFor(DictationOverlayState overlayState, bool isReadyToDictate) =>
         overlayState switch
         {
-            DictationOverlayState.Recording => "Stop dictation recording",
-            DictationOverlayState.Processing => "Finishing previous dictation...",
-            DictationOverlayState.Recovering => "Restoring previous dictation...",
-            _ when !isReadyToDictate => "Dictation is starting up...",
-            _ => "Start dictation recording",
+            DictationOverlayState.Recording => Loc.T("Stop dictation recording"),
+            DictationOverlayState.Processing => Loc.T("Finishing previous dictation..."),
+            DictationOverlayState.Recovering => Loc.T("Restoring previous dictation..."),
+            _ when !isReadyToDictate => Loc.T("Dictation is starting up..."),
+            _ => Loc.T("Start dictation recording"),
         };
 
     public static string AutomationNameFor(DictationOverlayState overlayState) =>
-        overlayState == DictationOverlayState.Recording ? "Stop dictation" : "Dictate";
+        overlayState == DictationOverlayState.Recording ? Loc.T("Stop dictation") : Loc.T("Dictate");
 
     public static bool IsInteractive(DictationOverlayState overlayState, bool isReadyToDictate = true) =>
         overlayState == DictationOverlayState.Recording ||

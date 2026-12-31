@@ -111,7 +111,7 @@ public sealed class Wave2ShellTrayHistoryTests
         var mainDoc = XDocument.Load(Path.Combine(appDir, "MainWindow.xaml"));
         var dictionaryNav = mainDoc.Descendants()
             .Single(e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "DictionaryNavItem");
-        Assert.Equal("Dictionary", (string?)dictionaryNav.Attribute("Content"));
+        Assert.Equal("{l:T Text='Dictionary'}", (string?)dictionaryNav.Attribute("Content"));
 
         var meetingsNav = mainDoc.Descendants()
             .Single(e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "MeetingsNavItem");

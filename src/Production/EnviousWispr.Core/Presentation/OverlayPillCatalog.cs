@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Learning;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Presentation;
@@ -50,7 +51,7 @@ public static class OverlayPillCatalog
 
     public static readonly TimeSpan ApproachingCapElapsedThreshold = TimeSpan.FromMinutes(59);
 
-    public const string MaxDurationTranscribingText = "60-minute limit reached. Transcribing...";
+    public static string MaxDurationTranscribingText => Loc.T("60-minute limit reached. Transcribing...");
 
     public static OverlayPillSurfaceKind ResolveSurface(DictationOverlayState state) => state switch
     {
@@ -151,24 +152,24 @@ public static class OverlayPillCatalog
     public static (string Title, string IconGlyph) ResolvePresentation(DictationStatus status)
     {
         var detail = status.Text;
-        var fallback = string.IsNullOrWhiteSpace(detail) ? "Working locally" : detail;
+        var fallback = string.IsNullOrWhiteSpace(detail) ? Loc.T("Working locally") : detail;
         return status.State switch
         {
-            DictationOverlayState.Recording => ("Listening", "\uE720"),
+            DictationOverlayState.Recording => (Loc.T("Listening"), "\uE720"),
             DictationOverlayState.Processing => (fallback, string.Empty),
-            DictationOverlayState.ColdStart => (string.IsNullOrWhiteSpace(detail) ? "Getting dictation ready..." : detail, string.Empty),
-            DictationOverlayState.EngineReady => (string.IsNullOrWhiteSpace(detail) ? "Ready, press to dictate" : detail, string.Empty),
+            DictationOverlayState.ColdStart => (string.IsNullOrWhiteSpace(detail) ? Loc.T("Getting dictation ready...") : detail, string.Empty),
+            DictationOverlayState.EngineReady => (string.IsNullOrWhiteSpace(detail) ? Loc.T("Ready, press to dictate") : detail, string.Empty),
             DictationOverlayState.ImportStatus => (fallback, "\uE895"),
-            DictationOverlayState.Success => (string.IsNullOrWhiteSpace(detail) ? "Copied to your clipboard" : detail, string.Empty),
+            DictationOverlayState.Success => (string.IsNullOrWhiteSpace(detail) ? Loc.T("Copied to your clipboard") : detail, string.Empty),
             DictationOverlayState.Advisory => (fallback, AdvisoryGlyph(status.Action?.Kind)),
             DictationOverlayState.Suggestion => (fallback, "\uE774"),
             DictationOverlayState.Warning => (fallback, string.Empty),
-            DictationOverlayState.RetainedPaste => (string.IsNullOrWhiteSpace(detail) ? "Paste did not land. Text kept on clipboard. Press Ctrl+V" : detail, string.Empty),
-            DictationOverlayState.Recovering => (string.IsNullOrWhiteSpace(detail) ? "Recovering last recording..." : detail, string.Empty),
+            DictationOverlayState.RetainedPaste => (string.IsNullOrWhiteSpace(detail) ? Loc.T("Paste did not land. Text kept on clipboard. Press Ctrl+V") : detail, string.Empty),
+            DictationOverlayState.Recovering => (string.IsNullOrWhiteSpace(detail) ? Loc.T("Recovering last recording...") : detail, string.Empty),
             DictationOverlayState.Busy => (fallback, string.Empty),
-            DictationOverlayState.Distress => (string.IsNullOrWhiteSpace(detail) ? "Recording interrupted." : detail, string.Empty),
-            DictationOverlayState.Error => (string.IsNullOrWhiteSpace(detail) ? "Something went wrong. Try again." : detail, "\uEA39"),
-            DictationOverlayState.EscapeRecovery => (string.IsNullOrWhiteSpace(detail) ? "Dictation cancelled" : detail, string.Empty),
+            DictationOverlayState.Distress => (string.IsNullOrWhiteSpace(detail) ? Loc.T("Recording interrupted.") : detail, string.Empty),
+            DictationOverlayState.Error => (string.IsNullOrWhiteSpace(detail) ? Loc.T("Something went wrong. Try again.") : detail, "\uEA39"),
+            DictationOverlayState.EscapeRecovery => (string.IsNullOrWhiteSpace(detail) ? Loc.T("Dictation cancelled") : detail, string.Empty),
             DictationOverlayState.BluetoothCard => (OverlayCardCopy.BluetoothCardTitle, "\uE7F6"),
             DictationOverlayState.PolishSetupCard => (
                 string.IsNullOrWhiteSpace(detail) ? OverlayCardCopy.PolishSetupDefaultTitle : detail,
@@ -302,11 +303,11 @@ public static class OverlayPillCatalog
 
     public static string FormatRecordingNoticeText(RecordingNoticeKind notice) => notice switch
     {
-        RecordingNoticeKind.ApproachingCap => "Recording auto-stops in under a minute (60-minute cap)",
-        RecordingNoticeKind.AutoStopUnavailable => "Auto-stop unavailable right now",
-        RecordingNoticeKind.MicSilentCalm => "We\u2019re not hearing anything from your microphone.",
-        RecordingNoticeKind.MicSilentStrong => "Your microphone isn\u2019t sending sound. Stop and check it in Settings.",
-        RecordingNoticeKind.MicMuted => "Your microphone is muted in Windows. Unmute it to dictate.",
+        RecordingNoticeKind.ApproachingCap => Loc.T("Recording auto-stops in under a minute (60-minute cap)"),
+        RecordingNoticeKind.AutoStopUnavailable => Loc.T("Auto-stop unavailable right now"),
+        RecordingNoticeKind.MicSilentCalm => Loc.T("We\u2019re not hearing anything from your microphone."),
+        RecordingNoticeKind.MicSilentStrong => Loc.T("Your microphone isn\u2019t sending sound. Stop and check it in Settings."),
+        RecordingNoticeKind.MicMuted => Loc.T("Your microphone is muted in Windows. Unmute it to dictate."),
         _ => string.Empty,
     };
 }
