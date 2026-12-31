@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using EnviousWispr.Core.Presentation;
@@ -544,6 +545,46 @@ public sealed class TrayIconTests
         {
             SynchronizationContext.SetSynchronizationContext(previousContext);
         }
+    }
+
+    [Fact]
+    public void OnlyAClickOnTheUpdateNoticeOpensTheWindow()
+    {
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new PostedWork());
+        try
+        {
+            using var tray = new WindowsTrayIcon();
+            HideFromDesktop(tray);
+            var opened = 0;
+            tray.UpdateNoticeClicked += () => opened++;
+
+            tray.ShowUpdateNotice("Update available", "EnviousWispr 1.2.3 is available.");
+            tray.HandleNoticeClick();
+            Assert.Equal(1, opened);
+
+            // One notice is one click, and a later balloon about something else takes its place.
+            tray.HandleNoticeClick();
+            tray.ShowUpdateNotice("Update available", "EnviousWispr 1.2.3 is available.");
+            tray.ShowWarningNotice("Not saved", "That choice was not kept.");
+            tray.HandleNoticeClick();
+            tray.ShowUpdateNotice("Update available", "EnviousWispr 1.2.3 is available.");
+            tray.ShowBackgroundNotice();
+            tray.HandleNoticeClick();
+            Assert.Equal(1, opened);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
+    }
+
+    // Windows Forms shows no balloon for an icon that is not in the notification area, so nothing appears on this PC.
+    private static void HideFromDesktop(WindowsTrayIcon tray)
+    {
+        var field = typeof(WindowsTrayIcon).GetField("_notifyIcon", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(field);
+        ((NotifyIcon)field.GetValue(tray)!).Visible = false;
     }
 
     [Fact]

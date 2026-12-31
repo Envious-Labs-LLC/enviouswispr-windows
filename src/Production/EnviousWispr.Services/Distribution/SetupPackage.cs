@@ -34,9 +34,21 @@ public static class SetupPackage
             return true;
         }
 
-        DirectUpdateDownloader.TryDelete(packagePath);
-        DirectUpdateDownloader.TryDelete(updaterPath);
+        TryDelete(packagePath);
+        TryDelete(updaterPath);
         return false;
+    }
+
+    internal static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            // The clean-up at the next start removes what is left.
+        }
     }
 
     private static bool Unpack(Stream setup, string packagePath, string updaterPath)

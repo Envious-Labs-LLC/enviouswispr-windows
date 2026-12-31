@@ -96,6 +96,7 @@ public partial class App : Application, IAsyncDisposable
         DeterministicTextOptions.From(DictationPreferences.Default);
     private bool _disposed;
     private bool _exitRequested;
+    private bool _startsHidden;
     private OllamaModelHost? _ollamaModelHost;
     private WindowPresentationSession? _presentation;
     private Guid? _runId;
@@ -459,8 +460,20 @@ public partial class App : Application, IAsyncDisposable
         ReportDataDeletionLeftover(_window);
         _window.AppWindow.Closing += OnAppWindowClosing;
         _window.Closed += OnWindowClosed;
-        _window.ActivateWhenDrawn(
-            () => _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.WindowShown)));
+        _startsHidden = _directUpdate is not null &&
+            settings.HasCompletedOnboarding &&
+            DirectUpdatePolicy.StartedInBackground(Environment.GetCommandLineArgs());
+        if (_startsHidden)
+        {
+            // An update installed itself while nobody was there: the app comes back to the notification area.
+            _window.StartHidden();
+        }
+        else
+        {
+            _window.ActivateWhenDrawn(
+                () => _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.WindowShown)));
+        }
+
         if (Interlocked.Exchange(ref _activationPending, 0) == 1)
         {
             ShowMainWindow(openSettings: false);
@@ -562,7 +575,12 @@ public partial class App : Application, IAsyncDisposable
     {
         // Set initial UI state and start concurrent startup tasks off the UI thread while settling
         // crash recovery BEFORE admitting global hotkeys (never lose unrecovered text to a fast press).
-        window.FocusInitialControl();
+        if (!_startsHidden)
+        {
+            // A hidden start takes no focus. The window sets it when somebody opens it.
+            window.FocusInitialControl();
+        }
+
         window.SetCloudPolishNotice(_cloudPolishConsent?.Notice);
         window.SetOllamaPolishNotice(_localPolishNotice);
         window.SetSessionStatus(DictationStatus.Quiet("Preparing local transcription..."));
@@ -802,6 +820,7 @@ public partial class App : Application, IAsyncDisposable
         var previousRemoteDesktopPasteMode = _settings.Preferences.RemoteDesktopPasteMode;
         var previousCopyInsteadOfPaste = _settings.Preferences.CopyInsteadOfPaste;
         var previousAutoInstall = _settings.Preferences.InstallUpdatesAutomatically;
+        var previousQuietUpdates = _settings.InstallWebsiteUpdatesAutomatically;
         _settings = settings;
         _customWords = settings.UserData.EffectiveCustomWords();
         _enabledVocabularyPackIds = settings.UserData.EnabledVocabularyPackIds;
@@ -824,6 +843,11 @@ public partial class App : Application, IAsyncDisposable
         {
             _suppressedAutoUpdateVersionKey = null;
             TryAutoApplyIdleStoreUpdate();
+        }
+
+        if (previousQuietUpdates != settings.InstallWebsiteUpdatesAutomatically)
+        {
+            OnQuietUpdatesSwitched(settings.InstallWebsiteUpdatesAutomatically);
         }
 
         if ((previousRemoteDesktopPasteMode != settings.Preferences.RemoteDesktopPasteMode &&
