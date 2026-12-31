@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Reflection;
+using System.Text.Json;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Speakers;
@@ -6,6 +8,7 @@ using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.History;
 using EnviousWispr.Services.Reliability;
+using EnviousWispr.Services.UserData;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -139,6 +142,36 @@ public sealed class SpeakerNameTests
 
             Assert.False(Holds(path, Name));
             Assert.False(Holds(path, "illhav"));
+        });
+    }
+
+    [Fact]
+    public async Task ExportAllDataListsWhoSaidWhatUnderTheNamesGivenAndNothingForOtherEntries()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            using var store = new SqliteHistoryStore(Path.Combine(directory, "history.db"));
+            var entry = await SaveAsync(store);
+            var alone = DictationHistoryEntry.Create(DateTimeOffset.UtcNow.AddMinutes(-1), "One voice.", "parakeet", false, false);
+            Assert.True((await store.AddAsync(alone, 30, DateTimeOffset.UtcNow)).Succeeded);
+            using var recovery = new WindowsRecoveryTextStore(Path.Combine(directory, "recovery.dat"));
+            await new HistoryPresenter(store, recovery, () => new(true, 30)).RenameSpeakerAsync(entry.Id, Labels(), 1, Name);
+            var destination = Path.Combine(directory, "my-data.zip");
+
+            var result = await UserDataExportService.ExportAsync(
+                JsonSettingsStoreTests.CreatePopulatedSettings().ToPortableProfile(),
+                store, 30, recovery, destination, DateTimeOffset.UtcNow);
+
+            Assert.True(result.Succeeded);
+            using var archive = ZipFile.OpenRead(destination);
+            using var json = JsonDocument.Parse(archive.GetEntry(UserDataExportService.HistoryEntryName)!.Open());
+            var entries = json.RootElement.GetProperty("entries").EnumerateArray()
+                .ToDictionary(exported => exported.GetProperty("id").GetGuid());
+            var turns = entries[entry.Id].GetProperty("turns").EnumerateArray().ToArray();
+            Assert.Equal([Name, "Speaker 2", Name, "Both"], turns.Select(turn => turn.GetProperty("speaker").GetString()));
+            Assert.Equal([0, 2_000, 4_000, 6_000], turns.Select(turn => turn.GetProperty("startMs").GetInt64()));
+            Assert.Equal(Turns.Select(turn => turn.Text), turns.Select(turn => turn.GetProperty("text").GetString()));
+            Assert.False(entries[alone.Id].TryGetProperty("turns", out _));
         });
     }
 

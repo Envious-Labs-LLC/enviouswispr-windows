@@ -170,7 +170,12 @@ public sealed partial class MainWindow
             MinWidth = 240,
         };
         AutomationProperties.SetName(box, SpeakerTranscriptPresentation.RenameName);
-        var flyout = new Flyout { Content = box, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var flyout = new Flyout
+        {
+            Content = box,
+            Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+            FlyoutPresenterStyle = Application.Current.Resources["BrandHelpFlyoutPresenterStyle"] as Style,
+        };
         var keep = true;
         box.KeyDown += (_, args) =>
         {
