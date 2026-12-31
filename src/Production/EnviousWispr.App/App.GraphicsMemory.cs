@@ -2,6 +2,7 @@ using EnviousWispr.App.Composition;
 using EnviousWispr.ASR;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
@@ -318,7 +319,7 @@ public partial class App
 
         _graphicsMemorySaid = sentence;
         SetStartupTranscriptionStatus(
-            (GraphicsMemoryStatus(engine) ?? DictationStatus.Quiet("Local transcription ready"))
+            (GraphicsMemoryStatus(engine) ?? DictationStatus.Quiet(Loc.T("Local transcription ready")))
                 .AboutTheTranscriptionEngine());
     }
 
