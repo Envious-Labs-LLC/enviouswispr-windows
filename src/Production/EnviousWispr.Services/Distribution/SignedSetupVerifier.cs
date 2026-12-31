@@ -22,9 +22,9 @@ internal enum SetupVerdict
     OtherVersion,
 }
 
-/// <summary>Decides whether a downloaded Setup is ours, and keeps it unchanged until it has started. Ref: #42.</summary>
+/// <summary>Decides whether a downloaded Setup is ours, and keeps it unchanged until its package is out. Ref: #42.</summary>
 /// <remarks>
-/// ONE OPEN FILE FROM THE CHECK TO THE START. The file is opened once, sharing neither write nor delete, and Windows
+/// ONE OPEN FILE FROM THE CHECK TO THE UNPACKING. The file is opened once, sharing neither write nor delete, and Windows
 /// verifies that same open file. Until the caller lets go of it nobody can change, rename or replace what was verified.
 ///
 /// THE PUBLISHER IS READ FROM THE CERTIFICATE THAT WINDOWS VERIFIED, not from one read out of the file separately: a
@@ -50,7 +50,7 @@ public static class SignedSetupVerifier
 
     /// <summary>The open file when it is our offered Setup; otherwise null, and the file is deleted.</summary>
     /// <remarks>
-    /// Any failure on the way refuses the file. The caller disposes the returned file once Setup has started. This can
+    /// Any failure on the way refuses the file. The caller disposes the returned file once the package is out. This can
     /// take several seconds, because Windows may ask over the network whether a certificate was revoked.
     /// </remarks>
     public static FileStream? OpenIfOurs(string path, UpdateVersion offered, UpdateVersion running)

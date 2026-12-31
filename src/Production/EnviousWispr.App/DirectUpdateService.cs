@@ -4,25 +4,27 @@ using EnviousWispr.Services.Distribution;
 
 namespace EnviousWispr.App;
 
-/// <summary>Updates a copy installed from our website: checks, downloads when asked, verifies, and starts Setup. Ref: #42.</summary>
+/// <summary>Updates a copy installed from our website: checks, downloads when asked, verifies, and starts the update. Ref: #42.</summary>
 /// <remarks>
 /// DOWNLOAD, THEN HOLD, THEN VERIFY, THEN LEAVE. <see cref="DownloadAsync"/> runs while the person keeps dictating;
-/// <see cref="RequestInstallAsync"/> only verifies, and the caller holds the session for it. The verified file stays open
-/// from then until <see cref="TryStartSetup"/>, so what starts is what was verified.
+/// <see cref="RequestInstallAsync"/> verifies and unpacks, and the caller holds the session for it. The file stays open
+/// from the check until its package is out, so what <see cref="TryStartUpdate"/> installs is what was verified.
 /// </remarks>
 internal sealed class DirectUpdateService : IAppUpdateService
 {
     private readonly DirectUpdateDownloader _downloader;
+    private readonly string _updatesDirectory;
     private DirectUpdateOffer? _found;
     private DirectUpdateOffer? _offer;
     private DownloadedSetup? _downloaded;
-    private FileStream? _verified;
+    private bool _unpacked;
 
     /// <param name="installedVersion">The version this copy was built with.</param>
-    /// <param name="updatesDirectory">Where downloaded Setup files are kept.</param>
+    /// <param name="updatesDirectory">Where the downloaded Setup, the package and the updater are kept.</param>
     public DirectUpdateService(string? installedVersion, string updatesDirectory)
     {
         InstalledVersion = installedVersion;
+        _updatesDirectory = updatesDirectory;
         _downloader = new DirectUpdateDownloader(
             updatesDirectory,
             Environment.GetEnvironmentVariable(DirectUpdatePolicy.ManifestAddressVariable));
@@ -86,7 +88,7 @@ internal sealed class DirectUpdateService : IAppUpdateService
         return true;
     }
 
-    /// <summary>Verifies the downloaded Setup and keeps it open; <see cref="UpdateOperationStatus.Installing"/> means it may be started.</summary>
+    /// <summary>Verifies the downloaded Setup and unpacks it; <see cref="UpdateOperationStatus.Installing"/> means the update may start.</summary>
     public async Task<UpdateOperationStatus> RequestInstallAsync(
         bool silentOnly = false,
         CancellationToken cancellationToken = default)
@@ -103,35 +105,55 @@ internal sealed class DirectUpdateService : IAppUpdateService
         }
 
         // Off the UI thread: Windows may ask over the network whether a certificate was revoked.
-        var verified = await Task.Run(
-            () => SignedSetupVerifier.OpenIfOurs(setup.Path, setup.Version, running),
-            cancellationToken).ConfigureAwait(true);
-        if (verified is null)
+        var status = await Task.Run(() => VerifyAndUnpack(setup, running), cancellationToken).ConfigureAwait(true);
+        _unpacked = status == UpdateOperationStatus.Installing;
+        if (status == UpdateOperationStatus.Unverified)
         {
             _offer = null;
+        }
+
+        return status;
+    }
+
+    private UpdateOperationStatus VerifyAndUnpack(DownloadedSetup setup, UpdateVersion running)
+    {
+        using var ours = SignedSetupVerifier.OpenIfOurs(setup.Path, setup.Version, running);
+        if (ours is null)
+        {
             return UpdateOperationStatus.Unverified;
         }
 
-        Interlocked.Exchange(ref _verified, verified)?.Dispose();
-        return UpdateOperationStatus.Installing;
+        return SetupPackage.TryUnpack(ours, PackagePath, UpdaterPath)
+            ? UpdateOperationStatus.Installing
+            : UpdateOperationStatus.NotInstalled;
     }
 
-    /// <summary>Starts the verified Setup, once, and only then lets go of its file.</summary>
-    public bool TryStartSetup()
+    private string PackagePath => Path.Combine(_updatesDirectory, DirectUpdatePolicy.PackageFileName);
+
+    private string UpdaterPath => Path.Combine(_updatesDirectory, DirectUpdatePolicy.UpdaterFileName);
+
+    /// <summary>Starts the updater, which waits for this app to end, installs the update and opens the app again.</summary>
+    public bool TryStartUpdate()
     {
-        using var setup = Interlocked.Exchange(ref _verified, null);
-        if (setup is null)
+        if (!_unpacked)
         {
             return false;
         }
 
         try
         {
-            // ITS OWN FOLDER, NOT OURS, as the working folder: Setup replaces the folder this app runs from.
-            using var process = Process.Start(new ProcessStartInfo(setup.Name)
+            // The install folder is the one above ours: the updater and the versions stand in it.
+            var arguments = DirectUpdatePolicy.ApplyArguments(
+                Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? string.Empty,
+                PackagePath,
+                Environment.ProcessId,
+                InstalledVersion);
+
+            // THE UPDATES FOLDER, NOT OURS, as the working folder: the update replaces the folder this app runs from.
+            using var process = Process.Start(new ProcessStartInfo(UpdaterPath, arguments)
             {
                 UseShellExecute = false,
-                WorkingDirectory = Path.GetDirectoryName(setup.Name) ?? string.Empty,
+                WorkingDirectory = _updatesDirectory,
             });
             return process is not null;
         }
@@ -141,7 +163,7 @@ internal sealed class DirectUpdateService : IAppUpdateService
         }
     }
 
-    /// <summary>Deletes the Setup files this copy no longer needs.</summary>
+    /// <summary>Deletes the update files this copy no longer needs.</summary>
     public void RemoveLeftovers()
     {
         if (UpdateUrgencyPolicy.TryParseVersion(InstalledVersion, out var running))

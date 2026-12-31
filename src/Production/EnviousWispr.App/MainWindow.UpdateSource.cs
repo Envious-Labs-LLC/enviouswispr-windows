@@ -63,7 +63,13 @@ public sealed partial class MainWindow
         ? UpdateSourcePresentation.DirectVerifyingText
         : UpdateSourcePresentation.InstallingText(_installOrigin, _latestOfferedUpdateVersion);
 
-    /// <summary>Says on every page that Setup opens now: the download may have ended while the person was elsewhere.</summary>
+    /// <summary>Says after the app opened again that the update did not install.</summary>
+    public void ShowUpdateNotInstalled() => ShowMessage(
+        UpdateSourcePresentation.DirectNotInstalledTitle,
+        UpdateSourcePresentation.DirectNotInstalledText,
+        InfoBarSeverity.Warning);
+
+    /// <summary>Says on every page that the app closes now: the download may have ended while the person was elsewhere.</summary>
     private void ShowDirectHandOver(UpdateOperationStatus status)
     {
         if (!IsStoreCopy && status == UpdateOperationStatus.Installing)

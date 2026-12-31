@@ -3,7 +3,7 @@ using EnviousWispr.Core.Distribution;
 
 namespace EnviousWispr.App;
 
-/// <summary>Updates in a copy installed from our website: the daily check, the download, the hand-over to Setup, and the clean-up. Ref: #42.</summary>
+/// <summary>Updates in a copy installed from our website: the daily check, the download, the hand-over to the updater, and the clean-up. Ref: #42.</summary>
 /// <remarks>
 /// THE INSTALL ITSELF HAS ONE OWNER. ExecuteStoreUpdateInstallAsync takes the session hold and runs the checks, and
 /// FinishStoreUpdateInstallAndExitAsync leaves, for both kinds of copy; this adds only what a direct copy does before and
@@ -14,9 +14,9 @@ public partial class App
     private DirectUpdateService? _directUpdate;
     private Task<bool>? _updateDownload;
     private bool _updateCheckAsked;
-    private int _setupHandOver;
+    private int _updaterHandOver;
 
-    /// <summary>Whether a direct copy is downloading, verifying or about to open Setup; an update check has nothing to say then.</summary>
+    /// <summary>Whether a direct copy is downloading, verifying or about to start the updater; an update check has nothing to say then.</summary>
     private bool DirectInstallRunning =>
         _directUpdate is not null &&
         (Volatile.Read(ref _updateDownload) is not null ||
@@ -35,12 +35,18 @@ public partial class App
         return _directUpdate;
     }
 
-    /// <summary>After a successful start: removes the Setup files that brought this version, and looks for a new one once a day.</summary>
+    /// <summary>After a successful start: removes the files that brought this version, and looks for a new one once a day.</summary>
     private void StartDirectUpdateUpkeep()
     {
         if (_directUpdate is not { } update)
         {
             return;
+        }
+
+        // An update that failed puts this version back and opens it, which looks like an update that worked.
+        if (DirectUpdatePolicy.UpdateDidNotInstall(Environment.GetCommandLineArgs(), update.InstalledVersion))
+        {
+            _window?.ShowUpdateNotInstalled();
         }
 
         _ = Task.Run(update.RemoveLeftovers);
@@ -120,7 +126,7 @@ public partial class App
         }
     }
 
-    /// <summary>Tells the window how a direct copy's install ended before Setup was asked for. A Store copy has nothing to undo.</summary>
+    /// <summary>Tells the window how a direct copy's install ended before the updater was started. A Store copy has nothing to undo.</summary>
     private void ReportDirectUpdate(UpdateOperationStatus status)
     {
         if (_directUpdate is null || Leaving)
@@ -134,7 +140,7 @@ public partial class App
     }
 
     /// <summary>Keeps the sentence before the hand-over readable; false when the app began to leave meanwhile.</summary>
-    private async Task<bool> ShowSetupHandOverAsync()
+    private async Task<bool> ShowUpdateHandOverAsync()
     {
         if (_directUpdate is null)
         {
@@ -147,25 +153,25 @@ public partial class App
         return !Leaving;
     }
 
-    /// <summary>From here on the exit, clean or forced, ends by handing over to Setup.</summary>
-    private void PrepareSetupHandOver() => Volatile.Write(ref _setupHandOver, _directUpdate is null ? 0 : 1);
+    /// <summary>From here on the exit, clean or forced, ends by handing over to the updater.</summary>
+    private void PrepareUpdaterHandOver() => Volatile.Write(ref _updaterHandOver, _directUpdate is null ? 0 : 1);
 
-    /// <summary>Starts the verified Setup, or this app again when Setup would not start, so the person is not left without it.</summary>
-    private void HandOverToSetup()
+    /// <summary>Starts the updater, or this app again when the updater would not start, so the person is not left without it.</summary>
+    private void HandOverToUpdater()
     {
-        if (Interlocked.Exchange(ref _setupHandOver, 0) == 0 || _directUpdate is not { } update)
+        if (Interlocked.Exchange(ref _updaterHandOver, 0) == 0 || _directUpdate is not { } update)
         {
             return;
         }
 
         _ = TryReleaseSingleInstanceLockForRelaunch();
-        if (!update.TryStartSetup())
+        if (!update.TryStartUpdate())
         {
-            TryStartThisCopyAgain();
+            TryStartThisCopyAgain(update.InstalledVersion);
         }
     }
 
-    private static void TryStartThisCopyAgain()
+    private static void TryStartThisCopyAgain(string? version)
     {
         if (Environment.ProcessPath is not { } path)
         {
@@ -174,7 +180,11 @@ public partial class App
 
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = false });
+            using var process = Process.Start(new ProcessStartInfo(path)
+            {
+                UseShellExecute = false,
+                Arguments = DirectUpdatePolicy.UpdatingFromArgument(version),
+            });
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
@@ -183,10 +193,10 @@ public partial class App
     }
 
     /// <summary>What is still owed when the exit could not finish and the process is ended by force.</summary>
-    /// <remarks>The person was told that Setup opens now, so an exit that was not clean still opens it.</remarks>
+    /// <remarks>The person was told that the app updates now, so an exit that was not clean still starts the updater.</remarks>
     private void FinishForcedExit()
     {
         EraseDataDirectory();
-        HandOverToSetup();
+        HandOverToUpdater();
     }
 }
