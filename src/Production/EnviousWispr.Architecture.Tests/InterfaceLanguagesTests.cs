@@ -74,7 +74,8 @@ public sealed class InterfaceLanguagesTests
     [Theory]
     [InlineData("en-US", "de", "Donnerstag, Dezember 31, 2026 2:05 PM")]
     [InlineData("de-DE", "en", "Thursday, 31. December 2026 14:05")]
-    [InlineData("es-ES", "de", "Donnerstag, 31. Dezember 2026 14:05")]
+    [InlineData("es-ES", "de", "Donnerstag, 31 Dezember 2026 14:05")]
+    [InlineData("es-ES", "en", "Thursday, 31 December 2026 14:05")]
     [InlineData("de-AT", "de", "Donnerstag, 31. Dezember 2026 14:05")]
     public void AScreenDateTakesItsWordsFromTheApp(string windows, string language, string expected)
     {

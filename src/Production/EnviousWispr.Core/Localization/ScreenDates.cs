@@ -1,16 +1,17 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace EnviousWispr.Core.Localization;
 
 /// <summary>The culture a date is written in on screen once the app has a language of its own (#834).</summary>
 /// <remarks>
 /// WINDOWS DECIDES THE ORDER AND THE CLOCK, THE APP'S LANGUAGE DECIDES THE WORDS: a German app on an American
-/// Windows says "Donnerstag, Dezember 31" with a twelve-hour clock. Where Windows' own long date has words in it,
-/// such as the Spanish "de", the app language's order is used instead: those words would be in the wrong language.
+/// Windows says "Donnerstag, Dezember 31" with a twelve-hour clock. Where Windows' own date has words in it, such
+/// as the Spanish "de", they are left out: they would be in the wrong language, and the order stays.
 /// <para/>
 /// ONLY FOR THE SCREEN. Files, logs and program inputs never use it.
 /// </remarks>
-public static class ScreenDates
+public static partial class ScreenDates
 {
     /// <param name="windows">The person's Windows format culture.</param>
     /// <param name="language">The app's language.</param>
@@ -34,12 +35,20 @@ public static class ScreenDates
         format.MonthGenitiveNames = words.MonthGenitiveNames;
         format.AbbreviatedMonthNames = words.AbbreviatedMonthNames;
         format.AbbreviatedMonthGenitiveNames = words.AbbreviatedMonthGenitiveNames;
-        if (format.LongDatePattern.Contains('\'', StringComparison.Ordinal))
-        {
-            format.LongDatePattern = words.LongDatePattern;
-            format.MonthDayPattern = words.MonthDayPattern;
-        }
-
+        format.LongDatePattern = WithoutWords(format.LongDatePattern);
+        format.MonthDayPattern = WithoutWords(format.MonthDayPattern);
         return mixed;
     }
+
+    private static string WithoutWords(string pattern) =>
+        pattern.Contains('\'', StringComparison.Ordinal)
+            ? Spaces().Replace(QuotedWords().Replace(pattern, " "), " ").Trim()
+            : pattern;
+
+    // A quoted word of a date pattern, with the period that abbreviates it.
+    [GeneratedRegex(@"'[^']*'\.?", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    private static partial Regex QuotedWords();
+
+    [GeneratedRegex(" {2,}", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    private static partial Regex Spaces();
 }
