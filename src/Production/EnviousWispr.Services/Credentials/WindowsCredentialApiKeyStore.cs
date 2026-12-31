@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using EnviousWispr.Core.Credentials;
+using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Services.Credentials;
@@ -43,6 +44,13 @@ public sealed class WindowsCredentialApiKeyStore : IApiKeyStore
         ArgumentException.ThrowIfNullOrWhiteSpace(targetPrefix);
         _targetPrefix = targetPrefix;
     }
+
+    /// <summary>
+    /// Where the Notion sign-in is kept: directly under this store's prefix, so <see cref="DeleteAll"/> removes it
+    /// and an isolated UAT copy has its own.
+    /// </summary>
+    public INoteSecretStore NotionSignInStore() =>
+        new WindowsCredentialNoteSecretStore($"{_targetPrefix}.NotionSignIn");
 
     public ApiKeyReadResult Read(PolishProvider provider)
     {

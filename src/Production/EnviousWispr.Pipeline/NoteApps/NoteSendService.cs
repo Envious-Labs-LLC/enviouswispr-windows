@@ -38,6 +38,11 @@ public sealed class NoteSendService
     {
     }
 
+    public NoteSendService(NoteSendOptions options, NotionDestination notion)
+        : this(options, notion, TimeProvider.System)
+    {
+    }
+
     internal NoteSendService(NoteSendOptions options, INoteDestination destination, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -249,7 +254,8 @@ public sealed class NoteSendService
     {
         try
         {
-            _options.Report(new(isUpdate, result.Outcome, result.Reason));
+            var app = _destination is NotionDestination ? NoteApp.Notion : NoteApp.Obsidian;
+            _options.Report(new(isUpdate, result.Outcome, result.Reason, app));
         }
         catch (Exception)
         {
