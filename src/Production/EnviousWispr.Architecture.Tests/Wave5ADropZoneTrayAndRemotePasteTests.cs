@@ -79,7 +79,7 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
         Assert.Contains(
             updatesSection.Descendants(),
             e => NameOf(e) == "ShowTrayUpdateAlertToggleLabel"
-                && (string?)e.Attribute("Text") == "Show update badge in system tray");
+                && (string?)e.Attribute("Text") == "{l:T Text='Show update badge in system tray'}");
 
         var clipboardSection = doc.Descendants().Single(e => NameOf(e) == "ClipboardSection");
         Assert.Contains(clipboardSection.Descendants(), e => NameOf(e) == "ExcludeFromClipboardHistoryToggle");

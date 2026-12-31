@@ -269,7 +269,10 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
     {
         var showcase = WhatsNewPresentation.BuildShowcase();
         Assert.Equal("Version 1.0.1", showcase.ReleaseVersionTitle);
-        Assert.Equal(WhatsNewPresentation.GetHighlightSections(), showcase.Sections);
+        // Built on each call, so the rows are compared, not the lists that hold them.
+        Assert.Equal(
+            WhatsNewPresentation.GetHighlightSections().SelectMany(section => section.Items),
+            showcase.Sections.SelectMany(section => section.Items));
 
         Assert.Equal(ExpectedSectionIds, showcase.Sections.Select(section => section.Id).ToArray());
 

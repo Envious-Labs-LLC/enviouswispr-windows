@@ -5,13 +5,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:settings="using:EnviousWispr.Core.Settings"
     xmlns:local="using:EnviousWispr.App"
-    xmlns:controls="using:EnviousWispr.App.Controls">
+    xmlns:controls="using:EnviousWispr.App.Controls"
+    xmlns:l="using:EnviousWispr.App.Localization">
     <StackPanel Spacing="{StaticResource BrandSpacingL}">
-        <Border x:Name="UpdatesSection" x:FieldModifier="internal" AutomationProperties.Name="Updates" Style="{StaticResource BrandSettingsSectionStyle}">
+        <Border x:Name="UpdatesSection" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Updates'}" Style="{StaticResource BrandSettingsSectionStyle}">
             <StackPanel Spacing="{StaticResource BrandSpacingM}">
                 <StackPanel x:Name="UpdatesEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                     <FontIcon x:Name="UpdatesEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.HelpUpdatesNavGlyph.Glyph, Mode=OneTime}" />
-                    <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="UPDATES" />
+                    <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="{l:T Text='UPDATES'}" />
                 </StackPanel>
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
@@ -24,11 +25,11 @@
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE895;" />
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                    <Button x:Name="CheckForUpdatesButton" x:FieldModifier="internal" AutomationProperties.HelpText="Asks the Microsoft Store whether a newer version is available. Checking never interrupts a dictation." Click="CheckForUpdatesButton_Click" Content="Check for updates" Style="{StaticResource BrandQuietButtonStyle}" />
-                                    <Button x:Name="ApplyUpdateButton" x:FieldModifier="internal" AutomationProperties.HelpText="Asks the Microsoft Store to install the update. EnviousWispr closes when the install finishes." Click="ApplyUpdateButton_Click" Content="Install update" IsEnabled="False" Style="{StaticResource BrandQuietButtonStyle}" />
+                                    <Button x:Name="CheckForUpdatesButton" x:FieldModifier="internal" AutomationProperties.HelpText="{l:T Text='Asks the Microsoft Store whether a newer version is available. Checking never interrupts a dictation.'}" Click="CheckForUpdatesButton_Click" Content="{l:T Text='Check for updates'}" Style="{StaticResource BrandQuietButtonStyle}" />
+                                    <Button x:Name="ApplyUpdateButton" x:FieldModifier="internal" AutomationProperties.HelpText="{l:T Text='Asks the Microsoft Store to install the update. EnviousWispr closes when the install finishes.'}" Click="ApplyUpdateButton_Click" Content="{l:T Text='Install update'}" IsEnabled="False" Style="{StaticResource BrandQuietButtonStyle}" />
                                 </StackPanel>
                             </Grid>
-                            <TextBlock x:Name="UpdateSourceText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Updates come from the Microsoft Store. EnviousWispr installs one only when you are not dictating." TextWrapping="Wrap" />
+                            <TextBlock x:Name="UpdateSourceText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Updates come from the Microsoft Store. EnviousWispr installs one only when you are not dictating.'}" TextWrapping="Wrap" />
                             <TextBlock x:Name="BuildInfoText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel x:Name="StoreUpdateOptions" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}">
@@ -41,10 +42,10 @@
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72C;" />
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="InstallUpdatesAutomaticallyToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Install updates automatically" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Install updates automatically" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="When on, EnviousWispr checks for Microsoft Store updates and installs them quietly while dictation, file transcription, and meetings are idle." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Automatically checks and installs Store updates while idle." TextWrapping="Wrap" />
+                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="InstallUpdatesAutomaticallyToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Install updates automatically'}" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Install updates automatically'}" ToolTipService.ToolTip="{l:T Text='What is this?'}"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='When on, EnviousWispr checks for Microsoft Store updates and installs them quietly while dictation, file transcription, and meetings are idle.'}" TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Automatically checks and installs Store updates while idle.'}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind InstallUpdatesAutomaticallyToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="InstallUpdatesAutomaticallyToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Automatically checks and installs Microsoft Store updates when idle." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
+                                <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind InstallUpdatesAutomaticallyToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="InstallUpdatesAutomaticallyToggle" x:FieldModifier="internal" AutomationProperties.HelpText="{l:T Text='Automatically checks and installs Microsoft Store updates when idle.'}" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
                             </controls:SettingRow>
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                             <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
@@ -55,10 +56,10 @@
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE895;" />
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="ShowTrayUpdateAlertToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Show update badge in system tray" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Show update badge in system tray" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Shows an update badge on the tray icon and menu while a Microsoft Store update is ready. When off, the tray icon stays plain and you can still install updates from the tray menu or Settings." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Highlights the system tray icon when an update is waiting." TextWrapping="Wrap" />
+                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="ShowTrayUpdateAlertToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Show update badge in system tray'}" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Show update badge in system tray'}" ToolTipService.ToolTip="{l:T Text='What is this?'}"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Shows an update badge on the tray icon and menu while a Microsoft Store update is ready. When off, the tray icon stays plain and you can still install updates from the tray menu or Settings.'}" TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Highlights the system tray icon when an update is waiting.'}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind ShowTrayUpdateAlertToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="ShowTrayUpdateAlertToggle" x:FieldModifier="internal" AutomationProperties.HelpText="Shows an update badge on the system tray icon when an update is available." OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
+                                <ToggleSwitch Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind ShowTrayUpdateAlertToggleLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="ShowTrayUpdateAlertToggle" x:FieldModifier="internal" AutomationProperties.HelpText="{l:T Text='Shows an update badge on the system tray icon when an update is available.'}" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" />
                             </controls:SettingRow>
                         </StackPanel>
                     </StackPanel>
@@ -69,7 +70,7 @@
             <StackPanel Spacing="{StaticResource BrandSpacingM}">
                 <StackPanel x:Name="OpensourcelicensesEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                     <FontIcon x:Name="OpensourcelicensesEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.HelpLicensesNavGlyph.Glyph, Mode=OneTime}" />
-                    <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="OPEN SOURCE LICENSES" />
+                    <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="{l:T Text='OPEN SOURCE LICENSES'}" />
                 </StackPanel>
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
@@ -82,9 +83,9 @@
                             <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" />
                             <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                 <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="GNU General Public License (GPL-3.0)" TextWrapping="Wrap" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Read the GNU General Public License that governs EnviousWispr source and builds." TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Read the GNU General Public License that governs EnviousWispr source and builds.'}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <Button Grid.Column="2" x:Name="ViewGplLicenseButton" x:FieldModifier="internal" Click="ViewGplLicenseButton_Click" Content="View License" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="View GNU GPL v3 License" />
+                            <Button Grid.Column="2" x:Name="ViewGplLicenseButton" x:FieldModifier="internal" Click="ViewGplLicenseButton_Click" Content="{l:T Text='View License'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="{l:T Text='View GNU GPL v3 License'}" />
                         </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
@@ -95,10 +96,10 @@
                             </Grid.ColumnDefinitions>
                             <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8F1;" />
                             <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Third-Party &amp; Model Notices" TextWrapping="Wrap" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Read attributions for Whisper, whisper.cpp, ONNX Runtime, SQLite, NAudio, and bundled packages." TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Third-Party &amp; Model Notices'}" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Read attributions for Whisper, whisper.cpp, ONNX Runtime, SQLite, NAudio, and bundled packages.'}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <Button Grid.Column="2" x:Name="ViewThirdPartyNoticesButton" x:FieldModifier="internal" Click="ViewThirdPartyNoticesButton_Click" Content="View Notices" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="View Third-Party and Model Notices" />
+                            <Button Grid.Column="2" x:Name="ViewThirdPartyNoticesButton" x:FieldModifier="internal" Click="ViewThirdPartyNoticesButton_Click" Content="{l:T Text='View Notices'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="{l:T Text='View Third-Party and Model Notices'}" />
                         </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
@@ -107,7 +108,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE774;" />
-                            <HyperlinkButton Grid.Column="1" HorizontalAlignment="Left" Content="View the EnviousWispr source" Click="SourceLink_Click" Style="{StaticResource BrandHyperlinkButtonStyle}" />
+                            <HyperlinkButton Grid.Column="1" HorizontalAlignment="Left" Content="{l:T Text='View the EnviousWispr source'}" Click="SourceLink_Click" Style="{StaticResource BrandHyperlinkButtonStyle}" />
                         </Grid>
                     </StackPanel>
                 </Border>

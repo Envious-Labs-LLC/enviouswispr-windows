@@ -291,8 +291,8 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
     [Theory]
     [InlineData(DictationRecordingMode.PushToTalk, "Ctrl+Win", "Hold Ctrl+Win to record. Release to stop.")]
     [InlineData(DictationRecordingMode.Toggle, "Right Ctrl", "Press Right Ctrl to start recording. Press again to stop.")]
-    [InlineData(DictationRecordingMode.PushToTalk, "   ", RecordingGuideCopy.DefaultShortcutPrompt)]
-    [InlineData(DictationRecordingMode.Toggle, null, RecordingGuideCopy.DefaultShortcutPrompt)]
+    [InlineData(DictationRecordingMode.PushToTalk, "   ", "Click the shortcut to choose the keys you use.")]
+    [InlineData(DictationRecordingMode.Toggle, null, "Click the shortcut to choose the keys you use.")]
     public void RecordingGuideCopyFormatsLiveModeAndGestureGuidance(
         DictationRecordingMode mode,
         string? gesture,

@@ -156,7 +156,7 @@ public sealed partial class MainWindow
             {
                 if (UpdateUrgencyPolicy.ResolveBusyMessage(effectiveResult.Status) is { } busyMessage)
                 {
-                    ShowMessage("Update deferred", busyMessage, InfoBarSeverity.Informational);
+                    ShowMessage(Loc.T("Update deferred"), busyMessage, InfoBarSeverity.Informational);
                 }
             }
             else if (UpdateSourcePresentation.OutcomeNotice(_installOrigin, effectiveResult.Status) is { } notice)
@@ -270,7 +270,7 @@ public sealed partial class MainWindow
 
         _updateBannerCard = new Border { Style = (Style)Application.Current.Resources["BrandSectionCardStyle"], BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 10), VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed, Child = outerGrid };
         AutomationProperties.SetAutomationId(_updateBannerCard, "UpdateUrgencyBanner");
-        AutomationProperties.SetName(_updateBannerCard, "Update availability");
+        AutomationProperties.SetName(_updateBannerCard, Loc.T("Update availability"));
         _updateBannerCard.ActualThemeChanged += (s, args) => RefreshUpdateBannerThemeBrushes();
         Grid.SetRow(_updateBannerCard, 0);
         MainContentGrid.Children.Add(_updateBannerCard);
@@ -492,7 +492,7 @@ public sealed partial class MainWindow
             SuggestedFileName = "EnviousWispr-profile",
             DefaultFileExtension = ".json",
         };
-        picker.FileTypeChoices.Add("EnviousWispr profile", [".json"]);
+        picker.FileTypeChoices.Add(Loc.T("EnviousWispr profile"), [".json"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         var file = await picker.PickSaveFileAsync();
         if (file is null)
@@ -502,8 +502,8 @@ public sealed partial class MainWindow
 
         var result = await _session.Profiles.ExportAsync(BuildExportablePortableProfile(), file.Path).ConfigureAwait(true);
         ShowMessage(
-            result.Succeeded ? "Profile exported" : "Profile export failed safely",
-            result.Succeeded ? "Settings, dictionary entries, and snippets were written without private machine data." : "No existing destination data was intentionally replaced with an invalid profile.",
+            result.Succeeded ? Loc.T("Profile exported") : Loc.T("Profile export failed safely"),
+            result.Succeeded ? Loc.T("Settings, dictionary entries, and snippets were written without private machine data.") : Loc.T("No existing destination data was intentionally replaced with an invalid profile."),
             result.Succeeded ? InfoBarSeverity.Success : InfoBarSeverity.Error);
     }
 
@@ -721,16 +721,16 @@ public sealed partial class MainWindow
             if (!opened)
             {
                 ShowMessage(
-                    "Windows startup settings did not open",
-                    "Open Windows Settings, then choose Apps > Startup.",
+                    Loc.T("Windows startup settings did not open"),
+                    Loc.T("Open Windows Settings, then choose Apps > Startup."),
                     InfoBarSeverity.Warning);
             }
         }
         catch
         {
             ShowMessage(
-                "Windows startup settings did not open",
-                "Open Windows Settings, then choose Apps > Startup.",
+                Loc.T("Windows startup settings did not open"),
+                Loc.T("Open Windows Settings, then choose Apps > Startup."),
                 InfoBarSeverity.Warning);
         }
     }
@@ -745,8 +745,8 @@ public sealed partial class MainWindow
         SetLiveText(
             DiagnosticsStatusText,
             storedSendCrashReports != _launchedCrashReports
-                ? "Takes effect when EnviousWispr restarts"
-                : "We never collect your audio, dictated or transcribed text, history, snippets, dictionary words, API keys, or any text on your screen.");
+                ? Loc.T("Takes effect when EnviousWispr restarts")
+                : Loc.T("We never collect your audio, dictated or transcribed text, history, snippets, dictionary words, API keys, or any text on your screen."));
     }
 
     private void InitializePillPreview()

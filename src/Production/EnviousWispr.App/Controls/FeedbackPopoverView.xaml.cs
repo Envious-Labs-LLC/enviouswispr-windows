@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Feedback;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Shell;
 using Microsoft.UI.Xaml;
@@ -78,7 +79,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
                 FeedbackStatusBorder.Visibility != Visibility.Visible)
             {
                 ShowStatusBanner(
-                    "Some previously saved feedback could not be sent and remains on this PC.",
+                    Loc.T("Some previously saved feedback could not be sent and remains on this PC."),
                     isProgress: false,
                     backgroundKey: "BrandWarningSoftBrush",
                     borderKey: "BrandWarningBrush");
@@ -184,7 +185,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         Style? normalStyle)
     {
         button.Style = isSelected ? activeStyle : normalStyle;
-        AutomationProperties.SetItemStatus(button, isSelected ? "Selected" : string.Empty);
+        AutomationProperties.SetItemStatus(button, isSelected ? Loc.T("Selected") : string.Empty);
     }
 
     private void MessageTextBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -223,7 +224,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         DiagnosticsPreviewExpander.IsExpanded = false;
         DiagnosticsPreviewExpander.IsEnabled = false;
         DiagnosticsPreviewTextBlock.Text =
-            "Diagnostics are disabled for this report. Only your category, message, optional email, and app version will be included.";
+            Loc.T("Diagnostics are disabled for this report. Only your category, message, optional email, and app version will be included.");
     }
 
     private void UpdateCharacterCount()
@@ -240,13 +241,18 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         // Said when it appears or changes, not at every letter typed.
         MainWindow.SetLiveRegion(
             EmailValidationText,
-            showEmailError ? emailError! : string.Empty,
+            showEmailError ? EmailErrorText() : string.Empty,
             showEmailError ? Visibility.Visible : Visibility.Collapsed);
 
         var messageTrimmedLength = MessageTextBox.Text?.Trim().Length ?? 0;
         var messageValid = messageTrimmedLength > 0 && messageTrimmedLength <= FeedbackSubmission.MaxMessageLength;
         SendFeedbackButton.IsEnabled = !_isSubmitting && messageValid && emailValid;
     }
+
+    // Core's sentence is also the text of an exception, so it stays English there. These are the same two cases.
+    private string EmailErrorText() => EmailTextBox.Text.Trim().Length > FeedbackSubmission.MaxContactEmailLength
+        ? Loc.Format("Email must be {0} characters or fewer.", FeedbackSubmission.MaxContactEmailLength)
+        : Loc.T("Enter a valid email address.");
 
     private async void SendFeedbackButton_Click(object sender, RoutedEventArgs e)
     {
@@ -266,7 +272,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             submission is null)
         {
             ShowStatusBanner(
-                validationError ?? "Please check your feedback message and try again.",
+                validationError ?? Loc.T("Please check your feedback message and try again."),
                 isProgress: false,
                 backgroundKey: "BrandErrorSoftBrush",
                 borderKey: "BrandErrorBrush");
@@ -293,7 +299,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         HelpAnswerText.Text = help.Answer;
         HelpArticleLink.Visibility = help.Link is null ? Visibility.Collapsed : Visibility.Visible;
         SetHelpShown(true);
-        SetLiveText(HelpHeaderText, "We found an article that might help");
+        SetLiveText(HelpHeaderText, Loc.T("We found an article that might help"));
         // Not "Send my message": a second press of Enter, meant for "Send feedback", would send the message unread.
         EditMessageButton.Focus(FocusState.Programmatic);
     }
@@ -324,7 +330,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         SetHelpShown(false);
         FocusInitialInput();
         // Beside the buttons, not under the form: nothing has to scroll, so the message box stays in sight.
-        SetLiveText(NotSentText, "Not sent yet.");
+        SetLiveText(NotSentText, Loc.T("Not sent yet."));
     }
 
     private void HelpArticleLink_Click(object sender, RoutedEventArgs e)
@@ -341,7 +347,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         SetInputsEnabled(false);
         UpdateValidationAndSubmitState();
         ShowStatusBanner(
-            "Sending feedback...",
+            Loc.T("Sending feedback..."),
             isProgress: true,
             backgroundKey: "BrandAccentLightBrush",
             borderKey: "BrandDividerBrush");
@@ -363,7 +369,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             if (!_disposed)
             {
                 ShowStatusBanner(
-                    "Sending cancelled. Your draft is still saved.",
+                    Loc.T("Sending cancelled. Your draft is still saved."),
                     isProgress: false,
                     backgroundKey: "BrandWarningSoftBrush",
                     borderKey: "BrandWarningBrush");
@@ -374,7 +380,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             if (!_disposed)
             {
                 ShowStatusBanner(
-                    "Could not send feedback right now. Your draft is still saved.",
+                    Loc.T("Could not send feedback right now. Your draft is still saved."),
                     isProgress: false,
                     backgroundKey: "BrandErrorSoftBrush",
                     borderKey: "BrandErrorBrush");
@@ -398,7 +404,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             case FeedbackSendOutcome.Sent:
                 ClearFormAfterAccepted();
                 ShowStatusBanner(
-                    "Feedback sent. Thank you!",
+                    Loc.T("Feedback sent. Thank you!"),
                     isProgress: false,
                     backgroundKey: "BrandSuccessSoftBrush",
                     borderKey: "BrandSuccessBrush");
@@ -408,7 +414,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             case FeedbackSendOutcome.QueuedOffline:
                 ClearFormAfterAccepted();
                 ShowStatusBanner(
-                    "Saved offline and will send automatically once connected.",
+                    Loc.T("Saved offline and will send automatically once connected."),
                     isProgress: false,
                     backgroundKey: "BrandAccentLightBrush",
                     borderKey: "BrandAccentBrush");
@@ -417,7 +423,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
 
             case FeedbackSendOutcome.Unavailable:
                 ShowStatusBanner(
-                    "Feedback delivery isn't configured right now. You can open GitHub Issues below to share this report.",
+                    Loc.T("Feedback delivery isn't configured right now. You can open GitHub Issues below to share this report."),
                     isProgress: false,
                     backgroundKey: "BrandWarningSoftBrush",
                     borderKey: "BrandWarningBrush");
@@ -425,7 +431,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
 
             case FeedbackSendOutcome.OutboxFull:
                 ShowStatusBanner(
-                    "Too many feedback reports are waiting offline. Please try again later or open GitHub Issues below.",
+                    Loc.T("Too many feedback reports are waiting offline. Please try again later or open GitHub Issues below."),
                     isProgress: false,
                     backgroundKey: "BrandErrorSoftBrush",
                     borderKey: "BrandErrorBrush");
@@ -434,7 +440,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             case FeedbackSendOutcome.Rejected:
             default:
                 ShowStatusBanner(
-                    "Feedback couldn't be accepted right now. Your draft is still here, or you can open GitHub Issues below.",
+                    Loc.T("Feedback couldn't be accepted right now. Your draft is still here, or you can open GitHub Issues below."),
                     isProgress: false,
                     backgroundKey: "BrandErrorSoftBrush",
                     borderKey: "BrandErrorBrush");

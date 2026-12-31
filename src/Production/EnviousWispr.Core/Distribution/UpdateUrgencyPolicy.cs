@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Core.Distribution;
 
@@ -185,8 +186,8 @@ public static class UpdateUrgencyPolicy
 {
     public const int RecommendedBehindThreshold = 2;
     public const string UatBehindEnvironmentVariable = "ENVIOUSWISPR_UAT_UPDATE_BEHIND";
-    public const string UpdateNowActionLabel = "Update now";
-    public const string LaterActionLabel = "Later";
+    public static string UpdateNowActionLabel => Loc.T("Update now");
+    public static string LaterActionLabel => Loc.T("Later");
     private const string PendingKey = "(pending)";
     private const string DefaultFallbackVersion = "1.0.1.0";
     private const int MaxUatBehindCount = 99;
@@ -415,11 +416,11 @@ public static class UpdateUrgencyPolicy
     public static string? ResolveBusyMessage(UpdateOperationStatus status) => status switch
     {
         UpdateOperationStatus.BusyDictating =>
-            "The update was deferred while you were dictating. When you're ready, choose Update now.",
+            Loc.T("The update was deferred while you were dictating. When you're ready, choose Update now."),
         UpdateOperationStatus.BusyTranscribingFile =>
-            "The update was deferred while a file was being transcribed. When you're ready, choose Update now.",
+            Loc.T("The update was deferred while a file was being transcribed. When you're ready, choose Update now."),
         UpdateOperationStatus.BusyRecordingMeeting =>
-            "The update was deferred while a meeting was being recorded. When you're ready, choose Update now.",
+            Loc.T("The update was deferred while a meeting was being recorded. When you're ready, choose Update now."),
         _ => null,
     };
 
@@ -503,30 +504,30 @@ public static class UpdateUrgencyPolicy
             if (urgency == UpdateUrgency.RecommendedWhenTwoPlusBehind)
             {
                 return displayVersion is not null
-                    ? $"Update recommended: you are {behind} versions behind. Version {displayVersion} is ready; choose Install update when you are not dictating."
-                    : $"Update recommended: you are {behind} versions behind. Choose Install update when you are not dictating.";
+                    ? Loc.Format("Update recommended: you are {0} versions behind. Version {1} is ready; choose Install update when you are not dictating.", behind, displayVersion)
+                    : Loc.Format("Update recommended: you are {0} versions behind. Choose Install update when you are not dictating.", behind);
             }
 
             return displayVersion is not null
-                ? $"Version {displayVersion} is available. Choose Install update when you are not dictating."
-                : "A newer version is available. Choose Install update when you are not dictating.";
+                ? Loc.Format("Version {0} is available. Choose Install update when you are not dictating.", displayVersion)
+                : Loc.T("A newer version is available. Choose Install update when you are not dictating.");
         }
 
         return result.Status switch
         {
             UpdateOperationStatus.BusyDictating =>
-                "Finish or cancel your dictation, then choose Install update.",
+                Loc.T("Finish or cancel your dictation, then choose Install update."),
             UpdateOperationStatus.BusyTranscribingFile =>
-                "A file is being transcribed. Let it finish or stop it, then choose Install update.",
+                Loc.T("A file is being transcribed. Let it finish or stop it, then choose Install update."),
             UpdateOperationStatus.BusyRecordingMeeting =>
-                "A meeting is being recorded. Stop or finish it, then choose Install update.",
+                Loc.T("A meeting is being recorded. Stop or finish it, then choose Install update."),
             UpdateOperationStatus.NoUpdate =>
-                $"You have the latest version, {result.Version}.",
+                Loc.Format("You have the latest version, {0}.", result.Version),
             UpdateOperationStatus.Installing =>
-                "The Microsoft Store installed the update. EnviousWispr closes now; open it again from the Start menu.",
+                Loc.T("The Microsoft Store installed the update. EnviousWispr closes now; open it again from the Start menu."),
             UpdateOperationStatus.Cancelled =>
-                "The update was not installed. Check for updates again when you are ready.",
-            _ => "The Microsoft Store could not finish that. Your current version is unchanged. Try again later.",
+                Loc.T("The update was not installed. Check for updates again when you are ready."),
+            _ => Loc.T("The Microsoft Store could not finish that. Your current version is unchanged. Try again later."),
         };
     }
 
@@ -569,26 +570,26 @@ public static class UpdateUrgencyPolicy
         bool isStoreInstalled) => status switch
     {
         UpdateOperationStatus.NotPackaged => (
-            "Store install unavailable",
-            "This copy was not installed from the Microsoft Store, so automatic Store updates are unavailable here.",
+            Loc.T("Store install unavailable"),
+            Loc.T("This copy was not installed from the Microsoft Store, so automatic Store updates are unavailable here."),
             false),
         UpdateOperationStatus.Failed => (
-            "Update not started",
+            Loc.T("Update not started"),
             isStoreInstalled
-                ? "The Microsoft Store could not finish the update. Your current version is unchanged. Try again later."
-                : "This copy was not installed from the Microsoft Store, so automatic Store updates are unavailable here.",
+                ? Loc.T("The Microsoft Store could not finish the update. Your current version is unchanged. Try again later.")
+                : Loc.T("This copy was not installed from the Microsoft Store, so automatic Store updates are unavailable here."),
             isStoreInstalled),
         UpdateOperationStatus.Cancelled => (
-            "Update paused",
-            "The update was not installed. Check for updates again in App Settings when you are ready.",
+            Loc.T("Update paused"),
+            Loc.T("The update was not installed. Check for updates again in App Settings when you are ready."),
             false),
         _ => null,
     };
 
     private static string TitleFor(UpdateUrgency urgency) => urgency switch
     {
-        UpdateUrgency.RecommendedWhenTwoPlusBehind => "Update recommended",
-        UpdateUrgency.Normal => "Update available",
+        UpdateUrgency.RecommendedWhenTwoPlusBehind => Loc.T("Update recommended"),
+        UpdateUrgency.Normal => Loc.T("Update available"),
         _ => string.Empty,
     };
 
@@ -597,13 +598,13 @@ public static class UpdateUrgencyPolicy
         if (urgency == UpdateUrgency.RecommendedWhenTwoPlusBehind)
         {
             return displayVersion is not null
-                ? $"You are {versionsBehind} versions behind. Version {displayVersion} is ready to install when you are not dictating."
-                : $"You are {versionsBehind} versions behind. A newer version is ready to install when you are not dictating.";
+                ? Loc.Format("You are {0} versions behind. Version {1} is ready to install when you are not dictating.", versionsBehind, displayVersion)
+                : Loc.Format("You are {0} versions behind. A newer version is ready to install when you are not dictating.", versionsBehind);
         }
 
         return displayVersion is not null
-            ? $"Version {displayVersion} is ready to install when you are not dictating."
-            : "A newer version of EnviousWispr is ready to install when you are not dictating.";
+            ? Loc.Format("Version {0} is ready to install when you are not dictating.", displayVersion)
+            : Loc.T("A newer version of EnviousWispr is ready to install when you are not dictating.");
     }
 
     private static UpdatePromptAssessment HiddenAssessment(string? targetVersion) =>

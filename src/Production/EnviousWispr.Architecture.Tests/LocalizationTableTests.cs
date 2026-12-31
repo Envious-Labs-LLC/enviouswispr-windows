@@ -54,6 +54,27 @@ public sealed partial class LocalizationTableTests
         Assert.Contains(uses, use => use.Where.Contains(".cs:", StringComparison.Ordinal));
     }
 
+    // The test above only reads what is asked for through Loc. A What's New entry written as a plain string would
+    // pass it and stay English, and a release adds entries, so here every word of that list must be asked for.
+    [Fact]
+    public void EveryWhatsNewLineIsAskedForInTheAppsLanguage()
+    {
+        var file = Path.Combine(RepositoryRoot(), "src", "Production", "EnviousWispr.Presentation", "WhatsNewPresentation.cs");
+        var raw = CSharpSyntaxTree.ParseText(File.ReadAllText(file)).GetRoot()
+            .DescendantNodes().OfType<LiteralExpressionSyntax>()
+            .Where(literal => literal.IsKind(SyntaxKind.StringLiteralExpression))
+            .Where(literal => !literal.Ancestors().OfType<InvocationExpressionSyntax>()
+                .Any(call => call.Expression.ToString() is "Loc.T" or "Loc.Format"))
+            .Where(literal => !literal.Ancestors().OfType<FieldDeclarationSyntax>()
+                .Any(field => field.Modifiers.Any(SyntaxKind.ConstKeyword)))
+            .Select(literal => literal.Token.ValueText)
+            // An entry's id and its icon are not words.
+            .Where(text => text.Length > 1 && !text.All(c => c == '-' || char.IsAsciiDigit(c) || char.IsAsciiLetterLower(c)))
+            .ToArray();
+
+        Assert.True(raw.Length == 0, "Wrap these in Loc.T and add their rows: " + string.Join(" | ", raw));
+    }
+
     // Two marks in a row are a slip from editing a translation by hand. An abbreviation may end before a comma.
     [Fact]
     public void NoTranslationHasTwoPunctuationMarksInARow()
