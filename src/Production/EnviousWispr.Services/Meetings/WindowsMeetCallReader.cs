@@ -5,7 +5,7 @@ using EnviousWispr.Core.Meetings;
 namespace EnviousWispr.Services.Meetings;
 
 /// <summary>
-/// Reads the people's tiles on a Google Meet page that Chrome or Edge is showing. Reading a whole page costs far
+/// Reads the people's tiles on a Google Meet or Teams page that Chrome or Edge is showing. Reading a whole page costs far
 /// more than reading one part of it, so the page is read once to find the box that holds the tiles and after that
 /// only the box is read. It presses nothing and changes nothing on the page.
 /// </summary>
@@ -38,6 +38,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
 
     // Touched only by the one read in flight.
     private AutomationElement? _box;
+    private CallPageRule _rule = CallPageRule.Meet;
     private long _boxReadAt;
     private long _lookedAt;
     private int _looks;
@@ -131,11 +132,12 @@ public sealed class WindowsMeetCallReader : ICallPageReader
                     return Nothing(pages.Count == 0 ? CallPageStatus.NoCallPage : CallPageStatus.SeveralCallPages);
                 }
 
-                if (_box is null || _timeProvider.GetElapsedTime(_boxReadAt, now) >= BoxLife)
+                if (_box is null || pages[0].Rule != _rule || _timeProvider.GetElapsedTime(_boxReadAt, now) >= BoxLife)
                 {
                     step = "read the page";
                     _boxReadAt = now;
-                    _box = BoxOfTiles(pages[0]);
+                    _rule = pages[0].Rule;
+                    _box = BoxOfTiles(pages[0].Page, _rule);
                     if (_box is null)
                     {
                         return Nothing(CallPageStatus.NoTiles);
@@ -146,7 +148,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             }
 
             step = ReadingTheTiles;
-            var tiles = MeetCallPage.ReadTiles(Snapshot(_box!).Node);
+            var tiles = _rule.ReadTiles(Snapshot(_box!).Node);
             if (tiles.Count > 0)
             {
                 return new CallPageRead(CallPageStatus.Read, tiles);
@@ -177,16 +179,16 @@ public sealed class WindowsMeetCallReader : ICallPageReader
         return CallPageRead.Without(status);
     }
 
-    // The pages of calls that browser windows are showing now.
-    private List<AutomationElement> CallPages()
+    // The pages of calls that browser windows are showing now, of the first call app in the rules that has any.
+    private List<(AutomationElement Page, CallPageRule Rule)> CallPages()
     {
-        var pages = new List<AutomationElement>();
+        var pages = new List<(AutomationElement Page, CallPageRule Rule)>();
         foreach (var window in _windows())
         {
             var isBrowser = window.ProcessName.Equals("chrome", StringComparison.OrdinalIgnoreCase) ||
                 window.ProcessName.Equals("msedge", StringComparison.OrdinalIgnoreCase);
             if (!isBrowser ||
-                !window.Title.Contains("Meet", StringComparison.Ordinal) ||
+                !CallPageRule.All.Any(rule => window.Title.Contains(rule.WindowTitle, StringComparison.Ordinal)) ||
                 WindowsVisibleWindowSource.IsHungAppWindow(window.Hwnd))
             {
                 continue;
@@ -201,11 +203,12 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             }
         }
 
-        return pages;
+        var preferred = CallPageRule.All.FirstOrDefault(rule => pages.Any(page => page.Rule == rule));
+        return [.. pages.Where(page => page.Rule == preferred)];
     }
 
     // Only the browser's own frame is walked: a page is looked at by its address and not entered.
-    private static IEnumerable<AutomationElement> CallPagesIn(AutomationElement window)
+    private static IEnumerable<(AutomationElement Page, CallPageRule Rule)> CallPagesIn(AutomationElement window)
     {
         var walker = TreeWalker.ControlViewWalker;
         var queue = new Queue<(AutomationElement Element, int Depth)>();
@@ -218,9 +221,9 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             {
                 if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) &&
                     pattern is ValuePattern value &&
-                    MeetCallPage.IsCallAddress(value.Current.Value))
+                    CallPageRule.All.FirstOrDefault(rule => rule.IsCallAddress(value.Current.Value)) is { } found)
                 {
-                    yield return element;
+                    yield return (element, found);
                 }
 
                 continue;
@@ -240,7 +243,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
 
     // The smallest part of the page that holds every tile; with one tile, the part that holds that tile, so the
     // next person to arrive is likely to land in it.
-    private static AutomationElement? BoxOfTiles(AutomationElement page)
+    private static AutomationElement? BoxOfTiles(AutomationElement page, CallPageRule rule)
     {
         var tree = Snapshot(page);
         var tiles = new List<Part>();
@@ -263,7 +266,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
 
         void Collect(Part part)
         {
-            if (MeetCallPage.IsTile(part.Node))
+            if (rule.IsTile(part.Node))
             {
                 tiles.Add(part);
             }
@@ -333,7 +336,9 @@ public sealed class WindowsMeetCallReader : ICallPageReader
                 new CallPageNode(
                     properties.ClassName ?? string.Empty,
                     properties.Name ?? string.Empty,
-                    properties.ControlType == ControlType.Text,
+                    properties.ControlType == ControlType.Text ? CallPageRole.Text
+                        : properties.ControlType == ControlType.MenuItem ? CallPageRole.MenuItem
+                        : CallPageRole.Other,
                     [.. children.Select(child => child.Node)]),
                 children);
             foreach (var child in children)

@@ -1,0 +1,188 @@
+using System.Text.RegularExpressions;
+
+namespace EnviousWispr.Core.Meetings;
+
+public enum CallPageRole
+{
+    Other,
+    Text,
+    MenuItem,
+}
+
+/// <summary>One element of a call page, as a reader sees it.</summary>
+public sealed record CallPageNode(string ClassName, string Text, CallPageRole Role, IReadOnlyList<CallPageNode> Children);
+
+/// <summary>One person's tile on a call page. <see cref="Name"/> is null when the tile shows none that can be read.</summary>
+public sealed record CallTile(string? Name, bool Talking);
+
+/// <summary>
+/// How one call app's page shows its people: which elements are their tiles, whose name a tile shows and whether it
+/// shows that person talking. The rules are the Mac app's rule table for the same call apps (revision 4). When a
+/// call app changes its page, nothing is read and the speakers keep their numbers.
+/// </summary>
+public sealed partial class CallPageRule
+{
+    /// <summary>Longer than this is not taken for a person's name; it is what the name box holds.</summary>
+    public const int MaximumNameLength = 60;
+
+    /// <summary>How long after somebody speaks a call page shows it.</summary>
+    public static readonly TimeSpan TalkingLag = TimeSpan.FromMilliseconds(500);
+
+    private readonly Func<Uri, bool> _isCallAddress;
+    private readonly Func<CallPageNode, bool> _isTile;
+    private readonly bool _nameIsOwnLabel;
+    private readonly string _nameSuffix;
+    private readonly string[] _talkingClasses;
+
+    private CallPageRule(
+        string windowTitle,
+        Func<Uri, bool> isCallAddress,
+        Func<CallPageNode, bool> isTile,
+        bool nameIsOwnLabel,
+        string nameSuffix,
+        string[] talkingClasses)
+    {
+        WindowTitle = windowTitle;
+        _isCallAddress = isCallAddress;
+        _isTile = isTile;
+        _nameIsOwnLabel = nameIsOwnLabel;
+        _nameSuffix = nameSuffix;
+        _talkingClasses = talkingClasses;
+    }
+
+    /// <summary>Google Meet: the tile is known by a class, and shows its name as text inside it.</summary>
+    public static CallPageRule Meet { get; } = new(
+        "Meet",
+        address => IsHost(address, "meet.google.com") && MeetCallPath().IsMatch(address.AbsolutePath),
+        node => HasClass(node.ClassName, "oZRSLe"),
+        nameIsOwnLabel: false,
+        nameSuffix: string.Empty,
+        ["kssMZb", "BlxGDf"]);
+
+    /// <summary>
+    /// Microsoft Teams in a browser: a tile is a menu item whose own label is the name. Its address is the same
+    /// with or without a call, so only the host can be checked.
+    /// </summary>
+    public static CallPageRule TeamsWeb { get; } = new(
+        "Teams",
+        address => IsHost(address, "teams.live.com") || IsHost(address, "teams.microsoft.com") ||
+            IsHost(address, "teams.cloud.microsoft") || IsHost(address, "gov.teams.microsoft.us"),
+        node => node.Role == CallPageRole.MenuItem,
+        nameIsOwnLabel: true,
+        nameSuffix: " Unverified",
+        ["vdi-frame-occlusion"]);
+
+    /// <summary>In the order they are preferred: an address that names a call before one that does not.</summary>
+    public static IReadOnlyList<CallPageRule> All { get; } = [Meet, TeamsWeb];
+
+    /// <summary>What a browser window's title holds while it shows this call app.</summary>
+    public string WindowTitle { get; }
+
+    public bool IsCallAddress(string? address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && _isCallAddress(uri);
+
+    public bool IsTile(CallPageNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return _isTile(node);
+    }
+
+    public IReadOnlyList<CallTile> ReadTiles(CallPageNode root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        var tiles = new List<CallTile>();
+        Visit(root);
+        return tiles;
+
+        void Visit(CallPageNode node)
+        {
+            if (_isTile(node))
+            {
+                tiles.Add(new CallTile(_nameIsOwnLabel ? Name(node.Text) : NameIn(node), IsTalking(node)));
+            }
+
+            foreach (var child in node.Children)
+            {
+                Visit(child);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Who the tiles show talking, or null when the reading cannot be trusted: there is no tile, or somebody
+    /// talking has no name or a name another tile carries too. An empty list is a good reading of silence.
+    /// </summary>
+    public static IReadOnlyList<string>? TalkingNames(IReadOnlyList<CallTile> tiles)
+    {
+        ArgumentNullException.ThrowIfNull(tiles);
+        if (tiles.Count == 0)
+        {
+            return null;
+        }
+
+        var talking = new List<string>();
+        foreach (var tile in tiles)
+        {
+            if (!tile.Talking)
+            {
+                continue;
+            }
+
+            if (tile.Name is null || tiles.Count(other => string.Equals(other.Name, tile.Name, StringComparison.Ordinal)) > 1)
+            {
+                return null;
+            }
+
+            talking.Add(tile.Name);
+        }
+
+        return talking;
+    }
+
+    private string? Name(string label)
+    {
+        var name = label.Trim();
+        if (_nameSuffix.Length > 0 && name.EndsWith(_nameSuffix, StringComparison.Ordinal))
+        {
+            name = name[..^_nameSuffix.Length].TrimEnd();
+        }
+
+        return name.Length is > 0 and <= MaximumNameLength ? name : null;
+    }
+
+    // The first text in the tile's own part of the page; a tile inside it speaks for itself.
+    private string? NameIn(CallPageNode tile)
+    {
+        foreach (var child in tile.Children)
+        {
+            if (_isTile(child))
+            {
+                continue;
+            }
+
+            if (child.Role == CallPageRole.Text && !string.IsNullOrWhiteSpace(child.Text))
+            {
+                return Name(child.Text);
+            }
+
+            if (NameIn(child) is { } deeper)
+            {
+                return deeper;
+            }
+        }
+
+        return null;
+    }
+
+    private bool IsTalking(CallPageNode node) =>
+        _talkingClasses.Any(talking => HasClass(node.ClassName, talking)) ||
+        node.Children.Any(child => !_isTile(child) && IsTalking(child));
+
+    private static bool IsHost(Uri address, string host) => string.Equals(address.Host, host, StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasClass(string classNames, string wanted) =>
+        classNames.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(wanted, StringComparer.Ordinal);
+
+    [GeneratedRegex("^/(meet/)?[a-z]{3}-[a-z]{4}-[a-z]{3}/?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    private static partial Regex MeetCallPath();
+}

@@ -11,7 +11,7 @@ public sealed record CallSpeakerLog(IReadOnlyList<string> Names, IReadOnlyList<C
 {
     public int FormatVersion { get; init; } = 1;
 
-    public int LagMs { get; init; } = (int)MeetCallPage.TalkingLag.TotalMilliseconds;
+    public int LagMs { get; init; } = (int)CallPageRule.TalkingLag.TotalMilliseconds;
 }
 
 public enum CallPageStatus

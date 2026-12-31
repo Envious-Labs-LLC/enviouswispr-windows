@@ -132,9 +132,10 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
             return;
         }
 
-        // A dictation that began during the read has the computer to itself from here.
+        // A dictation that began during the read has the computer to itself from here. Names are taken only from a
+        // look that shows somebody talking: on a page with no call in it, what looks like a tile may be a menu.
         if (read.Status != CallPageStatus.Read || _isDictationActive() ||
-            MeetCallPage.TalkingNames(read.Tiles) is not { } talking)
+            CallPageRule.TalkingNames(read.Tiles) is not { Count: > 0 } talking)
         {
             return;
         }
@@ -145,15 +146,11 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
             if (tile.Name is { } name && !session.Names.Contains(name, StringComparer.Ordinal))
             {
                 session.Names.Add(name);
-                session.Unsaved = true;
             }
         }
 
-        if (talking.Count > 0)
-        {
-            session.Sightings.Add(new CallSighting((long)moment.Elapsed.TotalMilliseconds, talking));
-            session.Unsaved = true;
-        }
+        session.Sightings.Add(new CallSighting((long)moment.Elapsed.TotalMilliseconds, talking));
+        session.Unsaved = true;
     }
 
     private async Task SaveAsync(Session session)

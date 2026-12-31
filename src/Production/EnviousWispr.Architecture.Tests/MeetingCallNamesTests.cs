@@ -26,23 +26,39 @@ public sealed class MeetingCallNamesTests : IDisposable
             Tile(Box(Words("Priya Raman")), Mark("IisKdb kssMZb")),
             Tile(Words("Sam Okafor"), Mark("IisKdb"), Tile(Words("Shared screen"), Mark("BlxGDf"))));
 
-        var tiles = MeetCallPage.ReadTiles(page);
+        var tiles = CallPageRule.Meet.ReadTiles(page);
 
         Assert.Equal(
             [new CallTile("Priya Raman", true), new CallTile("Sam Okafor", false), new CallTile("Shared screen", true)],
             tiles);
-        Assert.Equal(["Priya Raman", "Shared screen"], MeetCallPage.TalkingNames(tiles));
+        Assert.Equal(["Priya Raman", "Shared screen"], CallPageRule.TalkingNames(tiles));
     }
 
     [Fact]
     public void AReadingThatCannotSayWhoSpokeIsNotUsed()
     {
         // No tile the rule knows, a talker with no name, and a talker whose name two tiles carry.
-        Assert.Null(MeetCallPage.TalkingNames(MeetCallPage.ReadTiles(Box(Box(Words("Priya Raman"), Mark("kssMZb"))))));
-        Assert.Null(MeetCallPage.TalkingNames([new(null, true), new("Sam Okafor", false)]));
-        Assert.Null(MeetCallPage.TalkingNames([new("Sam", true), new("Sam", false)]));
+        Assert.Null(CallPageRule.TalkingNames(CallPageRule.Meet.ReadTiles(Box(Box(Words("Priya Raman"), Mark("kssMZb"))))));
+        Assert.Null(CallPageRule.TalkingNames([new(null, true), new("Sam Okafor", false)]));
+        Assert.Null(CallPageRule.TalkingNames([new("Sam", true), new("Sam", false)]));
         // Silence is a good reading, and so is a tile nobody can name while it is quiet.
-        Assert.Empty(MeetCallPage.TalkingNames([new(null, false), new("Sam", false)])!);
+        Assert.Empty(CallPageRule.TalkingNames([new(null, false), new("Sam", false)])!);
+    }
+
+    [Fact]
+    public void ATeamsTileIsAMenuItemNamedByItsOwnLabel()
+    {
+        var page = Box(
+            Item("Guest Priya Unverified", Box(Mark("vdi-frame-occlusion"))),
+            Item("Sam Okafor", Words("SO")),
+            Item(string.Empty));
+
+        var tiles = CallPageRule.TeamsWeb.ReadTiles(page);
+
+        Assert.Equal([new CallTile("Guest Priya", true), new CallTile("Sam Okafor", false), new CallTile(null, false)], tiles);
+        Assert.True(CallPageRule.TeamsWeb.IsCallAddress("https://teams.live.com/v2/"));
+        Assert.False(CallPageRule.TeamsWeb.IsCallAddress("https://teams.live.com.example.org/v2/"));
+        Assert.Empty(CallPageRule.Meet.ReadTiles(page));
     }
 
     [Theory]
@@ -53,14 +69,16 @@ public sealed class MeetingCallNamesTests : IDisposable
     [InlineData("http://meet.google.com/abc-defg-hij", false)]
     [InlineData("https://meet.google.com.example.org/abc-defg-hij", false)]
     public void OnlyAGoogleMeetCallAddressIsRead(string address, bool isCall) =>
-        Assert.Equal(isCall, MeetCallPage.IsCallAddress(address));
+        Assert.Equal(isCall, CallPageRule.Meet.IsCallAddress(address));
 
     [Fact]
     public async Task SightingsCarryTheMeetingsOwnTimeAndNoneIsTakenWhileADictationRuns()
     {
         var meetingId = Guid.NewGuid();
         var talking = new CallPageRead(CallPageStatus.Read, [new("Priya Raman", true), new("Sam Okafor", false)]);
-        var reader = new Reader(talking, talking, talking);
+        // Before anybody is seen talking, what looks like a tile may be a menu of a page with no call in it.
+        var quiet = new CallPageRead(CallPageStatus.Read, [new("Calendar", false)]);
+        var reader = new Reader(quiet, talking, talking, talking);
         var looks = 0;
         CallSpeakerLog? saved = null;
         await using var coordinator = new MeetingCallNamesCoordinator(
@@ -82,7 +100,7 @@ public sealed class MeetingCallNamesTests : IDisposable
 
         Assert.NotNull(saved);
         Assert.Equal(["Priya Raman", "Sam Okafor"], saved.Names);
-        Assert.Equal([1_000L, 3_000, 4_000], saved.Sightings.Take(3).Select(sighting => sighting.AtMs));
+        Assert.Equal([3_000L, 4_000, 5_000], saved.Sightings.Take(3).Select(sighting => sighting.AtMs));
         Assert.All(saved.Sightings, sighting => Assert.Equal(["Priya Raman"], sighting.Talking));
     }
 
@@ -128,14 +146,17 @@ public sealed class MeetingCallNamesTests : IDisposable
         Assert.False(File.Exists(file));
     }
 
-    private static CallPageNode Box(params CallPageNode[] children) => new(string.Empty, string.Empty, false, children);
+    private static CallPageNode Box(params CallPageNode[] children) => new(string.Empty, string.Empty, CallPageRole.Other, children);
 
     private static CallPageNode Tile(params CallPageNode[] children) =>
-        new("tile " + MeetCallPage.TileClass, string.Empty, false, children);
+        new("tile oZRSLe", string.Empty, CallPageRole.Other, children);
 
-    private static CallPageNode Mark(string classes) => new(classes, string.Empty, false, []);
+    private static CallPageNode Item(string label, params CallPageNode[] children) =>
+        new(string.Empty, label, CallPageRole.MenuItem, children);
 
-    private static CallPageNode Words(string text) => new(string.Empty, text, true, []);
+    private static CallPageNode Mark(string classes) => new(classes, string.Empty, CallPageRole.Other, []);
+
+    private static CallPageNode Words(string text) => new(string.Empty, text, CallPageRole.Text, []);
 
     /// <summary>Gives the reads in order, then the last one again.</summary>
     private sealed class Reader(params CallPageRead[] reads) : ICallPageReader
