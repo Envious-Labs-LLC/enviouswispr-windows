@@ -67,7 +67,7 @@ public sealed class MeetingNoteScreenTests
         var conflict = MeetingNoteAppsText.Line(state, new(NoteSendOutcome.Conflict), true, false, null)!;
         var unsure = MeetingNoteAppsText.Line(state, new(NoteSendOutcome.Unsure), true, false, null)!;
 
-        Assert.Equal("The note in Obsidian has changes too. Replacing it removes those changes.", conflict.Text);
+        Assert.Equal("The note in Obsidian has changes too. If you replace it, the old note goes to the Recycle Bin.", conflict.Text);
         Assert.Equal("Keep it|Replace it", Labels(conflict));
         Assert.Equal(Unconfirmed, unsure.Text);
     }
