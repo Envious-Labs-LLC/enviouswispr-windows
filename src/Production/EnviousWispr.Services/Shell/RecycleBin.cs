@@ -65,6 +65,8 @@ public static class RecycleBin
         {
             if (copy is not null)
             {
+                // A copy of a read-only file is read-only too, and would stay in the folder.
+                File.SetAttributes(copy, FileAttributes.Normal);
                 File.Delete(copy);
             }
         }

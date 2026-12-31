@@ -54,6 +54,20 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
+    // The user sees "Open" go to the note where they put it, not to the place it was first saved.
+    [Fact]
+    public async Task ANoteMovedInTheVaultIsFoundAgain()
+    {
+        await Send();
+        var moved = Path.Combine(_vault, "Archive", "renamed.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(moved)!);
+        File.Move(FirstNote, moved);
+
+        var state = await _service.GetStateAsync(_id);
+
+        Assert.Equal((NotePageStatus.Sent, moved, "Archive"), (state.Status, state.FilePath, state.Folder));
+    }
+
     [Fact]
     public async Task AMeetingIsSentOnceAndUpdatedInTheSameFile()
     {
