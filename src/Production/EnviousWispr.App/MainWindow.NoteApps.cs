@@ -118,7 +118,7 @@ public sealed partial class MainWindow
                 var note = new MenuFlyoutSubItem { Text = MeetingNoteAppsText.InObsidianItem };
                 note.Items.Add(NoteItem(
                     MeetingNoteAppsText.OpenItem,
-                    () => _ = RunNoteClickAsync(() => OpenNoteAsync(state.FilePath), MeetingNoteAppsText.NoteNotFound),
+                    () => _ = RunNoteClickAsync(() => OpenNoteAsync(id), MeetingNoteAppsText.NoteNotFound),
                     state.FilePath is not null));
                 note.Items.Add(NoteItem(
                     MeetingNoteAppsText.UpdateItem,
@@ -143,11 +143,12 @@ public sealed partial class MainWindow
         var state = NoteStateOf(id);
         var folder = last?.Result?.Folder ?? last?.Send?.Folder ?? state?.Folder;
 
-        // A send asked for as a second copy stays one when another folder is chosen for it.
-        var again = last?.Send?.Again == true;
+        // A send asked for as a second copy stays one when another folder is chosen for it. With a note already
+        // recorded, only a second copy can have failed on the folder, also after this window has forgotten it.
+        var again = last?.Send?.Again == true || state?.HasNote == true;
         Func<Task> press = action switch
         {
-            NoteLineAction.Open => () => OpenNoteAsync(state?.FilePath),
+            NoteLineAction.Open => () => OpenNoteAsync(id),
             NoteLineAction.UpdateNote => () => AttemptNoteAsync(id, send: null),
             NoteLineAction.Replace => () => AttemptNoteAsync(id, send: null, replaceEdits: true),
             NoteLineAction.Keep => () => KeepNoteAsync(id),
@@ -185,25 +186,33 @@ public sealed partial class MainWindow
         _noteAttempts[id] = attempt;
         DrawNoteSend();
         NoteSendResult? result = null;
-
-        // As for an export: the note carries the notes on the page, so they are saved first.
-        if (_activeDetailMeetingId == id &&
-            await FlushPendingNotesSaveAsync().ConfigureAwait(true) == MeetingPageSave.Refused)
+        var asked = false;
+        try
         {
-            ShowMessage(MeetingNoteAppsText.NotesNotSaved, string.Empty, InfoBarSeverity.Warning);
-        }
-        else
-        {
-            try
+            // As for an export: the note carries the notes on the page, so they are saved first.
+            if (_activeDetailMeetingId == id &&
+                await FlushPendingNotesSaveAsync().ConfigureAwait(true) == MeetingPageSave.Refused)
             {
+                ShowMessage(MeetingNoteAppsText.NotesNotSaved, string.Empty, InfoBarSeverity.Warning);
+            }
+            else
+            {
+                asked = true;
                 result = send is null
                     ? await service.UpdateAsync(id, replaceEdits).ConfigureAwait(true)
                     : await service.SendAsync(send).ConfigureAwait(true);
             }
-            catch (Exception)
+        }
+        catch (Exception)
+        {
+            // The service answers failure with a result. If it threw, whether the note was written is unknown.
+            if (asked)
             {
-                // The service answers failure with a result. If it threw, whether the note was written is unknown.
                 result = new NoteSendResult(NoteSendOutcome.Unsure, NoteSendReason.Unsure);
+            }
+            else
+            {
+                ShowMessage(MeetingNoteAppsText.NotesNotSaved, string.Empty, InfoBarSeverity.Warning);
             }
         }
 
@@ -216,8 +225,22 @@ public sealed partial class MainWindow
             _noteAttempts[id] = attempt with { Result = result };
         }
 
-        if (!_shuttingDownProductWindows && _activeDetailMeetingId == id)
+        if (_shuttingDownProductWindows)
         {
+            return;
+        }
+
+        // A send saves the folder it was asked for, which the tab shows.
+        RefreshNoteAppsTab();
+        if (_activeDetailMeetingId == id)
+        {
+            // Turned off since the button was drawn: the person is taken to where it is turned on.
+            if (result?.Reason == NoteSendReason.NotSetUp)
+            {
+                OpenPage("meetings", "note-apps");
+                return;
+            }
+
             await RefreshNoteSendAsync(id).ConfigureAwait(true);
         }
     }
@@ -274,10 +297,25 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task OpenNoteAsync(string? path)
+    private async Task OpenNoteAsync(Guid id)
     {
-        if (path is null)
+        // Asked again at the click: the note may have been moved in Obsidian since the page was drawn.
+        if (NoteSend is not { } service ||
+            (await service.GetStateAsync(id).ConfigureAwait(true)).FilePath is not { } path)
         {
+            return;
+        }
+
+        // A vault can be on a drive that is slow to answer, so the file is looked for off the screen's thread.
+        var there = await Task.Run(() => File.Exists(path)).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(true);
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        if (!there)
+        {
+            ShowMessage(MeetingNoteAppsText.NoteNotFound, string.Empty, InfoBarSeverity.Warning);
             return;
         }
 
@@ -288,9 +326,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        // A vault can be on a drive that is slow to answer, so the file is looked for off the screen's thread.
-        var there = await Task.Run(() => File.Exists(path)).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(true);
-        if (!there || !WindowsHistoryExportService.TryRevealInExplorer(path))
+        if (!WindowsHistoryExportService.TryRevealInExplorer(path))
         {
             ShowMessage(MeetingNoteAppsText.NoteNotFound, string.Empty, InfoBarSeverity.Warning);
         }
@@ -434,6 +470,13 @@ public sealed partial class MainWindow
         async Task FindAsync()
         {
             found = await service.FindVaultsAsync().ConfigureAwait(true);
+            // A saved vault that is gone is not offered again as if it were there.
+            if (vault is not null && !found.Contains(vault, StringComparer.OrdinalIgnoreCase) &&
+                !await service.IsVaultAsync(vault).ConfigureAwait(true))
+            {
+                vault = null;
+            }
+
             vault ??= found.Count > 0 ? found[0] : null;
             Draw();
         }

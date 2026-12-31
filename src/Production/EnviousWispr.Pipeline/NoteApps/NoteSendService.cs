@@ -115,14 +115,11 @@ public sealed class NoteSendService : INoteSendService
     {
         var hold = new Hold(this, meetingId);
         Task running;
-        Task late;
         lock (_sync)
         {
             _holds.Add(meetingId);
             running = Task.WhenAll(_lanes.Where(lane => meetingId is null || lane.Key == meetingId)
                 .Select(lane => lane.Value).ToArray());
-            late = Task.WhenAll(_lateWrites.Where(write => meetingId is null || write.Key == meetingId)
-                .Select(write => write.Value).ToArray());
         }
 
         return WaitAsync();
@@ -132,6 +129,14 @@ public sealed class NoteSendService : INoteSendService
             try
             {
                 await running.WaitAsync(cancellationToken).ConfigureAwait(false);
+                // Looked up only now: a write can pass its limit while this waits for it.
+                Task late;
+                lock (_sync)
+                {
+                    late = Task.WhenAll(_lateWrites.Where(write => meetingId is null || write.Key == meetingId)
+                        .Select(write => write.Value).ToArray());
+                }
+
                 // A write that ran past its limit is waited for, but not for ever: it cannot touch the record.
                 await WithinAsync(late.ContinueWith(_ => true, TaskScheduler.Default), DiskLimit, cancellationToken)
                     .ConfigureAwait(false);
@@ -352,6 +357,14 @@ public sealed class NoteSendService : INoteSendService
         {
             sent = await settling.ConfigureAwait(false);
         }
+        else if (!sending && sent.HasNote && sent.Pending is null &&
+            InLaneAsync(
+                meetingId,
+                () => FollowAsync(meeting.Directory, sent, cancellationToken),
+                cancellationToken) is { } following)
+        {
+            sent = await following.ConfigureAwait(false);
+        }
 
         var parts = sent.Parts ?? setup?.Parts ?? NoteParts.Default;
         var folder = sent.HasNote ? FolderOf(sent.VaultPath!, sent.FilePath!) : null;
@@ -405,6 +418,30 @@ public sealed class NoteSendService : INoteSendService
             : sent with { Pending = pending with { Absent = true }, Problem = null };
         _ = SentNoteStore.TryWrite(directory, settled);
         return settled;
+    }
+
+    // Where the sent note is now. Only the vault is read; a note that is nowhere keeps its old place.
+    private async Task<SentNote> FollowAsync(string directory, SentNote known, CancellationToken cancellationToken)
+    {
+        if (!SentNoteStore.TryRead(directory, out var sent) || !sent.HasNote || sent.Pending is not null)
+        {
+            return known;
+        }
+
+        var (finished, path) = await WithinAsync(
+            Task.Run(() => File.Exists(sent.FilePath)
+                ? sent.FilePath
+                : ObsidianNoteFiles.Find(sent.VaultPath!, FolderOf(sent.VaultPath!, sent.FilePath!), sent.NoteId, null).Path),
+            LookLimit,
+            cancellationToken).ConfigureAwait(false);
+        if (!finished || path is null || path == sent.FilePath)
+        {
+            return sent;
+        }
+
+        var moved = sent with { FilePath = path };
+        _ = SentNoteStore.TryWrite(directory, moved);
+        return moved;
     }
 
     private async Task<Attempt> SendNowAsync(NoteSendRequest request, CancellationToken cancellationToken)
