@@ -231,7 +231,7 @@ public sealed class RecordingTimersTests
         // Ending on a word, not on the recording's own trailing quiet.
         var end = Array.FindLastIndex(recording, sample => Math.Abs(sample) > 0.05f) + 1;
         var words = recording[(end - (SampleRate * 18 / 10))..end];
-        var tone = Enumerable.Range(0, SampleRate * 26 / 10)
+        var tone = Enumerable.Range(0, SampleRate * 32 / 10)
             .Select(index => after * MathF.Sin(2 * MathF.PI * 1_000 * index / SampleRate));
         using var model = ShippedModel();
         var world = World.Build();
@@ -273,14 +273,43 @@ public sealed class RecordingTimersTests
         await world.Clock.WhenRegistered(3).WaitAsync(Patience);
         Assert.Empty(world.Effects.Posted);
 
-        // Loud to the loudness rule, and the model hears nobody any more.
+        // Loud to the loudness rule, as noise is, and the model hears nobody: not yet at the setting.
         world.Audio.Samples = Build((true, 4000));
-        voice.Silence = TimeSpan.FromSeconds(2);
+        voice.Silence = TimeSpan.FromSeconds(2.25);
+        world.Clock.Advance(Poll);
+        await world.Audio.WhenSampled(3).WaitAsync(Patience);
+        await world.Clock.WhenRegistered(4).WaitAsync(Patience);
+        Assert.Empty(world.Effects.Posted);
+
+        // Half a second past it, the model is believed.
+        voice.Silence = TimeSpan.FromSeconds(2.5);
         world.Clock.Advance(Poll);
         await world.AutoStop.Loop!.WaitAsync(Patience);
 
         Assert.Equal([PushToTalkSignal.Released], world.Effects.Posted);
         Assert.True(voice.Disposed);
+    }
+
+    [Fact]
+    public async Task SpeechResumingLoudlyIsNotCutOffBeforeTheModelHasNoticedIt()
+    {
+        // The model still counts the pause as running, as it does for most of a second after speech resumes.
+        var voice = new FakeVoice { SomebodySpoke = true, Silence = TimeSpan.FromSeconds(2) };
+        var world = World.Build();
+        world.Effects.Voice = () => voice;
+        world.Audio.Samples = Build((true, 1000), (false, 1600), (true, 400));
+
+        world.AutoStop.Start(world.Session, Toggle(silenceSeconds: 2.0));
+        world.Clock.Advance(Poll);
+        await world.Audio.WhenSampled(1).WaitAsync(Patience);
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
+        Assert.Empty(world.Effects.Posted);
+
+        // Where both hear the silence, it ends at the setting.
+        world.Audio.Samples = Build((true, 1000), (false, 2100));
+        world.Clock.Advance(Poll);
+        await world.AutoStop.Loop!.WaitAsync(Patience);
+        Assert.Equal([PushToTalkSignal.Released], world.Effects.Posted);
     }
 
     [Fact]

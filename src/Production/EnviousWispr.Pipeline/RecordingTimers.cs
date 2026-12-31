@@ -207,8 +207,9 @@ public sealed class RecordingWatchdog : IAsyncDisposable
 /// ending a dictation, and the two would drift.
 ///
 /// THE VOICE MODEL SAYS WHEN THE SPEAKER HAS STOPPED (#839): a fan, typing or music is loud and is not
-/// speech. It hears the recording's audio once, as it arrives. Where it cannot be used (missing, broken,
-/// or a recorder that cannot hand over new audio only), loudness decides both questions.
+/// speech. It hears the recording's audio once, as it arrives. Loudness keeps one say: while the audio is
+/// still loud the model is given a little longer before it is believed. Where the model cannot be used
+/// (missing, broken, or a recorder that cannot hand over new audio only), loudness decides both questions.
 ///
 /// HAS-HEARD-SPEECH IS STICKY AND LIVES HERE, not in the snapshot. The buffer only holds a window, so
 /// a speaker who says one word and then pauses past that window would look to a single snapshot like
@@ -230,6 +231,9 @@ public sealed class AutoStopMonitor : IAsyncDisposable
 
     /// <summary>How long a pause has to be before the words in front of it are finished.</summary>
     private static readonly TimeSpan SegmentPause = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>How much longer than the setting the voice model's silence must last when loudness does not agree (#839).</summary>
+    private static readonly TimeSpan ModelAloneWait = TimeSpan.FromMilliseconds(500);
 
     private readonly IRecordingTimerEffects _effects;
     private readonly IAppLogger _logger;
@@ -377,11 +381,20 @@ public sealed class AutoStopMonitor : IAsyncDisposable
                     }
                 }
 
+                // BOTH HEARINGS SILENT END IT AT THE SETTING; THE MODEL ALONE IS GIVEN LONGER (#839). The model can
+                // take most of a second to notice speech resuming after a pause, where loudness hears it at
+                // once. Noise is loud too, so past the extra wait the model is believed whatever loudness says.
+                var silence = segmenter.TrailingSilence(samples, observedNoiseFloor);
+                if (voiceSilence is { } unheard && (unheard < silence || unheard >= required + ModelAloneWait))
+                {
+                    silence = unheard;
+                }
+
                 var decision = AutoStopPolicy.Decide(
                     dictation.AutoStopEnabled,
                     isHandsFreeOrToggle: true,
                     spoken,
-                    voiceSilence ?? segmenter.TrailingSilence(samples, observedNoiseFloor),
+                    silence,
                     required);
                 if (decision != AutoStopDecision.Stop)
                 {
