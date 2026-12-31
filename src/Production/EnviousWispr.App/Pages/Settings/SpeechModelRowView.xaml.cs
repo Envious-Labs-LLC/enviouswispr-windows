@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.ModelDelivery;
 using EnviousWispr.Presentation;
@@ -38,8 +39,8 @@ public sealed partial class SpeechModelRowView : UserControl
         Icon.Glyph = glyph;
         TaglineText.Text = tagline;
         LanguagesText.Text = languages;
-        AutomationProperties.SetName(Progress, $"{name} speech model download");
-        AutomationProperties.SetName(CancelButton, $"Cancel {name} download");
+        AutomationProperties.SetName(Progress, Loc.Format("{0} speech model download", name));
+        AutomationProperties.SetName(CancelButton, Loc.Format("Cancel {0} download", name));
     }
 
     internal void Show(SpeechEngineCardPresentation card, string waitTime, Brush? selectedBackground, Brush? selectedBorder, Brush? border)
@@ -52,12 +53,12 @@ public sealed partial class SpeechModelRowView : UserControl
         SizeText.Text = card.BundleSizeText;
         AutomationProperties.SetName(
             Choice,
-            $"{card.Name}, {card.Tagline}, wait {waitTime}, {card.LanguagesText}, {card.BundleSizeText}, {card.StatusText}");
+            Loc.Format("{0}, {1}, wait {2}, {3}, {4}, {5}", card.Name, card.Tagline, waitTime, card.LanguagesText, card.BundleSizeText, card.StatusText));
 
         // An installed, idle model needs no second line.
         var quiet = card.IsInstalled && !card.ShowProgress && !card.ShowCancelButton;
         DeliveryRow.Visibility = quiet ? Visibility.Collapsed : Visibility.Visible;
-        CompactCostText.Text = $"Wait {waitTime} · {LanguagesText.Text} languages · {card.BundleSizeText}";
+        CompactCostText.Text = Loc.Format("Wait {0} · {1} languages · {2}", waitTime, LanguagesText.Text, card.BundleSizeText);
 
         // Nothing is downloading any more once it is being checked, so the row does not say both.
         var status = card.StatusDetail == ModelDownloadWords.Checking ? card.StatusDetail : card.RowStatus;
@@ -72,7 +73,7 @@ public sealed partial class SpeechModelRowView : UserControl
         DownloadButton.Content = card.DownloadButtonText;
         DownloadButton.IsEnabled = card.DownloadButtonEnabled;
         DownloadButton.Visibility = card.ShowDownloadButton ? Visibility.Visible : Visibility.Collapsed;
-        AutomationProperties.SetName(DownloadButton, $"Download {card.Name} speech model");
+        AutomationProperties.SetName(DownloadButton, Loc.Format("Download {0} speech model", card.Name));
         CancelButton.Visibility = card.ShowCancelButton ? Visibility.Visible : Visibility.Collapsed;
     }
 

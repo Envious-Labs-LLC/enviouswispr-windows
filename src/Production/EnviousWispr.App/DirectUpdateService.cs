@@ -1,14 +1,19 @@
 using System.Diagnostics;
 using EnviousWispr.Core.Distribution;
+using EnviousWispr.ModelDelivery;
 using EnviousWispr.Services.Distribution;
 
 namespace EnviousWispr.App;
 
-/// <summary>Updates a copy installed from our website: checks, downloads when asked, verifies, and starts the update. Ref: #42.</summary>
+/// <summary>Updates a copy installed from our website: checks, downloads, verifies, and starts the update. Ref: #42.</summary>
 /// <remarks>
-/// DOWNLOAD, THEN HOLD, THEN VERIFY, THEN LEAVE. <see cref="DownloadAsync"/> runs while the person keeps dictating;
-/// <see cref="RequestInstallAsync"/> verifies and unpacks, and the caller holds the session for it. The file stays open
-/// from the check until its package is out, so what <see cref="TryStartUpdate"/> installs is what was verified.
+/// A PRESSED INSTALL DOWNLOADS, THEN HOLDS, THEN VERIFIES, THEN LEAVES. <see cref="DownloadAsync"/> runs while the person
+/// keeps dictating; <see cref="RequestInstallAsync"/> verifies and unpacks, and the caller holds the session for it.
+/// ONE THAT NOBODY PRESSED VERIFIES FIRST AND HOLDS LAST, in <see cref="PrepareQuietInstallAsync"/>, so somebody who
+/// comes back meanwhile can dictate at once. Either way the file stays open from the check until its package is out, so
+/// what <see cref="TryStartUpdate"/> installs is what was verified.
+///
+/// ONE CALLER AT A TIME: the app never lets a pressed install and a quiet one run together.
 /// </remarks>
 internal sealed class DirectUpdateService : IAppUpdateService
 {
@@ -33,6 +38,9 @@ internal sealed class DirectUpdateService : IAppUpdateService
     public bool IsStoreInstalled => false;
 
     public string? InstalledVersion { get; }
+
+    /// <summary>What Install would install now, or null when nothing newer is known.</summary>
+    public DirectUpdateOffer? Offer => _offer;
 
     public string? PackagedAppUserModelTarget => null;
 
@@ -63,14 +71,72 @@ internal sealed class DirectUpdateService : IAppUpdateService
     /// <summary>Makes what the last check found the update that Install uses.</summary>
     /// <remarks>
     /// CALLED ONLY WHERE THE SCREEN IS TOLD THE SAME ANSWER. A check that ends while an earlier offer downloads is not
-    /// shown, so it must not change what the button installs either.
+    /// shown, so it must not change what the button installs either. A finished download of another offer is not this one's.
     /// </remarks>
-    public void AcceptCheck() => _offer = _found;
+    public void AcceptCheck()
+    {
+        _offer = _found;
+        if (_downloaded?.Offer != _offer)
+        {
+            _downloaded = null;
+        }
+    }
 
-    /// <summary>Never: a direct copy installs an update only when the person chooses it.</summary>
+    /// <summary>Never: this asks what the Microsoft Store may do. A direct copy's own automatic updates do not go through it.</summary>
     public bool CanSilentlyInstallUpdates() => false;
 
-    /// <summary>Downloads the offered Setup, or finds the one an earlier press downloaded; true when it is there to verify.</summary>
+    /// <summary>Whether the disk has room for the offered version.</summary>
+    public bool HasRoomFor(DirectUpdateOffer offer) => _downloader.HasRoomFor(offer);
+
+    /// <summary>Since when the offered Setup is here, whole; null when it is not, or no longer.</summary>
+    /// <remarks>THE FILE'S OWN TIME, so a restart does not start the wait anew.</remarks>
+    public DateTimeOffset? ReadySince()
+    {
+        if (_downloaded is not { } setup)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (File.Exists(setup.Path))
+            {
+                return new DateTimeOffset(File.GetLastWriteTimeUtc(setup.Path));
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Not readable is not ready.
+        }
+
+        _downloaded = null;
+        return null;
+    }
+
+    /// <summary>Counts the wait for a quiet moment from now, because the person turned automatic updates on.</summary>
+    /// <remarks>Without this, a version that was given up for waiting too long would be given up again a minute later.</remarks>
+    public void RestartWait()
+    {
+        if (_offer is not { } offer)
+        {
+            return;
+        }
+
+        try
+        {
+            var path = Path.Combine(_updatesDirectory, DirectUpdatePolicy.SetupFileName(offer.Version));
+            if (File.Exists(path))
+            {
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The wait then goes on from the old time.
+        }
+    }
+
+    /// <summary>Downloads the offered Setup, or finds the one downloaded earlier; true when it is there to verify.</summary>
     public async Task<bool> DownloadAsync(CancellationToken cancellationToken)
     {
         _downloaded = null;
@@ -79,12 +145,14 @@ internal sealed class DirectUpdateService : IAppUpdateService
             return false;
         }
 
-        if (await _downloader.DownloadAsync(offer, cancellationToken).ConfigureAwait(true) is not { } path)
+        // A look may have been accepted meanwhile, and what came is then not what the screen offers.
+        if (await _downloader.DownloadAsync(offer, cancellationToken).ConfigureAwait(true) is not { } path ||
+            _offer != offer)
         {
             return false;
         }
 
-        _downloaded = new DownloadedSetup(offer.Version, path);
+        _downloaded = new DownloadedSetup(offer, path);
         return true;
     }
 
@@ -104,9 +172,7 @@ internal sealed class DirectUpdateService : IAppUpdateService
             return UpdateOperationStatus.DownloadFailed;
         }
 
-        // Off the UI thread: Windows may ask over the network whether a certificate was revoked.
-        var status = await Task.Run(() => VerifyAndUnpack(setup, running), cancellationToken).ConfigureAwait(true);
-        _unpacked = status == UpdateOperationStatus.Installing;
+        var status = await VerifyAndUnpackAsync(setup, running, cancellationToken).ConfigureAwait(true);
         if (status == UpdateOperationStatus.Unverified)
         {
             _offer = null;
@@ -115,9 +181,43 @@ internal sealed class DirectUpdateService : IAppUpdateService
         return status;
     }
 
+    /// <summary>The same for an install nobody pressed. The finished download is kept, because the moment may pass and come again.</summary>
+    /// <remarks>
+    /// THE OFFER STAYS WHATEVER THE ANSWER, so that a version automatic updates give up on can still be installed with the
+    /// button. A file that is not ours was deleted, and the button downloads it anew.
+    /// </remarks>
+    public async Task<UpdateOperationStatus> PrepareQuietInstallAsync(CancellationToken cancellationToken)
+    {
+        if (_downloaded is not { } setup ||
+            !UpdateUrgencyPolicy.TryParseVersion(InstalledVersion, out var running))
+        {
+            return UpdateOperationStatus.DownloadFailed;
+        }
+
+        var status = await VerifyAndUnpackAsync(setup, running, cancellationToken).ConfigureAwait(true);
+        if (status == UpdateOperationStatus.Unverified)
+        {
+            _downloaded = null;
+        }
+
+        return status;
+    }
+
+    /// <summary>Off the UI thread: Windows may ask over the network whether a certificate was revoked.</summary>
+    private async Task<UpdateOperationStatus> VerifyAndUnpackAsync(
+        DownloadedSetup setup,
+        UpdateVersion running,
+        CancellationToken cancellationToken)
+    {
+        _unpacked = false;
+        var status = await Task.Run(() => VerifyAndUnpack(setup, running), cancellationToken).ConfigureAwait(true);
+        _unpacked = status == UpdateOperationStatus.Installing;
+        return status;
+    }
+
     private UpdateOperationStatus VerifyAndUnpack(DownloadedSetup setup, UpdateVersion running)
     {
-        using var ours = SignedSetupVerifier.OpenIfOurs(setup.Path, setup.Version, running);
+        using var ours = SignedSetupVerifier.OpenIfOurs(setup.Path, setup.Offer.Version, running);
         if (ours is null)
         {
             return UpdateOperationStatus.Unverified;
@@ -133,7 +233,8 @@ internal sealed class DirectUpdateService : IAppUpdateService
     private string UpdaterPath => Path.Combine(_updatesDirectory, DirectUpdatePolicy.UpdaterFileName);
 
     /// <summary>Starts the updater, which waits for this app to end, installs the update and opens the app again.</summary>
-    public bool TryStartUpdate()
+    /// <param name="inBackground">Nobody is at the PC: the updater shows nothing, and the app comes back without its window.</param>
+    public bool TryStartUpdate(bool inBackground)
     {
         if (!_unpacked)
         {
@@ -147,7 +248,8 @@ internal sealed class DirectUpdateService : IAppUpdateService
                 Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? string.Empty,
                 PackagePath,
                 Environment.ProcessId,
-                InstalledVersion);
+                InstalledVersion,
+                inBackground);
 
             // THE UPDATES FOLDER, NOT OURS, as the working folder: the update replaces the folder this app runs from.
             using var process = Process.Start(new ProcessStartInfo(UpdaterPath, arguments)
@@ -172,5 +274,5 @@ internal sealed class DirectUpdateService : IAppUpdateService
         }
     }
 
-    private sealed record DownloadedSetup(UpdateVersion Version, string Path);
+    private sealed record DownloadedSetup(DirectUpdateOffer Offer, string Path);
 }

@@ -58,6 +58,9 @@ public enum SessionHolder
 
     /// <summary>A saved dictation is being pasted from Home's Undo or History's Paste; it borrows the clipboard and a target.</summary>
     SavedDictationPaste,
+
+    /// <summary>"Relaunch to apply" is closing the app to open it again: held until the app has left.</summary>
+    AppRelaunch,
 }
 
 /// <summary>Why a hold was refused.</summary>
@@ -380,7 +383,7 @@ public sealed class DictationSessionCoordinator : IAsyncDisposable
             // then made the release wait behind it, and the microphone ran on past the key. Ref: #211.
             // A CANCELLED TAKE BEING WRITTEN UP IS STILL A DICTATION to whatever wants the speech engine or a
             // restart; a paste from History does not. Ref: #635.
-            var writingUp = holder is SessionHolder.UpdateApply or SessionHolder.FileTranscription or SessionHolder.SpeechEngineSwitch &&
+            var writingUp = holder is SessionHolder.UpdateApply or SessionHolder.FileTranscription or SessionHolder.SpeechEngineSwitch or SessionHolder.AppRelaunch &&
                 _executor.IsFinishingCancelledTake;
             if (writingUp || _recording is not null || _pendingOrRunning > 0 || !_sessionGate.Wait(0))
             {

@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.App.Composition;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
@@ -560,9 +561,9 @@ public partial class App
             _cloudPolishConsent = isHostedModel ? CloudPolishConsent.ForOllamaHosted(model) : null;
             _localPolishNotice = OllamaEndpointPolicy.TryNormalize(endpoint, out var normalized)
                 ? isHostedModel
-                    ? $"Ollama polish uses {normalized} with hosted model {model.Trim()} on Ollama's servers."
-                    : $"Ollama polish uses {normalized}. Local models stay on this PC; hosted models run on Ollama's servers."
-                : "Ollama polish is disabled until its endpoint is a loopback HTTP or HTTPS address.";
+                    ? Loc.Format("Ollama polish uses {0} with hosted model {1} on Ollama's servers.", normalized, model.Trim())
+                    : Loc.Format("Ollama polish uses {0}. Local models stay on this PC; hosted models run on Ollama's servers.", normalized)
+                : Loc.T("Ollama polish is disabled until its endpoint is a loopback HTTP or HTTPS address.");
             return;
         }
 
@@ -1048,7 +1049,7 @@ public partial class App
                 {
                     _polishStartNoticeShown = true;
                     PostToLiveWindow(window => window.SetSessionStatus(
-                        DictationStatus.Advisory("Local AI polish could not start", StatusActions.OpenPolish)));
+                        DictationStatus.Advisory(Loc.T("Local AI polish could not start"), StatusActions.OpenPolish)));
                 }
 
                 return true;
@@ -1099,11 +1100,11 @@ public partial class App
 
         var (title, button) = provider switch
         {
-            PolishProvider.Ollama => ("Choose a model for Ollama.", "Open AI polish settings"),
-            PolishProvider.EgOne or PolishProvider.S1Mini => ("Local AI polish needs setup.", "Set up AI polish"),
+            PolishProvider.Ollama => (Loc.T("Choose a model for Ollama."), Loc.T("Open AI polish settings")),
+            PolishProvider.EgOne or PolishProvider.S1Mini => (Loc.T("Local AI polish needs setup."), Loc.T("Set up AI polish")),
             PolishProvider.OpenAI when _settings.Preferences.Polish.OpenAiAuthMode == OpenAiAuthMode.ChatGptPlan =>
-                ("Sign in with ChatGPT to use AI polish.", "Set up AI polish"),
-            _ => ("Finish AI polish setup.", "Set up AI polish"),
+                (Loc.T("Sign in with ChatGPT to use AI polish."), Loc.T("Set up AI polish")),
+            _ => (Loc.T("Finish AI polish setup."), Loc.T("Set up AI polish")),
         };
         if (window.TryShowPolishSetupCard(title, button))
         {
@@ -1197,15 +1198,15 @@ public partial class App
         // rather than an error or, as it was, nothing at all. A user whose polish provider is
         // switched off currently gets a silently plainer result and no pill saying why.
         OllamaHealth.EndpointInvalid =>
-            DictationStatus.Advisory("Ollama endpoint must point to this PC", StatusActions.OpenPolish),
+            DictationStatus.Advisory(Loc.T("Ollama endpoint must point to this PC"), StatusActions.OpenPolish),
         OllamaHealth.ServerUnavailable =>
             DictationStatus.Advisory(
-                "Ollama is offline. Cleaned text will still be preserved", StatusActions.OpenPolish),
+                Loc.T("Ollama is offline. Cleaned text will still be preserved"), StatusActions.OpenPolish),
         OllamaHealth.ServerUnhealthy =>
-            DictationStatus.Advisory("Ollama did not return a usable health response", StatusActions.OpenPolish),
+            DictationStatus.Advisory(Loc.T("Ollama did not return a usable health response"), StatusActions.OpenPolish),
         OllamaHealth.NoLocalModels =>
             DictationStatus.Advisory(
-                "Ollama is running, but no local model is installed", StatusActions.OpenPolish),
-        _ => DictationStatus.Quiet("Ollama is ready"),
+                Loc.T("Ollama is running, but no local model is installed"), StatusActions.OpenPolish),
+        _ => DictationStatus.Quiet(Loc.T("Ollama is ready")),
     };
 }

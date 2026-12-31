@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.ASR;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Polish;
@@ -49,7 +50,7 @@ public partial class App
         if (IsSpeechEngineBusy)
         {
             _window?.SetModelDelivery(new(
-                "Finish the current dictation, then download.",
+                Loc.T("Finish the current dictation, then download."),
                 CanDownload: true,
                 Stage: SpeechModelDelivery.Failed));
             return;
@@ -68,7 +69,7 @@ public partial class App
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ModelDeliveryStarted));
         _window?.SetModelDelivery(new(
-            $"Downloading {DescribeModels(wanted)}…",
+            Loc.Format("Downloading {0}…", DescribeModels(wanted)),
             Percent: 0,
             CanCancel: true,
             Stage: SpeechModelDelivery.Downloading));
@@ -81,7 +82,7 @@ public partial class App
                 _speechEngineDeliveries[modelId] = new(
                     SpeechModelDelivery.Downloading,
                     Percent: 0,
-                    Detail: $"Downloading {ModelDisplayName(modelId)}…");
+                    Detail: Loc.Format("Downloading {0}…", ModelDisplayName(modelId)));
                 await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
                 var result = await ProvisionWithUsageAsync(provisioner, modelId, download.Token).ConfigureAwait(true);
                 if (!result.Succeeded)
@@ -131,7 +132,7 @@ public partial class App
             return;
         }
 
-        _window?.SetModelDelivery(new("Download verified. Starting local transcription…", Stage: SpeechModelDelivery.Activating));
+        _window?.SetModelDelivery(new(Loc.T("Download verified. Starting local transcription…"), Stage: SpeechModelDelivery.Activating));
         _transcriptionReconfigurePending = true;
         await PresentModelDeliveryAsync().ConfigureAwait(true);
     }
@@ -329,7 +330,7 @@ public partial class App
         var modelId = SpeechEngineModelId(engine);
         if (IsSpeechEngineBusy)
         {
-            const string busyMessage = "Finish the current dictation or file transcription, then download.";
+            var busyMessage = Loc.T("Finish the current dictation or file transcription, then download.");
             _speechEngineDeliveries[modelId] = new(SpeechModelDelivery.Failed, Detail: busyMessage);
             await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
             if (_settings.Preferences.Dictation.FinalEngine == engine)
@@ -368,7 +369,7 @@ public partial class App
         {
             _speechEngineDeliveries[modelId] = new(
                 SpeechModelDelivery.CannotDownload,
-                Detail: "This build cannot download this speech model. Reinstall EnviousWispr.");
+                Detail: Loc.T("This build cannot download this speech model. Reinstall EnviousWispr."));
             await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
             return;
         }
@@ -381,12 +382,12 @@ public partial class App
         _speechEngineDeliveries[modelId] = new(
             SpeechModelDelivery.Downloading,
             Percent: 0,
-            Detail: $"Downloading {ModelDisplayName(modelId)}…");
+            Detail: Loc.Format("Downloading {0}…", ModelDisplayName(modelId)));
         await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
         if (_settings.Preferences.Dictation.FinalEngine == engine)
         {
             _window?.SetModelDelivery(new(
-                $"Downloading {ModelDisplayName(modelId)}…",
+                Loc.Format("Downloading {0}…", ModelDisplayName(modelId)),
                 Percent: 0,
                 CanCancel: true,
                 Stage: SpeechModelDelivery.Downloading));
@@ -439,12 +440,12 @@ public partial class App
 
         _speechEngineDeliveries[modelId] = new(
             SpeechModelDelivery.Activating,
-            Detail: "Download verified. Starting local transcription…");
+            Detail: Loc.T("Download verified. Starting local transcription…"));
         await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
         if (_settings.Preferences.Dictation.FinalEngine == engine)
         {
             _window?.SetModelDelivery(new(
-                "Download verified. Starting local transcription…",
+                Loc.T("Download verified. Starting local transcription…"),
                 Stage: SpeechModelDelivery.Activating));
         }
 
@@ -548,7 +549,7 @@ public partial class App
             if (!removalOutcome.Succeeded)
             {
                 _window?.ShowSpeechEngineNotice(
-                    "Could not remove all files for this speech model because another process is using them. Try again in a moment.");
+                    Loc.T("Could not remove all files for this speech model because another process is using them. Try again in a moment."));
             }
 
             if (Leaving)
@@ -614,7 +615,7 @@ public partial class App
         _egOneDeliveries[normalizedId] = new(
             SpeechModelDelivery.Downloading,
             Percent: 0,
-            Detail: $"Downloading {tierTitle}…");
+            Detail: Loc.Format("Downloading {0}…", tierTitle));
         await RefreshEgOneInventoryAsync().ConfigureAwait(true);
 
         try
@@ -658,8 +659,8 @@ public partial class App
         _egOneDeliveries[normalizedId] = new(
             SpeechModelDelivery.Activating,
             Detail: normalizedId == EgOneModelCatalog.S1MiniId
-                ? "Download verified. Activating S1-mini…"
-                : "Download verified. Activating EG-1…");
+                ? Loc.T("Download verified. Activating S1-mini…")
+                : Loc.T("Download verified. Activating EG-1…"));
         await RefreshEgOneInventoryAsync().ConfigureAwait(true);
 
         var attempt = _sessionCoordinator?.TryHold(SessionHolder.SpeechEngineSwitch)
@@ -747,8 +748,8 @@ public partial class App
             {
                 _window?.ShowEgOneNotice(
                     normalizedId == EgOneModelCatalog.S1MiniId
-                        ? "Could not remove all files for S1-mini because another process is using them. Try again in a moment."
-                        : "Could not remove all files for this EG-1 model because another process is using them. Try again in a moment.");
+                        ? Loc.T("Could not remove all files for S1-mini because another process is using them. Try again in a moment.")
+                        : Loc.T("Could not remove all files for this EG-1 model because another process is using them. Try again in a moment."));
             }
 
             if (Leaving)
@@ -777,7 +778,7 @@ public partial class App
         if (IsSpeechEngineBusy)
         {
             // Nothing was downloaded or failed, so the card keeps what it says.
-            _window?.ShowLivePreviewNotice("Finish the current dictation, then download.");
+            _window?.ShowLivePreviewNotice(Loc.T("Finish the current dictation, then download."));
             return;
         }
 
@@ -785,7 +786,7 @@ public partial class App
         if (BundledModelManifests.TryRead(previewModelId) is null)
         {
             _window?.SetLivePreviewWhisperDelivery(new(
-                "This build cannot download the model it needs. Reinstall EnviousWispr.",
+                Loc.T("This build cannot download the model it needs. Reinstall EnviousWispr."),
                 Stage: SpeechModelDelivery.CannotDownload));
             return;
         }
@@ -796,7 +797,7 @@ public partial class App
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ModelDeliveryStarted));
         _window?.SetLivePreviewWhisperDelivery(new(
-            $"Downloading {ModelDisplayName(previewModelId)}…",
+            Loc.Format("Downloading {0}…", ModelDisplayName(previewModelId)),
             Percent: 0,
             CanCancel: true,
             Stage: SpeechModelDelivery.Downloading));
@@ -836,7 +837,7 @@ public partial class App
             return;
         }
 
-        _window?.SetLivePreviewWhisperDelivery(new("Download verified. Starting Live Preview…", Stage: SpeechModelDelivery.Activating));
+        _window?.SetLivePreviewWhisperDelivery(new(Loc.T("Download verified. Starting Live Preview…"), Stage: SpeechModelDelivery.Activating));
         await TryReconfigureTranscriptionUnderHoldAsync().ConfigureAwait(true);
         if (Leaving)
         {
@@ -914,7 +915,7 @@ public partial class App
                         ? ModelDownloadWords.Checking
                         : lineLost
                             ? ModelDownloadWords.ConnectionLost
-                            : $"Downloading… {completedMb} of {totalMb} MB, verified as it arrives.",
+                            : Loc.Format("Downloading… {0} of {1} MB, verified as it arrives.", completedMb, totalMb),
                     Percent: percent,
                     CanCancel: true,
                     Stage: SpeechModelDelivery.Downloading);

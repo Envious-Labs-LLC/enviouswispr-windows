@@ -361,7 +361,7 @@ public sealed class AiPolishEgOneParityTests
         var promptText = document.Descendants()
             .FirstOrDefault(e => (string?)e.Attribute(XName.Get("Name", XamlNamespace)) == "CloudModelsKeyRequiredText");
         Assert.NotNull(promptText);
-        Assert.Equal("Save your API key to load available models", (string?)promptText!.Attribute("Text"));
+        Assert.Equal("{l:T Text='Save your API key to load available models'}", (string?)promptText!.Attribute("Text"));
 
         var mainWindowCode = string.Join(
             "\n",

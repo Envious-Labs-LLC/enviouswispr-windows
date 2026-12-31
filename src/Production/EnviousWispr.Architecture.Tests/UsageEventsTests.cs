@@ -22,7 +22,13 @@ public sealed class UsageEventsTests
         "update.install_started",
         "update.install_completed",
         "update.install_failed",
+        "update.offered",
+        "update.check_failing",
+        "update.automatic_given_up",
     ];
+
+    private static readonly string[] GivenUpReasons =
+        ["download_failed", "unverified", "not_unpacked", "waited_too_long"];
 
     private static readonly string[] ScreensAfterResume = ["permissions:resume", "downloads:back", "key:forward"];
 
@@ -82,10 +88,10 @@ public sealed class UsageEventsTests
         var events = await CaptureAsync(service =>
         {
             service.RecordUpdateInstallFailed(UsageUpdateFailure.AppClosed);
-            service.RecordUpdateInstallStarted("1.0.0", "1.0.1");
+            service.RecordUpdateInstallStarted("1.0.0", "1.0.1", UpdateInstallSource.Button);
             service.RecordUpdateInstallFailed(UsageUpdateFailure.AppClosed);
             service.RecordUpdateInstallFailed(UsageUpdateFailure.DownloadFailed);
-            service.RecordUpdateInstallStarted("1.0.0", "1.0.1");
+            service.RecordUpdateInstallStarted("1.0.0", "1.0.1", UpdateInstallSource.Automatic);
             service.LeaveUpdateOutcomeToNextStart();
             service.RecordUpdateInstallFailed(UsageUpdateFailure.AppClosed);
         });
@@ -93,6 +99,8 @@ public sealed class UsageEventsTests
         Assert.Equal(TwoStartsOneEnding, events.Select(e => e.Name));
         Assert.Equal("app_closed", events[1].Text("reason"));
         Assert.Equal("1.0.0", events[1].Text("from_version"));
+        Assert.Equal("button", events[1].Text("source"));
+        Assert.Equal("automatic", events[2].Text("source"));
     }
 
     [Fact]
@@ -129,7 +137,7 @@ public sealed class UsageEventsTests
     {
         var events = await CaptureAsync(service =>
         {
-            service.RecordUpdateInstallStarted("1.0.0", "C:\\not a version");
+            service.RecordUpdateInstallStarted("1.0.0", "C:\\not a version", UpdateInstallSource.Button);
             service.RecordUpdateOutcomeOfStart([DirectUpdatePolicy.UpdatingFromArgument("1.0.0")], "1.0.1");
             service.RecordUpdateOutcomeOfStart([DirectUpdatePolicy.UpdatingFromArgument("1.0.0")], "1.0.0");
             service.RecordUpdateOutcomeOfStart(["app.exe"], "1.0.1");
@@ -142,6 +150,48 @@ public sealed class UsageEventsTests
         Assert.False(events[0].Properties.TryGetProperty("to_version", out _));
         Assert.Equal("1.0.1", events[1].Text("to_version"));
         Assert.Equal("not_installed", events[2].Text("reason"));
+        Assert.Equal("button", events[1].Text("source"));
+        Assert.Equal("button", events[2].Text("source"));
+    }
+
+    [Fact]
+    public async Task AStartAfterAnUnwatchedUpdateSaysItWasAutomatic()
+    {
+        var events = await CaptureAsync(service =>
+        {
+            string[] arguments =
+                [DirectUpdatePolicy.UpdatingFromArgument("1.0.0"), DirectUpdatePolicy.InBackgroundArgument];
+            service.RecordUpdateOutcomeOfStart(arguments, "1.0.1");
+            service.RecordUpdateOutcomeOfStart(arguments, "1.0.0");
+        });
+
+        Assert.Equal(2, events.Count);
+        Assert.All(events, e => Assert.Equal("automatic", e.Text("source")));
+    }
+
+    [Fact]
+    public async Task OffersAndAFailingCheckAreSaidOnceAndGivingUpSaysWhy()
+    {
+        var events = await CaptureAsync(service =>
+        {
+            service.RecordUpdateOffered("1.0.0", "1.0.1", automatic: true);
+            service.RecordUpdateOffered("1.0.0", "1.0.1", automatic: false);
+            service.RecordUpdateOffered("1.0.0", "1.0.2", automatic: false);
+            service.RecordUpdateCheckFailing("1.0.0");
+            service.RecordUpdateCheckFailing("1.0.0");
+            foreach (var reason in Enum.GetValues<AutomaticUpdateEnd>())
+            {
+                service.RecordAutomaticUpdateGivenUp("1.0.0", "C:\\not a version", reason);
+            }
+        });
+
+        var offered = events.Where(e => e.Name == "update.offered").ToArray();
+        Assert.Equal(["1.0.1", "1.0.2"], offered.Select(e => e.Text("to_version")));
+        Assert.True(offered[0].Properties.GetProperty("automatic").GetBoolean());
+        Assert.Equal("1.0.0", Assert.Single(events, e => e.Name == "update.check_failing").Text("from_version"));
+        var givenUp = events.Where(e => e.Name == "update.automatic_given_up").ToArray();
+        Assert.Equal(GivenUpReasons, givenUp.Select(e => e.Text("reason")));
+        Assert.All(givenUp, e => Assert.False(e.Properties.TryGetProperty("to_version", out _)));
     }
 
     [Theory]
@@ -155,9 +205,12 @@ public sealed class UsageEventsTests
                 service.RecordOnboardingScreen(OnboardingStep.Welcome, resumed: false);
                 service.RecordOnboardingCompleted(true, ParakeetModelIds.Final, OnboardingPolishChoiceKind.None);
                 service.RecordModelDeliveryAttempt(ParakeetModelIds.Final, UsageModelResult.Ok, null, TimeSpan.Zero, true);
-                service.RecordUpdateInstallStarted("1.0.0", "1.0.1");
+                service.RecordUpdateInstallStarted("1.0.0", "1.0.1", UpdateInstallSource.Button);
                 service.RecordUpdateInstallFailed(UsageUpdateFailure.Cancelled);
                 service.RecordUpdateOutcomeOfStart([DirectUpdatePolicy.UpdatingFromArgument("1.0.0")], "1.0.1");
+                service.RecordUpdateOffered("1.0.0", "1.0.1", automatic: true);
+                service.RecordUpdateCheckFailing("1.0.0");
+                service.RecordAutomaticUpdateGivenUp("1.0.0", "1.0.1", AutomaticUpdateEnd.WaitedTooLong);
             },
             usageEnabled,
             apiKey);

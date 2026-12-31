@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Distribution;
@@ -113,13 +114,13 @@ public sealed partial class MainWindow
     // and the second instance would otherwise be a defect nobody wrote.
     private readonly SelectableChoiceOption[] PolishProviderChoices =
     [
-        new("None", "Basic cleanup only."),
-        new("EG-1", "Polishes on this PC with our own Envious Grammar model.", "Recommended"),
-        new("S1-mini", "Small model by Superwhisper, on this PC and happiest in English."),
-        new("Ollama", "Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers."),
-        new("OpenAI", "Sends transcript text directly to your OpenAI account."),
-        new("Anthropic", "Sends transcript text directly to your Anthropic account."),
-        new("Gemini", "Sends transcript text directly to your Google Gemini account."),
+        new(Loc.T("None", "polish provider"), Loc.T("Basic cleanup only.")),
+        new("EG-1", Loc.T("Polishes on this PC with our own Envious Grammar model."), Loc.T("Recommended")),
+        new("S1-mini", Loc.T("Small model by Superwhisper, on this PC and happiest in English.")),
+        new("Ollama", Loc.T("Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers.")),
+        new("OpenAI", Loc.T("Sends transcript text directly to your OpenAI account.")),
+        new("Anthropic", Loc.T("Sends transcript text directly to your Anthropic account.")),
+        new("Gemini", Loc.T("Sends transcript text directly to your Google Gemini account.")),
     ];
 
     private PolishProvider _lastNonNonePolishProvider = PolishProvider.EgOne;
@@ -1282,7 +1283,7 @@ public sealed partial class MainWindow
 
         var normalizedId = EnginePolishPresentation.NormalizeEgOneModelId(rawModelId);
         var tier = EnginePolishPresentation.DescribeEgOneTier(normalizedId);
-        ShowEgOneNotice($"Checking {tier.Title}...");
+        ShowEgOneNotice(Loc.Format("Checking {0}...", tier.Title));
         var outcome = EgOneTestLiveRequested is not null
             ? await EgOneTestLiveRequested(normalizedId).ConfigureAwait(true)
             : new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
@@ -1293,11 +1294,11 @@ public sealed partial class MainWindow
 
         var notice = outcome.Status switch
         {
-            EgOneTestLiveStatus.Ready => $"{tier.Title} is running and ready.",
+            EgOneTestLiveStatus.Ready => Loc.Format("{0} is running and ready.", tier.Title),
             EgOneTestLiveStatus.Slow => string.Equals(outcome.Reason, "probe_output_unexpected", StringComparison.Ordinal)
-                ? $"{tier.Title} is running, though its self-check output looked unusual."
-                : $"{tier.Title} is running and ready (warm-up responded slowly).",
-            _ => $"Could not reach {tier.Title}. Restart EnviousWispr and try again.",
+                ? Loc.Format("{0} is running, though its self-check output looked unusual.", tier.Title)
+                : Loc.Format("{0} is running and ready (warm-up responded slowly).", tier.Title),
+            _ => Loc.Format("Could not reach {0}. Restart EnviousWispr and try again.", tier.Title),
         };
         ShowEgOneNotice(notice);
         UpdateEgOneCards();
@@ -1663,12 +1664,12 @@ public sealed partial class MainWindow
         {
             case ApiKeySaveOutcome.NotACloudProvider:
                 ShowMessage(
-                    "No cloud key needed",
-                    "Choose OpenAI, Anthropic, or Gemini before storing a provider key.",
+                    Loc.T("No cloud key needed"),
+                    Loc.T("Choose OpenAI, Anthropic, or Gemini before storing a provider key."),
                     InfoBarSeverity.Informational);
                 return;
             case ApiKeySaveOutcome.EmptyKey:
-                ShowMessage("Enter an API key", "The key field is empty.", InfoBarSeverity.Warning);
+                ShowMessage(Loc.T("Enter an API key"), Loc.T("The key field is empty."), InfoBarSeverity.Warning);
                 ApiKeyPasswordBox.Focus(FocusState.Programmatic);
                 return;
             case ApiKeySaveOutcome.Saved:
@@ -1690,8 +1691,8 @@ public sealed partial class MainWindow
                 RefreshApiKeyStatus();
                 UpdateHistoryPolishState();
                 ShowMessage(
-                    $"{PolishProviderCopy.DisplayName(provider)} key saved",
-                    "The key is stored in Windows Credential Manager. It is not part of settings, profiles, history, or diagnostics.",
+                    Loc.Format("{0} key saved", PolishProviderCopy.DisplayName(provider)),
+                    Loc.T("The key is stored in Windows Credential Manager. It is not part of settings, profiles, history, or diagnostics."),
                     InfoBarSeverity.Success);
                 await RefreshPolishModelChoicesAsync(provider, chooseDefault: true)
                     .ConfigureAwait(true);
@@ -1702,8 +1703,8 @@ public sealed partial class MainWindow
                 ApiKeyPasswordBox.Password = string.Empty;
                 RefreshApiKeyStatus();
                 ShowMessage(
-                    "API key was not saved",
-                    "Windows Credential Manager is unavailable. No key was written to settings or exports.",
+                    Loc.T("API key was not saved"),
+                    Loc.T("Windows Credential Manager is unavailable. No key was written to settings or exports."),
                     InfoBarSeverity.Error);
                 return;
         }
@@ -1719,8 +1720,8 @@ public sealed partial class MainWindow
             case ApiKeyRemovalCheck.NothingStored:
                 RefreshApiKeyStatus();
                 ShowMessage(
-                    "No stored key to remove",
-                    $"No {PolishProviderCopy.DisplayName(provider)} key is stored for EnviousWispr in Windows Credential Manager.",
+                    Loc.T("No stored key to remove"),
+                    Loc.Format("No {0} key is stored for EnviousWispr in Windows Credential Manager.", PolishProviderCopy.DisplayName(provider)),
                     InfoBarSeverity.Informational);
                 return;
             default:
@@ -1757,16 +1758,16 @@ public sealed partial class MainWindow
                 .ConfigureAwait(true);
             UpdateActivePolishProviderDisplay();
             ShowMessage(
-                $"{PolishProviderCopy.DisplayName(provider)} key removed",
-                "The stored credential was removed from Windows Credential Manager.",
+                Loc.Format("{0} key removed", PolishProviderCopy.DisplayName(provider)),
+                Loc.T("The stored credential was removed from Windows Credential Manager."),
                 InfoBarSeverity.Success);
         }
         else
         {
             RefreshApiKeyStatus();
             ShowMessage(
-                "API key could not be removed",
-                "Windows Credential Manager is unavailable. Existing settings were not changed.",
+                Loc.T("API key could not be removed"),
+                Loc.T("Windows Credential Manager is unavailable. Existing settings were not changed."),
                 InfoBarSeverity.Error);
         }
     }
@@ -1784,7 +1785,7 @@ public sealed partial class MainWindow
         // the same sentence twice and says nothing the second time, leaving somebody who pressed the
         // button with no confirmation it did anything. Saying "refreshing" first guarantees the
         // result is always a change from what preceded it.
-        SetLiveText(ApiKeyStatusText, "Refreshing the list of available models...");
+        SetLiveText(ApiKeyStatusText, Loc.T("Refreshing the list of available models..."));
         await RefreshPolishModelChoicesAsync(provider, chooseDefault: false)
             .ConfigureAwait(true);
     }
@@ -2086,8 +2087,8 @@ public sealed partial class MainWindow
                 .ToArray();
             PolishModelPicker.ItemsSource = pickerItems;
             PolishModelPicker.PlaceholderText = pickerItems.Length > 0
-                ? "Choose a model"
-                : "No models listed";
+                ? Loc.T("Choose a model")
+                : Loc.T("No models listed");
             PolishModelPicker.SelectedIndex = selectedIndex >= 0 && selectedIndex < pickerItems.Length
                 ? selectedIndex
                 : -1;
@@ -2305,7 +2306,7 @@ public sealed partial class MainWindow
                 var displayName = CloudModelDisplayNames.Format(outcome.CheckedModelId, outcome.Provider);
                 SetLiveText(
                     ApiKeyStatusText,
-                    $"{PolishProviderCopy.DisplayName(outcome.Provider)} no longer lists {displayName} on your account. Choose another model.");
+                    Loc.Format("{0} no longer lists {1} on your account. Choose another model.", PolishProviderCopy.DisplayName(outcome.Provider), displayName));
             }
         }
 
@@ -2329,8 +2330,8 @@ public sealed partial class MainWindow
         ApiKeyPasswordBox.IsEnabled = isCloudProvider;
         SaveApiKeyButton.IsEnabled = isCloudProvider;
         ApiKeyPasswordBox.PlaceholderText = isCloudProvider
-            ? $"Enter {PolishProviderCopy.DisplayName(provider)} API key"
-            : "Choose a direct cloud provider to manage its key";
+            ? Loc.Format("Enter {0} API key", PolishProviderCopy.DisplayName(provider))
+            : Loc.T("Choose a direct cloud provider to manage its key");
 
         if (!isCloudProvider)
         {

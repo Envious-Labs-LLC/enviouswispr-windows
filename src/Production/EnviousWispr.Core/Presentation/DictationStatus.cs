@@ -320,7 +320,7 @@ public readonly record struct DictationStatus(
     /// <summary>Polish or translation was asked for and did not happen: the line, why, and the way out. Ref: #652.</summary>
     /// <remarks>The bare polish line keeps a warning's short time; anything more stays long enough to read.</remarks>
     public static DictationStatus WithoutPolish(PolishShortfall shortfall) =>
-        shortfall is { Headline: PolishShortfall.Unpolished, Reason: null }
+        shortfall.Reason is null && shortfall.Headline == PolishShortfall.Unpolished
             ? Warning(shortfall.Headline)
             : LastingWarning(shortfall.Headline) with
             {

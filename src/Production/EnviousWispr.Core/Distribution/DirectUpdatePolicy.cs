@@ -9,7 +9,8 @@ namespace EnviousWispr.Core.Distribution;
 /// <param name="Version">The offered version.</param>
 /// <param name="Address">Where Setup is downloaded from; its host is on the list.</param>
 /// <param name="Size">The exact length of Setup in bytes.</param>
-public sealed record DirectUpdateOffer(UpdateVersion Version, Uri Address, long Size);
+/// <param name="Sha256">What the complete file hashes to. It says that a download is whole, never that the file is ours.</param>
+public sealed record DirectUpdateOffer(UpdateVersion Version, Uri Address, long Size, string Sha256);
 
 /// <summary>The rules by which a copy installed from our website finds and accepts a newer Setup. Ref: #42.</summary>
 /// <remarks>
@@ -33,8 +34,13 @@ public static class DirectUpdatePolicy
 
     public const long MaximumSetupBytes = 1024L * 1024 * 1024;
 
-    /// <summary>What a download is called until it is complete.</summary>
-    public const string PartialSuffix = ".part";
+    /// <summary>What a download is called until it is complete, and the note beside it that lets it go on later.</summary>
+    /// <remarks>The names the downloader writes. Both stay after a cut, and after a restart, until the file is whole.</remarks>
+    public const string PartialSuffix = ".partial";
+    public const string ResumeSuffix = ".resume.json";
+
+    // What 1.0.0 and 1.0.1 called an unfinished download. Nothing can go on from it.
+    private const string OldPartialSuffix = ".part";
 
     // A version part above this cannot be written into a Windows file's version, so no Setup of ours can carry it.
     private const int MaximumVersionPart = ushort.MaxValue;
@@ -47,12 +53,11 @@ public static class DirectUpdatePolicy
     private const string ReleaseHost = "github.com";
     private const string ReleaseFileHostSuffix = ".githubusercontent.com";
 
-    public static TimeSpan CheckLimit { get; } = TimeSpan.FromSeconds(5);
+    /// <summary>The longest one look may take. The answer comes over three hosts, which a slow line does not manage in 5 seconds.</summary>
+    public static TimeSpan CheckLimit { get; } = TimeSpan.FromSeconds(20);
 
     /// <summary>How long a download may bring no data before it is given up.</summary>
     public static TimeSpan StallLimit { get; } = TimeSpan.FromSeconds(60);
-
-    public static TimeSpan CheckInterval { get; } = TimeSpan.FromHours(24);
 
     /// <summary>How long the sentence before the hand-over stays readable.</summary>
     public static TimeSpan HandOverNotice { get; } = TimeSpan.FromSeconds(3);
@@ -102,8 +107,8 @@ public static class DirectUpdatePolicy
 
     /// <summary>Reads update.json; null when any field is missing, malformed or outside the limits.</summary>
     /// <remarks>
-    /// THE SHA-256 IS CHECKED FOR ITS SHAPE AND THEN DROPPED. It comes from the same place as the address, so it proves
-    /// nothing about the file; it is published for a person who compares it by hand.
+    /// THE SHA-256 SAYS ONLY THAT A DOWNLOAD IS WHOLE. It comes from the same place as the address, so it proves nothing
+    /// about whose file it is; the signature does that, on the file itself.
     /// </remarks>
     public static DirectUpdateOffer? ParseManifest(ReadOnlyMemory<byte> json, string? testHost = null)
     {
@@ -134,7 +139,7 @@ public static class DirectUpdatePolicy
                 return null;
             }
 
-            return new DirectUpdateOffer(version, address, size);
+            return new DirectUpdateOffer(version, address, size, sha256);
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
@@ -169,29 +174,44 @@ public static class DirectUpdatePolicy
     /// <summary>What the app is started with after an update: the version that asked for it.</summary>
     public static string UpdatingFromArgument(string? version) => "--updating-from=" + version;
 
+    /// <summary>What the app is also started with after an update that nobody watched: it comes back without its window.</summary>
+    public const string InBackgroundArgument = "--in-background";
+
+    /// <summary>Whether this start follows an update that installed itself, so nobody asked for a window.</summary>
+    public static bool StartedInBackground(IEnumerable<string> arguments) =>
+        arguments.Contains(InBackgroundArgument, StringComparer.Ordinal);
+
+    /// <summary>What the app is started with after an update, by the updater or by this copy when the updater did not start.</summary>
+    public static IReadOnlyList<string> RestartArguments(string? version, bool inBackground) =>
+        inBackground ? [UpdatingFromArgument(version), InBackgroundArgument] : [UpdatingFromArgument(version)];
+
     /// <summary>Whether this start follows an update that left the version that asked for it in place.</summary>
     public static bool UpdateDidNotInstall(IEnumerable<string> arguments, string? running) =>
         arguments.Contains(UpdatingFromArgument(running), StringComparer.Ordinal);
 
     /// <summary>What the updater is told: wait until this app has ended, install the package, and open the app again.</summary>
+    /// <param name="inBackground">Nobody is at the PC: the updater shows nothing, and the app comes back without its window.</param>
     public static IReadOnlyList<string> ApplyArguments(
         string installFolder,
         string packagePath,
         int appProcessId,
-        string? version) =>
+        string? version,
+        bool inBackground = false) =>
     [
         "--rootDir",
         installFolder,
         "apply",
+        .. inBackground ? ["--silent"] : Array.Empty<string>(),
         "--waitPid",
         appProcessId.ToString(CultureInfo.InvariantCulture),
         "--package",
         packagePath,
         "--",
-        UpdatingFromArgument(version),
+        .. RestartArguments(version, inBackground),
     ];
 
     /// <summary>Whether a file in the updates folder is one this feature wrote and no longer needs.</summary>
+    /// <remarks>An unfinished download of a newer version is still needed: the next one goes on from it.</remarks>
     public static bool IsLeftover(string fileName, UpdateVersion running)
     {
         ArgumentNullException.ThrowIfNull(fileName);
@@ -200,9 +220,16 @@ public static class DirectUpdatePolicy
             return true;
         }
 
-        return fileName.EndsWith(PartialSuffix, StringComparison.Ordinal)
-            ? TryReadSetupVersion(fileName[..^PartialSuffix.Length], out _)
-            : TryReadSetupVersion(fileName, out var version) && version <= running;
+        return fileName.EndsWith(OldPartialSuffix, StringComparison.Ordinal)
+            ? TryReadSetupVersion(fileName[..^OldPartialSuffix.Length], out _)
+            : TryReadDownloadVersion(fileName, out var version) && version <= running;
+    }
+
+    /// <summary>Whether a file in the updates folder is a download, whole or not, of another version than the offered one.</summary>
+    public static bool IsOfAnotherVersion(string fileName, UpdateVersion offered)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        return TryReadDownloadVersion(fileName, out var version) && version.CompareTo(offered) != 0;
     }
 
     /// <summary>Whether the signer certificate names our publisher ID. The whole ID must match, not the start of a longer one.</summary>
@@ -217,6 +244,20 @@ public static class DirectUpdatePolicy
         UpdateUrgencyPolicy.TryParseVersion(productVersion, out var actual) &&
         actual.CompareTo(offered) == 0 &&
         actual > running;
+
+    /// <summary>The version of a Setup, or of an unfinished one or the note beside it.</summary>
+    private static bool TryReadDownloadVersion(string fileName, out UpdateVersion version)
+    {
+        foreach (var suffix in new[] { PartialSuffix, ResumeSuffix })
+        {
+            if (fileName.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                return TryReadSetupVersion(fileName[..^suffix.Length], out version);
+            }
+        }
+
+        return TryReadSetupVersion(fileName, out version);
+    }
 
     private static bool TryReadSetupVersion(string fileName, out UpdateVersion version)
     {

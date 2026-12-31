@@ -293,6 +293,7 @@ public sealed partial class MainWindow
         { HeldBy: SessionHolder.DataDeletion } => Loc.T("EnviousWispr is deleting your data and will close."),
         { HeldBy: SessionHolder.SpeechEngineSwitch } => Loc.T("EnviousWispr is updating its speech engine. Try again in a moment."),
         { HeldBy: SessionHolder.SavedDictationPaste } => Loc.T("EnviousWispr is pasting your dictation. Try again in a moment."),
+        { HeldBy: SessionHolder.AppRelaunch } => Loc.T("EnviousWispr is relaunching. Try again when it is back."),
         _ => Loc.T("EnviousWispr is closing."),
     };
 
