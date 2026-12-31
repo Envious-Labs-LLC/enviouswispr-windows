@@ -1,8 +1,8 @@
 [
   {"en": "Tell us what happened or suggest an improvement.", "de": "Sag uns, was passiert ist, oder schlage eine Verbesserung vor.", "es": "Cuéntanos qué pasó o propón una mejora.", "fr": "Dites-nous ce qui s’est passé ou proposez une amélioration."},
   {"en": "Close feedback popover", "de": "Feedback schließen", "es": "Cerrar comentarios", "fr": "Fermer les commentaires"},
-  {"en": "Bug report", "de": "Fehler melden", "es": "Informar de un error", "fr": "Signaler un bug"},
-  {"en": "Feature idea", "de": "Idee für eine Funktion", "es": "Idea de función", "fr": "Idée de fonctionnalité"},
+  {"en": "Bug report", "de": "Fehler", "es": "Error", "fr": "Bug"},
+  {"en": "Feature idea", "de": "Idee", "es": "Idea", "fr": "Idée"},
   {"en": "What happened, or what would you like to see?", "de": "Was ist passiert, oder was wünschst du dir?", "es": "¿Qué pasó, o qué te gustaría ver?", "fr": "Que s’est-il passé, ou qu’aimeriez-vous voir ?"},
   {"en": "Feedback message", "de": "Feedback-Nachricht", "es": "Mensaje de comentarios", "fr": "Message de commentaire"},
   {"en": "Character count", "de": "Zeichenanzahl", "es": "Recuento de caracteres", "fr": "Nombre de caractères"},
