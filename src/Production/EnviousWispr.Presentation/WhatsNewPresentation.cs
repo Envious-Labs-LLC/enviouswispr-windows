@@ -24,7 +24,7 @@ public static class WhatsNewPresentation
 {
     public const string CurrentVersionTitle = "Version 1.0.1";
     public const string CurrentReleaseSummaryText =
-        "This update brings a stuck microphone back without a restart and adds a mouse button for dictation. Below it is everything you can do with EnviousWispr.";
+        "This update brings a stuck microphone back without a restart and lets you dictate with a mouse side button.";
 
     private static readonly WhatsNewSectionGroup[] CachedSections =
     [
