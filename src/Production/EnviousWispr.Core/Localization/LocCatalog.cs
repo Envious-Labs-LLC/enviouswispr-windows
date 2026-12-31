@@ -98,15 +98,9 @@ public sealed class LocCatalog
         values[0] = count;
         args?.CopyTo(values, 1);
 
-        var singular = count == 1 || (count == 0 && Language == "fr");
-        var key = singular ? one : other;
-        if (_rows.TryGetValue((key, ""), out var translated))
-        {
-            return Fill(translated, key, values);
-        }
-
         var english = count == 1 ? one : other;
-        return Fill(english, english, values);
+        var key = count == 1 || (count == 0 && Language == "fr") ? one : other;
+        return Fill(_rows.TryGetValue((key, ""), out var translated) ? translated : english, english, values);
     }
 
     private static string Fill(string template, string english, object?[] args)

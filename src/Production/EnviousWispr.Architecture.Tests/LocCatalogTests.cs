@@ -55,6 +55,14 @@ public sealed class LocCatalogTests
     public void ATranslationWhosePlaceholdersDoNotFitFallsBackToTheEnglishSentence() =>
         Assert.Equal("Sent to Ada", In("de").Format("Sent to {0}", "Ada"));
 
+    [Fact]
+    public void ABrokenFrenchSingularForZeroFallsBackToTheEnglishPlural()
+    {
+        var broken = LocCatalog.Parse("fr", ["""[{"en": "{0} file", "fr": "{0} fichier }"}]"""]);
+
+        Assert.Equal("0 files", broken.Plural(0, "{0} file", "{0} files"));
+    }
+
     [Theory]
     [InlineData("de", 0, "0 Dateien")]
     [InlineData("de", 1, "1 Datei")]

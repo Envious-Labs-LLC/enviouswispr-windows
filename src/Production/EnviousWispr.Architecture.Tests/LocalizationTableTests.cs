@@ -97,6 +97,13 @@ public sealed partial class LocalizationTableTests
     [InlineData("""{"en": "Sent to {0}", "de": "", "es": "A {0}", "fr": "À {0}"}""", "has no de")]
     [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0}"}""", "has no fr")]
     [InlineData("""{"en": "Sent to {0}", "nl": "Aan {0}", "de": "An {0}", "es": "A {0}", "fr": "À {0}"}""", "unknown field")]
+    [InlineData("""{"en": "Sent to {0}", "de": "An {0} }", "es": "A {0}", "fr": "À {0}"}""", "cannot be filled")]
+    [InlineData("""{"en": "Sent to {0}", "de": "An {0} – fertig", "es": "A {0}", "fr": "À {0}"}""", "a dash")]
+    [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0} desde el Mac", "fr": "À {0}"}""", "Mac")]
+    [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0}", "fr": "Envoyé à {0} !"}""", "French spacing")]
+    [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0}", "fr": "« {0} »"}""", "French spacing")]
+    [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0}", "fr": "L'envoi à {0}"}""", "straight apostrophe")]
+    [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0}", "fr": "Envoyé à {0}\u00a0: 12:30, https://example.com"}""", "")]
     public void TheCheckSeesAWrongRow(string row, string expected)
     {
         var uses = new List<Use> { new("Sent to {0}", "", "sample.cs:1", Values: 1) };
@@ -292,6 +299,11 @@ public sealed partial class LocalizationTableTests
                     continue;
                 }
 
+                if (use.Values is not null && !CanBeFilled(translated))
+                {
+                    problems.Add($"'{use.English}' in {language} cannot be filled; check its braces.");
+                }
+
                 var found = Placeholders(translated);
                 var fits = use.Other is null ? found.SetEquals(expected) : found.IsSubsetOf(expected);
                 if (!fits)
@@ -305,8 +317,70 @@ public sealed partial class LocalizationTableTests
             }
         }
 
+        foreach (var ((english, _), row) in rows)
+        {
+            problems.AddRange(Writing(english, row));
+        }
+
         return problems;
     }
+
+    /// <summary>What nobody would notice among thousands of rows.</summary>
+    private static IEnumerable<string> Writing(string english, Dictionary<string, string> row)
+    {
+        foreach (var language in Languages)
+        {
+            var translated = row.GetValueOrDefault(language, "");
+            if (translated.Contains('\u2013') || translated.Contains('\u2014'))
+            {
+                yield return $"'{english}' in {language} has a dash; write two sentences or a comma.";
+            }
+
+            // A line copied from macOS can name things this computer does not have.
+            foreach (var word in AppleWord().Matches(translated).Select(match => match.Value).Distinct())
+            {
+                if (!AppleWord().Matches(english).Any(match => match.Value == word))
+                {
+                    yield return $"'{english}' in {language} says {word}; the English does not.";
+                }
+            }
+        }
+
+        // French: a non-breaking space before : ; ? ! » and after «, and the curved apostrophe.
+        var french = NotPunctuation().Replace(row.GetValueOrDefault("fr", ""), "0");
+        if (french.Contains('\''))
+        {
+            yield return $"'{english}' in fr has a straight apostrophe; write ’.";
+        }
+
+        if (UnspacedFrench().IsMatch(french))
+        {
+            yield return $"'{english}' in fr needs the French spacing: U+00A0 before : ; ? ! » and after «.";
+        }
+    }
+
+    private static bool CanBeFilled(string template)
+    {
+        try
+        {
+            System.Text.CompositeFormat.Parse(template);
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    [GeneratedRegex(@"\b(?:Mac|macOS|Finder)\b", RegexOptions.None, 1000)]
+    private static partial Regex AppleWord();
+
+    // Placeholders, web addresses and clock times carry colons that are not punctuation.
+    [GeneratedRegex(@"\{[^{}]*\}|https?://\S+|(?<=\d):(?=\d)", RegexOptions.None, 1000)]
+    private static partial Regex NotPunctuation();
+
+    [GeneratedRegex(@"(?<![\u00a0?!])[:;?!»]|«(?!\u00a0)", RegexOptions.None, 1000)]
+    private static partial Regex UnspacedFrench();
 
     private static HashSet<string> Placeholders(string sentence) =>
         Placeholder().Matches(sentence.Replace("{{", "", StringComparison.Ordinal).Replace("}}", "", StringComparison.Ordinal))

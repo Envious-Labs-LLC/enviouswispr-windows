@@ -39,6 +39,9 @@ internal static class InterfaceLanguageStartup
         Loc.Use(requested!);
 
         // A failure here leaves the menus Windows draws as they were. It never stops the app.
+#if ENVIOUSWISPR_UNPACKAGED
+        // DIRECT BUILD ONLY. Windows REMEMBERS this override for an installed package, so one test run of the
+        // Store build would leave its controls in the test language for good. The direct build forgets it on exit.
         try
         {
             Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = tag;
@@ -47,6 +50,7 @@ internal static class InterfaceLanguageStartup
         {
             System.Diagnostics.Debug.WriteLine($"Language override failed: {exception.GetType().Name}");
         }
+#endif
 
         // The list ends with two nulls; the marshaller adds the second.
         if (!SetProcessPreferredUILanguages(LanguageNames, tag + "\0", out _))
