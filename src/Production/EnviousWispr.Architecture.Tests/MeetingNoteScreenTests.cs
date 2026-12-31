@@ -271,6 +271,8 @@ public sealed class MeetingNoteScreenTests
     [InlineData(NoteSendReason.FolderMissing, "Not sent to Notion. The page Calls is gone.", "Choose page…")]
     [InlineData(NoteSendReason.OtherWorkspace, "Not sent to Notion. Your Notion page is in the Calls workspace. Choose a page in the one you are signed in to.", "Choose page…")]
     [InlineData(NoteSendReason.OtherWorkspace, "Not updated in Notion. This note is in the Calls workspace. Sign in there to update it.", "", true)]
+    // Notion can leave a workspace's name out.
+    [InlineData(NoteSendReason.OtherWorkspace, "Not updated in Notion. This note is in the Notion workspace. Sign in there to update it.", "", true, "")]
     [InlineData(NoteSendReason.HasOtherPages, "Not sent to Notion. This note holds other pages. Move them out of it, then try again.", "Try again")]
     [InlineData(NoteSendReason.TooLong, "Not sent to Notion. This note is too long for Notion with the transcript.", "Send without transcript")]
     [InlineData(NoteSendReason.WriteFailed, "Not sent to Notion. We could not write the note.", "Try again")]
@@ -278,10 +280,10 @@ public sealed class MeetingNoteScreenTests
     [InlineData(NoteSendReason.NewerVersion, "Not sent to Notion. Update EnviousWispr to send to Notion.", "")]
     [InlineData(NoteSendReason.Unsure, "We could not confirm that this note was saved. Look in Notion before you send it again. Sending again may make a second copy.", "Send again")]
     public void AFailedSendToNotionSaysWhyAndNamesNotion(
-        NoteSendReason reason, string words, string buttons, bool isUpdate = false)
+        NoteSendReason reason, string words, string buttons, bool isUpdate = false, string folder = "Calls")
     {
         var state = new NotePageState(NotePageStatus.NotSent, IsOn: true, CanSend: true, HasNote: false);
-        var failed = new NoteSendResult(NoteSendOutcome.Failed, reason, Folder: "Calls");
+        var failed = new NoteSendResult(NoteSendOutcome.Failed, reason, Folder: folder);
 
         var line = MeetingNoteAppsText.Line(state, failed, isUpdate, sending: false, null, NoteApp.Notion)!;
 

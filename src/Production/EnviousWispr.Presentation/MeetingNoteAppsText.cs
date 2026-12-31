@@ -253,10 +253,10 @@ public static class MeetingNoteAppsText
                 NoteSendReason.FolderMissing => ($"The page {Notion.PageTitle(folder)} is gone.", [choosePage]),
                 // The folder of this reason is the workspace's name.
                 NoteSendReason.OtherWorkspace when isUpdate =>
-                    ($"This note is in the {folder} workspace. Sign in there to update it.", []),
+                    ($"This note is in the {Notion.Workspace(folder)} workspace. Sign in there to update it.", []),
                 // Nothing was sent yet, so a page in the signed-in workspace will do.
                 NoteSendReason.OtherWorkspace => (
-                    $"Your Notion page is in the {folder} workspace. Choose a page in the one you are signed in to.",
+                    $"Your Notion page is in the {Notion.Workspace(folder)} workspace. Choose a page in the one you are signed in to.",
                     [choosePage]),
                 NoteSendReason.HasOtherPages =>
                     ("This note holds other pages. Move them out of it, then try again.", [tryAgain]),
