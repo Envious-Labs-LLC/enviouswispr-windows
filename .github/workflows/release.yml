@@ -67,7 +67,7 @@ jobs:
   sign:
     needs: check
     runs-on: windows-latest
-    # The founder approves each run. Only this job can sign in to Azure.
+    # Each run waits here for an approval in this environment. Only this job can sign in to Azure.
     environment: release
     timeout-minutes: 30
     permissions:
