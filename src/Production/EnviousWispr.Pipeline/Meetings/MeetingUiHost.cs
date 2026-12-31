@@ -59,7 +59,12 @@ public interface IMeetingUiHost
     Task<bool> RenameMeetingAsync(Guid meetingId, string? newTitle, CancellationToken cancellationToken = default);
 
     /// <summary>Names one voice of a meeting; false when it could not be saved. Ref: #837.</summary>
-    Task<bool> NameSpeakerAsync(Guid meetingId, int voice, string? typed, CancellationToken cancellationToken = default);
+    Task<bool> NameSpeakerAsync(
+        Guid meetingId,
+        int voice,
+        string? typed,
+        Guid assignment,
+        CancellationToken cancellationToken = default);
 
     Task<bool> TranscribeAgainAsync(
         Guid meetingId,

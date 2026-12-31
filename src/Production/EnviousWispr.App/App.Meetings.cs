@@ -895,9 +895,10 @@ public partial class App
             Guid meetingId,
             int voice,
             string? typed,
+            Guid assignment,
             CancellationToken cancellationToken = default) =>
             _app._meetingCoordinator is { } c
-                ? c.NameSpeakerAsync(meetingId, voice, typed, cancellationToken)
+                ? c.NameSpeakerAsync(meetingId, voice, typed, assignment, cancellationToken)
                 : Task.FromResult(false);
 
         public Task<bool> RenameMeetingAsync(

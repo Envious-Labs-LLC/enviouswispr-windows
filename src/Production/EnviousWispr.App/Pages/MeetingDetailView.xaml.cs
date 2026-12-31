@@ -23,7 +23,9 @@ public sealed partial class MeetingDetailView : UserControl
         ArgumentNullException.ThrowIfNull(host);
         Host = host;
         InitializeComponent();
-        MeetingDetailSpeakersCard.NameEntered += (of, voice, name) => Host.MeetingSpeakerNameEntered(Guid.Parse(of), voice, name);
+        // The card's "which transcript" is the meeting and how its voices were dealt, as the page set it.
+        MeetingDetailSpeakersCard.NameEntered += (of, voice, name) =>
+            Host.MeetingSpeakerNameEntered(Guid.ParseExact(of[..32], "N"), Guid.ParseExact(of[32..], "N"), voice, name);
         Visibility = MeetingDetailPage.Visibility;
         _visibilityCallbackToken = MeetingDetailPage.RegisterPropertyChangedCallback(
             VisibilityProperty,

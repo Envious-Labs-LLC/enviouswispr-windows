@@ -1,3 +1,4 @@
+using System.Collections;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
@@ -184,6 +185,49 @@ public sealed class MeetingSpeakerTests : IDisposable
     }
 
     [Fact]
+    public async Task ANameTypedForVoicesSinceDealtAgainIsNotSaved()
+    {
+        await using var coordinator = Coordinator(new Detector().RunAsync);
+        var meeting = await SeedDividedAsync();
+        var shown = MeetingSpeakers.Assignment(meeting);
+        await _store.UpdateAsync(
+            meeting.Id,
+            latest => latest with { Turns = [.. latest.Turns.Select(turn => turn with { Id = Guid.NewGuid() })] });
+
+        var saved = await coordinator.NameSpeakerAsync(meeting.Id, 1, "Alex", shown);
+
+        Assert.False(saved);
+        Assert.Null((await _store.TryGetAsync(meeting.Id))!.SpeakerNames);
+    }
+
+    [Fact]
+    public void ANameTwoEarlierVoicesShareEquallyGoesToNobody()
+    {
+        MeetingTranscriptTurn Line(int voice, long from, long to) =>
+            new(Guid.NewGuid(), MeetingTrackKind.System, from, to, "Yes.", "Yes.", Voice: voice);
+
+        var (names, unplaced) = MeetingSpeakers.CarryNames(
+            [Line(1, 0, 3_000), Line(2, 3_000, 6_000)],
+            new Dictionary<int, string> { [1] = "Alex", [2] = "Priya" },
+            null,
+            [Line(1, 0, 6_000)]);
+
+        Assert.Null(names);
+        Assert.Equal(["Alex", "Priya"], unplaced!);
+    }
+
+    [Fact]
+    public void InARoomALineWithNoWordTimesIsNotGivenToTheUser()
+    {
+        var timed = CallTurn() with { Track = MeetingTrackKind.Microphone };
+        var untimed = new MeetingTranscriptTurn(Guid.NewGuid(), MeetingTrackKind.Microphone, 5_600, 5_900, "Hm.", "Hm.");
+
+        var division = MeetingSpeakers.Divide([timed, untimed], MeetingTrackKind.Microphone, TwoVoices(), said => said);
+
+        Assert.Equal([1, 2, 0], division.Turns!.Select(turn => turn.Voice!.Value));
+    }
+
+    [Fact]
     public async Task TheWordsCanBeReadWhileTheSpeakersAreStillBeingWorkedOut()
     {
         var voices = new Detector();
@@ -221,6 +265,34 @@ public sealed class MeetingSpeakerTests : IDisposable
 
         Assert.Equal((MeetingLifecycleState.Ready, MeetingSpeakerState.DidNotFinish), (after.State, after.SpeakerState!.Value));
         Assert.Equal($"[00:00] Call audio: {CallWords}", after.TranscriptText);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhateverBreaksInTheSpeakerStepTheMeetingStaysWrittenOut(bool hadSpeakers)
+    {
+        var voices = new Detector();
+        voices.Release.SetResult();
+        await using var coordinator = Coordinator(
+            voices.RunAsync,
+            words: () => voices.Entered.Task.IsCompleted ? new BrokenWords() : Array.Empty<CustomWordEntry>());
+        var meeting = hadSpeakers ? await SeedDividedAsync() : await SeedAsync(MeetingLifecycleState.Failed, []);
+        if (hadSpeakers)
+        {
+            await coordinator.NameSpeakerAsync(meeting.Id, 1, "Alex", MeetingSpeakers.Assignment(meeting));
+        }
+
+        var before = (await _store.TryGetAsync(meeting.Id))!;
+        await coordinator.TranscribeAgainAsync(meeting.Id);
+        await coordinator.WaitForIdleAsync();
+        var after = (await _store.TryGetAsync(meeting.Id))!;
+
+        Assert.Equal((MeetingLifecycleState.Ready, MeetingSpeakerState.Failed), (after.State, after.SpeakerState!.Value));
+        Assert.Equal($"[00:00] Call audio: {CallWords}", after.TranscriptText);
+        // The name is set aside, so a summary written with it is now older than the meeting.
+        Assert.Equal(hadSpeakers ? ["Alex"] : [], after.UnplacedSpeakerNames ?? []);
+        Assert.Equal(before.SpeakerRevision + (hadSpeakers ? 1 : 0), after.SpeakerRevision);
     }
 
     [Fact]
@@ -296,7 +368,7 @@ public sealed class MeetingSpeakerTests : IDisposable
 
         await coordinator.TranscribeAgainAsync(meeting.Id);
         await entered.Task;
-        var saved = await coordinator.NameSpeakerAsync(meeting.Id, 2, "Priya");
+        var saved = await coordinator.NameSpeakerAsync(meeting.Id, 2, "Priya", MeetingSpeakers.Assignment(meeting));
         release.SetResult();
         await coordinator.WaitForIdleAsync();
         var after = (await _store.TryGetAsync(meeting.Id))!;
@@ -333,8 +405,8 @@ public sealed class MeetingSpeakerTests : IDisposable
         var meeting = await SeedDividedAsync();
 
         await Task.WhenAll(
-            Task.Run(() => coordinator.NameSpeakerAsync(meeting.Id, 1, "Alex")),
-            Task.Run(() => coordinator.NameSpeakerAsync(meeting.Id, 2, "Priya")),
+            Task.Run(() => coordinator.NameSpeakerAsync(meeting.Id, 1, "Alex", MeetingSpeakers.Assignment(meeting))),
+            Task.Run(() => coordinator.NameSpeakerAsync(meeting.Id, 2, "Priya", MeetingSpeakers.Assignment(meeting))),
             Task.Run(() => coordinator.RenameMeetingAsync(meeting.Id, "Launch")));
         var after = (await _store.TryGetAsync(meeting.Id))!;
 
@@ -355,7 +427,7 @@ public sealed class MeetingSpeakerTests : IDisposable
 
         var writing = summaries.GenerateSummaryAsync(meeting.Id);
         await writer.Entered.Task;
-        await coordinator.NameSpeakerAsync(meeting.Id, 1, "Alex");
+        await coordinator.NameSpeakerAsync(meeting.Id, 1, "Alex", MeetingSpeakers.Assignment(meeting));
         writer.Release.SetResult();
         Assert.True((await writing).Succeeded);
         var after = (await _store.TryGetAsync(meeting.Id))!;
@@ -426,7 +498,8 @@ public sealed class MeetingSpeakerTests : IDisposable
     private MeetingCoordinator Coordinator(
         Func<IAudioSampleSource, IProgress<TimeSpan>, CancellationToken, Task<SpeakerDetectionResult>> detect,
         ITranscriptionEngine? engine = null,
-        Func<bool>? dictating = null)
+        Func<bool>? dictating = null,
+        Func<IReadOnlyList<CustomWordEntry>>? words = null)
     {
         var shared = engine ?? new Engine();
         return new(new MeetingCoordinatorEnvironment(
@@ -437,7 +510,7 @@ public sealed class MeetingSpeakerTests : IDisposable
             () => shared,
             () => FinalAsrEngine.Parakeet,
             _ => Task.FromResult<AudioDeviceId?>(null),
-            () => [],
+            words ?? (() => []),
             _ => SixSeconds,
             dictating ?? (() => false),
             () => _arbiter.CurrentBackgroundToken,
@@ -446,6 +519,18 @@ public sealed class MeetingSpeakerTests : IDisposable
         {
             DictationYieldPollDelayMs = 10,
         };
+    }
+
+    /// <summary>Custom words that throw the moment a line's words go through them.</summary>
+    private sealed class BrokenWords : IReadOnlyList<CustomWordEntry>
+    {
+        public int Count => 1;
+
+        public CustomWordEntry this[int index] => throw new InvalidOperationException("custom words");
+
+        public IEnumerator<CustomWordEntry> GetEnumerator() => throw new InvalidOperationException("custom words");
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed class Detector(SpeakerDetectionOutcome outcome = SpeakerDetectionOutcome.Completed)

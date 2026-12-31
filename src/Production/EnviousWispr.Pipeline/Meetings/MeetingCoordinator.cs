@@ -512,6 +512,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         Guid meetingId,
         int voice,
         string? typed,
+        Guid assignment,
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -521,7 +522,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         {
             written = await ChangeSavedAsync(
                 meetingId,
-                record => MeetingSpeakers.WithName(record, voice, name),
+                record => voice != MeetingSpeakerLabel.You && MeetingSpeakers.Assignment(record) != assignment
+                    ? null
+                    : MeetingSpeakers.WithName(record, voice, name),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
@@ -1125,6 +1128,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                                 FailureCode = null,
                                 SpeakerNames = names,
                                 UnplacedSpeakerNames = unplaced,
+                                // A summary written with a name the new transcript no longer shows is out of date.
+                                SpeakerRevision = latest.SpeakerRevision +
+                                    (NamesShown(latest.SpeakerNames).SequenceEqual(NamesShown(names)) ? 0 : 1),
                                 SpeakerState = owesSpeakers ? MeetingSpeakerState.Pending : division?.Problem,
                             };
                         },
@@ -1175,6 +1181,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             }
         }
     }
+
+    private static IEnumerable<string> NamesShown(IReadOnlyDictionary<int, string>? names) =>
+        names is null ? [] : names.Values.Order(StringComparer.Ordinal);
 
     /// <summary>A pass that could not write the meeting out says so on its page and its History card.</summary>
     private async Task SaveFailedPassAsync(Guid meetingId, AppErrorCode failure)
@@ -1229,6 +1238,33 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         {
             // The meeting could not be written: the speakers stay owed, and the next start tries again.
         }
+        catch (Exception exception) when (exception is not OutOfMemoryException &&
+            !passCts.IsCancellationRequested && !disposeToken.IsCancellationRequested)
+        {
+            // The words are already written, so nothing here may mark the meeting as failed.
+            await SaveSpeakerFailureAsync(record.Id).ConfigureAwait(false);
+        }
+    }
+
+    private async Task SaveSpeakerFailureAsync(Guid meetingId)
+    {
+        try
+        {
+            var written = await ChangeSavedAsync(
+                meetingId,
+                latest => latest.SpeakerState == MeetingSpeakerState.Pending
+                    ? latest with { SpeakerState = MeetingSpeakerState.Failed }
+                    : null,
+                CancellationToken.None).ConfigureAwait(false);
+            if (written is not null)
+            {
+                MeetingUpdated?.Invoke(meetingId);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            // Still owed: the next start tries again.
+        }
     }
 
     /// <summary>The voices of one side of a meeting, and its lines divided between them.</summary>
@@ -1243,34 +1279,33 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             return new(null, null);
         }
 
-        await WaitUntilDictationIdleAsync(cancellationToken).ConfigureAwait(false);
-        // The words' count is over; this step counts its own minutes.
-        TranscriptionCount = null;
-        NotifyStateChanged();
-        var audio = MeetingSpeakers.SideAudio(
-            _env.Store.GetMeetingDirectory(record.Id),
-            side == MeetingTrackKind.System ? record.SystemSegments : record.MicSegments,
-            _env.ReadMono16KhzWav,
-            () => HoldForDictation(cancellationToken));
-        SpeakerDetectionResult heard;
         try
         {
-            heard = await detect(audio, new SpeakerProgress(this, audio.Duration), cancellationToken).ConfigureAwait(false);
+            await WaitUntilDictationIdleAsync(cancellationToken).ConfigureAwait(false);
+            // The words' count is over; this step counts its own minutes.
+            TranscriptionCount = null;
+            NotifyStateChanged();
+            var audio = MeetingSpeakers.SideAudio(
+                _env.Store.GetMeetingDirectory(record.Id),
+                side == MeetingTrackKind.System ? record.SystemSegments : record.MicSegments,
+                _env.ReadMono16KhzWav,
+                () => HoldForDictation(cancellationToken));
+            var heard = await detect(audio, new SpeakerProgress(this, audio.Duration), cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (heard.Outcome != SpeakerDetectionOutcome.Completed)
+            {
+                return new(null, heard.Outcome == SpeakerDetectionOutcome.Stalled
+                    ? MeetingSpeakerState.DidNotFinish
+                    : MeetingSpeakerState.Failed);
+            }
+
+            return MeetingSpeakers.Divide(turns, side, heard.Segments, CorrectWords());
         }
-        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
         {
+            // Whatever broke, the words stand as they are and the page says the speakers could not be added.
             return new(null, MeetingSpeakerState.Failed);
         }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        if (heard.Outcome != SpeakerDetectionOutcome.Completed)
-        {
-            return new(null, heard.Outcome == SpeakerDetectionOutcome.Stalled
-                ? MeetingSpeakerState.DidNotFinish
-                : MeetingSpeakerState.Failed);
-        }
-
-        return MeetingSpeakers.Divide(turns, side, heard.Segments, CorrectWords());
     }
 
     /// <summary>
@@ -1294,8 +1329,16 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             return division;
         }
 
-        var earlier = MeetingSpeakers.Divide(turns, side, MeetingSpeakers.Stretches(before.Turns, side), CorrectWords());
-        return earlier.Turns is null ? division : earlier;
+        try
+        {
+            var earlier = MeetingSpeakers.Divide(turns, side, MeetingSpeakers.Stretches(before.Turns, side), CorrectWords());
+            return earlier.Turns is null ? division : earlier;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
+        {
+            // The new words are still saved, without speakers.
+            return new(null, MeetingSpeakerState.Failed);
+        }
     }
 
     private Func<string, string> CorrectWords()

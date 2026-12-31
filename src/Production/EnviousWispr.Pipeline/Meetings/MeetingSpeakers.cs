@@ -53,6 +53,16 @@ public static class MeetingSpeakers
     }
 
     /// <summary>
+    /// Which dealing of voices to lines this is. A new transcript deals the numbers again, so a name typed for one
+    /// voice must not land on whoever holds that number afterwards.
+    /// </summary>
+    public static Guid Assignment(MeetingRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return record.Turns.FirstOrDefault(turn => turn.Voice is > SpeakerTurn.Both)?.Id ?? Guid.Empty;
+    }
+
+    /// <summary>
     /// The meeting with a voice called what was typed, already cleaned; empty puts the number back. Null where the
     /// meeting has no such voice.
     /// </summary>
@@ -176,7 +186,7 @@ public static class MeetingSpeakers
             heard);
         return assembly.Outcome switch
         {
-            SpeakerAssemblyOutcome.Labelled => new(Cut(turns, starts, assembly.Turns, correct), null),
+            SpeakerAssemblyOutcome.Labelled => new(Cut(turns, side, starts, assembly.Turns, correct), null),
             SpeakerAssemblyOutcome.NoWordTimes => new(null, MeetingSpeakerState.NoWordTimes),
             SpeakerAssemblyOutcome.NoVoices => new(null, MeetingSpeakerState.Failed),
             // Several voices, but the words could be given to one only: no label rather than a guess.
@@ -236,9 +246,10 @@ public static class MeetingSpeakers
         {
             var best = shared.Where(pair => pair.Key.Old == voice).OrderByDescending(pair => pair.Value).FirstOrDefault();
             var spoke = before.Where(turn => turn.Voice == voice).Sum(turn => turn.EndMs - turn.StartMs);
+            // Each must be the other's only best: a tie on either side names nobody.
             var clear = best.Value * 2 > spoke &&
-                !carried.ContainsKey(best.Key.New) &&
-                shared.Where(pair => pair.Key.New == best.Key.New).Max(pair => pair.Value) == best.Value;
+                shared.Count(pair => pair.Key.New == best.Key.New && pair.Value >= best.Value) == 1 &&
+                shared.Count(pair => pair.Key.Old == voice && pair.Value >= best.Value) == 1;
             if (clear)
             {
                 carried[best.Key.New] = name;
@@ -278,6 +289,7 @@ public static class MeetingSpeakers
 
     private static List<MeetingTranscriptTurn> Cut(
         IReadOnlyList<MeetingTranscriptTurn> turns,
+        MeetingTrackKind side,
         Dictionary<Guid, int> starts,
         IReadOnlyList<SpeakerTurn> voices,
         Func<string, string> correct)
@@ -287,7 +299,10 @@ public static class MeetingSpeakers
         {
             if (!starts.TryGetValue(turn.Id, out var start))
             {
-                cut.Add(turn);
+                // In a room, a line with no word times is nobody's in particular; unmarked it would read as the user's.
+                cut.Add(side == MeetingTrackKind.Microphone && turn.Track == side
+                    ? turn with { Voice = SpeakerTurn.Both }
+                    : turn);
                 continue;
             }
 
