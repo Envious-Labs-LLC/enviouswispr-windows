@@ -355,16 +355,19 @@ public sealed class NoteSendService : INoteSendService
 
         var parts = sent.Parts ?? setup?.Parts ?? NoteParts.Default;
         var folder = sent.HasNote ? FolderOf(sent.VaultPath!, sent.FilePath!) : null;
+        var canSend = isOn && meeting.Source(setup!.Parts).HasContent;
+        // A change is offered only when an update could make a note; it is measured on the parts that were sent.
         (NotePageStatus Status, NoteSendReason? Reason) shown = sending ? (NotePageStatus.Sending, null)
             : sent.Problem is { } problem ? (NotePageStatus.Failed, problem.Reason)
             : sent.Pending is { Absent: false } ? (NotePageStatus.Failed, NoteSendReason.Unsure)
             : !sent.HasNote ? (NotePageStatus.NotSent, null)
-            : !meeting.Lacks(parts) && meeting.Source(parts).Hash() != sent.SourceHash ? (NotePageStatus.ChangedSinceSent, null)
+            : canSend && !meeting.Lacks(parts) && meeting.Source(parts).Hash() != sent.SourceHash
+                ? (NotePageStatus.ChangedSinceSent, null)
             : (NotePageStatus.Sent, null);
         return new(
             shown.Status,
             isOn,
-            CanSend: isOn && meeting.Source(setup!.Parts).HasContent,
+            canSend,
             sent.HasNote,
             sent.Problem?.Folder ?? folder,
             sent.FilePath,
