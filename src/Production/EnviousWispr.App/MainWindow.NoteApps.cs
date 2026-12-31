@@ -410,7 +410,11 @@ public sealed partial class MainWindow
             MenuFlyout? menu = null;
             if (others.Length > 0)
             {
-                menu = new MenuFlyout();
+                // Downward, so the list does not cover the vault the person is about to change.
+                menu = new MenuFlyout
+                {
+                    Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft,
+                };
                 foreach (var path in others)
                 {
                     menu.Items.Add(NoteItem(Path.GetFileName(Path.TrimEndingDirectorySeparator(path)), () =>
