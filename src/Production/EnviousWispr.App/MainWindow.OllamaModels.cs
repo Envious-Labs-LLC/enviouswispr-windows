@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Services.Shell;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -464,7 +465,7 @@ public sealed partial class MainWindow
             Title = title,
             Content = message,
             PrimaryButtonText = proceed,
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (removes)

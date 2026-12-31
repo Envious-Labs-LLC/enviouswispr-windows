@@ -64,6 +64,7 @@
     -->
     <x:Double x:Key="BrandSidebarMinWidth">200</x:Double>
     <x:Double x:Key="BrandSidebarMaxWidth">340</x:Double>
+    <x:Double x:Key="BrandSidebarGermanStartWidth">248</x:Double>
     <x:Double x:Key="BrandSidebarResizeHandleWidth">8</x:Double>
     <!-- The dot inside a status chip ("Allowed", "Ready"): macOS draws it at 6 points. -->
     <x:Double x:Key="BrandStatusDotSize">6</x:Double>

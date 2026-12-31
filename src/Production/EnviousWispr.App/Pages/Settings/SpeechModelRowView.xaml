@@ -2,7 +2,8 @@
 <UserControl
     x:Class="EnviousWispr.App.Pages.Settings.SpeechModelRowView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:EnviousWispr.App.Localization">
     <Border x:Name="RowContainer" Padding="12,8" CornerRadius="{StaticResource BrandSectionRadius}" Background="{ThemeResource SubtleFillColorTransparentBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Tapped="RowContainer_Tapped">
         <StackPanel Spacing="{StaticResource BrandSpacingXs}">
             <Grid ColumnSpacing="{StaticResource BrandSpacingS}" SizeChanged="Row_SizeChanged">
@@ -36,7 +37,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                     <Button x:Name="DownloadButton" Style="{StaticResource BrandQuietButtonStyle}" Click="DownloadButton_Click" />
-                    <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Click="CancelButton_Click" />
+                    <Button x:Name="CancelButton" Content="{l:T Text='Cancel'}" Style="{StaticResource BrandQuietButtonStyle}" Click="CancelButton_Click" />
                 </StackPanel>
             </Grid>
         </StackPanel>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 
 namespace EnviousWispr.Presentation;
@@ -76,7 +77,8 @@ public sealed record OllamaSetupView(
     OllamaSetupAction Action,
     string? ActionLabel,
     bool ShowsModels,
-    string StatusBadge = "Checking");
+    string StatusBadge = "Checking",
+    OllamaServerState? Server = null);
 
 public enum OllamaRowAction
 {
@@ -106,7 +108,7 @@ public sealed record OllamaModelRow(
     double? Progress,
     string? ProgressText,
     bool IsRemote = false,
-    string GroupTitle = OllamaModelsPresenter.LocalGroupTitle);
+    string GroupTitle = "");
 
 public sealed record OllamaModelsView(
     OllamaSetupView Setup,
@@ -149,9 +151,9 @@ public sealed record OllamaModelChange(OllamaModelsView View, string? Changed, b
 /// <summary>The Ollama models block of the AI Polish page: setup, the catalogue, downloads, hosted additions, and removals. Ref: #71, #213.</summary>
 public sealed class OllamaModelsPresenter
 {
-    public const string LocalGroupTitle = "On this PC";
-    public const string HostedGroupTitle = "Runs on Ollama's servers";
-    public const string PrivacySummary = "Local models stay on this PC; hosted models run on Ollama's servers and send transcript text to Ollama.";
+    public static string LocalGroupTitle => Loc.T("On this PC");
+    public static string HostedGroupTitle => Loc.T("Runs on Ollama's servers");
+    public static string PrivacySummary => Loc.T("Local models stay on this PC; hosted models run on Ollama's servers and send transcript text to Ollama.");
 
     private static readonly TimeSpan DefaultStartupPollDelay = TimeSpan.FromMilliseconds(500);
     private const int DefaultStartupPollAttempts = 20;
@@ -407,13 +409,13 @@ public sealed class OllamaModelsPresenter
                 _statusEpoch++;
                 if (_host.CheckLaunchSafety() != OllamaLaunchSafety.SafeLocalOnly)
                 {
-                    _notice = "Ollama is configured to expose its server to the network. Turn off network exposure in Ollama or start Ollama from the Start menu, then choose Check again.";
+                    _notice = Loc.T("Ollama is configured to expose its server to the network. Turn off network exposure in Ollama or start Ollama from the Start menu, then choose Check again.");
                     return Render();
                 }
 
                 if (!_host.TryOpenOllama())
                 {
-                    _notice = "EnviousWispr couldn't start Ollama automatically. Start Ollama from the Start menu, then choose Check again.";
+                    _notice = Loc.T("EnviousWispr couldn't start Ollama automatically. Start Ollama from the Start menu, then choose Check again.");
                     return Render();
                 }
 
@@ -486,7 +488,7 @@ public sealed class OllamaModelsPresenter
                     }
 
                     _starting = false;
-                    _notice = "Ollama is taking longer than usual to start. Wait a moment, then choose Check again.";
+                    _notice = Loc.T("Ollama is taking longer than usual to start. Wait a moment, then choose Check again.");
                     _statusEpoch++;
                     var timeoutView = Render();
                     progress?.Report(timeoutView);
@@ -593,9 +595,9 @@ public sealed class OllamaModelsPresenter
 
     /// <summary>The confirmation for a model that failed every test, in macOS's words.</summary>
     public static (string Title, string Message, string Proceed) NotRecommendedQuestion(string modelId) =>
-        ("This model did not pass any of our cleanup tests.",
-         $"{NameOf(modelId)} failed every dictation cleanup test we ran. You can still download it.",
-         "Download anyway");
+        (Loc.T("This model did not pass any of our cleanup tests."),
+         Loc.Format("{0} failed every dictation cleanup test we ran. You can still download it.", NameOf(modelId)),
+         Loc.T("Download anyway"));
 
     /// <summary>Whether a removal may start now; only a local catalogue model the running provider does not use.</summary>
     public OllamaCheck CheckRemove(string modelId)
@@ -627,9 +629,9 @@ public sealed class OllamaModelsPresenter
     /// Ollama keeps layers another model shares.
     /// </summary>
     public static (string Title, string Message, string Proceed) RemoveQuestion(string modelId) =>
-        ($"Remove {NameOf(modelId)}?",
-         "It is removed from Ollama on this PC, so other apps that use it lose it too. You can download it again later.",
-         "Remove");
+        (Loc.Format("Remove {0}?", NameOf(modelId)),
+         Loc.T("It is removed from Ollama on this PC, so other apps that use it lose it too. You can download it again later."),
+         Loc.T("Remove"));
 
     /// <summary>
     /// Downloads a catalogue model from the endpoint the block's list came from. Null when refused (busy, closing, not
@@ -902,10 +904,10 @@ public sealed class OllamaModelsPresenter
             _notice = !IsRequested(endpoint) ? _notice : outcome switch
             {
                 OllamaDeleteOutcome.Deleted or OllamaDeleteOutcome.NotFound => after is null
-                    ? $"{NameOf(modelId)} was removed. The list could not be refreshed; choose Check again."
-                    : $"{NameOf(modelId)} was removed.",
-                OllamaDeleteOutcome.ServerUnavailable => "Ollama stopped answering. Start it and try again.",
-                _ => $"Ollama could not remove {NameOf(modelId)}. Try again, or remove it in Ollama.",
+                    ? Loc.Format("{0} was removed. The list could not be refreshed; choose Check again.", NameOf(modelId))
+                    : Loc.Format("{0} was removed.", NameOf(modelId)),
+                OllamaDeleteOutcome.ServerUnavailable => Loc.T("Ollama stopped answering. Start it and try again."),
+                _ => Loc.Format("Ollama could not remove {0}. Try again, or remove it in Ollama.", NameOf(modelId)),
             };
             return new OllamaModelChange(Render(), modelId, Downloaded: false, Removed: gone, endpoint);
         }
@@ -1071,30 +1073,30 @@ public sealed class OllamaModelsPresenter
     private static string DownloadNotice(OllamaPullOutcome outcome, string modelId, bool refreshed) => outcome switch
     {
         OllamaPullOutcome.Succeeded => refreshed
-            ? $"{NameOf(modelId)} is downloaded."
-            : $"{NameOf(modelId)} is downloaded. The list could not be refreshed; choose Check again.",
-        OllamaPullOutcome.Cancelled => "Download stopped. Downloading again reuses what was already fetched, where Ollama can.",
-        OllamaPullOutcome.Interrupted => "Download was interrupted. Try again to pick up where it left off.",
-        OllamaPullOutcome.DiskFull => $"Not enough disk space. {NameOf(modelId)} needs about {SizeOf(modelId)} free.",
-        OllamaPullOutcome.NetworkFailed => "Download failed. Check your internet connection and try again.",
-        OllamaPullOutcome.NotFound => "Ollama could not find that model. Updating Ollama may help.",
-        OllamaPullOutcome.ServerUnavailable => "Ollama stopped answering. Start it and try again.",
-        OllamaPullOutcome.EndpointInvalid => "The Ollama endpoint must be on this PC.",
-        _ => "Ollama could not download that model. Try again, or update Ollama.",
+            ? Loc.Format("{0} is downloaded.", NameOf(modelId))
+            : Loc.Format("{0} is downloaded. The list could not be refreshed; choose Check again.", NameOf(modelId)),
+        OllamaPullOutcome.Cancelled => Loc.T("Download stopped. Downloading again reuses what was already fetched, where Ollama can."),
+        OllamaPullOutcome.Interrupted => Loc.T("Download was interrupted. Try again to pick up where it left off."),
+        OllamaPullOutcome.DiskFull => Loc.Format("Not enough disk space. {0} needs about {1} free.", NameOf(modelId), SizeOf(modelId)),
+        OllamaPullOutcome.NetworkFailed => Loc.T("Download failed. Check your internet connection and try again."),
+        OllamaPullOutcome.NotFound => Loc.T("Ollama could not find that model. Updating Ollama may help."),
+        OllamaPullOutcome.ServerUnavailable => Loc.T("Ollama stopped answering. Start it and try again."),
+        OllamaPullOutcome.EndpointInvalid => Loc.T("The Ollama endpoint must be on this PC."),
+        _ => Loc.T("Ollama could not download that model. Try again, or update Ollama."),
     };
 
     private static string HostedAddNotice(OllamaHostedAddOutcome outcome, string advertisedId, bool refreshed) => outcome switch
     {
         OllamaHostedAddOutcome.Succeeded => refreshed
-            ? $"{advertisedId} is added. Choose it under Available models below to use it."
-            : $"{advertisedId} is added. The list could not be refreshed; choose Check again.",
-        OllamaHostedAddOutcome.Cancelled => "Adding the model was stopped.",
-        OllamaHostedAddOutcome.Ambiguous => "Ollama returned two valid names for this model. Add it in Ollama, then refresh this list.",
-        OllamaHostedAddOutcome.NoUsableName => "Ollama listed this model but did not return a name EnviousWispr can add. Try again after updating Ollama.",
-        OllamaHostedAddOutcome.Unreachable => "EnviousWispr could not confirm this model's name with Ollama. Try again in a moment.",
-        OllamaHostedAddOutcome.ServerUnavailable => "Ollama stopped answering. Start it and try again.",
-        OllamaHostedAddOutcome.EndpointInvalid => "The Ollama endpoint must be on this PC.",
-        _ => "Couldn't add the model. Check your internet connection and try again.",
+            ? Loc.Format("{0} is added. Choose it under Available models below to use it.", advertisedId)
+            : Loc.Format("{0} is added. The list could not be refreshed; choose Check again.", advertisedId),
+        OllamaHostedAddOutcome.Cancelled => Loc.T("Adding the model was stopped."),
+        OllamaHostedAddOutcome.Ambiguous => Loc.T("Ollama returned two valid names for this model. Add it in Ollama, then refresh this list."),
+        OllamaHostedAddOutcome.NoUsableName => Loc.T("Ollama listed this model but did not return a name EnviousWispr can add. Try again after updating Ollama."),
+        OllamaHostedAddOutcome.Unreachable => Loc.T("EnviousWispr could not confirm this model's name with Ollama. Try again in a moment."),
+        OllamaHostedAddOutcome.ServerUnavailable => Loc.T("Ollama stopped answering. Start it and try again."),
+        OllamaHostedAddOutcome.EndpointInvalid => Loc.T("The Ollama endpoint must be on this PC."),
+        _ => Loc.T("Couldn't add the model. Check your internet connection and try again."),
     };
 
     private OllamaModelsView Render()
@@ -1146,9 +1148,9 @@ public sealed class OllamaModelsPresenter
         var name = offered?.DisplayName ?? model.Id;
         string[] parts =
         [
-            .. model.ParameterSize is { Length: > 0 } parameters ? [$"{parameters} parameters"] : Array.Empty<string>(),
-            .. model.SizeBytes is { } bytes ? [$"{Bytes(bytes)} on this PC"] : Array.Empty<string>(),
-            .. inUse ? ["polishing your dictation now"] : Array.Empty<string>(),
+            .. model.ParameterSize is { Length: > 0 } parameters ? [Loc.Format("{0} parameters", parameters)] : Array.Empty<string>(),
+            .. model.SizeBytes is { } bytes ? [Loc.Format("{0} on this PC", Bytes(bytes))] : Array.Empty<string>(),
+            .. inUse ? [Loc.T("polishing your dictation now")] : Array.Empty<string>(),
         ];
         var removable = offered is not null && !inUse;
         return new OllamaModelRow(
@@ -1156,12 +1158,12 @@ public sealed class OllamaModelsPresenter
             name,
             verdict,
             OllamaModelCatalog.Label(verdict),
-            Sentence(note),
+            Sentence(OllamaModelCatalog.NoteShown(note)),
             string.Join(" · ", parts),
             Installed: true,
             removable ? OllamaRowAction.Remove : OllamaRowAction.None,
-            removable ? "Remove" : null,
-            removable ? $"Remove {name}" : null,
+            removable ? Loc.T("Remove") : null,
+            removable ? Loc.Format("Remove {0}", name) : null,
             ActionEnabled: removable && !busy,
             Downloading: false,
             Progress: null,
@@ -1172,20 +1174,20 @@ public sealed class OllamaModelsPresenter
 
     private OllamaModelRow SuggestedLocalRow(OllamaCatalogEntry entry, bool busy)
     {
-        var detail = $"{entry.Parameters} parameters · {entry.DownloadSize} download";
+        var detail = Loc.Format("{0} parameters · {1} download", entry.Parameters, SizeText.Shown(entry.DownloadSize, Loc.Language));
         if (!_downloadingIsHosted && OllamaModelCatalog.SameModel(_downloading, entry.Id))
         {
             var (progress, text) = DownloadProgress();
             return new OllamaModelRow(
-                entry.Id, entry.DisplayName, entry.Verdict, OllamaModelCatalog.Label(entry.Verdict), Sentence(entry.Note), detail,
-                Installed: false, OllamaRowAction.Stop, "Stop", $"Stop downloading {entry.DisplayName}",
+                entry.Id, entry.DisplayName, entry.Verdict, OllamaModelCatalog.Label(entry.Verdict), Sentence(OllamaModelCatalog.NoteShown(entry.Note)), detail,
+                Installed: false, OllamaRowAction.Stop, Loc.T("Stop"), Loc.Format("Stop downloading {0}", entry.DisplayName),
                 ActionEnabled: true, Downloading: true, progress, text,
                 IsRemote: false, GroupTitle: LocalGroupTitle);
         }
 
         return new OllamaModelRow(
-            entry.Id, entry.DisplayName, entry.Verdict, OllamaModelCatalog.Label(entry.Verdict), Sentence(entry.Note), detail,
-            Installed: false, OllamaRowAction.Download, "Download", $"Download {entry.DisplayName}",
+            entry.Id, entry.DisplayName, entry.Verdict, OllamaModelCatalog.Label(entry.Verdict), Sentence(OllamaModelCatalog.NoteShown(entry.Note)), detail,
+            Installed: false, OllamaRowAction.Download, Loc.T("Download"), Loc.Format("Download {0}", entry.DisplayName),
             ActionEnabled: !busy && _inventory?.Server is OllamaServerState.Ready or OllamaServerState.NoModels,
             Downloading: false, Progress: null, ProgressText: null,
             IsRemote: false, GroupTitle: LocalGroupTitle);
@@ -1195,8 +1197,8 @@ public sealed class OllamaModelsPresenter
     {
         var inUse = OllamaModelCatalog.SameModel(_host.ActiveModelId, model.Id);
         var detail = inUse
-            ? "Runs on Ollama's servers · polishing your dictation now"
-            : "Installed · runs on Ollama's servers";
+            ? Loc.T("Runs on Ollama's servers · polishing your dictation now")
+            : Loc.T("Installed · runs on Ollama's servers");
         // Hosted rows keep their exact tag name verbatim and never offer Remove. Ref: macOS #1956.
         return new OllamaModelRow(
             model.Id,
@@ -1219,7 +1221,7 @@ public sealed class OllamaModelsPresenter
 
     private OllamaModelRow SuggestedHostedRow(string advertisedId, bool busy)
     {
-        const string detail = "Runs on Ollama's servers · sends transcript text to Ollama";
+        var detail = Loc.T("Runs on Ollama's servers · sends transcript text to Ollama");
         if (_downloadingIsHosted && string.Equals(_downloading, advertisedId, StringComparison.OrdinalIgnoreCase))
         {
             return new OllamaModelRow(
@@ -1231,12 +1233,12 @@ public sealed class OllamaModelsPresenter
                 detail,
                 Installed: false,
                 OllamaRowAction.Stop,
-                "Stop",
-                $"Stop adding {advertisedId}",
+                Loc.T("Stop"),
+                Loc.Format("Stop adding {0}", advertisedId),
                 ActionEnabled: true,
                 Downloading: true,
                 Progress: null,
-                ProgressText: "Adding...",
+                ProgressText: Loc.T("Adding..."),
                 IsRemote: true,
                 GroupTitle: HostedGroupTitle);
         }
@@ -1250,8 +1252,8 @@ public sealed class OllamaModelsPresenter
             detail,
             Installed: false,
             OllamaRowAction.Add,
-            "Add",
-            $"Add {advertisedId}",
+            Loc.T("Add"),
+            Loc.Format("Add {0}", advertisedId),
             ActionEnabled: !busy && _inventory?.Server is OllamaServerState.Ready or OllamaServerState.NoModels,
             Downloading: false,
             Progress: null,
@@ -1274,13 +1276,13 @@ public sealed class OllamaModelsPresenter
         var text = _phase switch
         {
             _ when _quiet && _phase is OllamaPullPhase.Verifying or OllamaPullPhase.Finishing =>
-                "Still checking the download. Large models take a while.",
-            _ when _quiet => "Still working. Ollama has not reported progress for a minute.",
-            OllamaPullPhase.Verifying => "Checking the download...",
-            OllamaPullPhase.Finishing => "Finishing...",
+                Loc.T("Still checking the download. Large models take a while."),
+            _ when _quiet => Loc.T("Still working. Ollama has not reported progress for a minute."),
+            OllamaPullPhase.Verifying => Loc.T("Checking the download..."),
+            OllamaPullPhase.Finishing => Loc.T("Finishing..."),
             OllamaPullPhase.Downloading when fraction is { } value =>
-                $"Downloading... {Math.Floor(value * 100).ToString(CultureInfo.CurrentCulture)}%",
-            _ => "Starting download...",
+                Loc.Format("Downloading... {0}%", Math.Floor(value * 100)),
+            _ => Loc.T("Starting download..."),
         };
         return (fraction, text);
     }
@@ -1289,29 +1291,30 @@ public sealed class OllamaModelsPresenter
     {
         if (starting || inventory is { Server: OllamaServerState.Starting })
         {
-            return new("Starting Ollama...", OllamaSetupAction.None, null, ShowsModels: false, StatusBadge: "Starting");
+            return new(Loc.T("Starting Ollama..."), OllamaSetupAction.None, null, ShowsModels: false, StatusBadge: Loc.T("Starting"), Server: OllamaServerState.Starting);
         }
 
         var recommended = OllamaModelCatalog.Offered(OllamaModelCatalog.RecommendedModelId)!;
         return inventory switch
         {
-            null => new("Checking Ollama...", OllamaSetupAction.None, null, ShowsModels: false, StatusBadge: "Checking"),
+            null => new(Loc.T("Checking Ollama..."), OllamaSetupAction.None, null, ShowsModels: false, StatusBadge: Loc.T("Checking")),
             { Server: OllamaServerState.EndpointInvalid } =>
-                new("The Ollama endpoint must be on this PC, such as http://127.0.0.1:11434.", OllamaSetupAction.None, null, false, StatusBadge: "Invalid endpoint"),
+                new(Loc.T("The Ollama endpoint must be on this PC, such as http://127.0.0.1:11434."), OllamaSetupAction.None, null, false, StatusBadge: Loc.T("Invalid endpoint"), Server: OllamaServerState.EndpointInvalid),
             { Server: OllamaServerState.NotResponding } =>
-                new("Ollama isn't responding at this endpoint. Check that it's running, then choose Check again.", OllamaSetupAction.None, null, false, StatusBadge: "Not responding"),
+                new(Loc.T("Ollama isn't responding at this endpoint. Check that it's running, then choose Check again."), OllamaSetupAction.None, null, false, StatusBadge: Loc.T("Not responding"), Server: OllamaServerState.NotResponding),
             { Server: OllamaServerState.NotListening, OllamaFound: true } =>
-                new("Ollama is installed on this PC, but it isn't running. Open Ollama to use local or hosted models.",
-                    OllamaSetupAction.OpenOllama, "Open Ollama", false, StatusBadge: "Not running"),
+                new(Loc.T("Ollama is installed on this PC, but it isn't running. Open Ollama to use local or hosted models."),
+                    OllamaSetupAction.OpenOllama, Loc.T("Open Ollama"), false, StatusBadge: Loc.T("Not running"), Server: OllamaServerState.NotListening),
             { Server: OllamaServerState.NotListening } =>
-                new("EnviousWispr couldn't find Ollama on this PC. Ollama runs AI models on your PC: no API keys, completely free. After installing and starting it, choose Check again.",
-                    OllamaSetupAction.DownloadOllama, "Download Ollama", false, StatusBadge: "Not installed"),
+                new(Loc.T("EnviousWispr couldn't find Ollama on this PC. Ollama runs AI models on your PC: no API keys, completely free. After installing and starting it, choose Check again."),
+                    OllamaSetupAction.DownloadOllama, Loc.T("Download Ollama"), false, StatusBadge: Loc.T("Not installed"), Server: OllamaServerState.NotListening),
             { Server: OllamaServerState.NoModels } =>
-                new($"Ollama needs a language model to polish your text. {recommended.DisplayName} did best in our tests: about {recommended.DownloadSize.TrimStart('~')}, and it runs entirely on your PC.",
-                    OllamaSetupAction.DownloadRecommended, $"Download {recommended.DisplayName}", true, StatusBadge: "Running"),
+                new(Loc.Format("Ollama needs a language model to polish your text. {0} did best in our tests: about {1}, and it runs entirely on your PC.",
+                        recommended.DisplayName, SizeText.Shown(recommended.DownloadSize.TrimStart('~'), Loc.Language)),
+                    OllamaSetupAction.DownloadRecommended, Loc.Format("Download {0}", recommended.DisplayName), true, StatusBadge: Loc.T("Running"), Server: OllamaServerState.NoModels),
             _ => new(
                 ReadySentence(inventory),
-                OllamaSetupAction.None, null, true, StatusBadge: "Running"),
+                OllamaSetupAction.None, null, true, StatusBadge: Loc.T("Running"), Server: OllamaServerState.Ready),
         };
     }
 
@@ -1321,19 +1324,18 @@ public sealed class OllamaModelsPresenter
         var hostedCount = inventory.Models.Count(model => model.IsRemote);
         if (hostedCount == 0)
         {
-            return localCount == 1
-                ? "Ollama is running with 1 model on this PC."
-                : $"Ollama is running with {localCount.ToString(CultureInfo.CurrentCulture)} models on this PC.";
+            return Loc.Plural(localCount, "Ollama is running with {0} model on this PC.", "Ollama is running with {0} models on this PC.");
         }
 
         if (localCount == 0)
         {
-            return hostedCount == 1
-                ? "Ollama is running with 1 hosted model on Ollama's servers."
-                : $"Ollama is running with {hostedCount.ToString(CultureInfo.CurrentCulture)} hosted models on Ollama's servers.";
+            return Loc.Plural(hostedCount, "Ollama is running with {0} hosted model on Ollama's servers.", "Ollama is running with {0} hosted models on Ollama's servers.");
         }
 
-        return $"Ollama is running with {localCount.ToString(CultureInfo.CurrentCulture)} local model{(localCount == 1 ? string.Empty : "s")} on this PC and {hostedCount.ToString(CultureInfo.CurrentCulture)} hosted model{(hostedCount == 1 ? string.Empty : "s")} on Ollama's servers.";
+        return Loc.Format(
+            "Ollama is running with {0} on this PC and {1} on Ollama's servers.",
+            Loc.Plural(localCount, "{0} local model", "{0} local models"),
+            Loc.Plural(hostedCount, "{0} hosted model", "{0} hosted models"));
     }
 
     private static bool InventoryEquals(OllamaInventory? left, OllamaInventory? right)
@@ -1366,15 +1368,17 @@ public sealed class OllamaModelsPresenter
     private static string NameOf(string modelId) => OllamaModelCatalog.Offered(modelId)?.DisplayName ?? modelId;
 
     private static string SizeOf(string modelId) =>
-        OllamaModelCatalog.Offered(modelId)?.DownloadSize.TrimStart('~') ?? "a few GB";
+        OllamaModelCatalog.Offered(modelId) is { } offered
+            ? SizeText.Shown(offered.DownloadSize.TrimStart('~'), Loc.Language)
+            : Loc.T("a few GB");
 
     /// <summary>macOS writes the notes to follow a dash; here each stands on its own line, so it starts as a sentence.</summary>
     private static string Sentence(string note) =>
         note.Length == 0 ? note : string.Concat(char.ToUpper(note[0], CultureInfo.CurrentCulture).ToString(), note.AsSpan(1));
 
     private static string Bytes(long bytes) => bytes >= 1_000_000_000
-        ? $"{(bytes / 1e9).ToString("0.0", CultureInfo.CurrentCulture)} GB"
-        : $"{Math.Max(1, bytes / 1_000_000).ToString(CultureInfo.CurrentCulture)} MB";
+        ? SizeText.Measured(bytes / 1e9, "0.0", "GB", Loc.Language)
+        : SizeText.Measured(Math.Max(1, bytes / 1_000_000), "0", "MB", Loc.Language);
 
     /// <summary>Folds each progress line in, then hands the window the block as it now stands.</summary>
     private sealed class FoldIntoView(OllamaModelsPresenter owner, IProgress<OllamaModelsView>? view) : IProgress<OllamaPullUpdate>

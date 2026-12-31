@@ -109,6 +109,11 @@ public sealed partial class MainWindow : Window, IDisposable
         }
         InitializePageRegistry();
         InitializeSettingsSearch();
+        // German names the AI Polish row with one long word, which the usual sidebar cuts off.
+        if (Loc.Language == "de")
+        {
+            ProductNavigation.OpenPaneLength = LayoutDouble("BrandSidebarGermanStartWidth");
+        }
         PlaceSidebarResizeHandle();
 
         _recordingSoundPlayer = new RecordingSoundCuePlayer(

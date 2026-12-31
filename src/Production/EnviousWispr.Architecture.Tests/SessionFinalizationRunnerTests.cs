@@ -547,9 +547,9 @@ public sealed class SessionFinalizationRunnerTests
     }
 
     [Theory]
-    [InlineData(DictationPolishIntent.Configured, PolishShortfall.Unpolished, false)]
-    [InlineData(DictationPolishIntent.Translate, PolishShortfall.Untranslated, false)]
-    [InlineData(DictationPolishIntent.Configured, PolishShortfall.Unpolished, true)]
+    [InlineData(DictationPolishIntent.Configured, "Pasted without AI polish.", false)]
+    [InlineData(DictationPolishIntent.Translate, "Couldn’t translate. Your original-language text was kept.", false)]
+    [InlineData(DictationPolishIntent.Configured, "Pasted without AI polish.", true)]
     public async Task ACloudFailureIsNotReportedAsAGoodPaste(DictationPolishIntent intent, string headline, bool copiedOnly)
     {
         var world = await World.RecordingFinishedAsync("we move the meeting to thursday");

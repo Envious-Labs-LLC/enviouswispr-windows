@@ -5,6 +5,7 @@ using EnviousWispr.Presentation;
 using EnviousWispr.Services.Lifecycle;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -872,6 +873,15 @@ public sealed partial class MainWindow
                 provider != Core.Settings.PolishProvider.None &&
                 !readiness.IsReady;
             setupBorder.Visibility = showSetup ? Visibility.Visible : Visibility.Collapsed;
+            // Only the English word fits beside the row's name. In a longer language the chip is a mark that says
+            // the word when pointed at or read aloud, so the name is not cut off.
+            if (Loc.Language != "en")
+            {
+                setupText.Text = "!";
+                AutomationProperties.SetName(setupText, Loc.T("Set up"));
+                ToolTipService.SetToolTip(setupBorder, Loc.T("Set up"));
+            }
+
             var polishSelected = ReferenceEquals(selectedItem, AiPolishNavItem);
             setupBorder.Background = polishSelected
                 ? subtleOnAccent
