@@ -8,6 +8,7 @@ using EnviousWispr.Core.History;
 using EnviousWispr.Core.IO;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Core.Speakers;
 using EnviousWispr.Services.Settings;
 
 namespace EnviousWispr.Services.UserData;
@@ -25,7 +26,8 @@ public sealed record UserDataExportResult(
 
 /// <summary>
 /// "Export my data": one .zip holding the portable profile, the dictation history as readable JSON,
-/// and the recovered unfinished dictation when there is one.
+/// and the recovered unfinished dictation when there is one. A transcript with speakers also lists its turns,
+/// each under the speaker's name as the app shows it.
 /// </summary>
 /// <remarks>
 /// EVERYTHING IS READ THROUGH ITS OWN STORE, NEVER COPIED AS A FILE. The history file is plain JSON
@@ -64,7 +66,8 @@ public static class UserDataExportService
         "EnviousWispr data export\r\n"
         + "\r\n"
         + "profile.json: your settings, your words and your snippets. Import it on the Backup page with Import profile.\r\n"
-        + "history.json: your history as readable text: dictations, file transcripts, and meeting transcripts.\r\n"
+        + "history.json: your history as readable text: dictations, file transcripts, and meeting transcripts. "
+        + "A transcript with speakers also lists who said what, under the names you gave them.\r\n"
         + "recovered-dictation.json: an unfinished dictation EnviousWispr was holding for you, when there was one.\r\n"
         + "\r\n"
         + "Not included: API keys, downloaded speech and polish models, diagnostic logs, saved recordings, "
@@ -162,7 +165,8 @@ public static class UserDataExportService
                                     entry.EngineId,
                                     entry.WasPolished,
                                     entry.WasDelivered,
-                                    entry.ExpiresAt)).ToArray()),
+                                    entry.ExpiresAt,
+                                    Turns(entry.Speakers))).ToArray()),
                             ReadableJson));
                     if (recoveredRecord is not null)
                     {
@@ -195,6 +199,12 @@ public static class UserDataExportService
         }
     }
 
+    // Left out for an entry without speakers, so its export is as it was.
+    private static HistoryExportTurn[]? Turns(SpeakerLabels? speakers) =>
+        speakers is null
+            ? null
+            : [.. speakers.Turns.Select(turn => new HistoryExportTurn(speakers.NameOf(turn.Voice), turn.StartMs, turn.Text))];
+
     private static void WriteEntry(ZipArchive archive, string name, string text)
     {
         var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
@@ -214,7 +224,10 @@ public static class UserDataExportService
         string EngineId,
         bool WasPolished,
         bool WasDelivered,
-        DateTimeOffset? ExpiresAt);
+        DateTimeOffset? ExpiresAt,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HistoryExportTurn>? Turns);
+
+    private sealed record HistoryExportTurn(string Speaker, long StartMs, string Text);
 
     private sealed record RecoveredExport(DateTimeOffset CreatedAt, string Text);
 }

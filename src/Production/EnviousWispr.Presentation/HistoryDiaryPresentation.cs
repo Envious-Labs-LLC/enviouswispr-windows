@@ -104,6 +104,11 @@ public static class HistoryDiaryPresentation
             return true;
         }
 
+        if (entry.Speakers is { } speakers && speakers.Names.Values.Any(name => HistorySearch.Finds(name, trimmedQuery)))
+        {
+            return true;
+        }
+
         if (!string.IsNullOrWhiteSpace(entry.EngineId))
         {
             if (entry.EngineId.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase))

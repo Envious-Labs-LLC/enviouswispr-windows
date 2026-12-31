@@ -607,6 +607,12 @@ public sealed partial class SqliteHistoryStore
             Append("meeting EnviousMeet");
         }
 
+        // The names a person typed for the voices, so History's search finds them.
+        foreach (var named in entry.Speakers?.Names.OrderBy(name => name.Key) ?? Enumerable.Empty<KeyValuePair<int, string>>())
+        {
+            Append(named.Value);
+        }
+
         return sb.ToString();
     }
 
