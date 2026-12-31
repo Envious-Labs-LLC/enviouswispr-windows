@@ -2,10 +2,8 @@
 
 ## Supported versions
 
-EnviousWispr for Windows is pre-release. The active production branch and an explicitly identified signed
-founder or beta candidate receive security fixes; preserved proof builds, experiments, unsigned packages,
-and superseded candidates are not supported releases. A stable supported-version table will be published
-before public distribution.
+The newest signed release receives security fixes. Update from an older version to get them. Test builds,
+experiments and unsigned packages are not supported releases.
 
 ## Report a vulnerability privately
 
