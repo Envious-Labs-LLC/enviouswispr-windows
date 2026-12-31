@@ -50,6 +50,8 @@ public sealed partial class MainWindow
     /// <summary>Rows are rebuilt only when the headsets change, so a switch keeps the keyboard focus.</summary>
     private void RefreshOtherHeadsetRows(IReadOnlyList<FastBluetoothHeadset> others)
     {
+        // An empty list still takes the panel's spacing, which left a wider gap under one headset.
+        FastBluetoothOtherList.Visibility = others.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var rows = FastBluetoothOtherList.Children.OfType<FastBluetoothHeadsetRow>().ToList();
         if (!rows.Select(row => (row.Switch.Tag as FastBluetoothHeadset)?.Id)
                 .SequenceEqual(others.Select(headset => headset.Id), StringComparer.Ordinal))
