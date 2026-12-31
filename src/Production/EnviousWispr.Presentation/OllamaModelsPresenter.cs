@@ -904,8 +904,8 @@ public sealed class OllamaModelsPresenter
             _notice = !IsRequested(endpoint) ? _notice : outcome switch
             {
                 OllamaDeleteOutcome.Deleted or OllamaDeleteOutcome.NotFound => after is null
-                    ? $"{NameOf(modelId)} was removed. The list could not be refreshed; choose Check again."
-                    : $"{NameOf(modelId)} was removed.",
+                    ? Loc.Format("{0} was removed. The list could not be refreshed; choose Check again.", NameOf(modelId))
+                    : Loc.Format("{0} was removed.", NameOf(modelId)),
                 OllamaDeleteOutcome.ServerUnavailable => Loc.T("Ollama stopped answering. Start it and try again."),
                 _ => Loc.Format("Ollama could not remove {0}. Try again, or remove it in Ollama.", NameOf(modelId)),
             };
@@ -1073,8 +1073,8 @@ public sealed class OllamaModelsPresenter
     private static string DownloadNotice(OllamaPullOutcome outcome, string modelId, bool refreshed) => outcome switch
     {
         OllamaPullOutcome.Succeeded => refreshed
-            ? $"{NameOf(modelId)} is downloaded."
-            : $"{NameOf(modelId)} is downloaded. The list could not be refreshed; choose Check again.",
+            ? Loc.Format("{0} is downloaded.", NameOf(modelId))
+            : Loc.Format("{0} is downloaded. The list could not be refreshed; choose Check again.", NameOf(modelId)),
         OllamaPullOutcome.Cancelled => Loc.T("Download stopped. Downloading again reuses what was already fetched, where Ollama can."),
         OllamaPullOutcome.Interrupted => Loc.T("Download was interrupted. Try again to pick up where it left off."),
         OllamaPullOutcome.DiskFull => Loc.Format("Not enough disk space. {0} needs about {1} free.", NameOf(modelId), SizeOf(modelId)),
@@ -1088,8 +1088,8 @@ public sealed class OllamaModelsPresenter
     private static string HostedAddNotice(OllamaHostedAddOutcome outcome, string advertisedId, bool refreshed) => outcome switch
     {
         OllamaHostedAddOutcome.Succeeded => refreshed
-            ? $"{advertisedId} is added. Choose it under Available models below to use it."
-            : $"{advertisedId} is added. The list could not be refreshed; choose Check again.",
+            ? Loc.Format("{0} is added. Choose it under Available models below to use it.", advertisedId)
+            : Loc.Format("{0} is added. The list could not be refreshed; choose Check again.", advertisedId),
         OllamaHostedAddOutcome.Cancelled => Loc.T("Adding the model was stopped."),
         OllamaHostedAddOutcome.Ambiguous => Loc.T("Ollama returned two valid names for this model. Add it in Ollama, then refresh this list."),
         OllamaHostedAddOutcome.NoUsableName => Loc.T("Ollama listed this model but did not return a name EnviousWispr can add. Try again after updating Ollama."),
