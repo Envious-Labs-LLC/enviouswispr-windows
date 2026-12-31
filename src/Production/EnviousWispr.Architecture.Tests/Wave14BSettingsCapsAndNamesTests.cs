@@ -8,7 +8,7 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class Wave14BSettingsCapsAndNamesTests
 {
     private static readonly XNamespace XamlNs = "http://schemas.microsoft.com/winfx/2006/xaml";
-    private static readonly string[] ExpectedLanguageDialogEyebrows = ["RECENT", "ALL LANGUAGES", "NEEDS ANOTHER MODEL"];
+    private static readonly string[] ExpectedLanguageDialogEyebrows = ["{l:T Text='RECENT'}", "{l:T Text='ALL LANGUAGES'}", "{l:T Text='NEEDS ANOTHER MODEL'}"];
 
     [Fact]
     public void DictionaryLanguageDialogAndSectionEyebrowsEnforceUppercaseAcrossPages()
@@ -37,6 +37,11 @@ public sealed class Wave14BSettingsCapsAndNamesTests
                 && ((string?)el.Attribute("Style") is "{StaticResource BrandSectionEyebrowStyle}" or "{StaticResource BrandSubsectionEyebrowStyle}")))
             {
                 var text = (string?)eyebrow.Attribute("Text");
+                if (text is not null && text.StartsWith("{l:T Text='", StringComparison.Ordinal))
+                {
+                    text = text["{l:T Text='".Length..^2];
+                }
+
                 if (!string.IsNullOrWhiteSpace(text) && !text.StartsWith('{'))
                 {
                     Assert.True(
@@ -136,7 +141,7 @@ public sealed class Wave14BSettingsCapsAndNamesTests
             (string?)FindNamed(settingsDoc, "EgOneSizeMiniCard").Attributes()
                 .FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name"));
         Assert.Equal(
-            "Balanced speed and quality",
+            "{l:T Text='Balanced speed and quality'}",
             (string?)FindNamed(onboardingDoc, "OnboardingSeeAllMiniTaglineText").Attribute("Text"));
 
         foreach (var buttonName in new[]
@@ -149,9 +154,10 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         {
             var button = FindNamed(settingsDoc, buttonName);
             Assert.Equal("{StaticResource BrandQuietButtonStyle}", (string?)button.Attribute("Style"));
+            var toolTip = (string?)button.Attributes().FirstOrDefault(a => a.Name.LocalName == "ToolTipService.ToolTip");
             Assert.Equal(
                 "More actions",
-                (string?)button.Attributes().FirstOrDefault(a => a.Name.LocalName == "ToolTipService.ToolTip"));
+                toolTip?.Replace("{l:T Text='", string.Empty, StringComparison.Ordinal).Replace("'}", string.Empty, StringComparison.Ordinal));
             var glyphIcon = button.Elements().FirstOrDefault(el => el.Name.LocalName == "FontIcon");
             Assert.NotNull(glyphIcon);
             Assert.Equal("\uE712", (string?)glyphIcon!.Attribute("Glyph"));
@@ -213,7 +219,7 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         Assert.Equal("Collapsed", (string?)FindNamed(settingsDoc, "PolishProviderChooserPanel").Attribute("Visibility"));
         Assert.Equal("Change", (string?)FindNamed(settingsDoc, "ChangeEngineButton").Attribute("Content"));
         Assert.Equal("Change", (string?)FindNamed(settingsDoc, "ChangePolishProviderButton").Attribute("Content"));
-        Assert.Equal("Change", (string?)FindNamed(settingsDoc, "ChangeLivePreviewEngineButton").Attribute("Content"));
+        Assert.Equal("{l:T Text='Change'}", (string?)FindNamed(settingsDoc, "ChangeLivePreviewEngineButton").Attribute("Content"));
 
         Assert.Contains("SetDisclosureChooserOpen", shellCode, StringComparison.Ordinal);
         Assert.Contains("ApplyDisclosureSummaryCardVisual", shellCode, StringComparison.Ordinal);

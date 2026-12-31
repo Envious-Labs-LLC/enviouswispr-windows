@@ -320,11 +320,8 @@ public sealed class EgOneServerManager : IEgOneRuntime
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, endpoint.SlotsUri);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", endpoint.AuthToken);
-            using var response = await _healthClient.SendAsync(
-                request,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken).WaitAsync(TimeSpan.FromSeconds(15), cancellationToken)
-                .ConfigureAwait(false);
+            using var response = await SendWithinAsync(
+                _healthClient, request, TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 RecordModelActivityAndArmTimer();
@@ -603,11 +600,8 @@ public sealed class EgOneServerManager : IEgOneRuntime
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", endpoint.AuthToken);
             try
             {
-                using var response = await _healthClient.SendAsync(
-                    request,
-                    HttpCompletionOption.ResponseHeadersRead,
-                    cancellationToken).WaitAsync(TimeSpan.FromSeconds(2), cancellationToken)
-                    .ConfigureAwait(false);
+                using var response = await SendWithinAsync(
+                    _healthClient, request, TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
                 if (response.StatusCode == HttpStatusCode.OK)
                 {
                     return true;
@@ -626,6 +620,23 @@ public sealed class EgOneServerManager : IEgOneRuntime
         }
 
         return false;
+    }
+
+    /// <summary>Asks the polish server for its headers, and ends the request itself at the limit.</summary>
+    /// <remarks>
+    /// Windows takes just over two seconds to refuse a port nobody listens on yet. A request that was only
+    /// walked away from at two seconds failed afterwards, unseen, and each one became an error report (#868).
+    /// </remarks>
+    internal static async Task<HttpResponseMessage> SendWithinAsync(
+        HttpClient client,
+        HttpRequestMessage request,
+        TimeSpan limit,
+        CancellationToken cancellationToken)
+    {
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        ending.CancelAfter(limit);
+        return await client.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, ending.Token).ConfigureAwait(false);
     }
 
     private static int FindFreePort()

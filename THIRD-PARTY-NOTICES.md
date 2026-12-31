@@ -26,8 +26,8 @@ the result. Canonical validation rejects missing license metadata or notice drif
 | Microsoft.WindowsAppSDK.Search | 2.4.4 | file: embedded package file license.txt | 5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501 |
 | Microsoft.WindowsAppSDK.Widgets | 2.0.5 | file: embedded package file license.txt | 5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501 |
 | Microsoft.WindowsAppSDK.WinUI | 2.3.6 | file: embedded package file license.txt | 5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501 |
-| NAudio.Core | 3.0.1 | expression: MIT | not-applicable |
-| NAudio.Wasapi | 3.0.1 | expression: MIT | not-applicable |
+| NAudio.Core | 3.3.0 | expression: MIT | not-applicable |
+| NAudio.Wasapi | 3.3.0 | expression: MIT | not-applicable |
 | SQLitePCLRaw.bundle_e_sqlite3 | 2.1.11 | expression: Apache-2.0 | not-applicable |
 | SQLitePCLRaw.core | 2.1.11 | expression: Apache-2.0 | not-applicable |
 | SQLitePCLRaw.lib.e_sqlite3 | 2.1.14 | expression: Apache-2.0 | not-applicable |
@@ -69,6 +69,13 @@ as `OpenAI-Whisper-MIT.txt` and `whisper.cpp-MIT.txt`.
 | Word timing method from openai-whisper (inside transcribe.cpp) | MIT, Copyright (c) 2022 OpenAI |
 | Token time estimate from whisper.cpp (inside transcribe.cpp) | MIT, Copyright (c) 2023-2026 The ggml authors |
 | Cohere Transcribe 2 model weights (downloaded separately) | Apache-2.0 |
+
+## Speaker model
+
+A transcribed file is split by who is speaking with Nemotron-3-Diarization by NVIDIA Corporation, converted to
+GGUF by handy-computer, under the OpenMDW License Agreement, version 1.1. It is pinned in
+`scripts/speaker-model.json` and shipped unchanged under `speaker-model`, with its `LICENSE` and `NOTICE`
+files beside it.
 
 ## Speech check model
 

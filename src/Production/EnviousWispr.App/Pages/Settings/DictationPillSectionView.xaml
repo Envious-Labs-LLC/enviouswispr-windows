@@ -3,13 +3,14 @@
     x:Class="EnviousWispr.App.Pages.Settings.DictationPillSectionView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:EnviousWispr.App.Localization"
     xmlns:settings="using:EnviousWispr.Core.Settings"
     xmlns:local="using:EnviousWispr.App"
     xmlns:controls="using:EnviousWispr.App.Controls">
     <StackPanel Spacing="{StaticResource BrandSpacingL}">
 <Border x:Name="RecordingPillSection" x:FieldModifier="internal" Tag="settings-pill" Style="{StaticResource BrandSettingsSectionStyle}">
     <StackPanel Spacing="{StaticResource BrandSpacingM}">
-        <StackPanel x:Name="RecordingpillEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center"><FontIcon x:Name="RecordingpillEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.SettingsPillNavGlyph.Glyph, Mode=OneTime}" /><TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="RECORDING PILL" /></StackPanel>
+        <StackPanel x:Name="RecordingpillEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center"><FontIcon x:Name="RecordingpillEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.SettingsPillNavGlyph.Glyph, Mode=OneTime}" /><TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="{l:T Text='RECORDING PILL'}" /></StackPanel>
         <Border Style="{StaticResource BrandSettingsCardStyle}">
             <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                 <Grid.ColumnDefinitions>
@@ -19,18 +20,18 @@
                 </Grid.ColumnDefinitions>
                 <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE707;" />
                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Recording pill position" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Recording pill position" ToolTipService.ToolTip="What is this?"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Places the floating recording status pill along the top or bottom edge of your active monitor while dictating." TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
-                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Where the pill floats while you dictate." TextWrapping="Wrap" />
+                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Recording pill position'}" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Recording pill position'}" ToolTipService.ToolTip="{l:T Text='What is this?'}"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Places the floating recording status pill along the top or bottom edge of your active monitor while dictating.'}" TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Where the pill floats while you dictate.'}" TextWrapping="Wrap" />
                 </StackPanel>
                 <Border Grid.Column="2" CornerRadius="9" Background="{ThemeResource BrandInputBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                        <Button x:Name="TopPositionSegmentButton" x:FieldModifier="internal" Click="TopPositionSegmentButton_Click" Content="Top" AutomationProperties.Name="Top. Shows the recording pill at the top of the active display." Style="{StaticResource BrandSegmentedButtonStyle}" />
-                        <Button x:Name="BottomPositionSegmentButton" x:FieldModifier="internal" Click="BottomPositionSegmentButton_Click" Content="Bottom" AutomationProperties.Name="Bottom. Shows the recording pill at the bottom of the active display." Style="{StaticResource BrandSegmentedButtonStyle}" />
+                        <Button x:Name="TopPositionSegmentButton" x:FieldModifier="internal" Click="TopPositionSegmentButton_Click" Content="{l:T Text='Top'}" AutomationProperties.Name="{l:T Text='Top. Shows the recording pill at the top of the active display.'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                        <Button x:Name="BottomPositionSegmentButton" x:FieldModifier="internal" Click="BottomPositionSegmentButton_Click" Content="{l:T Text='Bottom'}" AutomationProperties.Name="{l:T Text='Bottom. Shows the recording pill at the bottom of the active display.'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
                     </StackPanel>
                 </Border>
             </controls:SettingRow>
         </Border>
-        <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="STYLE" />
+        <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="{l:T Text='STYLE'}" />
         <!--
             THE THREE PREVIEWS ARE DRAWN AT THE OVERLAY'S OWN PROPORTIONS (page-dictation-pill in the
             macOS atlas): a 185x44 capsule, a 288x44 rail and a 340-wide well, each finished with the
@@ -48,7 +49,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <RadioButton x:Name="CapsulePillButton" x:FieldModifier="internal" Grid.Column="0" Checked="PillStyleCardChecked" AutomationProperties.Name="Capsule. A compact pill with the rainbow mark and a timer." GroupName="RecordingPillStyle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}">
+            <RadioButton x:Name="CapsulePillButton" x:FieldModifier="internal" Grid.Column="0" Checked="PillStyleCardChecked" AutomationProperties.Name="{l:T Text='Capsule. A compact pill with the rainbow mark and a timer.'}" GroupName="RecordingPillStyle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}">
                 <StackPanel Margin="0,12,0,0" Spacing="{StaticResource BrandSpacingS}">
                     <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center" Height="44">
                         <Border Height="44" Background="{ThemeResource PillSurfaceBrush}" BorderBrush="{ThemeResource PillBorderBrush}" BorderThickness="1" CornerRadius="22">
@@ -75,11 +76,11 @@
                             </Grid>
                         </Border>
                     </Viewbox>
-                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Capsule" />
-                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="A compact pill with the rainbow mark and a timer. Turns Live Preview off." TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Capsule'}" />
+                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='A compact pill with the rainbow mark and a timer. Turns Live Preview off.'}" TextWrapping="Wrap" />
                 </StackPanel>
             </RadioButton>
-            <RadioButton x:Name="LevelRailPillButton" x:FieldModifier="internal" Grid.Column="1" Checked="PillStyleCardChecked" AutomationProperties.Name="Level Rail. A wider capsule with a live rainbow meter beside the timer." GroupName="RecordingPillStyle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}">
+            <RadioButton x:Name="LevelRailPillButton" x:FieldModifier="internal" Grid.Column="1" Checked="PillStyleCardChecked" AutomationProperties.Name="{l:T Text='Level Rail. A wider capsule with a live rainbow meter beside the timer.'}" GroupName="RecordingPillStyle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}">
                 <StackPanel Margin="0,12,0,0" Spacing="{StaticResource BrandSpacingS}">
                     <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center" Height="44">
                         <Border Height="44" Background="{ThemeResource PillSurfaceBrush}" BorderBrush="{ThemeResource PillBorderBrush}" BorderThickness="1" CornerRadius="22">
@@ -135,11 +136,11 @@
                             </Grid>
                         </Border>
                     </Viewbox>
-                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Level Rail" />
-                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="A wider capsule with a live rainbow meter beside the timer. Turns Live Preview off." TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Level Rail'}" />
+                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='A wider capsule with a live rainbow meter beside the timer. Turns Live Preview off.'}" TextWrapping="Wrap" />
                 </StackPanel>
             </RadioButton>
-            <RadioButton x:Name="ReadingWellPillButton" x:FieldModifier="internal" Grid.Column="2" Checked="PillStyleCardChecked" AutomationProperties.Name="Reading Well. A wide panel that shows your words as you speak." GroupName="RecordingPillStyle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}">
+            <RadioButton x:Name="ReadingWellPillButton" x:FieldModifier="internal" Grid.Column="2" Checked="PillStyleCardChecked" AutomationProperties.Name="{l:T Text='Reading Well. A wide panel that shows your words as you speak.'}" GroupName="RecordingPillStyle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Style="{StaticResource BrandSelectableCardStyle}">
                 <StackPanel Margin="0,12,0,0" Spacing="{StaticResource BrandSpacingS}">
                     <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center" Height="72">
                         <Border Width="340" MinHeight="80" Background="{ThemeResource PillSurfaceBrush}" BorderBrush="{ThemeResource PillBorderBrush}" BorderThickness="1" CornerRadius="14">
@@ -177,20 +178,20 @@
                                                 <Border Width="2" Height="4" Background="{ThemeResource BrandSpectrumVioletBrush}" CornerRadius="1" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </StackPanel>
-                                        <TextBlock Grid.Column="1" Foreground="{ThemeResource PillModeQuietBrush}" FontSize="14" FontWeight="SemiBold" Text="LISTENING" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Foreground="{ThemeResource PillModeQuietBrush}" FontSize="14" FontWeight="SemiBold" Text="{l:T Text='LISTENING'}" VerticalAlignment="Center" />
                                     </Grid>
                                     <Border Height="1" Background="{ThemeResource PillDividerBrush}" />
-                                    <TextBlock Foreground="{ThemeResource PillTextBrush}" Style="{StaticResource BrandBodyStyle}" Text="the quarterly numbers came in" TextWrapping="Wrap" />
+                                    <TextBlock Foreground="{ThemeResource PillTextBrush}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='the quarterly numbers came in'}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                         </Border>
                     </Viewbox>
-                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Reading Well" />
-                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="A wide panel that shows your words as you speak." TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Reading Well'}" />
+                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='A wide panel that shows your words as you speak.'}" TextWrapping="Wrap" />
                 </StackPanel>
             </RadioButton>
         </Grid>
-        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Choosing Reading Well turns Live Preview on automatically. Capsule and Level Rail keep live words off screen." TextWrapping="Wrap" />
+        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Choosing Reading Well turns Live Preview on automatically. Capsule and Level Rail keep live words off screen.'}" TextWrapping="Wrap" />
         <Border x:Name="RecordingPillBlockerBanner" x:FieldModifier="internal" Padding="14,12,14,12" Style="{StaticResource BrandSettingsCardStyle}" Visibility="Collapsed">
             <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                 <Grid.ColumnDefinitions>
@@ -198,10 +199,10 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE7BA;" />
-                <TextBlock Grid.Column="1" x:Name="RecordingPillBlockerText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Reading Well needs Live Preview turned on." TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" x:Name="RecordingPillBlockerText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Reading Well needs Live Preview turned on.'}" TextWrapping="Wrap" VerticalAlignment="Center" />
             </Grid>
         </Border>
-        <HyperlinkButton x:Name="ConfigureLivePreviewLink" x:FieldModifier="internal" AutomationProperties.HelpText="Opens the Live Preview settings, where you choose the engine that shows your words while you speak." Click="ConfigureLivePreviewLink_Click" Content="Configure Live Preview" HorizontalAlignment="Left" Style="{StaticResource BrandHyperlinkButtonStyle}" />
+        <HyperlinkButton x:Name="ConfigureLivePreviewLink" x:FieldModifier="internal" AutomationProperties.HelpText="{l:T Text='Opens the Live Preview settings, where you choose the engine that shows your words while you speak.'}" Click="ConfigureLivePreviewLink_Click" Content="{l:T Text='Configure Live Preview'}" HorizontalAlignment="Left" Style="{StaticResource BrandHyperlinkButtonStyle}" />
     </StackPanel>
 </Border>
     </StackPanel>

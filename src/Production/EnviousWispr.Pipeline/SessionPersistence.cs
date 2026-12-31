@@ -5,6 +5,7 @@ using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Pipeline;
 
@@ -472,6 +473,7 @@ public sealed class SessionPersistence : ISessionRecoveryState
         bool microphoneRemoved = false,
         bool keepForPasteLast = false,
         string? spokenLanguageCode = null,
+        SpeakerLabels? speakers = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transcript);
@@ -532,7 +534,8 @@ public sealed class SessionPersistence : ISessionRecoveryState
             SourceFilePath: NormalizeOptionalMetadata(sourceFilePath, maxLength: 2048),
             SnippetMask: snippetMask,
             MicrophoneRemoved: microphoneRemoved,
-            SpokenLanguageCode: spokenLanguageCode);
+            SpokenLanguageCode: spokenLanguageCode,
+            Speakers: speakers);
         HistoryOperationResult result;
         try
         {

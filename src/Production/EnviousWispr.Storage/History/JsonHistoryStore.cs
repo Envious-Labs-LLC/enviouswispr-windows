@@ -298,6 +298,8 @@ public sealed class JsonHistoryStore : IHistoryStore, IDisposable
                 OriginalText = existing.OriginalText ?? existing.Text,
                 PolishProviderId = providerId,
                 PolishModelId = modelId,
+                // Labels belong to the text they were cut from.
+                Speakers = null,
             };
 
             if (!updated.IsValid)

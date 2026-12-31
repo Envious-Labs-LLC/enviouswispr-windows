@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using Microsoft.Win32;
@@ -93,7 +94,7 @@ public sealed class WindowsTrayIcon : IDisposable
 
         // 2. Open EnviousWispr alone at top of interactive actions, matching Mac hierarchy.
         _menu.Items.Add(CreateActionItem(
-            "Open EnviousWispr",
+            Loc.T("Open EnviousWispr"),
             () => ShowWindowRequested?.Invoke(),
             TrayMenuGlyphKind.OpenWindow));
         _menu.Items.Add(new ToolStripSeparator());
@@ -104,11 +105,11 @@ public sealed class WindowsTrayIcon : IDisposable
             () => ToggleRecordingRequested?.Invoke(),
             TrayMenuGlyphKind.Microphone);
         var transcribeFile = CreateActionItem(
-            "Transcribe a File...",
+            Loc.T("Transcribe a File..."),
             () => TranscribeFileRequested?.Invoke(),
             TrayMenuGlyphKind.TranscribeFile);
         _recordMeetingItem = CreateActionItem(
-            "Record a meeting",
+            Loc.T("Record a meeting"),
             () => ToggleMeetingRecordingRequested?.Invoke(),
             TrayMenuGlyphKind.Meeting);
 
@@ -119,11 +120,11 @@ public sealed class WindowsTrayIcon : IDisposable
 
         // 4. Quick helpers + conditional last dictation reuse (hidden until non-empty).
         var addToDictionary = CreateActionItem(
-            "Add to Dictionary...",
+            Loc.T("Add to Dictionary..."),
             () => AddToDictionaryRequested?.Invoke(),
             TrayMenuGlyphKind.AddToDictionary);
         _pasteLast = CreateActionItem(
-            "Paste Last Dictation",
+            Loc.T("Paste Last Dictation"),
             () => PasteLastRequested?.Invoke(),
             TrayMenuGlyphKind.PasteLast,
             enabled: false);
@@ -136,11 +137,11 @@ public sealed class WindowsTrayIcon : IDisposable
         _menu.Items.Add(new ToolStripSeparator());
 
         // 5. Input device & appearance submenus.
-        _microphoneMenu = CreateSubmenuHost("Microphone", TrayMenuGlyphKind.Microphone);
-        _appearanceMenu = CreateSubmenuHost("Appearance", TrayMenuGlyphKind.Appearance);
-        _appearanceSystemItem = CreateCheckableItem("System", () => AppearanceSelected?.Invoke(AppTheme.System));
-        _appearanceLightItem = CreateCheckableItem("Light", () => AppearanceSelected?.Invoke(AppTheme.Light));
-        _appearanceDarkItem = CreateCheckableItem("Dark", () => AppearanceSelected?.Invoke(AppTheme.Dark));
+        _microphoneMenu = CreateSubmenuHost(Loc.T("Microphone"), TrayMenuGlyphKind.Microphone);
+        _appearanceMenu = CreateSubmenuHost(Loc.T("Appearance"), TrayMenuGlyphKind.Appearance);
+        _appearanceSystemItem = CreateCheckableItem(Loc.T("System"), () => AppearanceSelected?.Invoke(AppTheme.System));
+        _appearanceLightItem = CreateCheckableItem(Loc.T("Light"), () => AppearanceSelected?.Invoke(AppTheme.Light));
+        _appearanceDarkItem = CreateCheckableItem(Loc.T("Dark"), () => AppearanceSelected?.Invoke(AppTheme.Dark));
         _appearanceMenu.DropDownItems.Add(_appearanceSystemItem);
         _appearanceMenu.DropDownItems.Add(_appearanceLightItem);
         _appearanceMenu.DropDownItems.Add(_appearanceDarkItem);
@@ -154,16 +155,16 @@ public sealed class WindowsTrayIcon : IDisposable
 
         // 6. Updates, Help Center & Quit.
         _menu.Items.Add(CreateActionItem(
-            "Check for Updates...",
+            Loc.T("Check for Updates..."),
             () => CheckForUpdatesRequested?.Invoke(),
             TrayMenuGlyphKind.Updates));
         _menu.Items.Add(CreateActionItem(
-            "Help Center",
+            Loc.T("Help Center"),
             () => HelpCenterRequested?.Invoke(),
             TrayMenuGlyphKind.Help));
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateActionItem(
-            "Quit EnviousWispr",
+            Loc.T("Quit EnviousWispr"),
             () => ExitRequested?.Invoke(),
             TrayMenuGlyphKind.Quit));
 
@@ -179,7 +180,7 @@ public sealed class WindowsTrayIcon : IDisposable
         {
             ContextMenuStrip = _menu,
             Icon = _icon,
-            Text = "EnviousWispr: starting",
+            Text = Loc.T("EnviousWispr: starting"),
             Visible = true,
         };
         _notifyIcon.DoubleClick += (_, _) => ShowWindowRequested?.Invoke();
@@ -307,8 +308,8 @@ public sealed class WindowsTrayIcon : IDisposable
             }
 
             _recordMeetingItem.Text = isRecording
-                ? $"Stop meeting ({(int)elapsed.TotalMinutes:D2}:{elapsed.Seconds:D2})"
-                : "Record a meeting";
+                ? Loc.Format("Stop meeting ({0})", $"{(int)elapsed.TotalMinutes:D2}:{elapsed.Seconds:D2}")
+                : Loc.T("Record a meeting");
             if (_meetingRecording != isRecording)
             {
                 _meetingRecording = isRecording;
@@ -331,7 +332,7 @@ public sealed class WindowsTrayIcon : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _ = copyShortcut;
-        _pasteLast.ShortcutKeyDisplayString = pasteShortcut ?? string.Empty;
+        _pasteLast.ShortcutKeyDisplayString = EnviousWispr.Core.Input.HotkeyGestureText.Readable(pasteShortcut);
         _pasteLast.ShowShortcutKeys = !string.IsNullOrEmpty(pasteShortcut);
     }
 
@@ -391,7 +392,7 @@ public sealed class WindowsTrayIcon : IDisposable
             devices.Any(d => string.Equals(d.Id, selectedDeviceId, StringComparison.Ordinal));
 
         var defaultItem = CreateCheckableItem(
-            "System Default",
+            Loc.T("System Default"),
             () => MicrophoneSelected?.Invoke(null));
         defaultItem.Checked = !hasSpecificSelection;
         _microphoneMenu.DropDownItems.Add(defaultItem);
@@ -424,7 +425,7 @@ public sealed class WindowsTrayIcon : IDisposable
 
     private void ShowHoverText()
     {
-        var text = ShowsMeeting ? "EnviousWispr: recording a meeting" : $"EnviousWispr: {_status}";
+        var text = ShowsMeeting ? Loc.T("EnviousWispr: recording a meeting") : Loc.Format("EnviousWispr: {0}", _status);
         _notifyIcon.Text = text.Length <= 127 ? text : text[..127];
     }
 
@@ -821,8 +822,8 @@ public sealed class WindowsTrayIcon : IDisposable
 
     public void ShowBackgroundNotice() => _notifyIcon.ShowBalloonTip(
         2500,
-        "EnviousWispr is still ready",
-        "Use the tray icon to reopen settings. Push-to-talk keeps working in the background.",
+        Loc.T("EnviousWispr is still ready"),
+        Loc.T("Use the tray icon to reopen settings. Push-to-talk keeps working in the background."),
         ToolTipIcon.Info);
 
     /// <summary>Displays a warning balloon tip when a tray-initiated action could not complete.</summary>

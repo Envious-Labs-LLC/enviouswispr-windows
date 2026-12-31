@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using EnviousWispr.App.Controls;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Feedback;
 using EnviousWispr.Core.Presentation;
@@ -155,7 +156,7 @@ public sealed partial class MainWindow
             {
                 if (UpdateUrgencyPolicy.ResolveBusyMessage(effectiveResult.Status) is { } busyMessage)
                 {
-                    ShowMessage("Update deferred", busyMessage, InfoBarSeverity.Informational);
+                    ShowMessage(Loc.T("Update deferred"), busyMessage, InfoBarSeverity.Informational);
                 }
             }
             else if (UpdateSourcePresentation.OutcomeNotice(_installOrigin, effectiveResult.Status) is { } notice)
@@ -196,7 +197,7 @@ public sealed partial class MainWindow
             : result;
 
     private string CurrentVersionForUpdatePolicy() =>
-        !string.IsNullOrWhiteSpace(_installedVersionDisplay) ? _installedVersionDisplay : Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.0.0";
+        !string.IsNullOrWhiteSpace(_installedVersionDisplay) ? _installedVersionDisplay : Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.1.0";
 
     private static int? ReadUatBehindOverride() =>
         UpdateUrgencyPolicy.TryReadUatBehindCount(Environment.GetEnvironmentVariable(UpdateUrgencyPolicy.UatBehindEnvironmentVariable), out var behindCount) ? behindCount : null;
@@ -269,7 +270,7 @@ public sealed partial class MainWindow
 
         _updateBannerCard = new Border { Style = (Style)Application.Current.Resources["BrandSectionCardStyle"], BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 10), VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed, Child = outerGrid };
         AutomationProperties.SetAutomationId(_updateBannerCard, "UpdateUrgencyBanner");
-        AutomationProperties.SetName(_updateBannerCard, "Update availability");
+        AutomationProperties.SetName(_updateBannerCard, Loc.T("Update availability"));
         _updateBannerCard.ActualThemeChanged += (s, args) => RefreshUpdateBannerThemeBrushes();
         Grid.SetRow(_updateBannerCard, 0);
         MainContentGrid.Children.Add(_updateBannerCard);
@@ -407,6 +408,10 @@ public sealed partial class MainWindow
             submitter,
             defaultIncludeDiagnostics,
             CheckUndeliverableFeedback);
+        // In a small window the pop-up scrolls instead of running off the bottom with its buttons.
+        var below = FeedbackToolbarButton.TransformToVisual(null)
+            .TransformPoint(new Windows.Foundation.Point(0, FeedbackToolbarButton.ActualHeight)).Y;
+        popover.MaxHeight = Math.Max(0, WindowRoot.XamlRoot.Size.Height - below - 16);
         var flyout = new Flyout
         {
             Content = popover,
@@ -453,7 +458,7 @@ public sealed partial class MainWindow
 
     private FeedbackDiagnosticsSnapshot BuildFallbackFeedbackDiagnosticsSnapshot()
     {
-        var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
+        var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.1";
         var osVersion = $"Windows {Environment.OSVersion.Version}";
         return new FeedbackDiagnosticsSnapshot(
             appVersion: appVersion,
@@ -487,7 +492,7 @@ public sealed partial class MainWindow
             SuggestedFileName = "EnviousWispr-profile",
             DefaultFileExtension = ".json",
         };
-        picker.FileTypeChoices.Add("EnviousWispr profile", [".json"]);
+        picker.FileTypeChoices.Add(Loc.T("EnviousWispr profile"), [".json"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         var file = await picker.PickSaveFileAsync();
         if (file is null)
@@ -497,8 +502,8 @@ public sealed partial class MainWindow
 
         var result = await _session.Profiles.ExportAsync(BuildExportablePortableProfile(), file.Path).ConfigureAwait(true);
         ShowMessage(
-            result.Succeeded ? "Profile exported" : "Profile export failed safely",
-            result.Succeeded ? "Settings, dictionary entries, and snippets were written without private machine data." : "No existing destination data was intentionally replaced with an invalid profile.",
+            result.Succeeded ? Loc.T("Profile exported") : Loc.T("Profile export failed safely"),
+            result.Succeeded ? Loc.T("Settings, dictionary entries, and snippets were written without private machine data.") : Loc.T("No existing destination data was intentionally replaced with an invalid profile."),
             result.Succeeded ? InfoBarSeverity.Success : InfoBarSeverity.Error);
     }
 
@@ -648,7 +653,7 @@ public sealed partial class MainWindow
         }
 
         StartAtLoginToggle.IsEnabled = false;
-        SetLiveText(StartAtLoginStatusText, "Updating Windows startup settings…");
+        SetLiveText(StartAtLoginStatusText, Loc.T("Updating Windows startup settings…"));
     }
 
     public void SetStartupRegistration(StartupRegistrationResult result)
@@ -684,16 +689,16 @@ public sealed partial class MainWindow
             result.Status switch
             {
                 StartupRegistrationStatus.Enabled =>
-                    "EnviousWispr starts when you sign in to Windows.",
+                    Loc.T("EnviousWispr starts when you sign in to Windows."),
                 StartupRegistrationStatus.Disabled =>
-                    "EnviousWispr starts only when you open it.",
+                    Loc.T("EnviousWispr starts only when you open it."),
                 StartupRegistrationStatus.DisabledByUser =>
-                    "Turned off in Windows Settings or Task Manager. Turn EnviousWispr on under Startup Apps in Windows Settings to start when you sign in.",
+                    Loc.T("Turned off in Windows Settings or Task Manager. Turn EnviousWispr on under Startup Apps in Windows Settings to start when you sign in."),
                 StartupRegistrationStatus.DisabledByPolicy =>
-                    "Turned off by a Windows policy on this PC.",
+                    Loc.T("Turned off by a Windows policy on this PC."),
                 StartupRegistrationStatus.EnabledByPolicy =>
-                    "Turned on by a Windows policy on this PC.",
-                _ => "Windows could not change the startup setting. Try again, or check Startup Apps in Windows Settings.",
+                    Loc.T("Turned on by a Windows policy on this PC."),
+                _ => Loc.T("Windows could not change the startup setting. Try again, or check Startup Apps in Windows Settings."),
             });
     }
 
@@ -716,16 +721,16 @@ public sealed partial class MainWindow
             if (!opened)
             {
                 ShowMessage(
-                    "Windows startup settings did not open",
-                    "Open Windows Settings, then choose Apps > Startup.",
+                    Loc.T("Windows startup settings did not open"),
+                    Loc.T("Open Windows Settings, then choose Apps > Startup."),
                     InfoBarSeverity.Warning);
             }
         }
         catch
         {
             ShowMessage(
-                "Windows startup settings did not open",
-                "Open Windows Settings, then choose Apps > Startup.",
+                Loc.T("Windows startup settings did not open"),
+                Loc.T("Open Windows Settings, then choose Apps > Startup."),
                 InfoBarSeverity.Warning);
         }
     }
@@ -740,8 +745,8 @@ public sealed partial class MainWindow
         SetLiveText(
             DiagnosticsStatusText,
             storedSendCrashReports != _launchedCrashReports
-                ? "Takes effect when EnviousWispr restarts"
-                : "We never collect your audio, dictated or transcribed text, history, snippets, dictionary words, API keys, or any text on your screen.");
+                ? Loc.T("Takes effect when EnviousWispr restarts")
+                : Loc.T("We never collect your audio, dictated or transcribed text, history, snippets, dictionary words, API keys, or any text on your screen."));
     }
 
     private void InitializePillPreview()

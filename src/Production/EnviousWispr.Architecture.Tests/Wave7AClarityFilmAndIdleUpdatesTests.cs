@@ -203,7 +203,7 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         var updatesSection = settingsDoc.Descendants().Single(e => NameOf(e) == "UpdatesSection");
         Assert.Contains(
             updatesSection.Descendants(),
-            e => e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "UPDATES");
+            e => e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "{l:T Text='UPDATES'}");
         Assert.NotNull(Assert.Single(updatesSection.Descendants(), e => NameOf(e) == "InstallUpdatesAutomaticallyToggle"));
         Assert.NotNull(Assert.Single(updatesSection.Descendants(), e => NameOf(e) == "ShowTrayUpdateAlertToggle"));
 
@@ -298,7 +298,7 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
             .Where(e => NameOf(e) is "ReturnToStartWindowPausedText" or "SmartInsertionPausedText" or "RemoteDesktopPausedText")
             .ToArray();
         Assert.Equal(3, pausedNotes.Length);
-        Assert.All(pausedNotes, n => Assert.Equal("Paused while copy-only mode is on.", (string?)n.Attribute("Text")));
+        Assert.All(pausedNotes, n => Assert.Equal("{l:T Text='Paused while copy-only mode is on.'}", (string?)n.Attribute("Text")));
 
         var engineSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.SpeechEngine.cs"));
@@ -322,10 +322,10 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         var mainDictionarySource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.Dictionary.cs"));
         Assert.Contains("Paused (Enable Dictionary is off)", mainDictionarySource, StringComparison.Ordinal);
-        Assert.Contains("Content = \"Unblock\"", mainDictionarySource, StringComparison.Ordinal);
-        Assert.Contains("Content = \"Reset learning memory...\"", mainDictionarySource, StringComparison.Ordinal);
+        Assert.Contains("Content = Loc.T(\"Unblock\")", mainDictionarySource, StringComparison.Ordinal);
+        Assert.Contains("Content = Loc.T(\"Reset learning memory...\")", mainDictionarySource, StringComparison.Ordinal);
         Assert.Contains("\"Reset all learning memory?\"", mainDictionarySource, StringComparison.Ordinal);
-        Assert.Contains("Content = \"Reset memory\"", mainDictionarySource, StringComparison.Ordinal);
+        Assert.Contains("Content = Loc.T(\"Reset memory\")", mainDictionarySource, StringComparison.Ordinal);
 
         var historySource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.History.cs"));

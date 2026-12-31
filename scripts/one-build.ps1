@@ -177,7 +177,7 @@ function Install-StartMenuShortcut {
     }
 }
 
-# ---- 0. the speech library, before anything is stopped or replaced ----------------------------
+# ---- 0. the speech library and speaker model, before anything is stopped or replaced ----------
 # The same pinned build a package takes, beside the speech worker. Without it no Whisper or Cohere model
 # starts, so a build that cannot get it stops here and leaves the running app and its files as they were.
 try {
@@ -185,6 +185,14 @@ try {
 }
 catch {
     "STOPPING - the speech library could not be fetched: $($_.Exception.Message)"
+    exit 1
+}
+# Who speaks when in a transcribed file. Without it such a file reads with no names.
+try {
+    $speakerModel = & (Join-Path $PSScriptRoot 'fetch-speaker-model.ps1')
+}
+catch {
+    "STOPPING - the speaker model could not be fetched: $($_.Exception.Message)"
     exit 1
 }
 
@@ -256,6 +264,7 @@ if ($isMainDailyDriver) {
 }
 # Quoted: Start-Process joins these with spaces, and a folder name may hold one.
 $dotnetArguments += "-p:EnviousWisprTranscribeRuntimeDir=`"$transcribeRuntime`""
+$dotnetArguments += "-p:EnviousWisprSpeakerModelDir=`"$speakerModel`""
 
 $log = Join-Path $env:TEMP 'one-build.log'
 # -p:Platform=x64 IS LOAD-BEARING. Without it the output lands in bin\Release while everything that

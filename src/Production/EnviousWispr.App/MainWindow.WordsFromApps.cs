@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Services.Words;
 using Microsoft.UI.Xaml;
@@ -27,12 +28,12 @@ public sealed partial class MainWindow
         // Looked for now, because the person asked to see the list - never at launch, never in the background.
         var installed = await Task.Run(() => WordImportApps.All.Where(app => app.IsInstalled).ToArray()).ConfigureAwait(true);
         IWordImportApp? chosen = null;
-        var panel = Stack(Text("Bring the words across from another dictation app you use.", "BrandBodyStyle"));
+        var panel = Stack(Text(Loc.T("Bring the words across from another dictation app you use."), "BrandBodyStyle"));
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = "From another app",
-            CloseButtonText = "Cancel",
+            Title = Loc.T("From another app"),
+            CloseButtonText = Loc.T("Cancel"),
             Content = panel,
         };
         if (installed.Length == 0)
@@ -47,7 +48,7 @@ public sealed partial class MainWindow
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
-                Content = Stack(Text(app.DisplayName, "BrandRowLabelStyle"), Text($"Read your words from {app.DisplayName}.", "BrandHelperStyle")),
+                Content = Stack(Text(app.DisplayName, "BrandRowLabelStyle"), Text(Loc.Format("Read your words from {0}.", app.DisplayName), "BrandHelperStyle")),
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, app.DisplayName);
             card.Click += (_, _) =>
@@ -78,7 +79,7 @@ public sealed partial class MainWindow
         catch (WordImportException refusal)
         {
             WordImportReported?.Invoke(new DiagnosticWordImport(source, DiagnosticWordImportOutcome.Failed, refusal.Failure));
-            ShowMessage("Import didn't finish", refusal.Message, InfoBarSeverity.Error);
+            ShowMessage(Loc.T("Import didn't finish"), refusal.Message, InfoBarSeverity.Error);
             return;
         }
 
@@ -90,7 +91,7 @@ public sealed partial class MainWindow
                 compatible ? DiagnosticWordImportOutcome.NothingCompatible : DiagnosticWordImportOutcome.NothingFound,
                 Excluded: batch.Excluded));
             ShowMessage(
-                compatible ? "Nothing compatible" : "Nothing to import",
+                compatible ? Loc.T("Nothing compatible") : Loc.T("Nothing to import"),
                 compatible ? WordImportMessages.NothingCompatible(batch.Excluded) : WordImportMessages.NothingFound,
                 InfoBarSeverity.Informational);
             return;
@@ -132,19 +133,19 @@ public sealed partial class MainWindow
                     WordImportReported?.Invoke(DiagnosticWordImport.ForPlan(
                         source, DiagnosticWordImportOutcome.Failed, batch.Excluded, outcome.Plan, added: 0, WordImportFailure.WouldExceedStore));
                     ShowMessage(
-                        "Import didn't finish",
+                        Loc.T("Import didn't finish"),
                         WordImportMessages.WouldExceedStore(AppSettingsValidator.MaximumCustomWords),
                         InfoBarSeverity.Error);
                     return;
                 case WordImportCommitKind.NothingNew:
                     WordImportReported?.Invoke(DiagnosticWordImport.ForPlan(
                         source, DiagnosticWordImportOutcome.NothingNew, batch.Excluded, outcome.Plan, added: 0));
-                    ShowMessage("No new words to add", WordImportMessages.Result(outcome.Plan), InfoBarSeverity.Informational, ReplaceConflictsAction(outcome.Plan));
+                    ShowMessage(Loc.T("No new words to add"), WordImportMessages.Result(outcome.Plan), InfoBarSeverity.Informational, ReplaceConflictsAction(outcome.Plan));
                     return;
                 default:
                     WordImportReported?.Invoke(DiagnosticWordImport.ForPlan(
                         source, DiagnosticWordImportOutcome.Completed, batch.Excluded, outcome.Plan, outcome.Plan.Additions.Count));
-                    ShowMessage("Words imported", WordImportMessages.Result(outcome.Plan), InfoBarSeverity.Success, ReplaceConflictsAction(outcome.Plan));
+                    ShowMessage(Loc.T("Words imported"), WordImportMessages.Result(outcome.Plan), InfoBarSeverity.Success, ReplaceConflictsAction(outcome.Plan));
                     return;
             }
         }
@@ -164,11 +165,11 @@ public sealed partial class MainWindow
             content.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational, Message = WordImportMessages.LeftOut(batch.Excluded) });
         }
 
-        content.Children.Add(Text($"From {batch.SourceDisplayName}: {WordImportMessages.ReviewSummary(plan)}", "BrandBodyStyle"));
+        content.Children.Add(Text(Loc.Format("From {0}: {1}", batch.SourceDisplayName, WordImportMessages.ReviewSummary(plan)), "BrandBodyStyle"));
         if (plan.ConflictCount > 0)
         {
             content.Children.Add(Text(
-                "Words you already correct differently are left as they are. You can replace them after the import.",
+                Loc.T("Words you already correct differently are left as they are. You can replace them after the import."),
                 "BrandHelperStyle"));
         }
 
@@ -187,7 +188,7 @@ public sealed partial class MainWindow
 
             if (additions.Count > ReviewPreviewLimit)
             {
-                list.Children.Add(Text($"and {additions.Count - ReviewPreviewLimit} more", "BrandHelperStyle"));
+                list.Children.Add(Text(Loc.Format("and {0} more", additions.Count - ReviewPreviewLimit), "BrandHelperStyle"));
             }
 
             content.Children.Add(list);
@@ -196,9 +197,9 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = "Review",
-            PrimaryButtonText = additions.Count > 0 ? WordImportMessages.ConfirmTitle(additions.Count) : "Continue",
-            CloseButtonText = "Cancel",
+            Title = Loc.T("Review"),
+            PrimaryButtonText = additions.Count > 0 ? WordImportMessages.ConfirmTitle(additions.Count) : Loc.T("Continue"),
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
             Content = content,
         };

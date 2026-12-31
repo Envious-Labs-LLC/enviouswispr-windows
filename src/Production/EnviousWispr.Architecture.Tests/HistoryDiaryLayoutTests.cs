@@ -194,7 +194,7 @@ public sealed class HistoryDiaryLayoutTests
         Assert.Contains("CardHoverOutline", templateMarkup, StringComparison.Ordinal);
 
         var loadMoreButton = FindNamed(document, "LoadMoreHistoryButton");
-        Assert.Equal("Show older dictations", (string?)loadMoreButton.Attribute("Content"));
+        Assert.Equal("{l:T Text='Show older dictations'}", (string?)loadMoreButton.Attribute("Content"));
     }
 
     [Fact]
@@ -290,9 +290,9 @@ public sealed class HistoryDiaryLayoutTests
         var recordButton = FindNamed(mainDoc, "RecordToolbarButton");
         var recordButtonText = FindNamed(mainDoc, "RecordToolbarButtonText");
 
-        Assert.Equal("Dictate", (string?)recordButtonText.Attribute("Text"));
+        Assert.Equal("{l:T Text='Dictate'}", (string?)recordButtonText.Attribute("Text"));
         Assert.Equal(
-            "Dictate",
+            "{l:T Text='Dictate'}",
             recordButton.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name")?.Value);
 
         var codeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "Production", "EnviousWispr.App", "MainWindow.xaml.cs"));

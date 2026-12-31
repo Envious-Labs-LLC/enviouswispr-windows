@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Presentation;
 
 /// <summary>
@@ -6,23 +8,23 @@ namespace EnviousWispr.Presentation;
 /// </summary>
 public sealed class FileTranscriptionSaveGuard
 {
-    public const string UnsavedHeading = "Transcript not saved to History";
-    public const string ReadyHeading = "Your transcript is ready";
-    public const string StoppedHeading = "Stopped";
+    public static string UnsavedHeading => Loc.T("Transcript not saved to History");
+    public static string ReadyHeading => Loc.T("Your transcript is ready");
+    public static string StoppedHeading => Loc.T("Stopped");
 
-    public const string UnsavedDoneNotice = "Copy or save this transcript before starting over.";
-    public const string DeletedRowNotice =
-        "You deleted this from History, so it is not saved there. Copy or save it before you leave.";
-    public const string OnlyOriginalSavedNotice =
-        "Your original words are saved to History. This cleaned version is not. Copy or save it before you leave.";
+    public static string UnsavedDoneNotice => Loc.T("Copy or save this transcript before starting over.");
+    public static string DeletedRowNotice =>
+        Loc.T("You deleted this from History, so it is not saved there. Copy or save it before you leave.");
+    public static string OnlyOriginalSavedNotice =>
+        Loc.T("Your original words are saved to History. This cleaned version is not. Copy or save it before you leave.");
 
-    public const string DiscardDialogTitle = "Start over without saving?";
-    public const string DiscardDialogConfirmLabel = "Discard transcript";
-    public const string DiscardDialogCancelLabel = "Cancel";
-    public const string TranscriptUnsavedWarning =
-        "This transcript is not saved to History. Copy or save it first to keep it.";
-    public const string CleanedVersionUnsavedWarning =
-        "The cleaned version is not saved to History. Show it, then copy or save it first to keep it.";
+    public static string DiscardDialogTitle => Loc.T("Start over without saving?");
+    public static string DiscardDialogConfirmLabel => Loc.T("Discard transcript");
+    public static string DiscardDialogCancelLabel => Loc.T("Cancel");
+    public static string TranscriptUnsavedWarning =>
+        Loc.T("This transcript is not saved to History. Copy or save it first to keep it.");
+    public static string CleanedVersionUnsavedWarning =>
+        Loc.T("The cleaned version is not saved to History. Show it, then copy or save it first to keep it.");
 
     private bool _hasOutcome;
     private bool _isCompletedOutcome;

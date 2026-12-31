@@ -156,7 +156,7 @@ public static class SetupLanguageMetadata
             ["el"] = "«Εμ, νομίζω ότι πρέπει, εε, να βρεθούμε αύριο το πρωί.»", // Greek
             ["en"] = "Um, I think we should, uh, meet tomorrow morning.", // English
             ["en-gb"] = "Um, I think we should, uh, meet tomorrow morning.", // English (UK)
-            ["es"] = "“Eh, creo que deberíamos, eh, reunirnos mañana por la mañana.”", // Spanish
+            ["es"] = "«Eh, creo que deberíamos, eh, reunirnos mañana por la mañana.»", // Spanish
             ["et"] = "„Ee, ma arvan, et me peaksime, ää, homme hommikul kokku saama.“", // Estonian
             ["eu"] = "“Ba, uste dut, ee, bihar goizean elkartu beharko genukeela.”", // Basque
             ["fa"] = "«اِمم، فکر می‌کنم باید، اِ…، فردا صبح همدیگه رو ببینیم.»", // Persian

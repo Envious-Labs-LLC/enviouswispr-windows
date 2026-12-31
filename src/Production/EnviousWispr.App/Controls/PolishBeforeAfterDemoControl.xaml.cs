@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using EnviousWispr.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -48,6 +49,11 @@ public sealed partial class PolishBeforeAfterDemoControl : UserControl
     public PolishBeforeAfterDemoControl()
     {
         InitializeComponent();
+
+        // The example dictation is shown in the app's language. Set here: its apostrophes cannot go through the markup extension.
+        SpokenSampleText.Text = Loc.T("\"Um, hey Sarah, uh, can we like move the, wait no, push the Thursday design review to Friday at two thirty? And, um, let's also add the Q3 budget slides.\"");
+        PolishedGreetingText.Text = Loc.T("Hi Sarah,");
+        PolishedBodyText.Text = Loc.T("Can we move the Thursday design review to Friday at 2:30 PM and add the Q3 budget slides?");
         _cycleTimer.Tick += OnCycleTimerTick;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -317,7 +323,7 @@ public sealed partial class PolishBeforeAfterDemoControl : UserControl
             ModeBadgeText.Style = badgeTextStyle;
         }
 
-        ModeBadgeText.Text = polished ? "AI polished" : "Raw speech";
+        ModeBadgeText.Text = polished ? Loc.T("AI polished") : Loc.T("Raw speech");
         CaptionIcon.Glyph = polished ? "\uE73E" : "\uE720";
         if (ThemeResourceLookup.Resolve<Brush>(this, polished ? "BrandSuccessBrush" : "BrandTextSecondaryBrush") is { } iconBrush)
         {
@@ -325,8 +331,8 @@ public sealed partial class PolishBeforeAfterDemoControl : UserControl
         }
 
         DemoCaptionText.Text = polished
-            ? "Removed fillers, fixed a self-correction, and formatted the greeting and time."
-            : "Natural spoken words with filler sounds and a mid-sentence correction.";
+            ? Loc.T("Removed fillers, fixed a self-correction, and formatted the greeting and time.")
+            : Loc.T("Natural spoken words with filler sounds and a mid-sentence correction.");
 
         if (ThemeResourceLookup.Resolve<Brush>(this, polished ? "BrandAccentBrush" : "BrandDividerBrush") is { } stageBorder)
         {

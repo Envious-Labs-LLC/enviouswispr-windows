@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -152,8 +153,9 @@ public sealed partial class OnboardingKeyboardVisualControl : UserControl
         {
             ExtraKeyBadge.Visibility = Visibility.Visible;
             var shown = EnviousWispr.Core.Input.HotkeyGestureText.Readable(extraKey);
-            var kind = HotkeyGestureParser.IsMouseButton(extraKey) ? "Button" : "Key";
-            ExtraKeyText.Text = IsPressed ? $"{shown} pressed" : $"{kind}: {shown}";
+            ExtraKeyText.Text = IsPressed ? Loc.Format("{0} pressed", shown)
+                : HotkeyGestureParser.IsMouseButton(extraKey) ? Loc.Format("Button: {0}", shown)
+                : Loc.Format("Key: {0}", shown);
             var chipStyle = ThemeResourceLookup.Resolve<Style>(
                 this,
                 IsPressed ? "BrandSolidAccentChipStyle" : "BrandAccentChipStyle");

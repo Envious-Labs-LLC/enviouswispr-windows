@@ -1,4 +1,5 @@
 using EnviousWispr.App.Controls;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
@@ -65,7 +66,7 @@ public sealed partial class MainWindow
             XamlRoot = root,
             Title = FileSpeechModelPresentation.CardTitle,
             PrimaryButtonText = FileSpeechModelPresentation.ConfirmText(accept.Name),
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
         };
 

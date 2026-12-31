@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Presentation;
 
 /// <summary>The 7 scenes of the 35.5-second Windows 11 onboarding Closing Film.</summary>
@@ -186,7 +188,7 @@ public sealed record ClosingFilmSummary(
 {
     public string EffectiveSpeechModel => string.IsNullOrWhiteSpace(SpeechModel) ? "Parakeet" : SpeechModel.Trim();
 
-    public string EffectivePolish => string.IsNullOrWhiteSpace(Polish) ? "Off for now" : Polish.Trim();
+    public string EffectivePolish => string.IsNullOrWhiteSpace(Polish) ? Loc.T("Off for now") : Polish.Trim();
 
     public string EffectiveKeyLabel => string.IsNullOrWhiteSpace(KeyLabel) ? "Ctrl+Win" : KeyLabel.Trim();
 
@@ -240,12 +242,12 @@ public static class OnboardingClosingFilmEngine
 {
     public const int SceneCount = 7;
 
-    public const string TrayTeachingText = "Find EnviousWispr in your system tray.";
-    public const string BringWordsTitle = "Bring your words with you.";
-    public const string BringWordsSubtitle = "Import your custom words from another dictation app.";
+    public static string TrayTeachingText => Loc.T("Find EnviousWispr in your system tray.");
+    public static string BringWordsTitle => Loc.T("Bring your words with you.");
+    public static string BringWordsSubtitle => Loc.T("Import your custom words from another dictation app.");
     public const string BringWordsAppsLine = "Wispr Flow \u00B7 Handy";
-    public const string BringWordsImportPath = "Check out Dictionary -> Import";
-    public const string ClipboardSavedBadgeText = "Pasted from your clipboard";
+    public static string BringWordsImportPath => Loc.T("Check out Dictionary -> Import");
+    public static string ClipboardSavedBadgeText => Loc.T("Pasted from your clipboard");
     public const string LearnedWordExample = "Tuist";
     public const string MisheardWordExample = "twist";
 
@@ -256,16 +258,16 @@ public static class OnboardingClosingFilmEngine
     /// <summary>10 real shipped Windows features displayed in Scene 6 (zero EnviousMeet or macOS-only items).</summary>
     public static IReadOnlyList<ClosingFilmFeatureTile> ShippedWindowsFeatures { get; } =
     [
-        new("\uE8D6", "Transcribe a File"),
-        new("\uE943", "Snippets"),
-        new("\uE82D", "Your Words"),
-        new("\uE8D2", "Spoken punctuation"),
-        new("\uE81C", "History"),
-        new("\uE7B3", "Live preview"),
-        new("\uE774", "Many languages"),
-        new("\uE765", "Keyboard shortcuts"),
-        new("\uE720", "Hands-free mode"),
-        new("\uE8C8", "Copy last dictation"),
+        new("\uE8D6", Loc.T("Transcribe a File")),
+        new("\uE943", Loc.T("Snippets")),
+        new("\uE82D", Loc.T("Your Words")),
+        new("\uE8D2", Loc.T("Spoken punctuation")),
+        new("\uE81C", Loc.T("History")),
+        new("\uE7B3", Loc.T("Live preview")),
+        new("\uE774", Loc.T("Many languages")),
+        new("\uE765", Loc.T("Keyboard shortcuts")),
+        new("\uE720", Loc.T("Hands-free mode")),
+        new("\uE8C8", Loc.T("Copy last dictation")),
     ];
 
     /// <summary>18 real Windows-relevant apps shown in Scene 2's 6x3 drifting badge wall.</summary>
@@ -418,46 +420,46 @@ public static class OnboardingClosingFilmEngine
     {
         ClosingFilmSceneKind.Ready =>
         [
-            new("Congratulations! You are all set.", "Here is a quick refresher.", Captions.SingleLine),
+            new(Loc.T("Congratulations! You are all set."), Loc.T("Here is a quick refresher."), Captions.SingleLine),
         ],
         ClosingFilmSceneKind.Apps =>
         [
-            new("Works in any app with a text box.", "Email, chat, docs, code and more.", Captions.SingleLine),
+            new(Loc.T("Works in any app with a text box."), Loc.T("Email, chat, docs, code and more."), Captions.SingleLine),
         ],
         ClosingFilmSceneKind.Land =>
         [
-            new(KeyAndTalk(pressToTalk), "The pill shows EnviousWispr is listening.", Captions.Land[0]),
-            new("Click away if you need to.", "Keep talking. Your place is remembered.", Captions.Land[1]),
-            new("Your words land where you started.", "EnviousWispr brings Mail back and pastes.", Captions.Land[2]),
+            new(KeyAndTalk(pressToTalk), Loc.T("The pill shows EnviousWispr is listening."), Captions.Land[0]),
+            new(Loc.T("Click away if you need to."), Loc.T("Keep talking. Your place is remembered."), Captions.Land[1]),
+            new(Loc.T("Your words land where you started."), Loc.T("EnviousWispr brings Mail back and pastes."), Captions.Land[2]),
         ],
         ClosingFilmSceneKind.Copied =>
         [
-            new("No text box selected?", "You clicked File Explorer. Talk anyway.", Captions.Copied[0]),
-            new("EnviousWispr copies your words.", "The pill says: Copied. Press Ctrl+V to paste.", Captions.Copied[1]),
-            new("Press Ctrl+V wherever you want them.", "Your words stay on your clipboard until you copy something else.", Captions.Copied[2]),
+            new(Loc.T("No text box selected?"), Loc.T("You clicked File Explorer. Talk anyway."), Captions.Copied[0]),
+            new(Loc.T("EnviousWispr copies your words."), Loc.T("The pill says: Copied. Press Ctrl+V to paste."), Captions.Copied[1]),
+            new(Loc.T("Press Ctrl+V wherever you want them."), Loc.T("Your words stay on your clipboard until you copy something else."), Captions.Copied[2]),
         ],
         ClosingFilmSceneKind.Learn =>
         [
-            new("Fix a word once.", "It heard \"twist\". You type \"Tuist\".", Captions.Learn[0]),
-            new("EnviousWispr learns it.", "Next time it writes Tuist. Use Undo if it learned wrong.", Captions.Learn[1]),
+            new(Loc.T("Fix a word once."), Loc.T("It heard \"twist\". You type \"Tuist\"."), Captions.Learn[0]),
+            new(Loc.T("EnviousWispr learns it."), Loc.T("Next time it writes Tuist. Use Undo if it learned wrong."), Captions.Learn[1]),
         ],
         ClosingFilmSceneKind.More =>
         [
-            new("And there is a lot more.", "Find all of it in Settings whenever you like.", Captions.SingleLine),
+            new(Loc.T("And there is a lot more."), Loc.T("Find all of it in Settings whenever you like."), Captions.SingleLine),
         ],
         ClosingFilmSceneKind.Yours =>
         [
-            new("You're all set.", string.Empty, Captions.SingleLine),
+            new(Loc.T("You're all set."), string.Empty, Captions.SingleLine),
         ],
         _ =>
         [
-            new("You're all set.", string.Empty, Captions.SingleLine),
+            new(Loc.T("You're all set."), string.Empty, Captions.SingleLine),
         ],
     };
 
     /// <summary>The landing card's first line: hold to talk, or press to talk for a press-to-start key.</summary>
     public static string KeyAndTalk(bool pressToTalk) =>
-        pressToTalk ? "Press your key and talk." : "Hold your key and talk.";
+        pressToTalk ? Loc.T("Press your key and talk.") : Loc.T("Hold your key and talk.");
 
     public static string GetSpokenSummary(ClosingFilmSceneKind kind, ClosingFilmSummary summary)
     {
@@ -465,20 +467,26 @@ public static class OnboardingClosingFilmEngine
         return kind switch
         {
             ClosingFilmSceneKind.Ready =>
-                $"Congratulations! You are all set. Speech model: {summary.EffectiveSpeechModel}. AI polish: {summary.EffectivePolish}. Dictation key: {summary.EffectiveKeyLabel}.",
+                Loc.Format(
+                    "Congratulations! You are all set. Speech model: {0}. AI polish: {1}. Dictation key: {2}.",
+                    summary.EffectiveSpeechModel,
+                    summary.EffectivePolish,
+                    summary.EffectiveKeyLabel),
             ClosingFilmSceneKind.Apps =>
-                "Works in any app with a text box. Email, chat, docs, code and more.",
+                Loc.T("Works in any app with a text box. Email, chat, docs, code and more."),
             ClosingFilmSceneKind.Land =>
-                $"{(summary.PressToTalk ? "Press" : "Hold")} {summary.EffectiveKeyLabel} and talk. Click away if you need to. Your words land where you started.",
+                summary.PressToTalk
+                    ? Loc.Format("Press {0} and talk. Click away if you need to. Your words land where you started.", summary.EffectiveKeyLabel)
+                    : Loc.Format("Hold {0} and talk. Click away if you need to. Your words land where you started.", summary.EffectiveKeyLabel),
             ClosingFilmSceneKind.Copied =>
-                "No text box selected? EnviousWispr copies your words. Click any text box and press Ctrl+V to paste them.",
+                Loc.T("No text box selected? EnviousWispr copies your words. Click any text box and press Ctrl+V to paste them."),
             ClosingFilmSceneKind.Learn =>
-                "Fix a word once and EnviousWispr learns it. Use Undo if it learned the wrong word.",
+                Loc.T("Fix a word once and EnviousWispr learns it. Use Undo if it learned the wrong word."),
             ClosingFilmSceneKind.More =>
-                "And there is a lot more in Settings, including Transcribe a File, Snippets, Your Words, History, and Live preview.",
+                Loc.T("And there is a lot more in Settings, including Transcribe a File, Snippets, Your Words, History, and Live preview."),
             ClosingFilmSceneKind.Yours =>
-                "You're all set. Find EnviousWispr in your system tray. Bring your words with you: to import your custom words from another dictation app, open Dictionary, then Your Words, then Import.",
-            _ => "You're all set.",
+                Loc.T("You're all set. Find EnviousWispr in your system tray. Bring your words with you: to import your custom words from another dictation app, open Dictionary, then Your Words, then Import."),
+            _ => Loc.T("You're all set."),
         };
     }
 

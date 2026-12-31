@@ -204,7 +204,7 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var searchBox = FindNamed(mainWindowDoc, "HistorySearchBox");
         var inlineClear = FindNamed(mainWindowDoc, "InlineClearHistorySearchButton");
         Assert.NotNull(searchBox);
-        Assert.Equal("Search history", (string?)searchBox!.Attribute("PlaceholderText"));
+        Assert.Equal("{l:T Text='Search history'}", (string?)searchBox!.Attribute("PlaceholderText"));
         Assert.NotNull(inlineClear);
         Assert.Null(inlineClear!.Attribute("Visibility"));
         Assert.Equal("32", (string?)inlineClear.Attribute("Width"));
@@ -298,10 +298,10 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         Assert.Single(dictImports);
 
         var snippetsImports = snippetsDoc.Descendants(PresentationNs + "Button")
-            .Where(b => ((string?)b.Attribute("Content"))?.StartsWith("Import", StringComparison.Ordinal) == true)
+            .Where(b => ((string?)b.Attribute("Content"))?.StartsWith("{l:T Text='Import", StringComparison.Ordinal) == true)
             .ToArray();
         Assert.Single(snippetsImports);
-        Assert.Equal("Import...", (string?)snippetsImports[0].Attribute("Content"));
+        Assert.Equal("{l:T Text='Import...'}", (string?)snippetsImports[0].Attribute("Content"));
 
         var dictCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml.cs"));
         Assert.Contains("_selectedWordIds", dictCs, StringComparison.Ordinal);
@@ -318,7 +318,7 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var soundSection = FindNamed(settingsDoc, "SoundSection")!;
         var elements = soundSection.Descendants().ToList();
         var chooseSoundHeading = elements.Single(e =>
-            e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "CHOOSE A CHIME");
+            e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "{l:T Text='CHOOSE A CHIME'}");
         var chimeInstruction = FindNamed(settingsDoc, "ChimeInstructionText");
         Assert.NotNull(chimeInstruction);
         Assert.Null(settingsDoc.Descendants().FirstOrDefault(e => (string?)e.Attribute(XamlNs + "Name") == "ChimeSummaryHeaderCard"));

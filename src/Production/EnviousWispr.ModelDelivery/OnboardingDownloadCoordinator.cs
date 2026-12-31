@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.ModelDelivery;
 
@@ -172,11 +173,10 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                 AvailableBytes: availableBytes);
         }
 
-        var message = string.Format(
-            CultureInfo.InvariantCulture,
+        var message = Loc.Format(
             "Not enough free disk space: about {0} MB needed (with 500 MB headroom), {1} MB free.",
-            Megabytes(requiredBytes),
-            Megabytes(Math.Max(0L, availableBytes)));
+            Megabytes(requiredBytes).ToString(CultureInfo.InvariantCulture),
+            Megabytes(Math.Max(0L, availableBytes)).ToString(CultureInfo.InvariantCulture));
 
         return new OnboardingDownloadPreflightResult(
             Succeeded: false,
@@ -186,7 +186,18 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
             Message: message);
     }
 
-    public static string? FormatBackgroundPillSummary(OnboardingDownloadSnapshot snapshot)
+    public static string? FormatBackgroundPillSummary(OnboardingDownloadSnapshot snapshot) =>
+        ActiveDownloadPercent(snapshot) is { } percent
+            ? Loc.Format("Downloading models \u00B7 {0}%", percent.ToString(CultureInfo.InvariantCulture))
+            : null;
+
+    /// <summary>The same figure in the pill's own few words; its tooltip keeps the long line.</summary>
+    public static string? FormatBackgroundPillShortSummary(OnboardingDownloadSnapshot snapshot) =>
+        ActiveDownloadPercent(snapshot) is { } percent
+            ? Loc.Format("Models \u00B7 {0}%", percent.ToString(CultureInfo.InvariantCulture))
+            : null;
+
+    private static int? ActiveDownloadPercent(OnboardingDownloadSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (!snapshot.IsRunning)
@@ -201,8 +212,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
             return null;
         }
 
-        var rounded = Math.Clamp((int)Math.Round(snapshot.CombinedPercent, MidpointRounding.AwayFromZero), 0, 100);
-        return string.Format(CultureInfo.InvariantCulture, "Downloading models \u00B7 {0}%", rounded);
+        return Math.Clamp((int)Math.Round(snapshot.CombinedPercent, MidpointRounding.AwayFromZero), 0, 100);
     }
 
     public OnboardingDownloadPreflightResult Preflight(long? availableBytesOverride = null)
@@ -225,7 +235,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                     Failure: ModelDeliveryFailure.StorageUnavailable,
                     RequiredBytes: 0,
                     AvailableBytes: 0,
-                    Message: "Could not read free disk space on this drive.");
+                    Message: Loc.T("Could not read free disk space on this drive."));
             }
         }
 
@@ -275,7 +285,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                         Stage = OnboardingDownloadStage.Pending,
                         CanRetry = false,
                         CanCancel = true,
-                        StatusDetail = "Waiting to download\u2026",
+                        StatusDetail = Loc.T("Waiting to download\u2026"),
                         StartFailed = false,
                         DriveFull = false,
                     };
@@ -288,7 +298,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                         Stage = OnboardingDownloadStage.Pending,
                         CanRetry = false,
                         CanCancel = true,
-                        StatusDetail = "Waiting to download\u2026",
+                        StatusDetail = Loc.T("Waiting to download\u2026"),
                         StartFailed = false,
                         DriveFull = false,
                     };
@@ -483,7 +493,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                 Stage = OnboardingDownloadStage.Downloading,
                 CanRetry = false,
                 CanCancel = true,
-                StatusDetail = "Downloading\u2026",
+                StatusDetail = Loc.T("Downloading\u2026"),
             });
         }
 
@@ -557,7 +567,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                 Percent = 100d,
                 CanRetry = false,
                 CanCancel = false,
-                StatusDetail = "Activating\u2026",
+                StatusDetail = Loc.T("Activating\u2026"),
             });
         }
 
@@ -577,8 +587,8 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
             catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
             {
                 var failureMessage = isSpeech
-                    ? "Downloaded the speech model, but local transcription could not start. Retry to try again."
-                    : "Downloaded the AI polish model, but local polish could not start. Retry to try again.";
+                    ? Loc.T("Downloaded the speech model, but local transcription could not start. Retry to try again.")
+                    : Loc.T("Downloaded the AI polish model, but local polish could not start. Retry to try again.");
                 lock (_sync)
                 {
                     var current = isSpeech ? _speechState : _polishState;
@@ -622,7 +632,7 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
                     Percent = 100d,
                     CanRetry = false,
                     CanCancel = false,
-                    StatusDetail = "Ready",
+                    StatusDetail = Loc.T("Ready"),
                 });
             }
 
@@ -701,11 +711,10 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
 
             var detail = ModelDownloadWords.IsChecking(completedBytes, totalBytes)
                 ? ModelDownloadWords.Checking
-                : string.Format(
-                    CultureInfo.InvariantCulture,
+                : Loc.Format(
                     "Downloading\u2026 {0} of {1} MB",
-                    Megabytes(completedBytes),
-                    Megabytes(totalBytes));
+                    Megabytes(completedBytes).ToString(CultureInfo.InvariantCulture),
+                    Megabytes(totalBytes).ToString(CultureInfo.InvariantCulture));
             UpdateSlotLocked(isSpeech, current with
             {
                 CompletedBytes = completedBytes,
@@ -800,24 +809,27 @@ public sealed class OnboardingDownloadCoordinator : IDisposable
     private static string DefaultFailureSentence(ModelDeliveryResult result) => result.Failure switch
     {
         ModelDeliveryFailure.NetworkUnavailable =>
-            "Could not reach the model server. Check your connection and try again; the download resumes where it stopped.",
+            Loc.T("Could not reach the model server. Check your connection and try again; the download resumes where it stopped."),
         ModelDeliveryFailure.SourceRejected =>
-            "The model server refused the request. Try again later.",
+            Loc.T("The model server refused the request. Try again later."),
         ModelDeliveryFailure.ProxySignInRefused =>
-            "Your network asks for a sign-in that Windows could not give. Ask the person who runs your network.",
+            Loc.T("Your network asks for a sign-in that Windows could not give. Ask the person who runs your network."),
         ModelDeliveryFailure.FilesInUse =>
-            "Another program is using the files. Try again in a moment.",
+            Loc.T("Another program is using the files. Try again in a moment."),
         ModelDeliveryFailure.InsufficientDisk =>
-            $"Not enough free disk space: about {Megabytes(result.RequiredBytes)} MB needed, {Megabytes(result.AvailableBytes)} MB free.",
+            Loc.Format(
+                "Not enough free disk space: about {0} MB needed, {1} MB free.",
+                Megabytes(result.RequiredBytes),
+                Megabytes(result.AvailableBytes)),
         ModelDeliveryFailure.IntegrityMismatch =>
-            "A downloaded file did not match its published checksum, so it was discarded. Try again.",
+            Loc.T("A downloaded file did not match its published checksum, so it was discarded. Try again."),
         ModelDeliveryFailure.StorageUnavailable =>
-            "The model folder could not be written. Check that this PC's app data folder is not read-only.",
+            Loc.T("The model folder could not be written. Check that this PC's app data folder is not read-only."),
         ModelDeliveryFailure.AppVersionTooOld =>
-            "This model needs a newer EnviousWispr. Check for updates first.",
+            Loc.T("This model needs a newer EnviousWispr. Check for updates first."),
         ModelDeliveryFailure.Cancelled =>
             ModelDownloadWords.Paused,
-        _ => "This build's model manifest is not valid. Reinstall EnviousWispr.",
+        _ => Loc.T("This build's model manifest is not valid. Reinstall EnviousWispr."),
     };
 
     private sealed class SlotProgressObserver(

@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using EnviousWispr.App.Controls;
 using EnviousWispr.App.Services;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
@@ -81,7 +82,7 @@ public sealed partial class MainWindow
     internal static void ApplyChosenState(Button button, bool chosen, Style? chosenStyle, Style? otherStyle)
     {
         button.Style = chosen ? chosenStyle : otherStyle;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, chosen ? "Selected" : string.Empty);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, chosen ? Loc.T("Selected") : string.Empty);
     }
 
     private bool _isContentDialogOpen;

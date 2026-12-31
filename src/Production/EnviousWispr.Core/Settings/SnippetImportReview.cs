@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Settings;
 
 /// <summary>How one imported snippet relates to the list a person already has.</summary>
@@ -27,16 +29,16 @@ public sealed record SnippetImportReviewRow(
     /// <summary>The "you already have this" line under a skip-only row (macOS strings).</summary>
     public string? StatusNote => Status switch
     {
-        SnippetImportRowStatus.Existing => $"You have this, as \u201C{ExistingTrigger}\u201D.",
-        SnippetImportRowStatus.DuplicateInBatch => "Already listed above.",
+        SnippetImportRowStatus.Existing => Loc.Format("You have this, as \u201C{0}\u201D.", ExistingTrigger),
+        SnippetImportRowStatus.DuplicateInBatch => Loc.T("Already listed above."),
         _ => null,
     };
 
     /// <summary>The label in place of a tick on a skip-only row (macOS strings).</summary>
     public string? SkipLabel => Status switch
     {
-        SnippetImportRowStatus.Existing => "You have this",
-        SnippetImportRowStatus.DuplicateInBatch => "Skipped",
+        SnippetImportRowStatus.Existing => Loc.T("You have this"),
+        SnippetImportRowStatus.DuplicateInBatch => Loc.T("Skipped"),
         _ => null,
     };
 
@@ -158,7 +160,7 @@ public static class SnippetImportReview
             {
                 // The review offered this row as new against the same list, so reaching here means the review and
                 // the commit disagree: macOS files exactly this shape as its one app-owned error.
-                refusal = $"You already have a snippet for those words: \"{owner}\". Nothing was imported.";
+                refusal = Loc.Format("You already have a snippet for those words: \"{0}\". Nothing was imported.", owner);
                 failure = SnippetImportFailure.InvariantViolation;
             }
             else if (entry.Name.Length > AppSettingsValidator.MaximumSnippetTriggerLength ||
@@ -236,19 +238,21 @@ public static class SnippetImportReview
 /// <summary>The sentences around an import that depend on counts, whole and by count (macOS <c>SnippetImportResultCopy</c>).</summary>
 public static class SnippetImportCopy
 {
-    public static string Completed(int added) => added == 1
-        ? "Added 1 snippet. Say your keyword, then the trigger, and it's pasted."
-        : $"Added {added} snippets. Say your keyword, then the trigger, and it's pasted.";
+    public static string Completed(int added) => Loc.Plural(
+        added,
+        "Added {0} snippet. Say your keyword, then the trigger, and it's pasted.",
+        "Added {0} snippets. Say your keyword, then the trigger, and it's pasted.");
 
-    public const string NothingFound = "No snippets were found, and nothing was changed.";
+    public static string NothingFound => Loc.T("No snippets were found, and nothing was changed.");
 
-    public static string NothingCompatible(int found) => found == 1
-        ? "Found 1 entry, but none could be imported. Nothing was changed."
-        : $"Found {found} entries, but none could be imported. Nothing was changed.";
+    public static string NothingCompatible(int found) => Loc.Plural(
+        found,
+        "Found {0} entry, but none could be imported. Nothing was changed.",
+        "Found {0} entries, but none could be imported. Nothing was changed.");
 
-    public const string NothingApproved = "You skipped everything, so nothing was changed.";
+    public static string NothingApproved => Loc.T("You skipped everything, so nothing was changed.");
 
-    public const string AlreadyHaveAll = "You already have a snippet for each of these triggers, so nothing was changed.";
+    public static string AlreadyHaveAll => Loc.T("You already have a snippet for each of these triggers, so nothing was changed.");
 
     /// <summary>Why a review added nothing: the person skipped what could be added, or no row could be (#756).</summary>
     public static string NothingAdded(IReadOnlyList<SnippetImportReviewRow> rows) =>
@@ -256,43 +260,45 @@ public static class SnippetImportCopy
 
     public static string ConfirmTitle(int approved) => approved switch
     {
-        0 => "Add nothing",
-        1 => "Add 1 snippet",
-        _ => $"Add {approved} snippets",
+        0 => Loc.T("Add nothing"),
+        _ => Loc.Plural(approved, "Add {0} snippet", "Add {0} snippets"),
     };
 
     public static string PasteSummary(int found, int skipped)
     {
-        var snippets = found == 1 ? "1 snippet found" : $"{found} snippets found";
+        var snippets = Loc.Plural(found, "{0} snippet found", "{0} snippets found");
         return skipped switch
         {
             0 => $"{snippets}.",
-            1 => $"{snippets}, 1 line skipped.",
-            _ => $"{snippets}, {skipped} lines skipped.",
+            1 => Loc.Format("{0}, 1 line skipped.", snippets),
+            _ => Loc.Format("{0}, {1} lines skipped.", snippets, skipped),
         };
     }
 
     public static string ReviewSummary(int newCount, int existing, int duplicates)
     {
         var parts = new List<string>();
-        if (newCount == 1) { parts.Add("1 new snippet"); }
-        else if (newCount > 0) { parts.Add($"{newCount} new snippets"); }
-        if (existing > 0) { parts.Add($"{existing} you already have"); }
-        if (duplicates > 0) { parts.Add($"{duplicates} listed twice"); }
-        return parts.Count == 0 ? "Nothing to review." : string.Join(", ", parts) + ".";
+        if (newCount > 0) { parts.Add(Loc.Plural(newCount, "{0} new snippet", "{0} new snippets")); }
+        if (existing > 0) { parts.Add(Loc.Format("{0} you already have", existing)); }
+        if (duplicates > 0) { parts.Add(Loc.Format("{0} listed twice", duplicates)); }
+        return parts.Count == 0 ? Loc.T("Nothing to review.") : string.Join(", ", parts) + ".";
     }
 
     public static string Notice(SnippetImportNotice notice) => notice switch
     {
-        SnippetImportNotice.IncompatibleSourceEntriesExcluded { Count: 1 } => "1 entry was left out because EnviousWispr can't use it.",
-        SnippetImportNotice.IncompatibleSourceEntriesExcluded excluded => $"{excluded.Count} entries were left out because EnviousWispr can't use them.",
-        SnippetImportNotice.LinesSkipped { Count: 1 } => "1 line skipped because it has no trigger and text.",
-        _ => $"{notice.Count} lines skipped because they have no trigger and text.",
+        SnippetImportNotice.IncompatibleSourceEntriesExcluded excluded => Loc.Plural(
+            excluded.Count,
+            "{0} entry was left out because EnviousWispr can't use it.",
+            "{0} entries were left out because EnviousWispr can't use them."),
+        _ => Loc.Plural(
+            notice.Count,
+            "{0} line skipped because it has no trigger and text.",
+            "{0} lines skipped because they have no trigger and text."),
     };
 
     /// <summary>The count above the list: "N of M" while searching, else the whole count.</summary>
     public static string CountLabel(int shown, int total, bool searching) =>
-        searching ? $"{shown} of {total}" : total == 1 ? "1 snippet" : $"{total} snippets";
+        searching ? Loc.Format("{0} of {1}", shown, total) : Loc.Plural(total, "{0} snippet", "{0} snippets");
 }
 
 /// <summary>Search over saved snippets (macOS <c>SnippetsCoordinator.filtered</c>).</summary>

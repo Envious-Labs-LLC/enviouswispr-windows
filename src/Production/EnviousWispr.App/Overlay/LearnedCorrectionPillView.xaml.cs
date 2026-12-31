@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Learning;
+using EnviousWispr.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
@@ -30,18 +31,18 @@ public sealed partial class LearnedCorrectionPillView : UserControl
         var titleText = model.Phase switch
         {
             LearnedCorrectionPillPhase.Undone => model.Kind == LearnedCorrectionPillKind.Added
-                ? $"\u201C{model.Canonical}\u201D removed"
-                : "Removed from dictionary",
+                ? Loc.Format("\u201C{0}\u201D removed", model.Canonical)
+                : Loc.T("Removed from dictionary"),
             LearnedCorrectionPillPhase.UndoPending => model.Canonical,
-            LearnedCorrectionPillPhase.UndoError => "Couldn\u2019t undo",
+            LearnedCorrectionPillPhase.UndoError => Loc.T("Couldn\u2019t undo"),
             _ => model.Canonical,
         };
         var subtitleText = model.Phase switch
         {
-            LearnedCorrectionPillPhase.UndoPending => "Undoing...",
+            LearnedCorrectionPillPhase.UndoPending => Loc.T("Undoing..."),
             LearnedCorrectionPillPhase.Learned => model.Kind == LearnedCorrectionPillKind.Added
-                ? "Added to dictionary"
-                : "Updated in dictionary",
+                ? Loc.T("Added to dictionary")
+                : Loc.T("Updated in dictionary"),
             _ => string.Empty,
         };
 
@@ -61,7 +62,7 @@ public sealed partial class LearnedCorrectionPillView : UserControl
 
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
             LearnedPillTitle,
-            string.IsNullOrEmpty(subtitleText) ? titleText : $"{titleText}. {subtitleText}. Undo available.");
+            string.IsNullOrEmpty(subtitleText) ? titleText : Loc.Format("{0}. {1}. Undo available.", titleText, subtitleText));
         if (announceNow)
         {
             AnnounceTitle();
@@ -69,7 +70,7 @@ public sealed partial class LearnedCorrectionPillView : UserControl
 
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
             LearnedPillCloseButton,
-            $"Close and keep \u201C{model.Canonical}\u201D");
+            Loc.Format("Close and keep \u201C{0}\u201D", model.Canonical));
 
         LearnedPillPanel.InvalidateMeasure();
         LearnedPillPanel.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));

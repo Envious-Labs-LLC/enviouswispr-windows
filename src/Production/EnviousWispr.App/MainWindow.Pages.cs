@@ -600,10 +600,7 @@ public sealed partial class MainWindow
 
     private void ApplyTranscribeFileSaveNoticeUi()
     {
-        if (TranscribeFileResultHeadingText is not null)
-        {
-            TranscribeFileResultHeadingText.Text = _transcribeFileSaveGuard.DoneHeading ?? "Transcript";
-        }
+        ApplyTranscribeFileResultHeading();
 
         if (TranscribeFileUnsavedNoticeBar is null || TranscribeFileUnsavedNoticeText is null)
         {

@@ -75,6 +75,8 @@
     <Thickness x:Key="BrandRowIconInset">0,2,0,0</Thickness>
     <!-- Controls under a row start where its text does: the icon column plus the row's column gap. -->
     <Thickness x:Key="BrandRowTextIndent">40,0,0,0</Thickness>
+    <!-- Between the words of a row and the control beside them, for a row that has no column spacing of its own. -->
+    <Thickness x:Key="BrandRowControlGap">0,0,12,0</Thickness>
     <!-- Navigation density, matched to the macOS sidebar rather than to WinUI's touch-first
          default. The Mac ships the same fourteen destinations in the same five groups at about a
          36pt row pitch. Both platforms scroll this list - the Mac sidebar is a ScrollView too -

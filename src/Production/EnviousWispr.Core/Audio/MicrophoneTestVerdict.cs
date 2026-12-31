@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Audio;
 
 /// <summary>
@@ -34,14 +36,12 @@ public static class MicrophoneTestVerdict
     {
         if (packets == 0)
         {
-            return "The microphone opened but sent nothing at all. Check it is still plugged in, "
-                + "and that nothing else has taken it.";
+            return Loc.T("The microphone opened but sent nothing at all. Check it is still plugged in, and that nothing else has taken it.");
         }
 
         if (silentPackets == packets)
         {
-            return "Windows delivered only silence from this microphone. It is usually muted, or "
-                + "switched to a device that is not the one you are speaking into.";
+            return Loc.T("Windows delivered only silence from this microphone. It is usually muted, or switched to a device that is not the one you are speaking into.");
         }
 
         // AN EXACT ZERO, AND NOTHING ELSE, IS "NO SIGNAL". A threshold here condemned working
@@ -51,13 +51,11 @@ public static class MicrophoneTestVerdict
         // quiet.
         if (rootMeanSquare <= 0f)
         {
-            return "The microphone is open and sending nothing but zeroes. That is not a quiet room, "
-                + "it is no signal: try another microphone, or unplug and reconnect this one.";
+            return Loc.T("The microphone is open and sending nothing but zeroes. That is not a quiet room, it is no signal: try another microphone, or unplug and reconnect this one.");
         }
 
         return rootMeanSquare >= SpeechThreshold
-            ? "Heard you clearly. This microphone is working."
-            : "Something is arriving, but very quietly. Move closer, or raise this microphone's "
-                + "level in Windows sound settings.";
+            ? Loc.T("Heard you clearly. This microphone is working.")
+            : Loc.T("Something is arriving, but very quietly. Move closer, or raise this microphone's level in Windows sound settings.");
     }
 }

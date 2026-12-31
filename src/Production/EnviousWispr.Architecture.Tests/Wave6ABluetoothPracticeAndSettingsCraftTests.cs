@@ -66,7 +66,7 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
         var micSection = settingsDoc.Descendants().Single(e => NameOf(e) == "MicrophoneSection");
         var guideRow = Assert.Single(micSection.Descendants(), e => NameOf(e) == "BluetoothGuideRow");
         var guideButton = Assert.Single(guideRow.Descendants(), e => NameOf(e) == "BluetoothGuideButton");
-        Assert.Equal(BluetoothTipsCopy.LearnMore, (string?)guideButton.Attribute("Content"));
+        Assert.Equal($"{{l:T Text='{BluetoothTipsCopy.LearnMore}'}}", (string?)guideButton.Attribute("Content"));
 
         var guideFlyout = Assert.Single(guideButton.Descendants(), e => NameOf(e) == "BluetoothGuideFlyout");
         Assert.Equal("{StaticResource BrandGuideFlyoutPresenterStyle}", (string?)guideFlyout.Attribute("FlyoutPresenterStyle"));
@@ -86,6 +86,7 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
         var flyoutTexts = guideFlyout.Descendants()
             .Select(e => (string?)e.Attribute("Text"))
             .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t!.Replace("{l:T Text='", string.Empty, StringComparison.Ordinal).Replace("'}", string.Empty, StringComparison.Ordinal))
             .ToArray();
 
         Assert.Contains(BluetoothTipsCopy.SettingsHeader, flyoutTexts);
@@ -98,7 +99,7 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
 
         var toggle = Assert.Single(guideFlyout.Descendants(), e => NameOf(e) == "ShowBluetoothTipsToggle");
         var label = Assert.Single(guideFlyout.Descendants(), e => NameOf(e) == "ShowBluetoothTipsToggleLabel");
-        Assert.Equal(BluetoothTipsCopy.ShowTipsToggle, (string?)label.Attribute("Text"));
+        Assert.Equal($"{{l:T Text='{BluetoothTipsCopy.ShowTipsToggle}'}}", (string?)label.Attribute("Text"));
         Assert.Equal("Raw", (string?)label.Attribute("AutomationProperties.AccessibilityView"));
         Assert.Equal("SettingRow_Tapped", (string?)toggle.Parent?.Attribute("Tapped"));
 
@@ -229,7 +230,7 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
     [InlineData("fr-CA", null, "«\u00A0Hum, je pense qu’on devrait, euh, se retrouver demain matin.\u00A0»")]
     [InlineData("de", null, "„Ähm, ich glaube, wir sollten uns, äh, morgen früh treffen.“")]
     [InlineData("de-AT", null, "„Ähm, ich glaube, wir sollten uns, äh, morgen früh treffen.“")]
-    [InlineData("es", null, "“Eh, creo que deberíamos, eh, reunirnos mañana por la mañana.”")]
+    [InlineData("es", null, "«Eh, creo que deberíamos, eh, reunirnos mañana por la mañana.»")]
     [InlineData("ja", null, "「えーと、明日の朝、あのー、会ったほうがいいと思います。」")]
     [InlineData("fil", null, "“Ah, sa tingin ko, ano, dapat tayong magkita bukas ng umaga.”")]
     [InlineData("jv", null, "“Emm, miturutku apike awake dhewe, eee, ketemu sesuk esuk.”")]
@@ -290,8 +291,8 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
     [Theory]
     [InlineData(DictationRecordingMode.PushToTalk, "Ctrl+Win", "Hold Ctrl+Win to record. Release to stop.")]
     [InlineData(DictationRecordingMode.Toggle, "Right Ctrl", "Press Right Ctrl to start recording. Press again to stop.")]
-    [InlineData(DictationRecordingMode.PushToTalk, "   ", RecordingGuideCopy.DefaultShortcutPrompt)]
-    [InlineData(DictationRecordingMode.Toggle, null, RecordingGuideCopy.DefaultShortcutPrompt)]
+    [InlineData(DictationRecordingMode.PushToTalk, "   ", "Click the shortcut to choose the keys you use.")]
+    [InlineData(DictationRecordingMode.Toggle, null, "Click the shortcut to choose the keys you use.")]
     public void RecordingGuideCopyFormatsLiveModeAndGestureGuidance(
         DictationRecordingMode mode,
         string? gesture,
@@ -311,10 +312,10 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
 
         Assert.NotNull(Assert.Single(keybindsSection.Descendants(), e => NameOf(e) == "RecordingShortcutSummaryText"));
         var mouseHelpButton = Assert.Single(keybindsSection.Descendants(), e => NameOf(e) == "MouseButtonHelpButton");
-        Assert.Equal(RecordingGuideCopy.MouseButtonTipLabel, (string?)mouseHelpButton.Attribute("Content"));
+        Assert.Equal($"{{l:T Text='{RecordingGuideCopy.MouseButtonTipLabel}'}}", (string?)mouseHelpButton.Attribute("Content"));
         var mouseHelpTextBlock = Assert.Single(mouseHelpButton.Descendants(), e => e.Name.LocalName == "TextBlock");
         Assert.Null((string?)mouseHelpTextBlock.Attribute("MaxWidth"));
-        Assert.Equal(RecordingGuideCopy.MouseButtonTipBody, (string?)mouseHelpTextBlock.Attribute("Text"));
+        Assert.Equal($"{{l:T Text='{RecordingGuideCopy.MouseButtonTipBody}'}}", (string?)mouseHelpTextBlock.Attribute("Text"));
 
         var keybindsSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.Keybinds.cs"));

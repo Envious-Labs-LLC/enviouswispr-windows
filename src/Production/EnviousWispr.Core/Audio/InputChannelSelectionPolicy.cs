@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Core.Audio;
 
@@ -14,8 +15,8 @@ public static class InputChannelSelectionPolicy
     public const int MaximumSegmentedChannelCount = 6;
     public const int MaxSupportedChannelIndex = 31;
 
-    public const string Label = "Mic is on";
-    public const string HelpDescription = "Chooses which channel of a multi-channel audio interface EnviousWispr listens to. Remembered separately for each microphone.";
+    public static string Label => Loc.T("Mic is on");
+    public static string HelpDescription => Loc.T("Chooses which channel of a multi-channel audio interface EnviousWispr listens to. Remembered separately for each microphone.");
 
     public static bool ShouldOfferChannelSelection(string? deviceId, int channelCount) =>
         !string.IsNullOrWhiteSpace(deviceId) && channelCount >= MinimumSelectableChannelCount;
@@ -89,15 +90,15 @@ public static class InputChannelSelectionPolicy
     }
 
     public static string FormatChannelLabel(int channelIndex) =>
-        $"Input {Math.Max(0, channelIndex) + 1}";
+        Loc.Format("Input {0}", Math.Max(0, channelIndex) + 1);
 
     public static string FormatChannelCountSummary(int channelCount) =>
         channelCount >= MinimumSelectableChannelCount
-            ? $"{channelCount} channels"
+            ? Loc.Format("{0} channels", channelCount)
             : string.Empty;
 
     public static string FormatRememberedHelper(string? deviceName) =>
         string.IsNullOrWhiteSpace(deviceName)
-            ? "Remembered for this microphone."
-            : $"Remembered for {deviceName.Trim()}.";
+            ? Loc.T("Remembered for this microphone.")
+            : Loc.Format("Remembered for {0}.", deviceName.Trim());
 }

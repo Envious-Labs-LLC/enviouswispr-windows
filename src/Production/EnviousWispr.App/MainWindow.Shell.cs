@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Lifecycle;
 using Microsoft.UI.Windowing;
@@ -148,13 +149,13 @@ public sealed partial class MainWindow
         FrameworkElement? chooserPanel,
         Button? toggleButton,
         bool isPointerOver,
-        string closedToggleLabel = "Change",
-        string openToggleLabel = "Close")
+        string? closedToggleLabel = null,
+        string? openToggleLabel = null)
     {
         var isOpen = chooserPanel?.Visibility == Visibility.Visible;
         if (toggleButton is not null)
         {
-            toggleButton.Content = isOpen ? openToggleLabel : closedToggleLabel;
+            toggleButton.Content = isOpen ? openToggleLabel ?? Loc.T("Close") : closedToggleLabel ?? Loc.T("Change");
         }
 
         if (card is null)
@@ -259,9 +260,20 @@ public sealed partial class MainWindow
         var wrapTwoRows = TabStripLayoutCalculator.ShouldWrapTwoRows(width, buttons.Length);
         var labels = buttons.Select(ExtractTabLabelText).ToArray();
         var labelsKey = string.Join("|", labels);
+        var tabWidths = buttons.Select(NaturalTabWidth).ToArray();
+        double[] weights = [];
+        if (!wrapTwoRows)
+        {
+            var byLength = TabStripLayoutCalculator.ComputeSingleRowStarWeights(labels);
+            var oneRow = TabStripLayoutCalculator.SingleRowWeights(width, byLength, tabWidths);
+            wrapTwoRows = oneRow is null;
+            weights = oneRow ?? [];
+        }
+
         var columnsWhenWrapped = wrapTwoRows
-            ? TabStripLayoutCalculator.ColumnsWhenWrapped(width, buttons.Select(NaturalTabWidth).ToArray())
+            ? TabStripLayoutCalculator.ColumnsWhenWrapped(width, tabWidths)
             : 0;
+        labelsKey += "|" + string.Join(",", weights.Select(weight => Math.Round(weight)));
         if (TabStripLayoutCache.TryGetValue(stripGrid, out var memo) &&
             memo.WrapTwoRows == wrapTwoRows &&
             memo.ColumnsWhenWrapped == columnsWhenWrapped &&
@@ -289,7 +301,6 @@ public sealed partial class MainWindow
 
         if (!wrapTwoRows)
         {
-            var weights = TabStripLayoutCalculator.ComputeSingleRowStarWeights(labels);
             stripGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             for (var i = 0; i < buttons.Length; i++)
             {
@@ -402,8 +413,22 @@ public sealed partial class MainWindow
             return 0;
         }
 
+        // The chosen tab is drawn heavier than the others, so every label is measured at that weight:
+        // a strip laid out for the lighter one cuts the last letter of whichever tab is then chosen.
+        var texts = content is Panel panel ? panel.Children.OfType<TextBlock>().ToArray() : [];
+        foreach (var text in texts)
+        {
+            text.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        }
+
         content.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        var width = content.DesiredSize.Width + button.Padding.Left + button.Padding.Right;
+        var width = content.DesiredSize.Width + button.Padding.Left + button.Padding.Right
+            + button.BorderThickness.Left + button.BorderThickness.Right;
+        foreach (var text in texts)
+        {
+            text.ClearValue(TextBlock.FontWeightProperty);
+        }
+
         content.InvalidateMeasure();
         return width;
     }

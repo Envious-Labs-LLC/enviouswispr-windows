@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.ModelDelivery;
 
 public enum ModelDeliveryFailure
@@ -43,13 +45,13 @@ public enum ModelDeliveryEventCode
 public static class ModelDownloadWords
 {
     /// <summary>Bytes stopped arriving and are being asked for again.</summary>
-    public const string ConnectionLost = "Connection lost. Trying again\u2026";
+    public static string ConnectionLost => Loc.T("Connection lost. Trying again\u2026");
 
     /// <summary>Stopped by the person; what arrived is kept. The macOS sentence.</summary>
-    public const string Paused = "Download paused. It will pick up where it stopped.";
+    public static string Paused => Loc.T("Download paused. It will pick up where it stopped.");
 
     /// <summary>Every byte is here and the files are being put together and checked. The macOS words.</summary>
-    public const string Checking = "Checking the download";
+    public static string Checking => Loc.T("Checking the download");
 
     /// <summary>
     /// The step is named from this size up: the smallest model that is, Cohere Small, is 368 MB. Measured: 2.3 s

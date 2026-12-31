@@ -48,6 +48,7 @@ $requiredIds = @(
     'transcribe-cpp-windows',
     'cohere-transcribe-models',
     'silero-vad-speech-check',
+    'speaker-model',
     'dictionary-model',
     'nvidia-cuda-runtime',
     'nvidia-cudnn-runtime',
@@ -80,6 +81,9 @@ $expectedEvidence = @{
     'cohere-transcribe-models' = @(
         'Apache-2.0',
         'https://www.apache.org/licenses/LICENSE-2.0')
+    'speaker-model' = @(
+        'OpenMDW-1.1',
+        'https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf/blob/dfb4385f5adcd8a108821404b787dbf3835b4590/LICENSE')
     'silero-vad-speech-check' = @(
         'MIT',
         'https://github.com/snakers4/silero-vad/blob/v6.0/LICENSE')
@@ -129,6 +133,7 @@ if ($artifacts.Count -ne $requiredIds.Count -or
 $pins = @{
     'llama-server-windows' = 'llama-runtime.json'
     'transcribe-cpp-windows' = 'transcribe-runtime.json'
+    'speaker-model' = 'speaker-model.json'
 }
 foreach ($id in $pins.Keys)
 {

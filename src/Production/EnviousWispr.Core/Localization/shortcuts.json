@@ -1,0 +1,11 @@
+[
+  {"en": "Click the shortcut to choose other keys.", "de": "Klicke auf das Tastenkürzel, um andere Tasten zu wählen.", "es": "Haz clic en el atajo para elegir otras teclas.", "fr": "Cliquez sur le raccourci pour choisir d’autres touches."},
+  {"en": "Press {0} to start recording. Press again to stop.", "de": "Drücke {0}, um die Aufnahme zu starten. Drücke erneut, um sie zu beenden.", "es": "Pulsa {0} para empezar a grabar. Vuelve a pulsar para detener.", "fr": "Appuyez sur {0} pour lancer l’enregistrement. Appuyez de nouveau pour l’arrêter."},
+  {"en": "Hold {0} to record. Release to stop.", "de": "Halte {0} gedrückt, um aufzunehmen. Lass los, um die Aufnahme zu beenden.", "es": "Mantén pulsado {0} para grabar. Suelta para detener.", "fr": "Maintenez {0} enfoncé pour enregistrer. Relâchez pour arrêter."},
+  {"en": "Tab to cancel", "de": "Tab zum Abbrechen", "es": "Tab para cancelar", "fr": "Tab pour annuler"},
+  {"en": "Esc to cancel", "de": "Esc zum Abbrechen", "es": "Esc para cancelar", "fr": "Échap pour annuler"},
+  {"en": "Press keys...", "de": "Tasten drücken…", "es": "Pulsa las teclas…", "fr": "Appuyez sur les touches…"},
+  {"en": "None", "context": "shortcut", "de": "Nicht belegt", "es": "Sin asignar", "fr": "Aucun"},
+  {"en": "Set", "context": "shortcut action", "de": "Festlegen", "es": "Definir", "fr": "Définir"},
+  {"en": "Set shortcut", "de": "Tastenkürzel festlegen", "es": "Definir atajo", "fr": "Définir le raccourci"}
+]

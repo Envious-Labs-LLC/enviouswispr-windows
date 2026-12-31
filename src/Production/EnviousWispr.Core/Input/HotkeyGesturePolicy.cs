@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Input;
 
 /// <summary>What the user's key gesture turned out to mean.</summary>
@@ -78,7 +80,7 @@ public static class HandsFreeRecordBinding
     public const string Suggested = "RightCtrl";
 
     /// <summary>What the button says.</summary>
-    public const string OfferLabel = "Use Right Ctrl";
+    public static string OfferLabel => Loc.T("Use Right Ctrl");
 }
 
 public sealed class HotkeyGesturePolicy

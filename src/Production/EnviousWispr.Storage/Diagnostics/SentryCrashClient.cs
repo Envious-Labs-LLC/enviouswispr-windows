@@ -252,6 +252,12 @@ public sealed class SentryCrashClient : IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(exception);
+        // A task's failure arrives wrapped, and the wrapper has no stack and says nothing (#868).
+        if (exception is AggregateException group && group.Flatten().InnerExceptions is [var cause, ..])
+        {
+            exception = cause;
+        }
+
         var frames = ExtractStackFrames(exception);
         var exceptionType = exception.GetType().FullName ?? exception.GetType().Name;
         // Layer A structural value: never copy free-form exception.Message onto the wire,

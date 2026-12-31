@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Services.Shell;
 using System.Diagnostics;
 using System.Reflection;
@@ -422,7 +423,7 @@ public partial class App
         Volatile.Read(ref _updateInstallHold) is not null ||
         _pendingUpdateInstallExit ||
         Leaving
-            ? "EnviousWispr is finishing an app update. Restart the app before starting a meeting."
+            ? Loc.T("EnviousWispr is finishing an app update. Restart the app before starting a meeting.")
             : null;
 
     private void OnSessionBecameIdleForIdleUpdate() =>
@@ -672,7 +673,7 @@ public partial class App
     private string CurrentAppVersion() =>
         InstalledVersion()
         ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
-        ?? "1.0.0";
+        ?? "1.0.1";
 
     private void ConfigureTrayIcon()
     {
@@ -706,7 +707,7 @@ public partial class App
         _trayIcon.MicrophoneMenuOpeningRequested += RefreshTrayMicrophones;
         _trayIcon.MicrophoneSelected += deviceId => _ = SelectMicrophoneFromTrayAsync(deviceId);
         _trayIcon.AppearanceSelected += theme => _ = SelectAppearanceFromTrayAsync(theme);
-        _trayIcon.SetStatus("ready");
+        _trayIcon.SetStatus(Loc.T("ready"));
         RefreshLastDictationPreview();
         _ = RefreshTrayMicrophonesAsync();
     }
@@ -873,7 +874,7 @@ public partial class App
                 if (reacquired is null)
                 {
                     ShowLastDictationStatus(DictationStatus.Warning(
-                        "Click into the app you want to dictate into, then try again"));
+                        Loc.T("Click into the app you want to dictate into, then try again")));
                     return;
                 }
             }
@@ -931,8 +932,8 @@ public partial class App
                     if (!ExplainNotSavedFromTray(window))
                     {
                         window.SetReliabilityNotice(
-                            "That microphone choice was not kept",
-                            "Your previous microphone remains saved until settings can be written again.",
+                            Loc.T("That microphone choice was not kept"),
+                            Loc.T("Your previous microphone remains saved until settings can be written again."),
                             isError: false);
                     }
                 });
@@ -1003,8 +1004,8 @@ public partial class App
                     if (!ExplainNotSavedFromTray(window))
                     {
                         window.SetReliabilityNotice(
-                            "That choice was not kept",
-                            "Your previous appearance remains active until settings can be written again.",
+                            Loc.T("That choice was not kept"),
+                            Loc.T("Your previous appearance remains active until settings can be written again."),
                             isError: false);
                     }
                 });

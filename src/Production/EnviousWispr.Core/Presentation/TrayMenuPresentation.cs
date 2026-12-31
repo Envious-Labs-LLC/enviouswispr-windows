@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Presentation;
@@ -62,7 +63,7 @@ public static class TrayMenuFormatting
             PolishProvider.OpenAI => "OpenAI",
             PolishProvider.Anthropic => "Anthropic",
             PolishProvider.Gemini => "Gemini",
-            _ => "AI Polish Off",
+            _ => Loc.T("AI Polish Off"),
         };
 
         return $"{engineLabel} · {polishLabel}";
@@ -71,18 +72,18 @@ public static class TrayMenuFormatting
     /// <summary>Formats the disabled version line (e.g. <c>Version 1.0.0</c>).</summary>
     public static string FormatVersionLine(string? version) =>
         string.IsNullOrWhiteSpace(version)
-            ? "Version"
-            : $"Version {version.Trim()}";
+            ? Loc.T("Version")
+            : Loc.Format("Version {0}", version.Trim());
 
     /// <summary>Returns the recording toggle label for the current tray state.</summary>
     public static string FormatRecordingItemText(TrayIconState state) =>
-        state == TrayIconState.Recording ? "Stop Recording" : "Start Recording";
+        state == TrayIconState.Recording ? Loc.T("Stop Recording") : Loc.T("Start Recording");
 
     /// <summary>Returns the update banner cue shown in the tray menu while a Store update is available.</summary>
     public static string FormatUpdateAvailableItemText(string? version) =>
         string.IsNullOrWhiteSpace(version)
-            ? "Update available · Open Updates"
-            : $"Update available (v{version.Trim()}) · Open Updates";
+            ? Loc.T("Update available · Open Updates")
+            : Loc.Format("Update available (v{0}) · Open Updates", version.Trim());
 
     /// <summary>Escapes Windows Forms mnemonic ampersands so labels render literally.</summary>
     public static string EscapeMnemonic(string text)

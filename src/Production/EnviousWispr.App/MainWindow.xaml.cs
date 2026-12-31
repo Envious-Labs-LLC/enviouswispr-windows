@@ -6,6 +6,7 @@ using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Distribution;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Settings;
@@ -566,7 +567,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 ToolbarStatusIcon.Visibility = Visibility.Visible;
                 ToolbarStatusRing.IsActive = false;
                 ToolbarStatusRing.Visibility = Visibility.Collapsed;
-                ToolbarStatusBadgeText.Text = "Listening";
+                ToolbarStatusBadgeText.Text = Loc.T("Listening");
                 break;
 
             case DictationOverlayState.Processing:
@@ -574,7 +575,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 ToolbarStatusIcon.Visibility = Visibility.Collapsed;
                 ToolbarStatusRing.Visibility = Visibility.Visible;
                 ToolbarStatusRing.IsActive = true;
-                ToolbarStatusBadgeText.Text = "Transcribing";
+                ToolbarStatusBadgeText.Text = Loc.T("Transcribing");
                 break;
 
             case DictationOverlayState.ColdStart:
@@ -582,7 +583,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 ToolbarStatusIcon.Visibility = Visibility.Collapsed;
                 ToolbarStatusRing.Visibility = Visibility.Visible;
                 ToolbarStatusRing.IsActive = true;
-                ToolbarStatusBadgeText.Text = "Warming up";
+                ToolbarStatusBadgeText.Text = Loc.T("Warming up");
                 break;
 
             case DictationOverlayState.Recovering:
@@ -590,7 +591,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 ToolbarStatusIcon.Visibility = Visibility.Collapsed;
                 ToolbarStatusRing.Visibility = Visibility.Visible;
                 ToolbarStatusRing.IsActive = true;
-                ToolbarStatusBadgeText.Text = "Recovering";
+                ToolbarStatusBadgeText.Text = Loc.T("Recovering");
                 break;
 
             default:

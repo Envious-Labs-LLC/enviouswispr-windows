@@ -598,6 +598,33 @@ public sealed class PostHogSentryTelemetryTests
     }
 
     [Fact]
+    public async Task AFailedTaskIsReportedByItsCauseNotByItsWrapper()
+    {
+        Assert.True(SentryDsnDescriptor.TryParse("https://publickey123@o99.ingest.sentry.io/456789", out var dsn));
+        var handler = new RecordingHttpMessageHandler();
+        using var sentry = new SentryCrashClient(
+            dsn: dsn,
+            identity: WindowsObservabilityIdentity.CreateDefault(
+                ReleaseIdentity.Stable, installOrigin: InstallOrigin.MicrosoftStore, appVersion: "1.0.0"),
+            sendCrashReportsAtLaunch: true,
+            usageMetricsEnabled: true,
+            postHogDistinctId: Guid.NewGuid().ToString("D"),
+            messageHandler: handler);
+
+        // What Windows hands over when nobody read a task's failure (#868).
+        var failed = Task.Run(static void () => throw new HttpRequestException("short dictated secret phrase"));
+        await failed.ContinueWith(static _ => { }, TaskScheduler.Default);
+        Assert.NotNull(await sentry.CaptureExceptionAsync(failed.Exception!, "unobserved_task_exception", handled: true));
+
+        var body = Assert.Single(handler.Requests).Body;
+        using var payload = JsonDocument.Parse(body.Split('\n', StringSplitOptions.RemoveEmptyEntries)[2]);
+        var reported = payload.RootElement.GetProperty("exception").GetProperty("values")[0];
+        Assert.Equal("System.Net.Http.HttpRequestException", reported.GetProperty("type").GetString());
+        Assert.NotEmpty(reported.GetProperty("stacktrace").GetProperty("frames").EnumerateArray());
+        Assert.DoesNotContain("short dictated secret phrase", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task SentryClientIsLaunchLockedAndNoOpsWhenSendCrashReportsIsFalseAtLaunch()
     {
         Assert.True(SentryDsnDescriptor.TryParse("https://publickey123@o99.ingest.sentry.io/456789", out var dsn));
@@ -840,8 +867,8 @@ public sealed class PostHogSentryTelemetryTests
         var crashToggle = FindNamed(privacySection, "SendCrashReportsToggle");
         var crashLabel = FindNamed(privacySection, "SendCrashReportsToggleLabel");
 
-        Assert.Equal("Share usage metrics", (string?)usageLabel.Attribute("Text"));
-        Assert.Equal("Send crash reports", (string?)crashLabel.Attribute("Text"));
+        Assert.Equal("{l:T Text='Share usage metrics'}", (string?)usageLabel.Attribute("Text"));
+        Assert.Equal("{l:T Text='Send crash reports'}", (string?)crashLabel.Attribute("Text"));
         Assert.Contains(
             privacySection.Descendants().Where(e => e.Name.LocalName == "TextBlock"),
             textBlock => ((string?)textBlock.Attribute("Text"))?.Contains("Takes effect when EnviousWispr restarts", StringComparison.Ordinal) == true);

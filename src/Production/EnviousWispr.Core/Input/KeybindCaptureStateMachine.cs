@@ -1,4 +1,5 @@
 using System.Numerics;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Core.Input;
 
@@ -79,7 +80,7 @@ public sealed class KeybindCaptureStateMachine
         if (virtualKey is VirtualKeyRightButton or VirtualKeyMiddleButton)
         {
             return isKeyDown
-                ? Invalid("Only the side buttons of a mouse can be used. Press a side button, or keys.")
+                ? Invalid(Loc.T("Only the side buttons of a mouse can be used. Press a side button, or keys."))
                 : new KeybindCaptureStepResult(KeybindCaptureStatus.Listening);
         }
 
@@ -122,7 +123,7 @@ public sealed class KeybindCaptureStateMachine
         {
             return new KeybindCaptureStepResult(
                 KeybindCaptureStatus.InvalidAttempt,
-                HintMessage: "That key is not supported as a shortcut. Use a function key, or add Ctrl, Alt or Win to a letter or number.");
+                HintMessage: Loc.T("That key is not supported as a shortcut. Use a function key, or add Ctrl, Alt or Win to a letter or number."));
         }
 
         // A global shortcut on a typing key takes that key from every program. Refused here, where a new one is chosen,
@@ -133,7 +134,7 @@ public sealed class KeybindCaptureStateMachine
         {
             return new KeybindCaptureStepResult(
                 KeybindCaptureStatus.InvalidAttempt,
-                HintMessage: "That key types text. Add Ctrl, Alt or Win, or use a function key.");
+                HintMessage: Loc.T("That key types text. Add Ctrl, Alt or Win, or use a function key."));
         }
 
         var candidate = new HotkeyGesture(modifiers, keyName).ToString();
@@ -146,7 +147,7 @@ public sealed class KeybindCaptureStateMachine
 
         return new KeybindCaptureStepResult(
             KeybindCaptureStatus.InvalidAttempt,
-            HintMessage: "Use supported keys such as F8, Escape, or Ctrl+Alt+W.");
+            HintMessage: Loc.T("Use supported keys such as F8, Escape, or Ctrl+Alt+W."));
     }
 
     private static KeybindCaptureStepResult Invalid(string hint) =>
@@ -159,7 +160,7 @@ public sealed class KeybindCaptureStateMachine
         {
             if (!_allowModifierOnly)
             {
-                return Invalid("A mouse button works only for the recording shortcuts. Press a key or combination such as Ctrl+Alt+W.");
+                return Invalid(Loc.T("A mouse button works only for the recording shortcuts. Press a key or combination such as Ctrl+Alt+W."));
             }
 
             // Held modifiers belong to this chord now: letting them go first must not read as a modifier shortcut.
@@ -182,7 +183,7 @@ public sealed class KeybindCaptureStateMachine
             return new KeybindCaptureStepResult(KeybindCaptureStatus.Committed, gesture.ToString());
         }
 
-        return Invalid("Use supported keys such as F8, Escape, or Ctrl+Alt+W.");
+        return Invalid(Loc.T("Use supported keys such as F8, Escape, or Ctrl+Alt+W."));
     }
 
     private KeybindCaptureStepResult ProcessModifier(uint virtualKey, bool isKeyDown)
@@ -217,7 +218,7 @@ public sealed class KeybindCaptureStateMachine
         {
             return new KeybindCaptureStepResult(
                 KeybindCaptureStatus.InvalidAttempt,
-                HintMessage: "Modifier-only shortcuts work only for the recording shortcuts. Press a key or combination such as F8 or Ctrl+Alt+W.");
+                HintMessage: Loc.T("Modifier-only shortcuts work only for the recording shortcuts. Press a key or combination such as F8 or Ctrl+Alt+W."));
         }
 
         if (chord.Length == 1 && TryDescribeSidedModifier(chord[0], out var singleModifierName))
@@ -230,7 +231,7 @@ public sealed class KeybindCaptureStateMachine
 
             return new KeybindCaptureStepResult(
                 KeybindCaptureStatus.InvalidAttempt,
-                HintMessage: "That modifier cannot be used as a shortcut.");
+                HintMessage: Loc.T("That modifier cannot be used as a shortcut."));
         }
 
         var chordModifiers = CombineModifiers(chord);
@@ -238,7 +239,7 @@ public sealed class KeybindCaptureStateMachine
         {
             return new KeybindCaptureStepResult(
                 KeybindCaptureStatus.InvalidAttempt,
-                HintMessage: "Press two different modifiers such as Ctrl+Win, or a single modifier key.");
+                HintMessage: Loc.T("Press two different modifiers such as Ctrl+Win, or a single modifier key."));
         }
 
         var chordText = new HotkeyGesture(chordModifiers, string.Empty).ToString();
@@ -250,7 +251,7 @@ public sealed class KeybindCaptureStateMachine
 
         return new KeybindCaptureStepResult(
             KeybindCaptureStatus.InvalidAttempt,
-            HintMessage: "Windows uses Ctrl+Alt and Alt+Shift for typing and keyboard layouts, and on many keyboards Right Alt sends Ctrl+Alt. Try Ctrl+Win, Alt+Win or RightCtrl, or add a key such as Ctrl+Alt+W.");
+            HintMessage: Loc.T("Windows uses Ctrl+Alt and Alt+Shift for typing and keyboard layouts, and on many keyboards Right Alt sends Ctrl+Alt. Try Ctrl+Win, Alt+Win or RightCtrl, or add a key such as Ctrl+Alt+W."));
     }
 
     private HotkeyModifiers CurrentModifiers() => CombineModifiers(_heldModifiers);

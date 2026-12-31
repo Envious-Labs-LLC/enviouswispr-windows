@@ -1,15 +1,16 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Core.Presentation;
 
 /// <summary>The words on the one-time card that asks for a GitHub star, from the Mac app. Ref: #845.</summary>
 public static class StarCardCopy
 {
-    public const string WordsLine = "words by voice!";
-    public const string AskLine = "Enjoying it? A star helps others find us.";
-    public const string StarLabel = "Star on GitHub";
-    public const string ThanksLabel = "Thank you!";
-    public const string NoThanksLabel = "No thanks";
+    public static string WordsLine => Loc.T("words by voice!");
+    public static string AskLine => Loc.T("Enjoying it? A star helps others find us.");
+    public static string StarLabel => Loc.T("Star on GitHub");
+    public static string ThanksLabel => Loc.T("Thank you!");
+    public static string NoThanksLabel => Loc.T("No thanks");
 
     /// <summary>The Windows app's own repository; the Mac card opens the Mac's.</summary>
     public static readonly Uri Page = new("https://github.com/Envious-Labs-LLC/enviouswispr-windows");
@@ -23,8 +24,8 @@ public static class StarCardCopy
         return pages <= 0
             ? null
             : pages == 1
-                ? "That's about a page you didn't type."
-                : $"That's about {pages.ToString("N0", CultureInfo.CurrentCulture)} pages you didn't type.";
+                ? Loc.T("That's about a page you didn't type.")
+                : Loc.Format("That's about {0} pages you didn't type.", pages.ToString("N0", CultureInfo.CurrentCulture));
     }
 
     public static string Number(long words) => words.ToString("N0", CultureInfo.CurrentCulture);

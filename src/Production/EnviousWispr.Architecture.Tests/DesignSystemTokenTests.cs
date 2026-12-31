@@ -79,6 +79,12 @@ public sealed partial class DesignSystemTokenTests
         ["BrandWarning"] = new("#884B00", "#E6B766"),
         ["BrandWarningSoft"] = new("#1ACC7000", "#24E6B766"),
         ["BrandError"] = new("#A43125", "#EF7C89"),
+        ["BrandSpeaker1"] = new("#2F6FD0", "#6FA8F7"),
+        ["BrandSpeaker2"] = new("#8F6100", "#E9B54E"),
+        ["BrandSpeaker3"] = new("#0B776B", "#45CDBB"),
+        ["BrandSpeaker4"] = new("#C23C82", "#F27DB7"),
+        ["BrandSpeaker5"] = new("#A84A16", "#F29A64"),
+        ["BrandSpeaker6"] = new("#5B4BD6", "#A99BFA"),
         // Bars, dots and icon discs keep the value the text colour had before it was deepened.
         ["BrandGraphicQuiet"] = new("#6B5E86", "#9289AD"),
         ["BrandGraphicWarning"] = new("#CC7000", "#E6B766"),
@@ -2049,18 +2055,19 @@ public sealed partial class DesignSystemTokenTests
             .Select(entry => (
                 Name: (string?)entry.Attribute("name") ?? string.Empty,
                 Value: entry.Element("value")?.Value ?? string.Empty))
-            .Where(entry => entry.Name.EndsWith(".Content", StringComparison.Ordinal))
             .ToArray();
 
         Assert.True(
             overrides.Length > 0,
-            "No .Content overrides were found in Resources.resw. They are this test's input, so zero "
+            "No overrides were found in Resources.resw. They are this test's input, so zero "
                 + "means it is checking nothing.");
 
         var disagreements = new List<string>();
         foreach (var (name, value) in overrides)
         {
-            var uid = name[..^".Content".Length];
+            var separator = name.IndexOf('.', StringComparison.Ordinal);
+            var uid = name[..separator];
+            var property = name[(separator + 1)..];
             var element = document.Descendants()
                 .FirstOrDefault(candidate =>
                     (string?)candidate.Attribute(XName.Get("Uid", XamlNamespace)) == uid);
@@ -2069,7 +2076,7 @@ public sealed partial class DesignSystemTokenTests
                 continue;
             }
 
-            var markup = (string?)element.Attribute("Content");
+            var markup = (string?)element.Attribute(property);
             if (markup is not null && !string.Equals(markup, value, StringComparison.Ordinal))
             {
                 disagreements.Add($"{uid}: markup says \"{markup}\", resource says \"{value}\" (resource wins)");
@@ -3043,7 +3050,9 @@ public sealed partial class DesignSystemTokenTests
             var symbol = wordsModel.GetSymbolInfo(enumExpr).Symbol as IFieldSymbol;
             Assert.NotNull(symbol);
             Assert.True(SymbolEqualityComparer.Default.Equals(symbol!.ContainingType, strictnessType));
-            var labelLiteral = Assert.IsType<LiteralExpressionSyntax>(tuple.Arguments[1].Expression);
+            var lookup = Assert.IsType<InvocationExpressionSyntax>(tuple.Arguments[1].Expression);
+            Assert.Equal("Loc.T", lookup.Expression.ToString());
+            var labelLiteral = Assert.IsType<LiteralExpressionSyntax>(Assert.Single(lookup.ArgumentList.Arguments).Expression);
             offered.Add((symbol.Name, labelLiteral.Token.ValueText));
         }
 
@@ -3379,7 +3388,7 @@ public sealed partial class DesignSystemTokenTests
             .ToHashSet(StringComparer.Ordinal);
         var languageButton = FindNamedElement(document, "WhisperLanguageButton");
 
-        Assert.Contains("Dictation Settings", navItems);
+        Assert.Contains("{l:T Text='Dictation Settings'}", navItems);
         Assert.Equal(
             "Spoken language",
             (string?)languageButton.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "AutomationProperties.Name"));
@@ -3445,7 +3454,7 @@ public sealed partial class DesignSystemTokenTests
         Assert.Contains(
             readingWellCard.Descendants(),
             element => element.Name.LocalName == "TextBlock"
-                && string.Equals((string?)element.Attribute("Text"), "LISTENING", StringComparison.Ordinal));
+                && string.Equals((string?)element.Attribute("Text"), "{l:T Text='LISTENING'}", StringComparison.Ordinal));
 
         // Each preview ends in the overlay's 1px red-to-violet hairline, inset along the bottom edge.
         foreach (var cardName in new[] { "CapsulePillButton", "LevelRailPillButton", "ReadingWellPillButton" })
@@ -3725,7 +3734,7 @@ public sealed partial class DesignSystemTokenTests
 
         Assert.Contains("AppTitleBarRightActions.Visibility = Visibility.Collapsed", showBody, StringComparison.Ordinal);
         Assert.Contains("SidebarVersionBadge.Visibility = Visibility.Collapsed", showBody, StringComparison.Ordinal);
-        Assert.Contains("AppTitleBarTitleText.Text = \"EnviousWispr Setup\"", showBody, StringComparison.Ordinal);
+        Assert.Contains("AppTitleBarTitleText.Text = Loc.T(\"EnviousWispr Setup\")", showBody, StringComparison.Ordinal);
         Assert.Contains("ApplyOnboardingWindowGeometry(onboarding: true)", showBody, StringComparison.Ordinal);
         Assert.Contains("ApplyOnboardingWindowGeometry(onboarding: false)", showBody, StringComparison.Ordinal);
         Assert.DoesNotContain("FinishOnboardingButton?.Focus(FocusState.Programmatic)", showBody, StringComparison.Ordinal);

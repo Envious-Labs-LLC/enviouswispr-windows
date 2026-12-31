@@ -1,5 +1,5 @@
-using System.Globalization;
 using EnviousWispr.Core.Runtime;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Core.Diagnostics;
 
@@ -17,13 +17,10 @@ public static class HardwareSummaryFormatting
     {
         if (!HasPositiveFiniteValue(totalRamGb))
         {
-            return "This PC: Local Memory";
+            return Loc.T("This PC: Local Memory");
         }
 
-        return string.Format(
-            CultureInfo.InvariantCulture,
-            "This PC: {0} GB RAM",
-            RoundPositiveWhole(totalRamGb));
+        return Loc.Format("This PC: {0} GB RAM", RoundPositiveWhole(totalRamGb));
     }
 
     public static string FormatGpuOrCpuSuffix(
@@ -33,23 +30,14 @@ public static class HardwareSummaryFormatting
         gpuKind switch
         {
             GpuAccelerationKind.NvidiaCuda when HasPositiveFiniteValue(dedicatedVramGb) =>
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    " \u00B7 NVIDIA GPU ({0} GB VRAM)",
-                    RoundPositiveWhole(dedicatedVramGb!.Value)),
-            GpuAccelerationKind.NvidiaCuda => " \u00B7 NVIDIA GPU",
+                " \u00B7 " + Loc.Format("NVIDIA GPU ({0} GB VRAM)", RoundPositiveWhole(dedicatedVramGb!.Value)),
+            GpuAccelerationKind.NvidiaCuda => " \u00B7 " + Loc.T("NVIDIA GPU"),
             GpuAccelerationKind.DiscreteVulkan when HasPositiveFiniteValue(dedicatedVramGb) =>
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    " \u00B7 Discrete GPU ({0} GB VRAM)",
-                    RoundPositiveWhole(dedicatedVramGb!.Value)),
-            GpuAccelerationKind.DiscreteVulkan => " \u00B7 Discrete GPU",
-            GpuAccelerationKind.IntegratedVulkan => " \u00B7 Integrated GPU",
+                " \u00B7 " + Loc.Format("Discrete GPU ({0} GB VRAM)", RoundPositiveWhole(dedicatedVramGb!.Value)),
+            GpuAccelerationKind.DiscreteVulkan => " \u00B7 " + Loc.T("Discrete GPU"),
+            GpuAccelerationKind.IntegratedVulkan => " \u00B7 " + Loc.T("Integrated GPU"),
             GpuAccelerationKind.None when physicalCoreCount > 0 =>
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    " \u00B7 {0}-core CPU",
-                    physicalCoreCount),
+                " \u00B7 " + Loc.Format("{0}-core CPU", physicalCoreCount),
             _ => string.Empty,
         };
 

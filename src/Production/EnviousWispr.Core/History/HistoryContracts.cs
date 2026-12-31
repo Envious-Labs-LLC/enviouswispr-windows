@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Core.History;
 
@@ -37,7 +38,9 @@ public sealed record DictationHistoryEntry(
     bool MicrophoneRemoved = false,
     // Only on a translated take: the language the words were SPOKEN in ("auto" when no one knows it).
     // LanguageCode holds the language of Text, so without this a translation looks like any other take.
-    string? SpokenLanguageCode = null)
+    string? SpokenLanguageCode = null,
+    // Only on a file transcript with two or more voices (#836). Text is the turns joined, without names.
+    SpeakerLabels? Speakers = null)
 {
     /// <summary>About forty hours of talk: a file or a meeting is kept whole.</summary>
     public const int MaximumTextLength = 2_000_000;
@@ -257,6 +260,9 @@ public sealed record HistoryRepolishProposal(
 {
     /// <summary>Said beside the new text when some of its parts could not be polished.</summary>
     public string? Note { get; init; }
+
+    /// <summary>For an entry with speakers: the new text of each turn, in order.</summary>
+    public IReadOnlyList<string>? TurnTexts { get; init; }
 
     /// <summary>The new text is in the language spoken, where the saved one is a translation.</summary>
     public bool LeavesTranslation => Entry.SpokenLanguageCode is not null && Entry.OriginalText is not null;

@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Settings;
 
 /// <summary>Category assigned to a dictionary entry.</summary>
@@ -43,6 +45,17 @@ public static class WordCategoryFormatting
         WordCategory.Acronym => "Acronym",
         WordCategory.Domain => "Domain",
         _ => "General",
+    };
+
+    /// <summary>The name a person reads. <see cref="Label"/> stays English: it is written into the word export.</summary>
+    public static string DisplayName(WordCategory category) => category switch
+    {
+        WordCategory.General => Loc.T("General"),
+        WordCategory.Person => Loc.T("Person"),
+        WordCategory.Brand => Loc.T("Brand"),
+        WordCategory.Acronym => Loc.T("Acronym"),
+        WordCategory.Domain => Loc.T("Domain"),
+        _ => Loc.T("General"),
     };
 
     /// <summary>Guesses the most plausible category for a canonical word without requiring AI polish.</summary>

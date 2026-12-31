@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using System.Collections.ObjectModel;
 using System.Reflection;
 using System.Text;
@@ -126,7 +127,7 @@ public sealed record VocabularyPackWordState(
         return hash.ToHashCode();
     }
 
-    public override string ToString() => IsEnabled ? Canonical : $"{Canonical} (off)";
+    public override string ToString() => IsEnabled ? Canonical : Loc.Format("{0} (off)", Canonical);
 }
 
 /// <summary>A curated, toggleable domain vocabulary pack loaded from shipped dictionary definitions.</summary>
@@ -330,36 +331,36 @@ public static class VocabularyPacks
 {
     public static readonly VocabularyPack Tech = LoadPack(
         id: "tech",
-        name: "Tech",
-        description: "Programming, cloud, and developer tools.",
+        name: Loc.T("Tech"),
+        description: Loc.T("Programming, cloud, and developer tools."),
         iconGlyph: "\uE943",
         category: WordCategory.Domain);
 
     public static readonly VocabularyPack Medical = LoadPack(
         id: "medical",
-        name: "Medical",
-        description: "Medications, conditions, and clinical terms.",
+        name: Loc.T("Medical"),
+        description: Loc.T("Medications, conditions, and clinical terms."),
         iconGlyph: "\uE95E",
         category: WordCategory.Domain);
 
     public static readonly VocabularyPack Legal = LoadPack(
         id: "legal",
-        name: "Legal",
-        description: "Litigation, contract, and court terminology.",
+        name: Loc.T("Legal"),
+        description: Loc.T("Litigation, contract, and court terminology."),
         iconGlyph: "\uE8F1",
         category: WordCategory.Domain);
 
     public static readonly VocabularyPack Brands = LoadPack(
         id: "brands",
-        name: "Brands",
-        description: "Company, product, and app names.",
+        name: Loc.T("Brands"),
+        description: Loc.T("Company, product, and app names."),
         iconGlyph: "\uE719",
         category: WordCategory.Brand);
 
     public static readonly VocabularyPack Names = LoadPack(
         id: "names",
-        name: "Names",
-        description: "Common first names and surnames.",
+        name: Loc.T("Names"),
+        description: Loc.T("Common first names and surnames."),
         iconGlyph: "\uE716",
         category: WordCategory.Person);
 
@@ -648,10 +649,10 @@ public static class VocabularyPacks
     public static string FormatSummary(VocabularyPack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        var countLabel = pack.FixCount == 1 ? "1 fix" : $"{pack.FixCount} fixes";
+        var countLabel = Loc.Plural(pack.FixCount, "{0} fix", "{0} fixes");
         return pack.ExampleTerms.Count == 0
             ? countLabel
-            : $"{countLabel} \u00B7 e.g. {string.Join(", ", pack.ExampleTerms)}";
+            : Loc.Format("{0} \u00B7 e.g. {1}", countLabel, string.Join(", ", pack.ExampleTerms));
     }
 
     /// <summary>Creates a normalized sparse copy of pack overrides, pruning empty entries and empty packs.</summary>

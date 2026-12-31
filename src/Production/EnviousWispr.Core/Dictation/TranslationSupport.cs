@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
@@ -211,7 +212,7 @@ public sealed record TranslationAvailability(
     bool IsAvailable,
     string? UnavailableReason = null)
 {
-    public const string UnavailableReasonCopy = "To turn this on, choose a cloud model in AI Polish.";
+    public static string UnavailableReasonCopy => Loc.T("To turn this on, choose a cloud model in AI Polish.");
 
     public static TranslationAvailability Available { get; } = new(IsAvailable: true);
 

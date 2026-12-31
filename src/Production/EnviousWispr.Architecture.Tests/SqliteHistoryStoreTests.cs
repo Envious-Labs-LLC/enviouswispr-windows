@@ -5,6 +5,7 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Speakers;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Services.History;
 using Microsoft.Data.Sqlite;
@@ -104,6 +105,74 @@ public sealed class SqliteHistoryStoreTests
     }
 
     [Fact]
+    public async Task AVersion7FileIsUpgradedAndKeepsWhoSaidWhat()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var dbPath = Path.Combine(directory, "history.db");
+            var older = DictationHistoryEntry.Create(Now, "older take", "parakeet-tdt-v3:cpu", false, true);
+            using (var current = new SqliteHistoryStore(dbPath))
+            {
+                Assert.True((await current.AddAsync(older, 30, Now)).Succeeded);
+            }
+
+            Execute(dbPath, "ALTER TABLE history_entries DROP COLUMN speaker_labels; PRAGMA user_version = 7;");
+
+            using var store = new SqliteHistoryStore(dbPath);
+            var labelled = TwoVoices(Now.AddMinutes(1));
+            Assert.True((await store.AddAsync(labelled, 30, Now)).Succeeded);
+
+            Assert.Null((await store.GetAsync(older.Id))!.Speakers);
+            var read = (await store.GetAsync(labelled.Id))!;
+            Assert.Equal(labelled.Speakers, read.Speakers);
+            Assert.Equal([labelled.Speakers, null], (await store.LoadAsync(30, Now)).Entries.Select(e => e.Speakers));
+
+            // Replacing compares the whole entry with a fresh read, names included.
+            var named = read with { Speakers = read.Speakers! with { Names = new Dictionary<int, string> { [2] = "Sam" } } };
+            Assert.NotEqual(read, named);
+            Assert.Equal(HistoryRepolishUpdateStatus.Updated, (await store.ReplaceAsync(read, named)).Status);
+            Assert.Equal("Sam", (await store.GetAsync(labelled.Id))!.Speakers!.Names[2]);
+        });
+    }
+
+    [Fact]
+    public async Task LabelsGoWhenTheWordsTheyWereCutFromDo()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var dbPath = Path.Combine(directory, "history.db");
+            using var store = new SqliteHistoryStore(dbPath);
+            var repolished = TwoVoices(Now);
+            var rewritten = TwoVoices(Now.AddMinutes(1));
+            var broken = TwoVoices(Now.AddMinutes(2));
+            foreach (var entry in new[] { repolished, rewritten, broken })
+            {
+                Assert.True((await store.AddAsync(entry, 30, Now)).Succeeded);
+            }
+
+            Assert.True((await store.UpdateRepolishedAsync(repolished.Id, repolished.Text, "new words", true, "p", "m")).Succeeded);
+            // An older version of the app rewrites the text and knows nothing of the column.
+            Execute(dbPath, $"UPDATE history_entries SET text = 'other words' WHERE id = '{rewritten.Id:D}'");
+            Execute(dbPath, $"UPDATE history_entries SET speaker_labels = '{{broken' WHERE id = '{broken.Id:D}'");
+
+            Assert.Equal("new words", (await store.GetAsync(repolished.Id))!.Text);
+            Assert.Null((await store.GetAsync(repolished.Id))!.Speakers);
+            Assert.Equal("other words", (await store.GetAsync(rewritten.Id))!.Text);
+            Assert.Null((await store.GetAsync(rewritten.Id))!.Speakers);
+            Assert.Null((await store.GetAsync(broken.Id))!.Speakers);
+        });
+    }
+
+    private static DictationHistoryEntry TwoVoices(DateTimeOffset at)
+    {
+        const string raw = "um hello there yes hi";
+        SpeakerTurn[] turns = [new(1, 0, 14, 0, 2_500, "Hello there."), new(2, 15, 21, 2_500, 4_500, "Yes, hi.")];
+        var labels = new SpeakerLabels(TranscriptTimingSidecar.ComputeTextSha256(raw), turns, new Dictionary<int, string>());
+        return DictationHistoryEntry.Create(at, SpeakerLabels.Join(turns), "parakeet-tdt-v3:cpu", true, false, originalText: raw)
+            with { Speakers = labels };
+    }
+
+    [Fact]
     public async Task AVersion5FileKeepsEveryRowAndOpeningItAgainChangesNothing()
     {
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
@@ -134,7 +203,7 @@ public sealed class SqliteHistoryStoreTests
 
             Assert.Equal([words, meeting, kept with { ExpiresAt = null }], upgraded);
             var written = Dump(dbPath);
-            Assert.StartsWith("7|", written);
+            Assert.StartsWith("8|", written);
 
             using (var second = new SqliteHistoryStore(dbPath))
             {

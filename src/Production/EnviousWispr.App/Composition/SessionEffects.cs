@@ -1,6 +1,8 @@
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Runtime;
@@ -34,17 +36,17 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
     public void ShowMemoryCritical()
     {
         _view.ShowNotice(
-            "Windows memory is critically low",
-            "Close another memory-heavy app, then try dictation again. No recording was started.",
+            Loc.T("Windows memory is critically low"),
+            Loc.T("Close another memory-heavy app, then try dictation again. No recording was started."),
             isError: true);
         _view.ShowStatus(DictationStatus.Distress(
-            "No recording was started. Windows memory is critically low"));
+            Loc.T("No recording was started. Windows memory is critically low")));
     }
 
     public void ShowDiskLow() =>
         _view.ShowNotice(
-            "Disk space is critically low",
-            "Dictation can continue, but EnviousWispr may be unable to save an encrypted crash-recovery copy.");
+            Loc.T("Disk space is critically low"),
+            Loc.T("Dictation can continue, but EnviousWispr may be unable to save an encrypted crash-recovery copy."));
 
     /// <remarks>
     /// THE HOOK'S RECORDING FLAG IS NOT SET HERE. It was, from the transitions that passed this method - and the
@@ -100,8 +102,8 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
     public void ShowInterruptionPreserving(SystemLifecycleTransition transition) =>
         _view.ShowStatus(DictationStatus.Quiet(
             transition == SystemLifecycleTransition.Suspending
-                ? "Windows is suspending. Captured audio is being preserved"
-                : "Windows locked. Captured audio is being preserved"));
+                ? Loc.T("Windows is suspending. Captured audio is being preserved")
+                : Loc.T("Windows locked. Captured audio is being preserved")));
 
     public void ShowTransitionStatus(SessionTransitionResult result)
     {
@@ -137,15 +139,15 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
         _view.ShowStatus(kind switch
         {
             SessionFailureKind.TimedOut when recordingKept => DictationStatus.Advisory(
-                "This dictation took too long. Its recording is safe and is transcribed the next time EnviousWispr starts."),
-            SessionFailureKind.TimedOut => DictationStatus.Error("Session failed and was reset safely"),
+                Loc.T("This dictation took too long. Its recording is safe and is transcribed the next time EnviousWispr starts.")),
+            SessionFailureKind.TimedOut => DictationStatus.Error(Loc.T("Session failed and was reset safely")),
             SessionFailureKind.Interrupted or SessionFailureKind.InterruptionFailed =>
-                DictationStatus.Quiet("Windows interrupted the session; it was reset safely"),
+                DictationStatus.Quiet(Loc.T("Windows interrupted the session; it was reset safely")),
             SessionFailureKind.InterruptionTimedOut =>
-                DictationStatus.Quiet("Windows interrupted the session; recovery timed out safely"),
+                DictationStatus.Quiet(Loc.T("Windows interrupted the session; recovery timed out safely")),
             _ when recordingKept => DictationStatus.Advisory(
-                "Something went wrong. This recording is safe and is transcribed the next time EnviousWispr starts."),
-            _ => DictationStatus.Error("Session failed and was reset safely"),
+                Loc.T("Something went wrong. This recording is safe and is transcribed the next time EnviousWispr starts.")),
+            _ => DictationStatus.Error(Loc.T("Session failed and was reset safely")),
         });
 
     /// <summary>Records whether a dictation is in flight, at every place one can end.</summary>
@@ -225,13 +227,13 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
 
     public void ShowInterruptionPending() =>
         _view.ShowStatus(DictationStatus.Distress(
-            "Windows interrupted the active dictation; recovery is still pending"));
+            Loc.T("Windows interrupted the active dictation; recovery is still pending")));
 
     public void ShowCleanupPending()
     {
         recordingFlag?.DisarmCancel();
         _view.ShowStatus(DictationStatus.Warning(
-            "Waiting for dictation work to finish before recovery"));
+            Loc.T("Waiting for dictation work to finish before recovery")));
     }
 
     public void DetachCaptureObservers() => parts.Shell.DetachCaptureObservers();
@@ -254,7 +256,7 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
             ErrorCode: failure.Code));
 
     public void ShowRecordingTimedOut() =>
-        _view.ShowStatus(DictationStatus.Warning("Recording timed out and was cancelled safely"));
+        _view.ShowStatus(DictationStatus.Warning(Loc.T("Recording timed out and was cancelled safely")));
 
     public ISalvageableWorkerEngine? SalvageWorker => parts.Shell.Engine() as ISalvageableWorkerEngine;
 
@@ -276,68 +278,68 @@ internal sealed class SessionEffects(SessionCompositionParts parts, RecordingFla
     {
         SessionTransitionKind.Started => DictationStatus.Recording(
             result.IsHandsFree
-                ? $"Recording hands-free. Press again to finish, {dictation.CancelGesture} to cancel"
-                : $"Recording. Release to finish, {dictation.CancelGesture} to cancel",
+                ? Loc.Format("Recording hands-free. Press again to finish, {0} to cancel", HotkeyGestureText.Readable(dictation.CancelGesture))
+                : Loc.Format("Recording. Release to finish, {0} to cancel", HotkeyGestureText.Readable(dictation.CancelGesture)),
             result.IsHandsFree,
             notice),
         SessionTransitionKind.FinalizeReady when result.Error is not null =>
-            DictationStatus.Quiet("Capture preserved after a microphone interruption"),
+            DictationStatus.Quiet(Loc.T("Capture preserved after a microphone interruption")),
         SessionTransitionKind.FinalizeReady =>
-            DictationStatus.Quiet("Capture complete. Transcribing locally"),
-        SessionTransitionKind.Cancelled => DictationStatus.Quiet("Cancelled. Nothing will be delivered"),
-        SessionTransitionKind.Discarded => DictationStatus.Quiet("Idle"),
+            DictationStatus.Quiet(Loc.T("Capture complete. Transcribing locally")),
+        SessionTransitionKind.Cancelled => DictationStatus.Quiet(Loc.T("Cancelled. Nothing will be delivered")),
+        SessionTransitionKind.Discarded => DictationStatus.Quiet(Loc.T("Idle")),
         SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AccessDenied =>
             DictationStatus.RichError(
-                "Microphone access is blocked",
-                "Allow EnviousWispr to use your microphone in Windows Settings.",
+                Loc.T("Microphone access is blocked"),
+                Loc.T("Allow EnviousWispr to use your microphone in Windows Settings."),
                 new PillAction(
-                    "Open Settings",
+                    Loc.T("Open Settings"),
                     PillActionKind.OpenMicrophonePrivacySettings,
-                    "Open Windows microphone privacy settings"),
+                    Loc.T("Open Windows microphone privacy settings")),
                 RichErrorVariant.PermissionDenied),
         SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AudioDeviceLost =>
-            DictationStatus.Distress("Microphone disconnected."),
+            DictationStatus.Distress(Loc.T("Microphone disconnected.")),
         SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AudioDeviceNotFound =>
             DictationStatus.RichError(
-                "No microphone found",
-                "Please connect one.",
+                Loc.T("No microphone found"),
+                Loc.T("Please connect one."),
                 new PillAction(
-                    "How to fix",
+                    Loc.T("How to fix"),
                     PillActionKind.OpenMicrophoneSettings,
-                    "Open microphone settings to troubleshoot"),
+                    Loc.T("Open microphone settings to troubleshoot")),
                 RichErrorVariant.MicNotResponding),
         SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AudioDeviceNotResponding =>
             DictationStatus.RichError(
-                "Can't reach your microphone",
-                "Another app's audio driver may be stuck. Restarting your PC usually fixes this.",
+                Loc.T("Can't reach your microphone"),
+                Loc.T("Another app's audio driver may be stuck. Restarting your PC usually fixes this."),
                 new PillAction(
-                    "How to fix",
+                    Loc.T("How to fix"),
                     PillActionKind.OpenMicrophoneSettings,
-                    "Open microphone settings to troubleshoot"),
+                    Loc.T("Open microphone settings to troubleshoot")),
                 RichErrorVariant.MicNotResponding),
         SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AudioDeviceUnavailable =>
             DictationStatus.RichError(
-                "Microphone not responding",
-                "No audio was received from your selected microphone. Check mute switches or pick another device.",
+                Loc.T("Microphone not responding"),
+                Loc.T("No audio was received from your selected microphone. Check mute switches or pick another device."),
                 new PillAction(
-                    "How to fix",
+                    Loc.T("How to fix"),
                     PillActionKind.OpenMicrophoneSettings,
-                    "Open microphone settings to troubleshoot"),
+                    Loc.T("Open microphone settings to troubleshoot")),
                 RichErrorVariant.MicNotResponding),
         // A FAILED TAKE HOLDS NO WORDS: one that captured any is finalised instead. So each line says so. Ref: #755.
         SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.TargetUnavailable =>
-            DictationStatus.Advisory("Nothing was recorded. Click where the text should go, then try again."),
+            DictationStatus.Advisory(Loc.T("Nothing was recorded. Click where the text should go, then try again.")),
         SessionTransitionKind.Failed when result.Error?.Code == AppErrorCode.AudioFormatUnsupported =>
             DictationStatus.RichError(
-                "This microphone is not supported",
-                "Nothing was recorded. Pick another one.",
+                Loc.T("This microphone is not supported"),
+                Loc.T("Nothing was recorded. Pick another one."),
                 new PillAction(
-                    "How to fix",
+                    Loc.T("How to fix"),
                     PillActionKind.OpenMicrophoneSettings,
-                    "How to fix"),
+                    Loc.T("How to fix")),
                 RichErrorVariant.MicNotResponding),
-        SessionTransitionKind.Failed => DictationStatus.Error("Nothing was recorded. Try again."),
-        _ => DictationStatus.Quiet("Idle"),
+        SessionTransitionKind.Failed => DictationStatus.Error(Loc.T("Nothing was recorded. Try again.")),
+        _ => DictationStatus.Quiet(Loc.T("Idle")),
     };
 }
 

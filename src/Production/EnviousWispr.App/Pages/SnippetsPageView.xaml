@@ -5,8 +5,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:settings="using:EnviousWispr.Core.Settings"
     xmlns:local="using:EnviousWispr.App"
-    xmlns:controls="using:EnviousWispr.App.Controls">
-    <Grid x:Name="SnippetsPage" x:FieldModifier="internal" AutomationProperties.Name="Snippets page" Visibility="Collapsed">
+    xmlns:controls="using:EnviousWispr.App.Controls"
+    xmlns:l="using:EnviousWispr.App.Localization">
+    <Grid x:Name="SnippetsPage" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Snippets page'}" Visibility="Collapsed">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
             <Grid Margin="0,0,16,0" RowSpacing="{StaticResource BrandSpacingL}">
@@ -16,7 +17,7 @@
                 </Grid.RowDefinitions>
                 <StackPanel Grid.Row="0" Spacing="{StaticResource BrandSpacingL}">
                     <Border Padding="0" Style="{StaticResource BrandSettingsCardStyle}">
-                        <Button Click="SnippetsFromAnotherAppMenuItem_Click" Background="{ThemeResource BrandHitTestBrush}" BorderThickness="0" Padding="16,12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Switching from another dictation app? Import from another app" AutomationProperties.HelpText="Bring your snippets over from another dictation app.">
+                        <Button Click="SnippetsFromAnotherAppMenuItem_Click" Background="{ThemeResource BrandHitTestBrush}" BorderThickness="0" Padding="16,12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{l:T Text='Switching from another dictation app? Import from another app'}" AutomationProperties.HelpText="{l:T Text='Bring your snippets over from another dictation app.'}">
                             <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -27,8 +28,8 @@
                                     <FontIcon FontSize="14" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8B5;" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
-                                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Switching from another dictation app?" />
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Bring your snippets over from another dictation app in one click." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Switching from another dictation app?'}" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Bring your snippets over from another dictation app in one click.'}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <Border Grid.Column="2" VerticalAlignment="Center">
                                     <FontIcon FontSize="12" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE76C;" AutomationProperties.AccessibilityView="Raw" />
@@ -47,8 +48,8 @@
                                     <TextBlock Text="{}{}" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource BrandAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                    <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Paste the text you type over and over, by voice" TextWrapping="Wrap" />
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Say your keyword followed by a trigger phrase anywhere you dictate. AI Polish never rewrites snippets." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='Paste the text you type over and over, by voice'}" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Say your keyword followed by a trigger phrase anywhere you dictate. AI Polish never rewrites snippets.'}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
@@ -65,8 +66,8 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SnippetKeywordLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Keyword" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About snippet keyword" ToolTipService.ToolTip="What is this?">
+                                        <TextBlock x:Name="SnippetKeywordLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Keyword'}" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About snippet keyword'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
                                             <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
@@ -75,9 +76,9 @@
                                             </Button.Flyout>
                                         </Button>
                                     </Grid>
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Say this first, then your trigger. One word." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Say this first, then your trigger. One word.'}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBox x:Name="SnippetKeywordBox" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind SnippetKeywordLabel, Mode=OneTime}" AutomationProperties.HelpText="A snippet only fires when you say this word first." MinWidth="180" MaxLength="64" VerticalAlignment="Center" KeyDown="SnippetKeywordBox_KeyDown" LostFocus="SnippetKeywordBox_LostFocus" />
+                                <TextBox x:Name="SnippetKeywordBox" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind SnippetKeywordLabel, Mode=OneTime}" AutomationProperties.HelpText="{l:T Text='A snippet only fires when you say this word first.'}" MinWidth="180" MaxLength="64" VerticalAlignment="Center" KeyDown="SnippetKeywordBox_KeyDown" LostFocus="SnippetKeywordBox_LostFocus" />
                             </controls:SettingRow>
                             <StackPanel x:Name="SnippetVoiceExamplePanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
                                 <TextBlock x:Name="SnippetVoiceExampleText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
@@ -96,7 +97,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="YOUR SNIPPETS" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="{l:T Text='YOUR SNIPPETS'}" VerticalAlignment="Center" />
                         <TextBlock x:Name="SnippetCountText" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" VerticalAlignment="Center" />
                     </Grid>
                     <Border Grid.Row="1" Padding="0" Style="{StaticResource BrandSettingsCardStyle}">
@@ -116,28 +117,28 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <Grid x:Name="SnippetSearchContainer" x:FieldModifier="internal">
-                                    <TextBox x:Name="SnippetSearchBox" x:FieldModifier="internal" AutomationProperties.Name="Search snippets" Padding="36,6,36,6" PlaceholderText="Search snippets" TextChanged="SnippetSearchBox_TextChanged" />
-                                    <Button x:Name="SnippetSearchClearButton" x:FieldModifier="internal" Click="ClearSnippetSearchButton_Click" AutomationProperties.Name="Clear snippet search" ToolTipService.ToolTip="Clear search" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Padding="6,4" Style="{StaticResource BrandHelpButtonStyle}" Visibility="Collapsed">
+                                    <TextBox x:Name="SnippetSearchBox" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Search snippets'}" Padding="36,6,36,6" PlaceholderText="{l:T Text='Search snippets'}" TextChanged="SnippetSearchBox_TextChanged" />
+                                    <Button x:Name="SnippetSearchClearButton" x:FieldModifier="internal" Click="ClearSnippetSearchButton_Click" AutomationProperties.Name="{l:T Text='Clear snippet search'}" ToolTipService.ToolTip="{l:T Text='Clear search'}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Padding="6,4" Style="{StaticResource BrandHelpButtonStyle}" Visibility="Collapsed">
                                         <FontIcon FontSize="12" Glyph="&#xE711;" />
                                     </Button>
                                     <FontIcon FontSize="14" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE721;" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                                 </Grid>
                                 <StackPanel x:Name="SnippetsToolbarActionsPanel" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                    <Button Content="Import..." AutomationProperties.Name="Import snippets" AutomationProperties.HelpText="Bring your snippets in from anywhere. Nothing is added until you review it." Style="{StaticResource BrandQuietButtonStyle}">
+                                    <Button Content="{l:T Text='Import...'}" AutomationProperties.Name="{l:T Text='Import snippets'}" AutomationProperties.HelpText="{l:T Text='Bring your snippets in from anywhere. Nothing is added until you review it.'}" Style="{StaticResource BrandQuietButtonStyle}">
                                         <Button.Flyout>
                                             <MenuFlyout>
-                                                <MenuFlyoutItem Text="Paste snippets" Click="PasteSnippetsMenuItem_Click" AutomationProperties.HelpText="Paste a list from anywhere: plain lines, CSV, or exported JSON." />
-                                                <MenuFlyoutItem Text="Open a file" Click="OpenSnippetsFileMenuItem_Click" AutomationProperties.HelpText="Pick the EnviousWispr Snippets.json you exported, a CSV, or a plain list. Snippets you already have are left as they are." />
-                                                <MenuFlyoutItem Text="From another app" Click="SnippetsFromAnotherAppMenuItem_Click" AutomationProperties.HelpText="Bring your snippets over from another dictation app." />
+                                                <MenuFlyoutItem Text="{l:T Text='Paste snippets'}" Click="PasteSnippetsMenuItem_Click" AutomationProperties.HelpText="{l:T Text='Paste a list from anywhere: plain lines, CSV, or exported JSON.'}" />
+                                                <MenuFlyoutItem Text="{l:T Text='Open a file'}" Click="OpenSnippetsFileMenuItem_Click" AutomationProperties.HelpText="{l:T Text='Pick the EnviousWispr Snippets.json you exported, a CSV, or a plain list. Snippets you already have are left as they are.'}" />
+                                                <MenuFlyoutItem Text="{l:T Text='From another app'}" Click="SnippetsFromAnotherAppMenuItem_Click" AutomationProperties.HelpText="{l:T Text='Bring your snippets over from another dictation app.'}" />
                                             </MenuFlyout>
                                         </Button.Flyout>
                                     </Button>
-                                    <Button x:Name="ExportSnippetsButton" x:FieldModifier="internal" Click="ExportSnippetsButton_Click" Content="Export" AutomationProperties.Name="Export snippets" AutomationProperties.HelpText="Saves your snippets and your keyword to a file you can import on another PC or Mac." Style="{StaticResource BrandQuietButtonStyle}" />
-                                    <Button x:Name="AddSnippetToolbarButton" x:FieldModifier="internal" Click="AddSnippetToolbarButton_Click" Content="+ Add snippet" Style="{StaticResource BrandPrimaryButtonStyle}" />
+                                    <Button x:Name="ExportSnippetsButton" x:FieldModifier="internal" Click="ExportSnippetsButton_Click" Content="{l:T Text='Export'}" AutomationProperties.Name="{l:T Text='Export snippets'}" AutomationProperties.HelpText="{l:T Text='Saves your snippets and your keyword to a file you can import on another PC or Mac.'}" Style="{StaticResource BrandQuietButtonStyle}" />
+                                    <Button x:Name="AddSnippetToolbarButton" x:FieldModifier="internal" Click="AddSnippetToolbarButton_Click" Content="{l:T Text='+ Add snippet'}" Style="{StaticResource BrandPrimaryButtonStyle}" />
                                 </StackPanel>
                             </Grid>
                             <Border Grid.Row="1" Height="1" Background="{ThemeResource BrandDividerBrush}" />
-                            <ListView x:Name="SnippetList" x:FieldModifier="internal" Grid.Row="2" Padding="4" SelectionChanged="ListSelectionChanged" ItemClick="SnippetList_ItemClick" IsItemClickEnabled="True" AutomationProperties.Name="Saved snippets" SelectionMode="None">
+                            <ListView x:Name="SnippetList" x:FieldModifier="internal" Grid.Row="2" Padding="4" SelectionChanged="ListSelectionChanged" ItemClick="SnippetList_ItemClick" IsItemClickEnabled="True" AutomationProperties.Name="{l:T Text='Saved snippets'}" SelectionMode="None">
                                 <ListView.ItemsPanel><ItemsPanelTemplate><ItemsStackPanel CacheLength="2.0" /></ItemsPanelTemplate></ListView.ItemsPanel>
                                 <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
                                 <ListView.ItemTemplate>
@@ -151,7 +152,7 @@
                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                                 <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{Binding Name}" TextAlignment="DetectFromContent" VerticalAlignment="Center" />
                                                 <Border Style="{StaticResource BrandNeutralChipStyle}" Padding="8,2" Visibility="{Binding ExampleVisibility}" VerticalAlignment="Center">
-                                                    <TextBlock Style="{StaticResource BrandNeutralChipTextStyle}" Text="Example" />
+                                                    <TextBlock Style="{StaticResource BrandNeutralChipTextStyle}" Text="{l:T Text='Example'}" />
                                                 </Border>
                                             </StackPanel>
                                             <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" MaxLines="1" TextTrimming="CharacterEllipsis" Text="{Binding BodyPreview}" TextAlignment="DetectFromContent" VerticalAlignment="Center" />
@@ -165,17 +166,17 @@
                             <Border x:Name="SnippetNoMatchState" x:FieldModifier="internal" Grid.Row="2" VerticalAlignment="Top" Padding="24" Visibility="Collapsed">
                                 <StackPanel HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
                                     <TextBlock x:Name="SnippetNoMatchText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" TextAlignment="Center" TextWrapping="Wrap" />
-                                    <Button HorizontalAlignment="Center" Click="ClearSnippetSearchButton_Click" Content="Clear search" Style="{StaticResource BrandQuietButtonStyle}" />
+                                    <Button HorizontalAlignment="Center" Click="ClearSnippetSearchButton_Click" Content="{l:T Text='Clear search'}" Style="{StaticResource BrandQuietButtonStyle}" />
                                 </StackPanel>
                             </Border>
-                            <Border x:Name="SnippetEmptyState" x:FieldModifier="internal" Grid.Row="2" VerticalAlignment="Top" AutomationProperties.Name="No snippets yet" Padding="24" Visibility="Collapsed">
+                            <Border x:Name="SnippetEmptyState" x:FieldModifier="internal" Grid.Row="2" VerticalAlignment="Top" AutomationProperties.Name="{l:T Text='No snippets yet'}" Padding="24" Visibility="Collapsed">
                                 <StackPanel MaxWidth="{StaticResource BrandInlineContentMaxWidth}" HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
                                     <Border Width="56" Height="56" HorizontalAlignment="Center" Style="{StaticResource BrandIconTileStyle}"><FontIcon Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE70B;" /></Border>
-                                    <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="No snippets yet" TextAlignment="Center" />
-                                    <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Save the text you type over and over. An email address, a signature, a link you always paste." TextAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='No snippets yet'}" TextAlignment="Center" />
+                                    <TextBlock Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Save the text you type over and over. An email address, a signature, a link you always paste.'}" TextAlignment="Center" TextWrapping="Wrap" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
-                                        <Button Click="OpenNewSnippetDialogButton_Click" Content="Add your first snippet" Style="{StaticResource BrandQuietButtonStyle}" />
-                                        <Button x:Name="LoadExampleSnippetsButton" x:FieldModifier="internal" Click="LoadExampleSnippetsButton_Click" Content="Load example snippets" Style="{StaticResource BrandQuietButtonStyle}" />
+                                        <Button Click="OpenNewSnippetDialogButton_Click" Content="{l:T Text='Add your first snippet'}" Style="{StaticResource BrandQuietButtonStyle}" />
+                                        <Button x:Name="LoadExampleSnippetsButton" x:FieldModifier="internal" Click="LoadExampleSnippetsButton_Click" Content="{l:T Text='Load example snippets'}" Style="{StaticResource BrandQuietButtonStyle}" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

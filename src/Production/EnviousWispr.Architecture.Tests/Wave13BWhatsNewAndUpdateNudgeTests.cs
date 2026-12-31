@@ -13,6 +13,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
     private static readonly string[] KnownTwoPatchFeed = ["0.19.0.2", "0.19.0.5"];
     private static readonly string[] ExpectedSectionIds =
     [
+        "new-in-this-version",
         "enviousmeet",
         "ranked-search",
         "chatgpt-and-polish",
@@ -267,8 +268,11 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
     public void WhatsNewPresentationShowcases2026ParityCapabilitiesInPlainEnglish()
     {
         var showcase = WhatsNewPresentation.BuildShowcase();
-        Assert.Equal("Version 1.0.0", showcase.ReleaseVersionTitle);
-        Assert.Equal(WhatsNewPresentation.GetHighlightSections(), showcase.Sections);
+        Assert.Equal("Version 1.0.1", showcase.ReleaseVersionTitle);
+        // Built on each call, so the rows are compared, not the lists that hold them.
+        Assert.Equal(
+            WhatsNewPresentation.GetHighlightSections().SelectMany(section => section.Items),
+            showcase.Sections.SelectMany(section => section.Items));
 
         Assert.Equal(ExpectedSectionIds, showcase.Sections.Select(section => section.Id).ToArray());
 
@@ -348,7 +352,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
         Assert.Contains("WhatsNewBuildInfoText", namedElements);
         Assert.Contains("WhatsNewOpenUpdatesButton", namedElements);
         Assert.Contains("Inline History diary", whatsNewXaml, StringComparison.Ordinal);
-        Assert.Contains("Version 1.0.0", whatsNewXaml, StringComparison.Ordinal);
+        Assert.Contains("Version 1.0.1", whatsNewXaml, StringComparison.Ordinal);
 
         var whatsNewCodeBehind = File.ReadAllText(touchedFiles[3]);
         Assert.Contains("WhatsNewPresentation.BuildShowcase()", whatsNewCodeBehind, StringComparison.Ordinal);
