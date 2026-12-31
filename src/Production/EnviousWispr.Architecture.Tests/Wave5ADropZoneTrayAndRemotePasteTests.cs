@@ -123,8 +123,8 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
     [Theory]
     // unsaved result, running, polishing, History on => what the question warns about
     [InlineData(true, false, false, true, "This transcript is not saved to History. Copy or save it first to keep it.")]
-    [InlineData(false, true, false, true, QuitQuestion.StillRunningWarning)]
-    [InlineData(false, true, true, false, QuitQuestion.StillRunningWarning)]
+    [InlineData(false, true, false, true, "A file is still being transcribed. If you quit now, its words are lost.")]
+    [InlineData(false, true, true, false, "A file is still being transcribed. If you quit now, its words are lost.")]
     [InlineData(false, true, true, true, null)]
     [InlineData(false, false, false, false, null)]
     public void QuittingWarnsOnlyWhenFileWordsWouldBeLost(bool unsaved, bool running, bool polishing, bool historyOn, string? warning)

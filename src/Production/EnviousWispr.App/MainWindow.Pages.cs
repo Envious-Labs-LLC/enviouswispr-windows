@@ -4,6 +4,7 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Distribution;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -525,18 +526,18 @@ public sealed partial class MainWindow
     /// <summary>Why a file could not start, in macOS's words where macOS has them. Ref: #211.</summary>
     private static string RefusalSentence(SessionHoldAttempt? refusal) => refusal switch
     {
-        { Refusal: SessionHoldRefusal.Dictation } => "A dictation is running. Try again when it finishes.",
-        { HeldBy: SessionHolder.UpdateApply } => "EnviousWispr is updating. Try again when it finishes.",
-        { HeldBy: SessionHolder.LastDictationReuse } => "EnviousWispr is pasting your last dictation. Try again in a moment.",
-        { HeldBy: SessionHolder.FileTranscription } => "Another file is being transcribed right now.",
-        { HeldBy: SessionHolder.DataDeletion } => "EnviousWispr is deleting your data and will close.",
-        { HeldBy: SessionHolder.SpeechEngineSwitch } => "EnviousWispr is updating its speech engine. Try again in a moment.",
-        { HeldBy: SessionHolder.SavedDictationPaste } => "EnviousWispr is pasting your dictation. Try again in a moment.",
-        _ => "EnviousWispr is closing.",
+        { Refusal: SessionHoldRefusal.Dictation } => Loc.T("A dictation is running. Try again when it finishes."),
+        { HeldBy: SessionHolder.UpdateApply } => Loc.T("EnviousWispr is updating. Try again when it finishes."),
+        { HeldBy: SessionHolder.LastDictationReuse } => Loc.T("EnviousWispr is pasting your last dictation. Try again in a moment."),
+        { HeldBy: SessionHolder.FileTranscription } => Loc.T("Another file is being transcribed right now."),
+        { HeldBy: SessionHolder.DataDeletion } => Loc.T("EnviousWispr is deleting your data and will close."),
+        { HeldBy: SessionHolder.SpeechEngineSwitch } => Loc.T("EnviousWispr is updating its speech engine. Try again in a moment."),
+        { HeldBy: SessionHolder.SavedDictationPaste } => Loc.T("EnviousWispr is pasting your dictation. Try again in a moment."),
+        _ => Loc.T("EnviousWispr is closing."),
     };
 
     private static string Minutes(TimeSpan span) =>
-        span.TotalMinutes >= 1 ? $"{(int)span.TotalMinutes} min {span.Seconds} s" : $"{Math.Max(0, (int)Math.Round(span.TotalSeconds))} s";
+        span.TotalMinutes >= 1 ? Loc.Format("{0} min {1} s", (int)span.TotalMinutes, span.Seconds) : Loc.Format("{0} s", Math.Max(0, (int)Math.Round(span.TotalSeconds)));
 
     private async Task RefreshTranscribeFileHistoryPresenceAsync()
     {

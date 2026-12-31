@@ -1,4 +1,5 @@
 using System.Security;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Core.History;
 
@@ -130,8 +131,8 @@ public static class MediaFileHandoffPolicy
         {
             return new MediaHandoffValidationResult(
                 MediaHandoffValidationStatus.Empty,
-                ErrorTitle: "No file selected",
-                ErrorMessage: "Choose an audio or video file to transcribe.");
+                ErrorTitle: Loc.T("No file selected"),
+                ErrorMessage: Loc.T("Choose an audio or video file to transcribe."));
         }
 
         var normalized = NormalizeIncomingCandidate(rawPath, resolveFullPath: null);
@@ -156,8 +157,8 @@ public static class MediaFileHandoffPolicy
         {
             return new MediaHandoffValidationResult(
                 MediaHandoffValidationStatus.IsDirectory,
-                ErrorTitle: "Folders cannot be transcribed",
-                ErrorMessage: "Choose a single audio or video file instead of a folder.");
+                ErrorTitle: Loc.T("Folders cannot be transcribed"),
+                ErrorMessage: Loc.T("Choose a single audio or video file instead of a folder."));
         }
 
         var checkFile = fileExists ?? File.Exists;
@@ -165,20 +166,20 @@ public static class MediaFileHandoffPolicy
         {
             return new MediaHandoffValidationResult(
                 MediaHandoffValidationStatus.Missing,
-                ErrorTitle: "File not found",
-                ErrorMessage: "That file could not be found. Check that it still exists and try again.");
+                ErrorTitle: Loc.T("File not found"),
+                ErrorMessage: Loc.T("That file could not be found. Check that it still exists and try again."));
         }
 
         var extension = Path.GetExtension(fullPath);
         if (!IsSupportedExtension(extension))
         {
             var extDisplay = string.IsNullOrWhiteSpace(extension)
-                ? "This file type"
+                ? Loc.T("This file type")
                 : $"'{extension}'";
             return new MediaHandoffValidationResult(
                 MediaHandoffValidationStatus.UnsupportedExtension,
-                ErrorTitle: "Unsupported file type",
-                ErrorMessage: $"{extDisplay} is not a supported audio or video format.");
+                ErrorTitle: Loc.T("Unsupported file type"),
+                ErrorMessage: Loc.Format("{0} is not a supported audio or video format.", extDisplay));
         }
 
         return new MediaHandoffValidationResult(
@@ -189,8 +190,8 @@ public static class MediaFileHandoffPolicy
     private static MediaHandoffValidationResult InvalidPathResult() =>
         new(
             MediaHandoffValidationStatus.InvalidPath,
-            ErrorTitle: "Could not open file",
-            ErrorMessage: "That file path is invalid or cannot be accessed.");
+            ErrorTitle: Loc.T("Could not open file"),
+            ErrorMessage: Loc.T("That file path is invalid or cannot be accessed."));
 
     private static string NormalizeIncomingCandidate(string rawCandidate, Func<string, string>? resolveFullPath)
     {

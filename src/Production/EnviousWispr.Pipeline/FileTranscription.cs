@@ -3,6 +3,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Core.Speakers;
 using EnviousWispr.PostProcessing;
@@ -134,8 +135,8 @@ public sealed record FileTranscriptionResult(
     SpeakerLabels? Speakers = null,
     SpeakerNotice SpeakerNotice = SpeakerNotice.None)
 {
-    public const string UnreadableFileSentence =
-        "We cannot open this file. It may be damaged, in use by another program, or a type this PC cannot play.";
+    public static string UnreadableFileSentence =>
+        Loc.T("We cannot open this file. It may be damaged, in use by another program, or a type this PC cannot play.");
 
     /// <summary>Opening or reading the file is what failed, so the speech engine is not to blame.</summary>
     public bool FileUnreadable => Outcome == FileTranscriptionOutcome.Failed &&
@@ -341,7 +342,7 @@ public static class FileTranscriptionJob
             {
                 finished = rawJoinedText;
                 turns = null;
-                stopped = "Stopped before the words were cleaned up, so your original transcript was kept.";
+                stopped = Loc.T("Stopped before the words were cleaned up, so your original transcript was kept.");
             }
 
             var finalSidecar = rawSidecar is not null
@@ -369,7 +370,7 @@ public static class FileTranscriptionJob
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    stopped = "AI Polish was stopped, so your original transcript was kept.";
+                    stopped = Loc.T("AI Polish was stopped, so your original transcript was kept.");
                 }
                 catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
                 {
@@ -377,7 +378,7 @@ public static class FileTranscriptionJob
                         finished,
                         finished,
                         WasPolished: false,
-                        FallbackReason: "AI Polish could not finish, so your original transcript was kept.");
+                        FallbackReason: Loc.T("AI Polish could not finish, so your original transcript was kept."));
                 }
             }
 

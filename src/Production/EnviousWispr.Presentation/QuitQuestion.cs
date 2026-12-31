@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Presentation;
 
 /// <summary>
@@ -8,8 +10,8 @@ public sealed class QuitQuestion
 {
     public const string Title = "Quit without saving?";
     public const string ConfirmLabel = "Quit";
-    public const string StillRunningWarning =
-        "A file is still being transcribed. If you quit now, its words are lost.";
+    public static string StillRunningWarning =>
+        Loc.T("A file is still being transcribed. If you quit now, its words are lost.");
 
     private bool _looking;
     private bool _standing;
