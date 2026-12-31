@@ -36,10 +36,18 @@ public sealed record NoteAsk(NoteSendRequest? Send, bool ReplaceEdits = false)
 
     /// <summary>A "could not confirm" that the record has answered since: the note turned out to be there.</summary>
     /// <param name="pathBefore">Where the sent note was when this was asked; null when there was none.</param>
-    public bool IsAnswered(NoteSendResult result, string? pathBefore, NotePageState now) =>
-        result.Reason is NoteSendReason.Unsure or NoteSendReason.RecordNotSaved &&
-        now.Status is NotePageStatus.Sent or NotePageStatus.ChangedSinceSent &&
-        (Send is null || now.FilePath != pathBefore);
+    public bool IsAnswered(NoteSendResult result, string? pathBefore, NotePageState now)
+    {
+        // An update settled as not arrived shows as changed, and Update is then the right offer. A send whose record
+        // could not be saved is answered only by a note that holds what was sent.
+        var known = result.Reason switch
+        {
+            NoteSendReason.Unsure => now.Status is NotePageStatus.Sent or NotePageStatus.ChangedSinceSent,
+            NoteSendReason.RecordNotSaved => now.Status is NotePageStatus.Sent,
+            _ => false,
+        };
+        return known && (Send is null || now.FilePath != pathBefore);
+    }
 
     /// <summary>What a button on the line asks for; null for a button that sends nothing.</summary>
     public static NoteAsk? For(

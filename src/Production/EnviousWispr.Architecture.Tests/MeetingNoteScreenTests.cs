@@ -130,10 +130,9 @@ public sealed class MeetingNoteScreenTests
     }
 
     [Theory]
-    [InlineData(true, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    public void ACopyOfTheNoteGoesToTheBinOrNothingIsLeftBehind(bool hasBin, bool moved, bool expected)
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void ACopyOfTheNoteGoesToTheBinOrNothingIsLeftBehind(bool moved, bool expected)
     {
         var folder = Directory.CreateTempSubdirectory("ew-note-copy-").FullName;
         try
@@ -143,22 +142,20 @@ public sealed class MeetingNoteScreenTests
             var taken = Path.Combine(folder, "Call (old copy).md");
             File.WriteAllText(taken, "an earlier one");
             string? binned = null;
-            long inBin = 3;
 
-            var recycled = RecycleBin.TryRecycleCopy(note, _ => hasBin, path =>
+            var recycled = RecycleBin.TryRecycleCopy(note, path =>
             {
                 binned = Path.GetFileName(path) + ": " + File.ReadAllText(path);
                 if (moved)
                 {
                     File.Delete(path);
-                    inBin++;
                 }
 
                 return moved;
-            }, _ => inBin);
+            });
 
             Assert.Equal(expected, recycled);
-            Assert.Equal(hasBin ? "Call (old copy 2).md: mine" : null, binned);
+            Assert.Equal("Call (old copy 2).md: mine", binned);
             Assert.Equal("mine", File.ReadAllText(note));
             Assert.Equal([taken, note], Directory.GetFiles(folder).Order(StringComparer.Ordinal));
         }
@@ -168,29 +165,11 @@ public sealed class MeetingNoteScreenTests
         }
     }
 
-    [Fact]
-    public void ABinThatSaysItTookTheCopyButLeftItDoesNotCount()
-    {
-        var folder = Directory.CreateTempSubdirectory("ew-note-copy-").FullName;
-        try
-        {
-            var note = Path.Combine(folder, "Call.md");
-            File.WriteAllText(note, "mine");
-
-            Assert.False(RecycleBin.TryRecycleCopy(note, _ => true, _ => true, _ => 3));
-            Assert.Equal([note], Directory.GetFiles(folder));
-        }
-        finally
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
-
-    // The user keeps the old note when Windows would have deleted the copy for good and called it done.
+    // The user keeps the old note when the copy is still in the folder, or Windows deleted it for good.
     [Theory]
-    [InlineData(3L)]
-    [InlineData(null)]
-    public void ADeleteTheBinNeverShowsIsNotACopyKept(long? inBin)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyACopyThatLeftTheFolderForTheBinCounts(bool saidInBin)
     {
         var folder = Directory.CreateTempSubdirectory("ew-note-copy-").FullName;
         try
@@ -198,11 +177,15 @@ public sealed class MeetingNoteScreenTests
             var note = Path.Combine(folder, "Call.md");
             File.WriteAllText(note, "mine");
 
-            var recycled = RecycleBin.TryRecycleCopy(note, _ => true, path =>
+            var recycled = RecycleBin.TryRecycleCopy(note, path =>
             {
-                File.Delete(path);
-                return true;
-            }, _ => inBin);
+                if (!saidInBin)
+                {
+                    File.Delete(path);
+                }
+
+                return saidInBin;
+            });
 
             Assert.False(recycled);
             Assert.Equal("mine", File.ReadAllText(note));
@@ -254,6 +237,13 @@ public sealed class MeetingNoteScreenTests
         Assert.True(new NoteAsk((NoteSendRequest?)null).IsAnswered(unsure, "new.md", sent));
         Assert.False(first.IsAnswered(unsure, "new.md", sent));
         Assert.False(first.IsAnswered(unsure, null, sent with { Status = NotePageStatus.Failed }));
+
+        var changed = sent with { Status = NotePageStatus.ChangedSinceSent };
+        var update = new NoteAsk((NoteSendRequest?)null);
+        Assert.True(update.IsAnswered(unsure, "new.md", changed));
+        var notRecorded = new NoteSendResult(NoteSendOutcome.Failed, NoteSendReason.RecordNotSaved);
+        Assert.False(update.IsAnswered(notRecorded, "new.md", changed));
+        Assert.True(update.IsAnswered(notRecorded, "new.md", sent));
         Assert.False(first.IsAnswered(new NoteSendResult(NoteSendOutcome.Failed, NoteSendReason.WriteFailed), null, sent));
     }
 
