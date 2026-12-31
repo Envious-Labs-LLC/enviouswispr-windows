@@ -111,10 +111,12 @@
                                             <Button x:Name="OpenAddWordDialogButton" x:FieldModifier="internal" Click="OpenAddWordDialogButton_Click" Content="+ Add word" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
                                             <Button x:Name="ImportWordsMenuButton" x:FieldModifier="internal" Content="Import..." Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Import words">
                                                 <Button.Flyout>
-                                                    <MenuFlyout>
+                                                    <MenuFlyout Opening="ImportWordsFlyout_Opening">
                                                         <MenuFlyoutItem Text="Open a file" Click="ImportWordsButton_Click" />
                                                         <MenuFlyoutItem Text="Paste a list" Click="PasteWordsButton_Click" />
                                                         <MenuFlyoutItem Text="From another app" Click="WordsFromAnotherAppButton_Click" />
+                                                        <MenuFlyoutItem Text="Names from contacts" Click="ContactNamesButton_Click" />
+                                                        <MenuFlyoutItem x:Name="RemoveContactNamesMenuItem" Text="Remove imported contact names..." Click="RemoveContactNamesButton_Click" Visibility="Collapsed" />
                                                     </MenuFlyout>
                                                 </Button.Flyout>
                                             </Button>

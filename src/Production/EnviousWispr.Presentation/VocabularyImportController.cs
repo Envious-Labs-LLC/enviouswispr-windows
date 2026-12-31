@@ -94,6 +94,28 @@ public sealed class VocabularyImportController
         });
     }
 
+    /// <summary>Adds the contact names the person ticked, leaving out any the Dictionary has by now.</summary>
+    /// <remarks>
+    /// JUDGED INSIDE THE GATE, so a word added while the names were on screen is not added twice. Adding fewer
+    /// than were reviewed is always safe, so a moved list is not refused.
+    /// </remarks>
+    public Task<SettingsSaveResult<ContactNamesAdded>> AddContactNamesAsync(IReadOnlyList<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var ticked = names.ToArray();
+        return _vocabulary.ChangeAsync(data =>
+        {
+            var additions = ContactWords.Unlisted(ticked, data.EffectiveCustomWords())
+                .Take(ContactWords.MaximumNamesPerImport)
+                .Select(ContactWords.Entry)
+                .ToArray();
+            var next = ApplyAdditionsWithBuiltinAwareness(data, additions);
+            return next.CustomWords.Count > AppSettingsValidator.MaximumCustomWords
+                ? (data, new ContactNamesAdded(0, WouldNotFit: true))
+                : (next, new ContactNamesAdded(additions.Length, WouldNotFit: false));
+        });
+    }
+
     /// <summary>Takes the list's version of the words the person corrects differently.</summary>
     /// <remarks>
     /// MERGED INSIDE THE GATE, against the words that are there when it happens. Merging outside built

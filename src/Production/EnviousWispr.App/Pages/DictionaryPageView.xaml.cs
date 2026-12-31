@@ -619,6 +619,13 @@ public sealed partial class DictionaryPageView : UserControl
 
     private void WordsFromAnotherAppButton_Click(object sender, RoutedEventArgs e) => Host.WordsFromAnotherAppButton_Click(sender, e);
 
+    private void ImportWordsFlyout_Opening(object sender, object e) =>
+        RemoveContactNamesMenuItem.Visibility = Host.HasImportedContactNames() ? Visibility.Visible : Visibility.Collapsed;
+
+    private void ContactNamesButton_Click(object sender, RoutedEventArgs e) => Host.ContactNamesButton_Click(sender, e);
+
+    private void RemoveContactNamesButton_Click(object sender, RoutedEventArgs e) => Host.RemoveContactNamesButton_Click(sender, e);
+
     private void InvalidatePendingRefresh()
     {
         _dictionaryRefreshGeneration++;

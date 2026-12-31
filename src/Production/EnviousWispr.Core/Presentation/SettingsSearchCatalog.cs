@@ -606,7 +606,7 @@ public static class SettingsSearchCatalog
         new("ai-polish.output-language", "Dictation output language", "AI Polish", "settings-ai-polish", null, "DictationOutputLanguageCard", "AiPolishSection", "output translation language polish english"),
 
         // Dictionary
-        new("dictionary.your-words", "Your Words", "Dictionary", "dictionary", "your-words", "OpenAddWordDialogButton", "DictPanelYourWords", "dictionary custom words vocabulary spellings jargon add import export", ScoreAdjustment: 5),
+        new("dictionary.your-words", "Your Words", "Dictionary", "dictionary", "your-words", "OpenAddWordDialogButton", "DictPanelYourWords", "dictionary custom words vocabulary spellings jargon add import export contacts names vcard address book", ScoreAdjustment: 5),
         new("dictionary.packs", "Vocabulary Packs", "Packs · Dictionary", "dictionary", "packs", "VocabularyPacksList", "DictPanelPacks", "medical legal engineering domain packs bundled words"),
         new("dictionary.learn-from", "Learn from...", "Learn from... · Dictionary", "dictionary", "learn-from", "LearnFromEditsToggle", "DictPanelLearnFrom", "self learning automatic edits look-alike misheard words memory", ScoreAdjustment: 4),
         new("dictionary.blocked-words", "Blocked words", "Learn from... · Dictionary", "dictionary", "learn-from", "ManageBlockedWordsButton", "DictPanelLearnFrom", "unblock ignored look-alike pairs reset learning memory forget"),

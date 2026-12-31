@@ -267,7 +267,7 @@ public sealed class VocabularyPresenter
                     sameCanonical.Replacement,
                     sameCanonical.Strictness,
                     sameCanonical.Category,
-                    sameCanonical.Id,
+                    ContactWords.IdAfterEdit(sameCanonical.Id),
                     nextLearned,
                     nextLearned.Count > 0 ? sameCanonical.LearnedAt : null,
                     CustomWordOrigin.User);
@@ -373,7 +373,7 @@ public sealed class VocabularyPresenter
                     mergeTarget.Replacement,
                     strictness != MatchStrictness.Default ? strictness : mergeTarget.Strictness,
                     targetCategory,
-                    mergeTarget.Id,
+                    ContactWords.IdAfterEdit(mergeTarget.Id),
                     preservedLearned,
                     preservedLearnedAt,
                     CustomWordOrigin.User);
@@ -479,12 +479,17 @@ public sealed class VocabularyPresenter
                 .ToArray()
             : [];
         var preservedLearnedAt = preservedLearned.Length > 0 ? original.LearnedAt : null;
+        // Saving an imported name with a change makes it the person's own word (ContactWords).
+        var unchanged = string.Equals(original.Replacement, trimmedReplacement, StringComparison.Ordinal) &&
+            original.Strictness == strictness &&
+            original.Category == category &&
+            original.Aliases.SequenceEqual(normalizedAliases, StringComparer.Ordinal);
         var updated = new CustomWordEntry(
             normalizedAliases,
             trimmedReplacement,
             strictness,
             category,
-            original.Id,
+            unchanged ? original.Id : ContactWords.IdAfterEdit(original.Id),
             preservedLearned,
             preservedLearnedAt,
             CustomWordOrigin.User);
