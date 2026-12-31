@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Polish;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EnviousWispr.Core.Input;
@@ -174,6 +175,16 @@ public enum PolishProvider
     OpenAI,
     Anthropic,
     Gemini,
+
+    /// <summary>S1-mini by Superwhisper, run by the app as EG-1 is. Ref: #841.</summary>
+    S1Mini,
+}
+
+public static class PolishProviderKinds
+{
+    /// <summary>True for a model the app downloads and runs itself on this PC: EG-1 and S1-mini.</summary>
+    public static bool IsBuiltInLocal(this PolishProvider provider) =>
+        provider is PolishProvider.EgOne or PolishProvider.S1Mini;
 }
 
 /// <summary>How long the local EG-1 polish model sits idle before releasing memory (ref: macOS #3853).</summary>
@@ -469,7 +480,9 @@ public sealed record PolishPreferences(
     string? OpenAiModelId = null,
     string? AnthropicModelId = null,
     string? GeminiModelId = null,
-    string? OllamaModelId = null)
+    string? OllamaModelId = null,
+    // S1-MINI'S OWN THREE SETTINGS (#841). Null is the default set. They travel with the provider and model.
+    S1ControlSettings? S1Control = null)
 {
     /// <summary>The model last chosen for this provider, or null when none was.</summary>
     public string? RememberedModel(PolishProvider provider) => provider switch

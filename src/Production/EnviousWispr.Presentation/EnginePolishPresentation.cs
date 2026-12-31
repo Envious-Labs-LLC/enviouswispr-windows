@@ -218,7 +218,7 @@ public static class EnginePolishPresentation
     public const string SpeechDownloadBlockedBusyNotice =
         "Finish the current dictation or file transcription, then download.";
     public const string EgOneRemovalBlockedBusyNotice =
-        "Finish the current dictation or file transcription before removing an EG-1 model.";
+        "Finish the current dictation or file transcription before removing this model.";
     public const string EgOneDownloadBlockedBusyNotice =
         "Finish the current dictation or file transcription, then download.";
     public const string ModelDeliveryBusyNotice =
@@ -538,14 +538,15 @@ public static class EnginePolishPresentation
             CancelButtonText: "Keep model");
     }
 
+    // EG-1 SIZES ONLY. S1-mini is its own choice and is never a size, so here it reads as not one (#841).
     public static string NormalizeEgOneModelId(string? modelId) =>
-        EgOneModelCatalog.NormalizeOrDefault(modelId);
+        EgOneModelCatalog.IsSize(modelId) ? EgOneModelCatalog.NormalizeOrDefault(modelId) : EgOneModelCatalog.FullId;
 
     public static string? NormalizeOptionalEgOneModelId(string? modelId) =>
-        EgOneModelCatalog.TryNormalize(modelId, out var normalized) ? normalized : null;
+        EgOneModelCatalog.IsSize(modelId) ? EgOneModelCatalog.NormalizeOrDefault(modelId) : null;
 
     public static bool IsKnownEgOneModelId(string? modelId) =>
-        EgOneModelCatalog.IsKnown(modelId);
+        EgOneModelCatalog.IsSize(modelId);
 
     public const string EgOneMeasuredOnFootnote =
         "Scores measured on the Mac versions of these models.";
@@ -591,10 +592,16 @@ public static class EnginePolishPresentation
                 CompactMemoryText: "~3.4 GB"),
         };
 
+    /// <summary>The name of a model the app runs itself: an EG-1 size, or S1-mini.</summary>
+    public static string LocalModelTitle(string? modelId) =>
+        IsS1Mini(modelId) ? "S1-mini" : DescribeEgOneTier(modelId).Title;
+
+    private static bool IsS1Mini(string? modelId) =>
+        EgOneModelCatalog.TryNormalize(modelId, out var normalized) && normalized == EgOneModelCatalog.S1MiniId;
+
     public static string DescribeEgOneUnavailableNotice(string? modelId)
     {
-        var tier = DescribeEgOneTier(modelId);
-        return $"{tier.Title} is not available to download in this version yet. Choose another AI Polish provider, such as OpenAI, Claude, Gemini, or Ollama.";
+        return $"{LocalModelTitle(modelId)} is not available to download in this version yet. Choose another AI Polish provider, such as OpenAI, Claude, Gemini, or Ollama.";
     }
 
     public static ActivePolishProviderBadgePresentation DescribeActivePolishProvider(
@@ -667,6 +674,9 @@ public static class EnginePolishPresentation
                     ChipStyleKey: "BrandNeutralChipStyle",
                     ChipTextStyleKey: "BrandNeutralChipTextStyle");
 
+            case PolishProvider.S1Mini:
+                return DescribeS1MiniBadge(selectedEgOneState, egOneServerExists);
+
             case PolishProvider.Ollama:
                 return new ActivePolishProviderBadgePresentation(
                     BadgeText: isOllamaHosted ? "Runs on Ollama's servers" : "On this PC",
@@ -710,6 +720,31 @@ public static class EnginePolishPresentation
                     ChipStyleKey: "BrandNeutralChipStyle",
                     ChipTextStyleKey: "BrandNeutralChipTextStyle");
         }
+    }
+
+    private static ActivePolishProviderBadgePresentation DescribeS1MiniBadge(
+        EgOneModelState? state,
+        bool serverExists)
+    {
+        var (badge, status, chip) = state switch
+        {
+            { DeliveryStage: SpeechModelDelivery.Downloading } =>
+                ("Downloading...", "Preparing S1-mini on this PC.", "Accent"),
+            { DeliveryStage: SpeechModelDelivery.Activating } =>
+                ("Activating...", "Activating S1-mini on this PC.", "Accent"),
+            { IsInstalled: true } when serverExists =>
+                ("On this PC", "Small model by Superwhisper, on this PC and happiest in English.", "Success"),
+            { IsInstalled: true } =>
+                ("Needs setup", "S1-mini model files are present, but the local runtime was not found.", "Neutral"),
+            { HasBundledManifest: true } =>
+                ("Not installed", "Download S1-mini below to run offline dictation polish on this PC.", "Neutral"),
+            _ => ("Not installed", "S1-mini is not installed on this PC. Choose another AI Polish provider below.", "Neutral"),
+        };
+        return new ActivePolishProviderBadgePresentation(
+            BadgeText: badge,
+            StatusText: status,
+            ChipStyleKey: $"Brand{chip}ChipStyle",
+            ChipTextStyleKey: $"Brand{chip}ChipTextStyle");
     }
 
     public static EgOneCardPresentation DescribeEgOneCard(
@@ -863,6 +898,15 @@ public static class EnginePolishPresentation
         bool isCurrentlySelected,
         bool egOneActiveProvider)
     {
+        if (IsS1Mini(modelId))
+        {
+            return new EgOneRemovalConfirmation(
+                Title: "Remove S1-mini?",
+                Message: "S1-mini is currently selected for AI Polish. Removing it deletes the local model file from this PC and stops S1-mini polish until you download it again or switch providers.",
+                ConfirmButtonText: "Remove model",
+                CancelButtonText: "Keep model");
+        }
+
         var tier = DescribeEgOneTier(modelId);
         var message = isCurrentlySelected && egOneActiveProvider
             ? $"{tier.Title} is currently selected for AI Polish. Removing it deletes the local model files from this PC and stops offline EG-1 polish until you download a size again or switch providers."

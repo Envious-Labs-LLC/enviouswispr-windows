@@ -325,6 +325,8 @@ public static class OnboardingCopy
     {
         OnboardingPolishChoiceKind.EgOne => Loc.T("Our local AI polish model, picked to match your PC memory and graphics."),
         OnboardingPolishChoiceKind.None => Loc.T("AI polish is off. Continue keeps it off, or pick EG-1 below."),
+        // The model's name is its license's spelling, not the choice's code name.
+        OnboardingPolishChoiceKind.S1Mini => Loc.Format("You use {0} now. Continue keeps it, or pick EG-1 below.", "S1-mini"),
         _ => Loc.Format("You use {0} now. Continue keeps it, or pick EG-1 below.", choice),
     };
 

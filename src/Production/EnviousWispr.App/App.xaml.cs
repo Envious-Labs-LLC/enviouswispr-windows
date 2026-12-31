@@ -867,7 +867,8 @@ public partial class App : Application, IAsyncDisposable
             TrySchedulePendingModelRefresh();
         }
 
-        if (previousPolish != settings.Preferences.Polish)
+        // S1-mini's tone, structure and context are read with each request, so a change to them rebuilds nothing.
+        if (previousPolish with { S1Control = null } != settings.Preferences.Polish with { S1Control = null })
         {
             _polishReconfigurePending = true;
             TrySchedulePendingModelRefresh();

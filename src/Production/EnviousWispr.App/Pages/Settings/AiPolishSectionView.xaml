@@ -68,6 +68,8 @@
                     <ItemsControl.ItemTemplate><DataTemplate><RadioButton GroupName="PillPolishProvider" Checked="PolishProviderCardChecked" Click="PolishProviderCardClicked" Style="{StaticResource BrandSelectableCardStyle}" IsChecked="{Binding IsSelected, Mode=TwoWay}" ContentTemplate="{StaticResource BrandSelectableChoiceTemplate}" Content="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
+            <!-- The models the app downloads and runs itself: EG-1 and S1-mini share the notice and the unload setting. -->
+            <StackPanel x:Name="BuiltInPolishPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}">
             <!-- EG-1 Configuration Panel -->
             <StackPanel x:Name="EgOneSettingsPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}">
                 <Grid x:Name="EgOneSectionHeaderGrid" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
@@ -441,6 +443,89 @@
                     <TextBlock Grid.Column="1" x:Name="EgOneMeasuredOnText" x:FieldModifier="internal" HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Text="Scores measured on the Mac versions of these models." TextWrapping="Wrap" />
                 </Grid>
                 <TextBlock x:Name="EgOneInstallStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Not installed yet (local model files required)" TextWrapping="Wrap" Visibility="Collapsed" />
+            </StackPanel>
+            <!-- S1-mini Configuration Panel -->
+            <StackPanel x:Name="S1MiniSettingsPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                <Border Style="{StaticResource BrandSettingsCardStyle}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                        <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8D2;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="S1-mini" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="by Superwhisper" TextWrapping="Wrap" />
+                                <TextBlock x:Name="S1MiniDescriptionText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="S1MiniSpecsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="S1MiniStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                <Button x:Name="S1MiniDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="Download S1-mini model" Click="S1MiniDownloadButton_Click" Content="Download" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                                <Button x:Name="S1MiniCancelButton" x:FieldModifier="internal" Tag="s1-mini" AutomationProperties.Name="Cancel S1-mini download" Click="CancelEgOneDownloadButton_Click" Content="Cancel" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                                <Button x:Name="S1MiniRemoveButton" x:FieldModifier="internal" AutomationProperties.Name="Remove S1-mini model" Click="S1MiniRemoveButton_Click" Content="Remove" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" />
+                            </StackPanel>
+                        </controls:SettingRow>
+                        <ProgressBar x:Name="S1MiniProgress" x:FieldModifier="internal" AutomationProperties.Name="S1-mini download progress" Maximum="100" Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource BrandSettingsCardStyle}">
+                    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                        <controls:SettingRow x:Name="S1MiniToneRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8BD;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                <TextBlock x:Name="S1MiniToneLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Tone" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Choose how formal your text sounds." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="2" x:Name="S1MiniToneComboBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind S1MiniToneLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedChoiceTemplate}" MinWidth="170" VerticalAlignment="Center" SelectionChanged="S1MiniControlComboBox_SelectionChanged">
+                                <x:String>Casual</x:String>
+                                <x:String>Semi-casual</x:String>
+                                <x:String>Semi-formal</x:String>
+                                <x:String>Formal</x:String>
+                            </ComboBox>
+                        </controls:SettingRow>
+                        <controls:SettingRow x:Name="S1MiniStructureRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8FD;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                <TextBlock x:Name="S1MiniStructureLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Structure" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Keep sentences or turn spoken items into lists." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="2" x:Name="S1MiniStructureComboBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind S1MiniStructureLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedChoiceTemplate}" MinWidth="170" VerticalAlignment="Center" SelectionChanged="S1MiniControlComboBox_SelectionChanged">
+                                <x:String>Prose</x:String>
+                                <x:String>Lists</x:String>
+                            </ComboBox>
+                        </controls:SettingRow>
+                        <controls:SettingRow x:Name="S1MiniContextRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE715;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                <TextBlock x:Name="S1MiniContextLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Context" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Format dictated greetings and sign-offs as email." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="2" x:Name="S1MiniContextComboBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind S1MiniContextLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedChoiceTemplate}" MinWidth="170" VerticalAlignment="Center" SelectionChanged="S1MiniControlComboBox_SelectionChanged">
+                                <x:String>General</x:String>
+                                <x:String>Email</x:String>
+                            </ComboBox>
+                        </controls:SettingRow>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
                 <Border x:Name="EgOneNoticeBanner" x:FieldModifier="internal" Style="{StaticResource BrandSectionCardStyle}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="14,10" Visibility="Collapsed">
                     <TextBlock x:Name="EgOneNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                 </Border>
@@ -494,11 +579,20 @@
                     </StackPanel>
                 </Border>
                 <!-- WHY USE EG-1 Explainer -->
-                <Border Style="{StaticResource BrandSettingsCardStyle}">
+                <Border x:Name="EgOneWhyCard" x:FieldModifier="internal" Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                         <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="WHY USE EG-1" />
                         <TextBlock Style="{StaticResource BrandBodyStyle}" Text="EG-1 is our own model, built for cleaning up dictation. Its polish runs on this PC and works offline, with no API key and no per-use cost." TextWrapping="Wrap" />
                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="When to pick something else: For the smallest download and mostly short English dictation, EG-1 Mini or EG-1 Micro are lighter. For long recordings or code, a cloud model is a step up." TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <!-- WHY USE S1-MINI Explainer -->
+                <Border x:Name="S1MiniWhyCard" x:FieldModifier="internal" Style="{StaticResource BrandSettingsCardStyle}" Visibility="Collapsed">
+                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                        <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="WHY USE S1-MINI" />
+                        <TextBlock Style="{StaticResource BrandBodyStyle}" Text="S1-mini by Superwhisper is a small cleanup model that runs on this PC and works offline, with no API key to manage." TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Best fit: Short dictation in English. Tone, structure, and context let you steer how formal the result reads." TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Other languages? It cleans up other languages without translating them, but it will not always catch a correction you make mid-sentence." TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
             </StackPanel>

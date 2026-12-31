@@ -97,6 +97,13 @@ public static class CloudModelDisplayNames
 
     private static string? EgOneDisplayName(string id, PolishProvider? provider)
     {
+        // THE LICENCE FIXES THE SPELLING: "S1-mini", whatever id or provider name it came in under. Ref: #841.
+        if (id.ToLowerInvariant() is EgOneModelCatalog.S1MiniId or "s1mini" &&
+            provider is null or PolishProvider.S1Mini)
+        {
+            return "S1-mini";
+        }
+
         if (provider == PolishProvider.EgOne && EgOneModelCatalog.TryNormalize(id, out var normalized))
         {
             return EgOneLabel(normalized);
@@ -125,6 +132,7 @@ public static class CloudModelDisplayNames
     {
         EgOneModelCatalog.MiniId => "EG-1 Mini",
         EgOneModelCatalog.MicroId => "EG-1 Micro",
+        EgOneModelCatalog.S1MiniId => "S1-mini",
         _ => "EG-1",
     };
 

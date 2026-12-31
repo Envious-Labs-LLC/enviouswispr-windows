@@ -162,7 +162,8 @@ public sealed record GeneralSettingsInput(
     bool ExcludeDictationsFromClipboardHistory = true,
     bool ShowTrayUpdateAlert = true,
     bool ShowBluetoothTips = true,
-    bool InstallUpdatesAutomatically = true);
+    bool InstallUpdatesAutomatically = true,
+    EnviousWispr.Core.Polish.S1ControlSettings? S1Control = null);
 
 /// <summary>Which shortcut field a General save found wanting, for the window to put the focus in.</summary>
 public enum GeneralShortcutField
@@ -410,6 +411,8 @@ public sealed class SettingsPresenter : IDisposable
 
         var polishModelId = polishProvider == PolishProvider.EgOne && normalizedEgOneModelId is not null
             ? normalizedEgOneModelId
+            : polishProvider == PolishProvider.S1Mini
+            ? EnviousWispr.Core.Polish.EgOneModelCatalog.S1MiniId
             : NullIfBlank(input.PolishModel);
         var polish = new PolishPreferences(
             polishProvider,
@@ -485,6 +488,8 @@ public sealed class SettingsPresenter : IDisposable
                     Polish = preferences.Polish with
                     {
                         OpenAiAuthMode = input.OpenAiAuthMode ?? current.Preferences.Polish.OpenAiAuthMode,
+                        // Null is a page that never showed S1-mini's three settings, so what is saved stays.
+                        S1Control = input.S1Control ?? current.Preferences.Polish.S1Control,
                     },
                     InputChannelByDeviceId = current.Preferences.InputChannelByDeviceId,
                     Meetings = current.Preferences.Meetings,
@@ -706,20 +711,22 @@ public sealed class SettingsPresenter : IDisposable
     public static PolishProvider PolishProviderFromIndex(int index) => index switch
     {
         1 => PolishProvider.EgOne,
-        2 => PolishProvider.Ollama,
-        3 => PolishProvider.OpenAI,
-        4 => PolishProvider.Anthropic,
-        5 => PolishProvider.Gemini,
+        2 => PolishProvider.S1Mini,
+        3 => PolishProvider.Ollama,
+        4 => PolishProvider.OpenAI,
+        5 => PolishProvider.Anthropic,
+        6 => PolishProvider.Gemini,
         _ => PolishProvider.None,
     };
 
     public static int PolishProviderIndex(PolishProvider provider) => provider switch
     {
         PolishProvider.EgOne => 1,
-        PolishProvider.Ollama => 2,
-        PolishProvider.OpenAI => 3,
-        PolishProvider.Anthropic => 4,
-        PolishProvider.Gemini => 5,
+        PolishProvider.S1Mini => 2,
+        PolishProvider.Ollama => 3,
+        PolishProvider.OpenAI => 4,
+        PolishProvider.Anthropic => 5,
+        PolishProvider.Gemini => 6,
         _ => 0,
     };
 

@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Errors;
 
 namespace EnviousWispr.Core.Dictation;
@@ -107,7 +108,10 @@ public sealed record PolishRequest(
     bool NameLanguage = true,
 
     /// <summary>Above 1 when the text holds that many tagged sections, to be returned tagged the same way.</summary>
-    int SectionCount = 0);
+    int SectionCount = 0,
+
+    /// <summary>S1-mini's tone, structure and context; null is its default set. Other models ignore it.</summary>
+    S1ControlSettings? S1Control = null);
 
 public sealed record PolishResult(
     ProcessedText Output,

@@ -453,6 +453,12 @@ public static class HistoryPlaybackPresentation
                 isEgOneReady ? "EG-1" : "EG-1 · Setup needed",
                 IsEnabled: true,
                 IsReady: isEgOneReady),
+            // The same readiness, asked of the model the app runs for this choice.
+            PolishProvider.S1Mini => new(
+                PolishProvider.S1Mini,
+                isEgOneReady ? "S1-mini" : "S1-mini · Setup needed",
+                IsEnabled: true,
+                IsReady: isEgOneReady),
             PolishProvider.Ollama => new(
                 PolishProvider.Ollama,
                 !isOllamaEndpointValid ? "Ollama · Check endpoint"

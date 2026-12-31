@@ -945,6 +945,7 @@ public sealed partial class MainWindow
             OnboardingPolishChoiceKind.Claude => "Claude",
             OnboardingPolishChoiceKind.Gemini => "Gemini",
             OnboardingPolishChoiceKind.Ollama => "Ollama",
+            OnboardingPolishChoiceKind.S1Mini => "S1-mini",
             _ => null,
         };
         var keyName = HotkeyGestureText.Readable(

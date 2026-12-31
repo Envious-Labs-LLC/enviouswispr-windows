@@ -310,7 +310,7 @@ public sealed class FastBluetoothModeTests
             await new JsonSettingsStore(path).SaveAsync((await new JsonSettingsStore(path).LoadAsync()).Settings);
             var current = await File.ReadAllTextAsync(path);
             // As the version before this one wrote it: no headsets, and its own number.
-            var older = System.Text.RegularExpressions.Regex.Replace(current, "\"schemaVersion\": ?48", "\"schemaVersion\": 47");
+            var older = System.Text.RegularExpressions.Regex.Replace(current, $"\"schemaVersion\": ?{AppSettings.CurrentSchemaVersion}", "\"schemaVersion\": 47");
             Assert.NotEqual(current, older);
             Assert.DoesNotContain("fastBluetoothHeadsets\": {", older, StringComparison.Ordinal);
             await File.WriteAllTextAsync(path, older);

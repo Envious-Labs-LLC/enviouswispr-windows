@@ -226,6 +226,7 @@ internal static class SettingsSchemaMigration
         if (polish is not null &&
             polish.Provider == PolishProvider.EgOne &&
             polish.EgOneModelId is null &&
+            EgOneModelCatalog.IsSize(polish.ModelId) &&
             EgOneModelCatalog.TryNormalize(polish.ModelId, out var normalized))
         {
             return preferences! with

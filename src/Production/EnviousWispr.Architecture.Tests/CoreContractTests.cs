@@ -28,7 +28,7 @@ public sealed class CoreContractTests
             .Select(property => property.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        Assert.Equal(["AnthropicFasterPolish", "AnthropicModelId", "EgOneModelId", "GeminiModelId", "ModelId", "OllamaEndpoint", "OllamaModelId", "OpenAiAuthMode", "OpenAiFasterPolish", "OpenAiModelId", "Provider", "UnloadPolicy"], propertyNames.Order());
+        Assert.Equal(["AnthropicFasterPolish", "AnthropicModelId", "EgOneModelId", "GeminiModelId", "ModelId", "OllamaEndpoint", "OllamaModelId", "OpenAiAuthMode", "OpenAiFasterPolish", "OpenAiModelId", "Provider", "S1Control", "UnloadPolicy"], propertyNames.Order());
         Assert.DoesNotContain("apiKey", propertyNames);
         Assert.DoesNotContain("credential", propertyNames);
         Assert.DoesNotContain("secret", propertyNames);

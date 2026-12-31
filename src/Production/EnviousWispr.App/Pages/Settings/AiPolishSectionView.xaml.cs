@@ -97,4 +97,10 @@ public sealed partial class AiPolishSectionView : UserControl
     private void SaveApiKeyButton_Click(object sender, RoutedEventArgs e) => Host.SaveApiKeyButton_Click(sender, e);
 
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) => Host.SettingRow_Tapped(sender, e);
+
+    private void S1MiniControlComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => Host.S1MiniControlComboBox_SelectionChanged(sender, e);
+
+    private void S1MiniDownloadButton_Click(object sender, RoutedEventArgs e) => Host.S1MiniDownloadButton_Click(sender, e);
+
+    private void S1MiniRemoveButton_Click(object sender, RoutedEventArgs e) => Host.S1MiniRemoveButton_Click(sender, e);
 }

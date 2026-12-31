@@ -397,7 +397,9 @@ public static class PolishSetupLeaveGuard
                     ? PolishSetupProblemKind.None
                     : PolishSetupProblemKind.OllamaModelNotInstalled;
 
+            // S1-mini is a model the app downloads and runs too, so it is not ready in the same ways.
             case PolishProvider.EgOne:
+            case PolishProvider.S1Mini:
                 var state = facts.SelectedEgOneState;
                 if (state?.DeliveryStage == SpeechModelDelivery.Downloading)
                 {
@@ -471,6 +473,8 @@ public static class PolishSetupLeaveGuard
             && facts.CloudHasUnsavedKeyDraft;
         var egOneModelId = facts.Provider == PolishProvider.EgOne
             ? EnginePolishPresentation.NormalizeEgOneModelId(facts.SelectedEgOneState?.ModelId ?? facts.SelectedModelId)
+            : facts.Provider == PolishProvider.S1Mini
+            ? EnviousWispr.Core.Polish.EgOneModelCatalog.S1MiniId
             : null;
 
         return new PolishSetupLeaveRequest(
@@ -634,6 +638,7 @@ public static class PolishSetupLeaveGuard
     public static string FormatProviderName(PolishProvider provider) => provider switch
     {
         PolishProvider.EgOne => "EG-1",
+        PolishProvider.S1Mini => "S1-mini",
         PolishProvider.Ollama => "Ollama",
         PolishProvider.OpenAI => "OpenAI",
         PolishProvider.Anthropic => "Claude",

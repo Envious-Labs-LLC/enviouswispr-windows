@@ -18,7 +18,9 @@ public sealed record PolishSetup(
     IPolishProvider Provider,
     bool UsesLocalRuntime,
     RuntimeResourceKind Resource,
-    string? ModelId = null);
+    string? ModelId = null,
+    // S1-mini's tone, structure and context, read with the choice itself (#841). Other models ignore it.
+    S1ControlSettings? S1Control = null);
 
 /// <summary>The content-free lines a polish attempt writes, owned by whoever owns the log.</summary>
 public interface IPolishAttemptEffects
@@ -270,7 +272,7 @@ public sealed class PolishExecutor
         _effects.RecordPolishStarted(provider.ProviderId);
         var timer = Stopwatch.StartNew();
         var result = await provider.TryPolishAsync(
-            Request(envelope, detectedLanguage, null, recognitionLanguage, allowFastPolish: false, null) with
+            Request(envelope, detectedLanguage, null, recognitionLanguage, allowFastPolish: false, null, setup.S1Control) with
             {
                 SectionCount = sections.Count,
             },
@@ -388,7 +390,7 @@ public sealed class PolishExecutor
         if (!setup.UsesLocalRuntime)
         {
             result = await provider.TryPolishAsync(
-                Request(input, detectedLanguage, targetAppName, recognitionLanguage, allowFastPolish, translationTarget),
+                Request(input, detectedLanguage, targetAppName, recognitionLanguage, allowFastPolish, translationTarget, setup.S1Control),
                 cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -418,7 +420,7 @@ public sealed class PolishExecutor
                     // BUILT INSIDE THE LEASE, NOT BEFORE THE WAIT. The vocabulary is read at the last
                     // moment, and a refused admission never pays for scanning the dictionary.
                     result = await provider.TryPolishAsync(
-                        Request(input, detectedLanguage, targetAppName, recognitionLanguage, allowFastPolish, translationTarget),
+                        Request(input, detectedLanguage, targetAppName, recognitionLanguage, allowFastPolish, translationTarget, setup.S1Control),
                         cancellationToken)
                         .ConfigureAwait(false);
                 }
@@ -490,7 +492,8 @@ public sealed class PolishExecutor
         string? targetAppName,
         string? recognitionLanguage,
         bool allowFastPolish,
-        DictationTranslationTarget? translationTarget) => new(
+        DictationTranslationTarget? translationTarget,
+        S1ControlSettings? s1Control) => new(
         input,
         detectedLanguage,
         PolishVocabulary.Eligible(input.Text, _currentCustomWords()),
@@ -498,7 +501,8 @@ public sealed class PolishExecutor
         recognitionLanguage,
         allowFastPolish,
         translationTarget,
-        NameLanguage: WordsAreIn(input.Text, detectedLanguage, recognitionLanguage));
+        NameLanguage: WordsAreIn(input.Text, detectedLanguage, recognitionLanguage),
+        S1Control: s1Control);
 
     // UNSURE IS NOT YES. A short line can lose its name; the model keeps such a line's language without it.
     // EG-1 names the detected language and Ollama the locked one, so the words have to be in both.

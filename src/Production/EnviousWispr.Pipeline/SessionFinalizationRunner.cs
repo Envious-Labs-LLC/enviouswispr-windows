@@ -982,7 +982,7 @@ public sealed partial class SessionFinalizationRunner : ISessionFinalization
 
         var headline = finalized.TranslationMissed ? PolishShortfall.Untranslated : PolishShortfall.Unpolished;
         // A reason counts as told only once its message is shown, so a copy-only take does not use it up.
-        if (!failed || providerId is null or "eg-one" || polish!.Error is not { Code: var code } ||
+        if (!failed || providerId is null or "eg-one" or "s1-mini" || polish!.Error is not { Code: var code } ||
             !DeliveryStatusReport.SaysShortfall(delivery) || !_explainedCauses.Add((providerId, code)))
         {
             return new PolishShortfall(headline);

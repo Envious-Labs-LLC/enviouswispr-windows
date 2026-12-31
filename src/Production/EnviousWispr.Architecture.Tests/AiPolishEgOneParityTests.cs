@@ -123,7 +123,7 @@ public sealed class AiPolishEgOneParityTests
             Assert.Equal("eg-1-mini", presenter.Current.Preferences.Polish.EgOneModelId);
             Assert.Equal("eg-1-mini", presenter.Current.Preferences.Polish.ModelId);
 
-            var openAiInput = CreateGeneralInput(polishProviderIndex: 3, polishModel: "gpt-4o-mini", egOneModelId: "eg-1-mini");
+            var openAiInput = CreateGeneralInput(polishProviderIndex: 4, polishModel: "gpt-4o-mini", egOneModelId: "eg-1-mini");
             var step2 = await presenter.SaveGeneralAsync(openAiInput);
             Assert.True(step2.Saved);
             Assert.Equal(PolishProvider.OpenAI, presenter.Current.Preferences.Polish.Provider);
@@ -168,6 +168,18 @@ public sealed class AiPolishEgOneParityTests
         var displayed = ProviderSettingsPresenter.IncludeActiveSelectionIfMissing(unlistedChoices, "gpt-custom-legacy");
         Assert.Equal(["gpt-custom-legacy", "gpt-4o-mini", "gpt-4o"], displayed.Models);
         Assert.Equal(0, displayed.SelectedIndex);
+    }
+
+    // The card's size and the progress line's total must be one number: MB of 1024 x 1024, rounded up (#841).
+    [Fact]
+    public void S1MiniDownloadSizeIsTheManifestsSizeAsTheProgressLineCountsIt()
+    {
+        var manifest = BundledModelManifests.Load(
+            EgOneModelCatalog.S1MiniId,
+            new ModelManifestVerifier(new Dictionary<string, string>())).Manifest!;
+        var bytes = manifest.Payload.Files.Sum(file => file.SizeBytes);
+
+        Assert.Equal(S1MiniPresentation.DownloadSizeText, $"{(bytes + (1024 * 1024) - 1) / (1024 * 1024)} MB");
     }
 
     [Fact]

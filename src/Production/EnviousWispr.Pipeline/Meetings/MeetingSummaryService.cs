@@ -141,7 +141,7 @@ public sealed class MeetingSummaryService
             return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.ProviderNotConfigured);
         }
 
-        if (preferences.SummaryProvider is PolishProvider.EgOne)
+        if (preferences.SummaryProvider.IsBuiltInLocal())
         {
             return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.UnsupportedModel);
         }

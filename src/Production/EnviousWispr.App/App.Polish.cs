@@ -270,7 +270,7 @@ public partial class App
             DateTimeOffset.UtcNow,
             AppEventCode.PolishRuntimeDegraded,
             AppFailureCategory.LocalPolish,
-            Provider: DiagnosticProviderIds.FromProviderId("eg-one"),
+            Provider: DiagnosticProviderIds.FromProviderId((_polishProvider as EgOnePolishProvider)?.ProviderId ?? "eg-one"),
             ErrorCode: failure switch
             {
                 EgOneStartFailure.ServerMissing => AppErrorCode.PolishServerMissing,
@@ -342,7 +342,7 @@ public partial class App
             return environmentOverride.Trim();
         }
 
-        var normalizedId = EnginePolishPresentation.NormalizeEgOneModelId(modelId);
+        var normalizedId = EgOneModelCatalog.NormalizeOrDefault(modelId);
         var active = await OfflineModelStore.OpenActiveOfflineAsync(normalizedId, cancellationToken)
             .ConfigureAwait(false);
         if (active.Succeeded &&
@@ -358,13 +358,17 @@ public partial class App
         PolishPreferences preferences,
         CancellationToken cancellationToken = default)
     {
-        if (EffectivePolishProvider(preferences) != PolishProvider.EgOne ||
-            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_MODEL_PATH")))
+        if (!EffectivePolishProvider(preferences).IsBuiltInLocal())
         {
             return;
         }
 
-        var modelId = ConfiguredEgOneModelId(preferences);
+        var modelId = ConfiguredLocalModelId(preferences);
+        if (!string.IsNullOrWhiteSpace(ModelFileOverrideFor(modelId)))
+        {
+            return;
+        }
+
         var active = await Task.Run(
             () => OfflineModelStore.OpenActiveOfflineAsync(modelId, cancellationToken),
             cancellationToken).ConfigureAwait(true);
@@ -418,8 +422,8 @@ public partial class App
                 // lookup above, can make this rebuild wrong.
                 var current = _settings.Preferences.Polish;
                 if (Leaving ||
-                    EffectivePolishProvider(current) != PolishProvider.EgOne ||
-                    !string.Equals(ConfiguredEgOneModelId(current), modelId, StringComparison.Ordinal))
+                    !EffectivePolishProvider(current).IsBuiltInLocal() ||
+                    !string.Equals(ConfiguredLocalModelId(current), modelId, StringComparison.Ordinal))
                 {
                     return;
                 }
@@ -441,13 +445,25 @@ public partial class App
         }
     }
 
-    private static string ConfiguredEgOneModelId(PolishPreferences preferences)
+    /// <summary>The model the app would run for this choice: S1-mini, or else the remembered EG-1 size.</summary>
+    private static string ConfiguredLocalModelId(PolishPreferences preferences)
     {
+        if (EffectivePolishProvider(preferences) == PolishProvider.S1Mini)
+        {
+            return EgOneModelCatalog.S1MiniId;
+        }
+
         var requested = EnginePolishPresentation.IsKnownEgOneModelId(preferences.EgOneModelId)
             ? preferences.EgOneModelId
             : preferences.ModelId;
         return EnginePolishPresentation.NormalizeEgOneModelId(requested);
     }
+
+    // The developer's model file stands in for EG-1 only: S1-mini is asked in another format (#841).
+    private static string? ModelFileOverrideFor(string modelId) =>
+        string.Equals(modelId, EgOneModelCatalog.S1MiniId, StringComparison.Ordinal)
+            ? null
+            : Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_MODEL_PATH");
 
     private static PolishProvider EffectivePolishProvider(PolishPreferences preferences)
     {
@@ -550,7 +566,7 @@ public partial class App
             return;
         }
 
-        if (provider != PolishProvider.EgOne)
+        if (!provider.IsBuiltInLocal())
         {
             _polishProvider = null;
             return;
@@ -562,9 +578,9 @@ public partial class App
             _installOrigin.IsReleased(),
             Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_SERVER_EXE"));
 
-        var modelId = ConfiguredEgOneModelId(preferences);
+        var modelId = ConfiguredLocalModelId(preferences);
         var contextTokens = EgOneModelCatalog.DefaultContextTokens(modelId);
-        var modelOverride = Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_MODEL_PATH");
+        var modelOverride = ModelFileOverrideFor(modelId);
         var modelFile = EgOneRuntimeLocator.ResolveModelFile(_dataDirectory, modelId, modelOverride);
 
         // THE INSTALLED MODEL IS FOUND WHEN THE SERVER STARTS, not guessed here: a delivered model lives
@@ -639,7 +655,8 @@ public partial class App
                 AllowCpuFallback: allowCpuFallback,
                 BatchThreads: batchThreads,
                 SleepIdleSeconds: sleepIdleSeconds,
-                ResolveModelFile: resolution.GetAsync),
+                ResolveModelFile: resolution.GetAsync,
+                ThinkingOffTemplate: string.Equals(modelId, EgOneModelCatalog.S1MiniId, StringComparison.Ordinal)),
             modelId));
         egOneProvider.StartFailed += OnPolishStartFailed;
         egOneProvider.ServerActivityChanged += OnEgOneServerActivityChanged;
@@ -1056,7 +1073,12 @@ public partial class App
             CloudPolishProviderBase cloud => cloud.ModelId,
             _ => null,
         };
-        return new PolishSetup(provider, _polishUsesLocalRuntime, EffectivePolishResource(provider), modelId);
+        return new PolishSetup(
+            provider,
+            _polishUsesLocalRuntime,
+            EffectivePolishResource(provider),
+            modelId,
+            _settings.Preferences.Polish.S1Control);
     }
 
     internal void MaybeShowPolishSetupCard(DeliveryReport delivered, MainWindow window)
@@ -1078,7 +1100,7 @@ public partial class App
         var (title, button) = provider switch
         {
             PolishProvider.Ollama => ("Choose a model for Ollama.", "Open AI polish settings"),
-            PolishProvider.EgOne => ("Local AI polish needs setup.", "Set up AI polish"),
+            PolishProvider.EgOne or PolishProvider.S1Mini => ("Local AI polish needs setup.", "Set up AI polish"),
             PolishProvider.OpenAI when _settings.Preferences.Polish.OpenAiAuthMode == OpenAiAuthMode.ChatGptPlan =>
                 ("Sign in with ChatGPT to use AI polish.", "Set up AI polish"),
             _ => ("Finish AI polish setup.", "Set up AI polish"),

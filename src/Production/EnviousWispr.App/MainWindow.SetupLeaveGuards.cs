@@ -216,9 +216,7 @@ public sealed partial class MainWindow
                     row.Installed && OllamaModelCatalog.SameModel(row.Id, _selectedPolishModelId));
         }
 
-        var egOneState = provider == PolishProvider.EgOne
-            ? ResolveEgOneDisplayState(ResolveSelectedEgOneModelId())
-            : null;
+        var egOneState = ResolveBuiltInPolishState(provider);
 
         var isCloudUnavailable = isCloud
             && _cloudUnavailableModel is { } unavailable
@@ -272,9 +270,8 @@ public sealed partial class MainWindow
                 && !(_cloudUnavailableModel is { } unavailable && unavailable.Provider == provider);
         }
 
-        if (provider == PolishProvider.EgOne)
+        if (ResolveBuiltInPolishState(provider) is { } state)
         {
-            var state = ResolveEgOneDisplayState(ResolveSelectedEgOneModelId());
             return state.IsInstalled && _egOneServerExecutableExists;
         }
 

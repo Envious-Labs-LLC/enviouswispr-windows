@@ -639,13 +639,15 @@ public sealed partial class MainWindow
         }
 
         var provider = PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices));
-        var modelId = provider == PolishProvider.EgOne
+        var modelId = provider == PolishProvider.S1Mini
+            ? EnviousWispr.Core.Polish.EgOneModelCatalog.S1MiniId
+            : provider == PolishProvider.EgOne
             ? ResolveSelectedEgOneModelId()
             : (!string.IsNullOrWhiteSpace(_selectedPolishModelId)
                 ? _selectedPolishModelId
                 : _settings.Preferences.Polish.ModelId);
-        var normalizedEgId = EnginePolishPresentation.NormalizeEgOneModelId(modelId);
-        var isEgOneReady = provider == PolishProvider.EgOne
+        var normalizedEgId = EnviousWispr.Core.Polish.EgOneModelCatalog.NormalizeOrDefault(modelId);
+        var isEgOneReady = provider.IsBuiltInLocal()
             && _egOneServerExecutableExists
             && _egOneModelStates.TryGetValue(normalizedEgId, out var egState)
             && egState.IsInstalled;
