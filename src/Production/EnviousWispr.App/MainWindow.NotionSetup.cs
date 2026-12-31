@@ -7,6 +7,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Words = EnviousWispr.Presentation.MeetingNoteAppsText.Notion;
 
 namespace EnviousWispr.App;
@@ -171,20 +173,11 @@ public sealed partial class MainWindow
     /// </summary>
     private sealed class NotionSetupDialog : IDisposable
     {
-        private enum AccountRow
-        {
-            SignedOut,
-            Waiting,
-            Finishing,
-            Denied,
-            NotFinished,
-            NotAllowed,
-            Unreadable,
-            Ready,
-        }
-
         // Typing is let settle before Notion is asked.
         private static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(400);
+
+        // The dialog's own Cancel, by the name it has in the control's template.
+        private const string CloseButtonName = "CloseButton";
 
         private readonly MainWindow _window;
         private readonly NotionDestination _notion;
@@ -232,7 +225,7 @@ public sealed partial class MainWindow
         private readonly Button _readAgain = QuietButton(Words.TryAgain);
         private readonly StackPanel _pickerPanel;
 
-        private AccountRow _account;
+        private NotionAccountRow _account;
         private bool _signedIn;
         private string? _workspace;
         private string? _workspaceId;
@@ -251,6 +244,10 @@ public sealed partial class MainWindow
         private string _query = string.Empty;
         private NotionPage[]? _found;
         private readonly HashSet<string> _readOnly = [];
+
+        // The keyboard was on a page row that is gone, or was put on Cancel to wait for the next step.
+        private bool _rowGone;
+        private bool _parked;
 
         public NotionSetupDialog(
             MainWindow window, NotionDestination notion, NotionSetup? saved, NotionAccount account)
@@ -367,7 +364,7 @@ public sealed partial class MainWindow
             _dialog.Opened += (_, _) =>
             {
                 // For a first setup the browser opens at once, but not over a sign-in that only cannot be read now.
-                if (start == NotionSetupStart.SignIn || (_account == AccountRow.SignedOut && !_isOn))
+                if (start == NotionSetupStart.SignIn || (_account == NotionAccountRow.SignedOut && !_isOn))
                 {
                     Run(SignInAsync);
                 }
@@ -395,9 +392,9 @@ public sealed partial class MainWindow
             _signedIn = account.SignedIn;
             _workspace = account.WorkspaceName;
             _workspaceId = account.WorkspaceId;
-            _account = account.SignedIn ? AccountRow.Ready
-                : account.Unreadable ? AccountRow.Unreadable
-                : AccountRow.SignedOut;
+            _account = account.SignedIn ? NotionAccountRow.Ready
+                : account.Unreadable ? NotionAccountRow.Unreadable
+                : NotionAccountRow.SignedOut;
             if (!_signedIn)
             {
                 return;
@@ -430,10 +427,10 @@ public sealed partial class MainWindow
         // A sign-in that could not be read is read again first, and the browser opens only when there is none.
         private async Task TryAgainAsync()
         {
-            if (_account == AccountRow.Unreadable)
+            if (_account == NotionAccountRow.Unreadable)
             {
                 await ReadAccountAsync().ConfigureAwait(true);
-                if (_closed || _account != AccountRow.SignedOut)
+                if (_closed || _account != NotionAccountRow.SignedOut)
                 {
                     return;
                 }
@@ -453,7 +450,7 @@ public sealed partial class MainWindow
             _signIn = signIn;
             _signInAddress = null;
             _signOutUnconfirmed = false;
-            _account = AccountRow.Waiting;
+            _account = NotionAccountRow.Waiting;
             Draw();
 
             // The browser has come back. Notion calls this on a background thread.
@@ -461,7 +458,7 @@ public sealed partial class MainWindow
             {
                 if (_signIn == signIn && !_closed)
                 {
-                    _account = AccountRow.Finishing;
+                    _account = NotionAccountRow.Finishing;
                     Draw();
                 }
             });
@@ -492,16 +489,16 @@ public sealed partial class MainWindow
             {
                 _account = outcome switch
                 {
-                    NotionSignInOutcome.Denied => AccountRow.Denied,
-                    NotionSignInOutcome.NotAllowed => AccountRow.NotAllowed,
-                    _ => AccountRow.NotFinished,
+                    NotionSignInOutcome.Denied => NotionAccountRow.Denied,
+                    NotionSignInOutcome.NotAllowed => NotionAccountRow.NotAllowed,
+                    _ => NotionAccountRow.NotFinished,
                 };
                 Draw();
                 return;
             }
 
             Changed = true;
-            _account = AccountRow.Finishing;
+            _account = NotionAccountRow.Finishing;
             Draw();
             await ReadAccountAsync().ConfigureAwait(true);
             if (!_closed && Page is null && _signedIn)
@@ -659,6 +656,7 @@ public sealed partial class MainWindow
 
         private void FillList()
         {
+            _rowGone |= Focused() is Button onRow && _rows.Children.Contains(onRow);
             _rows.Children.Clear();
             foreach (var page in _found ?? [])
             {
@@ -742,6 +740,7 @@ public sealed partial class MainWindow
 
         private void Draw()
         {
+            var held = Focused();
             var parts = Parts;
             _dialog.Title = _picking ? Words.PickerTitle : _isOn ? Words.ChangeTitle : Words.SetUpTitle;
             _dialog.PrimaryButtonText = _picking ? string.Empty : _isOn ? Words.Save : Words.TurnOn;
@@ -753,18 +752,18 @@ public sealed partial class MainWindow
             _pickerPanel.Visibility = Shown(_picking);
 
             _workspaceName.Text = Words.Workspace(_workspace);
-            _workspaceName.Visibility = _ready.Visibility = Shown(_account == AccountRow.Ready);
-            _accountRing.IsActive = _account is AccountRow.Waiting or AccountRow.Finishing;
+            _workspaceName.Visibility = _ready.Visibility = Shown(_account == NotionAccountRow.Ready);
+            _accountRing.IsActive = _account is NotionAccountRow.Waiting or NotionAccountRow.Finishing;
             _accountRing.Visibility = Shown(_accountRing.IsActive);
             var accountText = _account switch
             {
-                AccountRow.Waiting => Words.Waiting,
-                AccountRow.Finishing => Words.Finishing,
-                AccountRow.Denied => Words.Denied,
-                AccountRow.NotFinished => Words.NotFinished,
-                AccountRow.NotAllowed => Words.AdminMustAllow,
-                AccountRow.Unreadable => Words.SignInUnreadable,
-                AccountRow.Ready => Words.YourWorkspace,
+                NotionAccountRow.Waiting => Words.Waiting,
+                NotionAccountRow.Finishing => Words.Finishing,
+                NotionAccountRow.Denied => Words.Denied,
+                NotionAccountRow.NotFinished => Words.NotFinished,
+                NotionAccountRow.NotAllowed => Words.AdminMustAllow,
+                NotionAccountRow.Unreadable => Words.SignInUnreadable,
+                NotionAccountRow.Ready => Words.YourWorkspace,
                 _ => Words.SignedOut,
             };
             if (_accountText.Text != accountText)
@@ -772,11 +771,11 @@ public sealed partial class MainWindow
                 SetLiveRegion(_accountText, accountText, Visibility.Visible);
             }
 
-            _signInButton.Visibility = Shown(_account == AccountRow.SignedOut);
+            _signInButton.Visibility = Shown(_account == NotionAccountRow.SignedOut);
             _tryAgain.Visibility = Shown(
-                _account is AccountRow.Denied or AccountRow.NotFinished or AccountRow.NotAllowed or AccountRow.Unreadable);
-            _openAgain.Visibility = _cancelSignIn.Visibility = Shown(_account == AccountRow.Waiting);
-            _anotherWorkspace.Visibility = _signOut.Visibility = Shown(_account == AccountRow.Ready);
+                _account is NotionAccountRow.Denied or NotionAccountRow.NotFinished or NotionAccountRow.NotAllowed or NotionAccountRow.Unreadable);
+            _openAgain.Visibility = _cancelSignIn.Visibility = Shown(_account == NotionAccountRow.Waiting);
+            _anotherWorkspace.Visibility = _signOut.Visibility = Shown(_account == NotionAccountRow.Ready);
             _anotherWorkspace.IsEnabled = _signOut.IsEnabled = !_signingOut;
             _signOutLine.Visibility = Shown(_signOutUnconfirmed);
 
@@ -784,7 +783,7 @@ public sealed partial class MainWindow
             _pageLine.Text = Page is null ? string.Empty : Words.PageLine(Page);
             _pageLine.Visibility = Shown(Page is not null);
             _choosePage.Content = Page is null ? Words.ChooseAPage : Words.ChangePage;
-            _choosePage.IsEnabled = _signedIn && _account == AccountRow.Ready && !_signingOut;
+            _choosePage.IsEnabled = _signedIn && _account == NotionAccountRow.Ready && !_signingOut;
             _noPart.Visibility = Shown(!parts.Any);
 
             _goUnder.Text = Words.GoUnder(_workspace);
@@ -809,6 +808,82 @@ public sealed partial class MainWindow
             }
 
             _readAgain.Visibility = Shown(!_reading && !_making && _found is null);
+            KeepKeyboard(held);
+        }
+
+        // One place for every state: what the keyboard was on may be hidden or switched off by the change.
+        // What the person moved to and is still there is left alone.
+        private void KeepKeyboard(DependencyObject? held)
+        {
+            var lost = _rowGone || held is not null &&
+                (!CanHold(held) || (_parked && held is Button { Name: CloseButtonName }));
+            _rowGone = false;
+            if (!lost)
+            {
+                _parked &= held is Button { Name: CloseButtonName };
+                return;
+            }
+
+            // After the layout, as a control that was just shown cannot take the keyboard yet.
+            _window.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_closed)
+                {
+                    return;
+                }
+
+                var step = NotionSetupFocus.Next(_account, _picking, _signingOut, _making);
+                Control? next = step switch
+                {
+                    NotionSetupStep.SignIn => _signInButton,
+                    NotionSetupStep.TryAgain => _tryAgain,
+                    NotionSetupStep.OpenBrowserAgain => _openAgain,
+                    NotionSetupStep.ChoosePage => _choosePage,
+                    NotionSetupStep.SearchPages => _search,
+                    _ => Find(_dialog, CloseButtonName),
+                };
+                _parked = step == NotionSetupStep.Close;
+                next?.Focus(FocusState.Programmatic);
+            });
+        }
+
+        private DependencyObject? Focused() =>
+            _dialog.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as DependencyObject : null;
+
+        // Outside the dialog counts as fine: it is not ours to move.
+        private bool CanHold(DependencyObject element)
+        {
+            var usable = element is not Control { IsEnabled: false };
+            for (var at = element; at is not null; at = VisualTreeHelper.GetParent(at))
+            {
+                if (at == _dialog)
+                {
+                    return usable;
+                }
+
+                usable &= at is not UIElement { Visibility: Visibility.Collapsed };
+            }
+
+            return true;
+        }
+
+        private static Control? Find(DependencyObject parent, string name)
+        {
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, index);
+                if (child is Control control && control.Name == name)
+                {
+                    return control;
+                }
+
+                if (Find(child, name) is { } found)
+                {
+                    return found;
+                }
+            }
+
+            return null;
         }
 
         private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
