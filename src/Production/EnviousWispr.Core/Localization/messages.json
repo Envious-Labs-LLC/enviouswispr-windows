@@ -223,5 +223,22 @@
   {"en": "Keep them", "de": "Behalten", "es": "Conservar", "fr": "Les conserver"},
   {"en": "Preparing local transcription...", "de": "Lokale Transkription wird vorbereitet…", "es": "Preparando la transcripción local…", "fr": "Préparation de la transcription locale…"},
   {"en": "Remove {0} from Apps to skip", "de": "{0} aus „Ausgenommene Apps“ entfernen", "es": "Quitar {0} de Apps excluidas", "fr": "Retirer {0} de « Apps à ignorer »"},
-  {"en": "No matching settings found", "de": "Keine passenden Einstellungen gefunden", "es": "No se encontraron ajustes", "fr": "Aucun réglage correspondant"}
+  {"en": "No matching settings found", "de": "Keine passenden Einstellungen gefunden", "es": "No se encontraron ajustes", "fr": "Aucun réglage correspondant"},
+  {"en": "Keep until you delete it", "de": "Behalten, bis du es löschst", "es": "Conservar hasta que lo elimines", "fr": "Conserver jusqu’à ce que vous le supprimiez"},
+  {"en": "After 7 days", "de": "Nach 7 Tagen", "es": "Después de 7 días", "fr": "Après 7 jours"},
+  {"en": "After 30 days", "de": "Nach 30 Tagen", "es": "Después de 30 días", "fr": "Après 30 jours"},
+  {"en": "After 90 days", "de": "Nach 90 Tagen", "es": "Después de 90 días", "fr": "Après 90 jours"},
+  {"en": "After 1 year", "de": "Nach 1 Jahr", "es": "Después de 1 año", "fr": "Après 1 an"},
+  {"en": "Keep for 1 year?", "de": "1 Jahr lang behalten?", "es": "¿Conservar durante 1 año?", "fr": "Conserver pendant 1 an ?"},
+  {"en": "Keep for {0} day?", "de": "{0} Tag lang behalten?", "es": "¿Conservar durante {0} día?", "fr": "Conserver pendant {0} jour ?"},
+  {"en": "Keep for {0} days?", "de": "{0} Tage lang behalten?", "es": "¿Conservar durante {0} días?", "fr": "Conserver pendant {0} jours ?"},
+  {"en": "The entries this deletes can't be counted right now.", "de": "Die Einträge, die dadurch gelöscht werden, können gerade nicht gezählt werden.", "es": "Ahora mismo no se pueden contar las entradas que se eliminarán.", "fr": "Impossible de compter pour l’instant les entrées qui seront supprimées."},
+  {"en": "1 History entry is older and will be deleted.", "de": "1 Verlaufseintrag ist älter und wird gelöscht.", "es": "1 entrada del historial es más antigua y se eliminará.", "fr": "1 entrée d’historique est plus ancienne et sera supprimée."},
+  {"en": "1 History entry is older and will be deleted, with its saved recording.", "de": "1 Verlaufseintrag ist älter und wird mit seiner gespeicherten Aufnahme gelöscht.", "es": "1 entrada del historial es más antigua y se eliminará, junto con su grabación guardada.", "fr": "1 entrée d’historique est plus ancienne et sera supprimée, avec son enregistrement."},
+  {"en": "{0} History entries are older and will be deleted.", "de": "{0} Verlaufseinträge sind älter und werden gelöscht.", "es": "{0} entradas del historial son más antiguas y se eliminarán.", "fr": "{0} entrées d’historique sont plus anciennes et seront supprimées."},
+  {"en": "{0} History entries are older and will be deleted, with 1 saved recording.", "de": "{0} Verlaufseinträge sind älter und werden gelöscht, dazu 1 gespeicherte Aufnahme.", "es": "{0} entradas del historial son más antiguas y se eliminarán, junto con 1 grabación guardada.", "fr": "{0} entrées d’historique sont plus anciennes et seront supprimées, avec 1 enregistrement."},
+  {"en": "{0} History entries are older and will be deleted, with {1} saved recordings.", "de": "{0} Verlaufseinträge sind älter und werden gelöscht, dazu {1} gespeicherte Aufnahmen.", "es": "{0} entradas del historial son más antiguas y se eliminarán, junto con {1} grabaciones guardadas.", "fr": "{0} entrées d’historique sont plus anciennes et seront supprimées, avec {1} enregistrements."},
+  {"en": "This can't be undone.", "de": "Das lässt sich nicht rückgängig machen.", "es": "Esto no se puede deshacer.", "fr": "Cette action est irréversible."},
+  {"en": "After {0} day (custom)", "de": "Nach {0} Tag (eigene Angabe)", "es": "Después de {0} día (personalizado)", "fr": "Après {0} jour (personnalisé)"},
+  {"en": "After {0} days (custom)", "de": "Nach {0} Tagen (eigene Angabe)", "es": "Después de {0} días (personalizado)", "fr": "Après {0} jours (personnalisé)"}
 ]
