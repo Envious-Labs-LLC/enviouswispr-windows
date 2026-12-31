@@ -302,7 +302,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
         var app = Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App");
         var built = XDocument.Load(Path.Combine(app, "EnviousWispr.App.csproj")).Descendants("Version").Single().Value;
 
-        Assert.Equal($"Version {built}", WhatsNewPresentation.CurrentVersionTitle);
+        Assert.Equal(WhatsNewPresentation.CurrentVersionTitle, $"Version {built}");
         foreach (var page in new[]
         {
             Path.Combine(app, "Pages", "WhatsNewPageView.xaml"),
