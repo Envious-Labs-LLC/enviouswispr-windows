@@ -1,5 +1,4 @@
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using EnviousWispr.Core.Networking;
@@ -93,28 +92,15 @@ public sealed class ChatGptOAuthClient : IDisposable
         _delay = delay ?? Task.Delay;
     }
 
-    public static string CreateCodeVerifier() =>
-        Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-
-    public static string CreateCodeChallenge(string codeVerifier)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(codeVerifier);
-        var hash = SHA256.HashData(Encoding.ASCII.GetBytes(codeVerifier));
-        return Base64UrlEncode(hash);
-    }
-
-    public static string CreateRandomToken() =>
-        Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-
     public static ChatGptPendingSignInRequest CreateSignInRequest(
         ChatGptReturningAccount? returningAccount = null)
     {
-        var verifier = CreateCodeVerifier();
+        var verifier = Pkce.CreateCodeVerifier();
         return new ChatGptPendingSignInRequest(
             CodeVerifier: verifier,
-            CodeChallenge: CreateCodeChallenge(verifier),
-            State: CreateRandomToken(),
-            Nonce: CreateRandomToken(),
+            CodeChallenge: Pkce.CreateCodeChallenge(verifier),
+            State: Pkce.CreateRandomToken(),
+            Nonce: Pkce.CreateRandomToken(),
             ExpectedClientId: returningAccount?.ClientId);
     }
 
@@ -323,30 +309,6 @@ public sealed class ChatGptOAuthClient : IDisposable
         }
 
         return ChatGptRevocationResult.Unconfirmed;
-    }
-
-    public static string Base64UrlEncode(ReadOnlySpan<byte> data)
-    {
-        var base64 = Convert.ToBase64String(data);
-        return base64.TrimEnd('=').Replace('+', '-').Replace('/', '_');
-    }
-
-    public static byte[] Base64UrlDecode(string input)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(input);
-        var normalized = input.Replace('-', '+').Replace('_', '/');
-        var remainder = normalized.Length % 4;
-        if (remainder == 1)
-        {
-            throw new FormatException("Invalid Base64Url string length.");
-        }
-
-        if (remainder > 0)
-        {
-            normalized = normalized.PadRight(normalized.Length + (4 - remainder), '=');
-        }
-
-        return Convert.FromBase64String(normalized);
     }
 
     public static string PercentEncode(string value)

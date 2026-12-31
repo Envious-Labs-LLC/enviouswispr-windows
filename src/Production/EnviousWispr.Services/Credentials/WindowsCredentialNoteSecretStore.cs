@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.NoteApps;
 
@@ -8,9 +9,37 @@ internal sealed class WindowsCredentialNoteSecretStore(string targetName) : INot
 {
     internal string TargetName { get; } = targetName;
 
-    public ApiKeyReadResult Read() => throw new NotSupportedException();
+    public ApiKeyReadResult Read() => WindowsCredentialApiKeyStore.ReadTarget(TargetName);
 
-    public bool Write(string secret) => throw new NotSupportedException();
+    public bool Write(string secret)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(secret);
+        if (!WindowsCredentialApiKeyStore.Fits(secret))
+        {
+            return false;
+        }
 
-    public bool Delete() => throw new NotSupportedException();
+        try
+        {
+            WindowsCredentialApiKeyStore.WriteTarget(TargetName, secret);
+            return true;
+        }
+        catch (Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    public bool Delete()
+    {
+        try
+        {
+            WindowsCredentialApiKeyStore.DeleteTarget(TargetName);
+            return true;
+        }
+        catch (Win32Exception)
+        {
+            return false;
+        }
+    }
 }

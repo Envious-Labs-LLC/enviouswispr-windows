@@ -2,6 +2,7 @@ using EnviousWispr.Services.Shell;
 using System.Net.Sockets;
 using System.Security;
 using EnviousWispr.Core.Credentials;
+using EnviousWispr.Core.Networking;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
@@ -23,7 +24,7 @@ public partial class App
 
     private readonly SemaphoreSlim _chatGptSignInGate = new(1, 1);
     private CancellationTokenSource? _chatGptSignInCancellation;
-    private ChatGptLoopbackListener? _chatGptActiveListener;
+    private LoopbackSignInListener? _chatGptActiveListener;
     private Uri? _chatGptLastAuthorizeUri;
     private ChatGptSignInUiPhase _chatGptSignInPhase = new(ChatGptSignInPhaseKind.Idle);
 
@@ -223,7 +224,7 @@ public partial class App
             return;
         }
 
-        ChatGptLoopbackListener? listener = null;
+        LoopbackSignInListener? listener = null;
         CancellationTokenSource? signInCts = null;
         try
         {
@@ -247,7 +248,7 @@ public partial class App
 
             try
             {
-                listener = new ChatGptLoopbackListener(uri =>
+                listener = new LoopbackSignInListener(uri =>
                     ChatGptOAuthClient.EvaluateCallback(uri, pendingRequest).Kind != ChatGptCallbackEvaluationKind.Ignore);
             }
             catch (SocketException)

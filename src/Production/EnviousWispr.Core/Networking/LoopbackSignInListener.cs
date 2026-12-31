@@ -2,9 +2,13 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace EnviousWispr.LLM;
+namespace EnviousWispr.Core.Networking;
 
-public sealed class ChatGptLoopbackListener : IAsyncDisposable, IDisposable
+/// <summary>
+/// The one listener for a browser sign-in's answer: a free port on 127.0.0.1, one accepted request, and a page that
+/// says to return to the app. ChatGPT and Notion both use it.
+/// </summary>
+public sealed class LoopbackSignInListener : IAsyncDisposable, IDisposable
 {
     internal const string SuccessHtml =
         "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
@@ -25,14 +29,16 @@ public sealed class ChatGptLoopbackListener : IAsyncDisposable, IDisposable
     private Task? _acceptLoop;
     private int _disposed;
 
-    public ChatGptLoopbackListener(Func<Uri, bool> shouldAccept)
+    /// <param name="shouldAccept">Says whether a request is the answer awaited; any other gets "not found".</param>
+    /// <param name="callbackPath">The path the sign-in service sends the browser back to.</param>
+    public LoopbackSignInListener(Func<Uri, bool> shouldAccept, string callbackPath = "/auth/callback")
     {
         ArgumentNullException.ThrowIfNull(shouldAccept);
         _shouldAccept = shouldAccept;
         _listener = new TcpListener(IPAddress.Loopback, 0);
         _listener.Start();
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-        RedirectUri = new Uri($"http://127.0.0.1:{Port}/auth/callback");
+        RedirectUri = new Uri($"http://127.0.0.1:{Port}{callbackPath}");
         _acceptLoop = Task.Run(AcceptLoopAsync);
     }
 
