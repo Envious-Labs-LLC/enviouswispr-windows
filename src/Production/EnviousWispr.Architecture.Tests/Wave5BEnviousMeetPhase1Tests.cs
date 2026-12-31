@@ -1293,8 +1293,8 @@ public sealed class Wave5BEnviousMeetPhase1Tests
         public Task<int> SaveNotesAsync(Guid meetingId, string notes, CancellationToken cancellationToken = default) =>
             inner.SaveNotesAsync(meetingId, notes, cancellationToken);
 
-        public Task<bool> CanReadSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
-            inner.CanReadSummaryAsync(meetingId, cancellationToken);
+        public Task<string?> TryLoadSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            inner.TryLoadSummaryAsync(meetingId, cancellationToken);
 
         public Task<string> LoadSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
             inner.LoadSummaryAsync(meetingId, cancellationToken);
