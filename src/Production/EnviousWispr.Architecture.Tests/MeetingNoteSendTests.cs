@@ -83,6 +83,26 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task AChangeIsOfferedOnlyWhileAnUpdateCouldMakeANote()
+    {
+        await Send();
+        await _store.SaveNotesAsync(_id, "newer note");
+        var setup = _service.ReadSetup().Setup.Obsidian!;
+        async Task<(NotePageStatus, bool)> StateWith(ObsidianSetup changed)
+        {
+            Assert.True(_service.SaveSetup(new(changed)));
+            var state = await _service.GetStateAsync(_id);
+            return (state.Status, state.CanSend);
+        }
+
+        Assert.Equal((NotePageStatus.Sent, false), await StateWith(setup with { IsOn = false }));
+        // This meeting has no transcript, so these parts make no note.
+        var noText = new NoteParts(Summary: false, OwnNotes: false, Transcript: true);
+        Assert.Equal((NotePageStatus.Sent, false), await StateWith(setup with { Parts = noText }));
+        Assert.Equal((NotePageStatus.ChangedSinceSent, true), await StateWith(setup));
+    }
+
+    [Fact]
     public async Task ANoteThePersonEditedIsReplacedOnlyAfterASafeCopy()
     {
         await Send();
