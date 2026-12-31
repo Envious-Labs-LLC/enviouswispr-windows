@@ -106,6 +106,31 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
     }
 
+    public async Task<MeetingRecord?> UpdateAsync(
+        Guid meetingId,
+        Func<MeetingRecord, MeetingRecord?> change,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        ThrowIfDisposed();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_deletedIds.Contains(meetingId) ||
+                TryReadRecordCore(GetMeetingDirectory(meetingId)) is not { DeletionRequested: false } record ||
+                change(record) is not { } updated)
+            {
+                return null;
+            }
+
+            return SaveRecordCore(updated) ? updated : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>The saved notes, or empty when there are none. Notes that are there and cannot be read throw.</summary>
     public async Task<string> LoadNotesAsync(Guid meetingId, CancellationToken cancellationToken = default)
     {
@@ -668,11 +693,11 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
     }
 
-    private void SaveRecordCore(MeetingRecord record)
+    private bool SaveRecordCore(MeetingRecord record)
     {
         if (record.FormatVersion > MeetingRecord.CurrentFormatVersion)
         {
-            return;
+            return false;
         }
 
         var directory = GetMeetingDirectory(record.Id);
@@ -680,19 +705,21 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
             (_deletedIds.Contains(record.Id) || TryReadRecordCore(directory) is { DeletionRequested: true }))
         {
             _deletedIds.Add(record.Id);
-            return;
+            return false;
         }
 
         Directory.CreateDirectory(directory);
         var recordPath = Path.Combine(directory, RecordFileName);
         var startsNow = record.State == MeetingLifecycleState.Recording && !File.Exists(recordPath);
         var json = JsonSerializer.Serialize(record, SerializerOptions);
-        _ = AtomicFileWriter.WriteText(recordPath, json, flushToDisk: true);
+        var written = AtomicFileWriter.WriteText(recordPath, json, flushToDisk: true);
         if (startsNow)
         {
             // Made while there is room: a disk that fills during the meeting can still rename it.
             SetHistoryMark(record.Id, MeetingHistoryMark.NeverListed);
         }
+
+        return written;
     }
 
     public MeetingHistoryMark ReadHistoryMark(Guid meetingId)

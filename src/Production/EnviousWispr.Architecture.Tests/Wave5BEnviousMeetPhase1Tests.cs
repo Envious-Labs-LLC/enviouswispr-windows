@@ -1272,6 +1272,21 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 ? throw new IOException("Simulated disk write failure.")
                 : inner.SaveRecordAsync(record, cancellationToken);
 
+        public Task<MeetingRecord?> UpdateAsync(
+            Guid meetingId,
+            Func<MeetingRecord, MeetingRecord?> change,
+            CancellationToken cancellationToken = default) =>
+            inner.UpdateAsync(
+                meetingId,
+                record =>
+                {
+                    var updated = change(record);
+                    return updated is not null && failSavePredicate(updated)
+                        ? throw new IOException("Simulated disk write failure.")
+                        : updated;
+                },
+                cancellationToken);
+
         public Task<string> LoadNotesAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
             inner.LoadNotesAsync(meetingId, cancellationToken);
 

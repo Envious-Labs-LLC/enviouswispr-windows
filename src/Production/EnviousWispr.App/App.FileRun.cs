@@ -311,12 +311,7 @@ public partial class App
                             using var again = AudioFileSource.TryOpen(path, out _);
                             return again is null
                                 ? new SpeakerDetectionResult(SpeakerDetectionOutcome.Failed, [])
-                                : await SpeakerDetection.RunAsync(
-                                    Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe"),
-                                    new string[] { "--speaker-model", Path.Combine(AppContext.BaseDirectory, SpeakerDetector.RelativeModelPath) },
-                                    again,
-                                    heard,
-                                    token).ConfigureAwait(false);
+                                : await DetectSpeakersAsync(again, heard, token).ConfigureAwait(false);
                         },
                     PolishTurns: filePolisher is null
                         ? null
@@ -377,4 +372,16 @@ public partial class App
 
         return result;
     }
+
+    /// <summary>Who speaks when, worked out on this PC by a worker of its own, for a file or a meeting. Ref: #836, #837.</summary>
+    private static Task<SpeakerDetectionResult> DetectSpeakersAsync(
+        IAudioSampleSource audio,
+        IProgress<TimeSpan>? heard,
+        CancellationToken cancellationToken) =>
+        SpeakerDetection.RunAsync(
+            Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe"),
+            new string[] { "--speaker-model", Path.Combine(AppContext.BaseDirectory, SpeakerDetector.RelativeModelPath) },
+            audio,
+            heard,
+            cancellationToken);
 }

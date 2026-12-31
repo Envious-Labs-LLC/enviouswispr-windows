@@ -23,6 +23,7 @@ public sealed partial class MeetingDetailView : UserControl
         ArgumentNullException.ThrowIfNull(host);
         Host = host;
         InitializeComponent();
+        MeetingDetailSpeakersCard.NameEntered += (of, voice, name) => Host.MeetingSpeakerNameEntered(Guid.Parse(of), voice, name);
         Visibility = MeetingDetailPage.Visibility;
         _visibilityCallbackToken = MeetingDetailPage.RegisterPropertyChangedCallback(
             VisibilityProperty,

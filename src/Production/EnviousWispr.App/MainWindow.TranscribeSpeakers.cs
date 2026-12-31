@@ -7,8 +7,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Windows.System;
 
 namespace EnviousWispr.App;
@@ -71,87 +69,22 @@ public sealed partial class MainWindow
         }
     }
 
-    // WHO IS TALKING: one box per voice. The list is replaced only when it says something else, so a box being
-    // typed in keeps the keyboard when the page redraws around it.
-    private IReadOnlyList<SpeakerPersonRow> _transcribeFilePeople = [];
-    private string? _transcribeFilePeopleOf;
-    private bool _showEveryTranscribeFilePerson;
+    // WHO IS TALKING is the card's; this page says which transcript it is for and saves what is entered.
     private Task _speakerNameWrites = Task.CompletedTask;
     private bool _transcribeFileShowsAsHeard;
-    private bool _watchingPresses;
-    // Voices whose name History did not take: entering the same name again sends it again.
-    private readonly HashSet<int> _unsavedSpeakerVoices = [];
+    private bool _namesFromTheCard;
 
     private void ShowTranscribeFilePeople(SpeakerLabels? labels)
     {
-        var people = labels is null ? [] : SpeakerTranscriptPresentation.People(labels);
-        TranscribeFileSpeakersCard.Visibility = labels is null ? Visibility.Collapsed : Visibility.Visible;
-        if (_transcribeFilePeopleOf != labels?.TextSha256)
+        if (!_namesFromTheCard && TranscribeFileSpeakersCard is { } card)
         {
-            _showEveryTranscribeFilePerson = false;
-            _unsavedSpeakerVoices.Clear();
-            SetLiveRegion(TranscribeFileSpeakerNameErrorText, string.Empty, Visibility.Collapsed);
-        }
-        else if (people.Select(person => (person.Voice, person.Typed))
-            .SequenceEqual(_transcribeFilePeople.Select(person => (person.Voice, person.Typed))))
-        {
-            return;
+            _namesFromTheCard = true;
+            card.NameEntered += (_, voice, name) => RenameTranscribeFileSpeaker(voice, name);
         }
 
-        _transcribeFilePeopleOf = labels?.TextSha256;
-        _transcribeFilePeople = people;
-        ListTranscribeFilePeople();
-    }
-
-    private void ListTranscribeFilePeople()
-    {
-        WatchPressesAwayFromANameBox();
-        var all = _transcribeFilePeople;
-        var hidden = all.Count - SpeakerTranscriptPresentation.PeopleShownAtFirst;
-        TranscribeFileSpeakerPeople.ItemsSource = hidden <= 0 || _showEveryTranscribeFilePerson
-            ? all
-            : all.Take(SpeakerTranscriptPresentation.PeopleShownAtFirst).ToArray();
-        TranscribeFileSpeakersMoreButton.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
-        TranscribeFileSpeakersMoreButton.Content = _showEveryTranscribeFilePerson
-            ? SpeakerTranscriptPresentation.ShowLess
-            : SpeakerTranscriptPresentation.ShowMore(Math.Max(0, hidden));
-    }
-
-    // A PRESS ON BLANK SPACE MOVES NO FOCUS, so the box never hears that the person has left it. Every press in
-    // the window is watched, once, and one outside a name box that has the focus keeps what is in it.
-    private void WatchPressesAwayFromANameBox()
-    {
-        if (_watchingPresses)
-        {
-            return;
-        }
-
-        _watchingPresses = true;
-        Content.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(KeepNameOnPressAway), handledEventsToo: true);
-    }
-
-    private void KeepNameOnPressAway(object sender, PointerRoutedEventArgs e)
-    {
-        if (FocusManager.GetFocusedElement(Content.XamlRoot) is not TextBox { Tag: SpeakerPersonRow person } box)
-        {
-            return;
-        }
-
-        for (var at = e.OriginalSource as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
-        {
-            if (ReferenceEquals(at, box))
-            {
-                return;
-            }
-        }
-
-        CommitTranscribeFileSpeakerBox(box, person);
-    }
-
-    internal void TranscribeFileSpeakersMoreButton_Click(object sender, RoutedEventArgs e)
-    {
-        _showEveryTranscribeFilePerson = !_showEveryTranscribeFilePerson;
-        ListTranscribeFilePeople();
+        TranscribeFileSpeakersCard?.Show(
+            labels?.TextSha256,
+            labels is null ? [] : SpeakerTranscriptPresentation.People(labels));
     }
 
     // Pressing a name opens a small box on it. Enter, Tab and a press elsewhere keep what was typed; Escape does not.
@@ -202,48 +135,6 @@ public sealed partial class MainWindow
         flyout.ShowAt(button);
     }
 
-    internal void TranscribeFileSpeakerBox_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (sender is not TextBox { Tag: SpeakerPersonRow person } box || e.Key is not (VirtualKey.Enter or VirtualKey.Escape))
-        {
-            return;
-        }
-
-        e.Handled = true;
-        if (e.Key == VirtualKey.Escape)
-        {
-            box.Text = person.Typed;
-            return;
-        }
-
-        CommitTranscribeFileSpeakerBox(box, person);
-    }
-
-    internal void TranscribeFileSpeakerBox_LostFocus(object sender, RoutedEventArgs e)
-    {
-        // Not for the box's own right-click menu.
-        if (sender is TextBox { Tag: SpeakerPersonRow person } box &&
-            box.ContextFlyout?.IsOpen != true &&
-            box.SelectionFlyout?.IsOpen != true)
-        {
-            CommitTranscribeFileSpeakerBox(box, person);
-        }
-    }
-
-    private void CommitTranscribeFileSpeakerBox(TextBox box, SpeakerPersonRow person)
-    {
-        var name = SpeakerLabels.CleanName(box.Text);
-        box.Text = name;
-        if (name == person.Typed && !_unsavedSpeakerVoices.Contains(person.Voice))
-        {
-            return;
-        }
-
-        // The row learns the name first, so the list is not replaced under the box.
-        person.Typed = name;
-        RenameTranscribeFileSpeaker(person.Voice, name);
-    }
-
     // The page, Copy and the files take the name at once; History is written behind it, one name at a time.
     private void RenameTranscribeFileSpeaker(int voice, string typed)
     {
@@ -253,14 +144,13 @@ public sealed partial class MainWindow
         }
 
         var renamed = labels.WithName(voice, typed);
-        var again = _unsavedSpeakerVoices.Remove(voice);
+        var again = TranscribeFileSpeakersCard.TakeUnsaved(voice);
         if (renamed.Equals(labels) && !again)
         {
             return;
         }
 
         _lastTranscribeFileResult = result with { Speakers = renamed };
-        SetLiveRegion(TranscribeFileSpeakerNameErrorText, string.Empty, Visibility.Collapsed);
         RenameShownTurns(SpeakerTranscriptPresentation.Rows(renamed, result.UnpolishedText ?? result.Text, _transcribeFileShowsAsHeard));
         ShowTranscribeFilePeople(renamed);
         if (result.SavedHistoryEntryId is { } id)
@@ -319,20 +209,7 @@ public sealed partial class MainWindow
         }
 
         // Writes run one after another, so the last one for a voice says how that voice stands.
-        if (saved)
-        {
-            _unsavedSpeakerVoices.Remove(voice);
-        }
-        else
-        {
-            _unsavedSpeakerVoices.Add(voice);
-        }
-
-        var anyUnsaved = _unsavedSpeakerVoices.Count > 0;
-        SetLiveRegion(
-            TranscribeFileSpeakerNameErrorText,
-            anyUnsaved ? SpeakerTranscriptPresentation.NameNotSavedSentence : string.Empty,
-            anyUnsaved ? Visibility.Visible : Visibility.Collapsed);
+        TranscribeFileSpeakersCard.Saved(voice, saved);
     }
 
     private bool IncludeSpeakerNames => TranscribeFileSpeakerNamesCheck.IsChecked == true;

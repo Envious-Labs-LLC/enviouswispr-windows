@@ -36,6 +36,11 @@ public static class MeetingFormatters
     public static string FormatStatusLabel(MeetingRecord record, string? count = null)
     {
         ArgumentNullException.ThrowIfNull(record);
+        if (record is { SpeakerState: MeetingSpeakerState.Pending, State: MeetingLifecycleState.Ready or MeetingLifecycleState.Processing })
+        {
+            return count is null ? "Finding who said what" : $"Finding who said what, {count}";
+        }
+
         return record.State switch
         {
             MeetingLifecycleState.Recording => "Recording",

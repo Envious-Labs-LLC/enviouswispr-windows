@@ -4,6 +4,7 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Pipeline.Meetings;
 
@@ -26,12 +27,17 @@ public sealed class MeetingSummaryService
         ("**", "**"),
     ];
 
-    private const string SummaryInstructions =
+    private const string InstructionsStart =
         "Write a short, plain summary in the transcript's language. Use only what the transcript and " +
         "the notes say; never add facts, names, decisions or action items that are not there. An action " +
         "item belongs to the person who said they would do it; name an owner only when the transcript makes " +
-        "clear who it is. Labels like \"You\" refer to the user when speaking and \"Call audio\" to remote " +
-        "participants. Use any \"About you\" or \"Call with\" details only to spell names and roles correctly; " +
+        "clear who it is. ";
+
+    private const string UntoldLabels =
+        "Labels like \"You\" refer to the user when speaking and \"Call audio\" to remote participants. ";
+
+    private const string InstructionsEnd =
+        "Use any \"About you\" or \"Call with\" details only to spell names and roles correctly; " +
         "never report them as something that was said.";
 
     private const string FinalShapeInstructions =
@@ -152,6 +158,7 @@ public sealed class MeetingSummaryService
             var completion = await RunSummarizeWithChunkFallbackAsync(
                 provider,
                 preferences,
+                Instructions(record),
                 transcript,
                 notes,
                 callWithLine,
@@ -178,6 +185,7 @@ public sealed class MeetingSummaryService
             if (string.IsNullOrWhiteSpace(existingSummary))
             {
                 await _store.SaveSummaryAsync(meetingId, body, cancellationToken).ConfigureAwait(false);
+                await KeepSpeakerRevisionAsync(meetingId, record.SpeakerRevision, cancellationToken).ConfigureAwait(false);
                 await _store.ClearSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
                 await ApplyTitleAsync(meetingId, title, cancellationToken).ConfigureAwait(false);
                 return MeetingSummaryOutcome.SavedDirectly(body, title);
@@ -187,7 +195,8 @@ public sealed class MeetingSummaryService
                 existingSummary,
                 body,
                 title,
-                _timeProvider.GetUtcNow());
+                _timeProvider.GetUtcNow(),
+                record.SpeakerRevision);
             await _store.SaveSummaryCandidateAsync(meetingId, candidate, cancellationToken).ConfigureAwait(false);
             return MeetingSummaryOutcome.PendingCompare(body, title);
         }
@@ -204,6 +213,7 @@ public sealed class MeetingSummaryService
         }
 
         await _store.SaveSummaryAsync(meetingId, candidate.ProposedSummary, cancellationToken).ConfigureAwait(false);
+        await KeepSpeakerRevisionAsync(meetingId, candidate.SpeakerRevision, cancellationToken).ConfigureAwait(false);
         await _store.ClearSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
 
         await ApplyTitleAsync(meetingId, candidate.ProposedTitle, cancellationToken).ConfigureAwait(false);
@@ -216,6 +226,70 @@ public sealed class MeetingSummaryService
         CancellationToken cancellationToken = default) =>
         _store.ClearSummaryCandidateAsync(meetingId, cancellationToken);
 
+    /// <summary>Which change of the typed names the saved summary was written from. Ref: #837.</summary>
+    private Task<MeetingRecord?> KeepSpeakerRevisionAsync(Guid meetingId, int revision, CancellationToken cancellationToken) =>
+        _store.UpdateAsync(
+            meetingId,
+            record => record.SummarySpeakerRevision == revision ? null : record with { SummarySpeakerRevision = revision },
+            cancellationToken);
+
+    /// <summary>
+    /// The instructions, saying from the meeting's own lines which label is the user and which are other people,
+    /// whatever they are called now: a summary must not give the user's promises to somebody else. A meeting whose
+    /// speakers were never told apart reads as before. Ref: #837.
+    /// </summary>
+    public static string Instructions(MeetingRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return InstructionsStart + Labels(record) + InstructionsEnd;
+    }
+
+    private static string Labels(MeetingRecord record)
+    {
+        if (record.Turns.All(turn => turn.Voice is null))
+        {
+            return UntoldLabels;
+        }
+
+        string[] Of(MeetingTrackKind side, bool voiced) =>
+            [.. record.Turns
+                .Where(turn => turn.Track == side && (voiced ? turn.Voice is > SpeakerTurn.Both : turn.Voice is null))
+                .OrderBy(turn => turn.Voice)
+                .Select(turn => $"\"{MeetingSpeakerLabel.Of(turn.Track, turn.Voice, record.SpeakerNames)}\"")
+                .Distinct(StringComparer.Ordinal)];
+
+        static string Listed(string[] labels, string one, string several) =>
+            labels.Length == 0 ? string.Empty
+            : labels.Length == 1 ? $"{labels[0]} {one} "
+            : $"{string.Join(", ", labels[..^1])} and {labels[^1]} {several} ";
+
+        var sb = new StringBuilder();
+        var room = Of(MeetingTrackKind.Microphone, voiced: true);
+        if (room.Length == 0)
+        {
+            sb.Append(Listed(Of(MeetingTrackKind.Microphone, voiced: false), "is the user.", "are the user."));
+        }
+        else
+        {
+            sb.Append(Listed(
+                room,
+                "is a person speaking at the user's microphone, who may or may not be the user.",
+                "are people speaking at the user's microphone; which of them is the user is not known."));
+        }
+
+        sb.Append(Listed(
+            Of(MeetingTrackKind.System, voiced: true),
+            "is a person on the call, not the user.",
+            "are people on the call, not the user."));
+        sb.Append(Listed(Of(MeetingTrackKind.System, voiced: false), "is the remote participants.", "are the remote participants."));
+        if (record.Turns.Any(turn => turn.Voice == SpeakerTurn.Both))
+        {
+            sb.Append("\"Both\" marks words said by several people at once. ");
+        }
+
+        return sb.ToString();
+    }
+
     // Whether the meeting still has no title is decided by whoever writes it, so History is written with it.
     private Task ApplyTitleAsync(Guid meetingId, string? suggestedTitle, CancellationToken cancellationToken) =>
         string.IsNullOrWhiteSpace(suggestedTitle)
@@ -225,6 +299,7 @@ public sealed class MeetingSummaryService
     private static async Task<PromptCompletionResult> RunSummarizeWithChunkFallbackAsync(
         IPromptCompletionProvider provider,
         MeetingPreferences preferences,
+        string instructions,
         string transcript,
         string notes,
         string? callWithLine,
@@ -233,6 +308,7 @@ public sealed class MeetingSummaryService
         var first = await RunSummarizeWithChunkSizeAsync(
             provider,
             preferences,
+            instructions,
             transcript,
             notes,
             callWithLine,
@@ -249,6 +325,7 @@ public sealed class MeetingSummaryService
             return await RunSummarizeWithChunkSizeAsync(
                 provider,
                 preferences,
+                instructions,
                 transcript,
                 notes,
                 callWithLine,
@@ -262,6 +339,7 @@ public sealed class MeetingSummaryService
     private static async Task<PromptCompletionResult> RunSummarizeWithChunkSizeAsync(
         IPromptCompletionProvider provider,
         MeetingPreferences preferences,
+        string instructions,
         string transcript,
         string notes,
         string? callWithLine,
@@ -273,7 +351,7 @@ public sealed class MeetingSummaryService
 
         if (normalizedTranscript.Length <= chunkSize)
         {
-            var systemPrompt = $"{SummaryInstructions}\n\n{FinalShapeInstructions}";
+            var systemPrompt = $"{instructions}\n\n{FinalShapeInstructions}";
             var userMessage = BuildSingleCallMessage(normalizedTranscript, notes, aboutYouBlock, callWithLine);
             return await provider.CompletePromptAsync(systemPrompt, userMessage, cancellationToken).ConfigureAwait(false);
         }
@@ -281,7 +359,7 @@ public sealed class MeetingSummaryService
         var parts = SplitIntoParts(normalizedTranscript, chunkSize);
         var partSummaries = new List<string>(parts.Count);
         var partSystem =
-            $"{SummaryInstructions}\n\nSummarize only this part of the meeting into concise factual bullet points.";
+            $"{instructions}\n\nSummarize only this part of the meeting into concise factual bullet points.";
 
         for (var i = 0; i < parts.Count; i++)
         {
@@ -296,7 +374,7 @@ public sealed class MeetingSummaryService
             partSummaries.Add(partResult.Content.Trim());
         }
 
-        var reduceSystem = $"{SummaryInstructions}\n\n{FinalShapeInstructions}";
+        var reduceSystem = $"{instructions}\n\n{FinalShapeInstructions}";
         var reduceUser = BuildReduceMessage(partSummaries, notes, aboutYouBlock, callWithLine);
         return await provider.CompletePromptAsync(reduceSystem, reduceUser, cancellationToken).ConfigureAwait(false);
     }

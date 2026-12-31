@@ -7,6 +7,14 @@
     <Style TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
         <Setter Property="CornerRadius" Value="{ThemeResource BrandCheckBoxRadius}" />
     </Style>
+    <!-- One bar or dot colour per speaker of a transcript; 0 is words nobody in particular is given. -->
+    <Style x:Key="BrandSpeakerBar0Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandDividerBrush}" /></Style>
+    <Style x:Key="BrandSpeakerBar1Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker1Brush}" /></Style>
+    <Style x:Key="BrandSpeakerBar2Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker2Brush}" /></Style>
+    <Style x:Key="BrandSpeakerBar3Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker3Brush}" /></Style>
+    <Style x:Key="BrandSpeakerBar4Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker4Brush}" /></Style>
+    <Style x:Key="BrandSpeakerBar5Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker5Brush}" /></Style>
+    <Style x:Key="BrandSpeakerBar6Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker6Brush}" /></Style>
     <Style x:Key="BrandWindowCardStyle" TargetType="Border">
         <Setter Property="BorderBrush" Value="{ThemeResource BrandDividerBrush}" />
         <Setter Property="BorderThickness" Value="1" />

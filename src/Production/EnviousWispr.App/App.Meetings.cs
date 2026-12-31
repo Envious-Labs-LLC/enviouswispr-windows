@@ -70,7 +70,8 @@ public partial class App
             GetMeetingPreferences: () => _settings.Preferences.EffectiveMeetings,
             ResolvePassEngineAsync: ResolveMeetingEngineForPassAsync,
             IsSpeechEngineChanging: () => _engineReconfiguration.CurrentCount == 0,
-            IsHistoryEnabled: () => _settings.Preferences.History.IsEnabled));
+            IsHistoryEnabled: () => _settings.Preferences.History.IsEnabled,
+            DetectSpeakers: DetectSpeakersAsync));
 
         InitializeCallDetectionAndLiveWords();
 
@@ -814,7 +815,7 @@ public partial class App
 
         public event Action? StateChanged;
 
-        public string? TranscriptionCount => _app._meetingCoordinator?.TranscriptionCount;
+        public string? TranscriptionCountFor(Guid meetingId) => _app._meetingCoordinator?.TranscriptionCountFor(meetingId);
 
         public event Action<Guid>? MeetingUpdated;
 
@@ -889,6 +890,15 @@ public partial class App
             _app._meetingStore is { } store
                 ? store.SaveNotesAsync(meetingId, notes, cancellationToken)
                 : Task.FromResult(0);
+
+        public Task<bool> NameSpeakerAsync(
+            Guid meetingId,
+            int voice,
+            string? typed,
+            CancellationToken cancellationToken = default) =>
+            _app._meetingCoordinator is { } c
+                ? c.NameSpeakerAsync(meetingId, voice, typed, cancellationToken)
+                : Task.FromResult(false);
 
         public Task<bool> RenameMeetingAsync(
             Guid meetingId,

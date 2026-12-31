@@ -14,6 +14,8 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.ScrollViewer MeetingsPage => _meetingsPageView?.MeetingsPage;
     private global::Microsoft.UI.Xaml.Controls.Grid MeetingsTabStrip => _meetingsPageView?.MeetingsTabStrip;
     private global::Microsoft.UI.Xaml.Controls.ScrollViewer MeetingDetailPage => _meetingDetailView?.MeetingDetailPage;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock MeetingDetailSpeakerNoticeText => _meetingDetailView?.MeetingDetailSpeakerNoticeText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock MeetingSummaryStaleNamesText => _meetingDetailView?.MeetingSummaryStaleNamesText;
 
     // OnboardingPageView
     private global::Microsoft.UI.Xaml.Controls.Grid OnboardingView => _onboardingPageView?.OnboardingView;
@@ -473,10 +475,7 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.ItemsRepeater TranscribeFileResultTurns => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileResultTurns;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileSpeakerNoticeText => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakerNoticeText;
     private global::Microsoft.UI.Xaml.Controls.CheckBox TranscribeFileSpeakerNamesCheck => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakerNamesCheck;
-    private global::Microsoft.UI.Xaml.Controls.Border TranscribeFileSpeakersCard => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakersCard;
-    private global::Microsoft.UI.Xaml.Controls.ItemsRepeater TranscribeFileSpeakerPeople => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakerPeople;
-    private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileSpeakersMoreButton => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakersMoreButton;
-    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileSpeakerNameErrorText => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakerNameErrorText;
+    private global::EnviousWispr.App.Controls.SpeakerNameCard TranscribeFileSpeakersCard => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakersCard;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileCopyButton => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileCopyButton;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileExportSubtitlesButton => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileExportSubtitlesButton;
     private global::Microsoft.UI.Xaml.Controls.FontIcon TranscribeFileCopyIcon => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileCopyIcon;
