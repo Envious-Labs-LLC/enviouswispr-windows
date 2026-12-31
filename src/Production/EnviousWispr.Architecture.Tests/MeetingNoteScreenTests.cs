@@ -219,8 +219,10 @@ public sealed class MeetingNoteScreenTests
     public void AButtonAsksForWhatFailedAlsoAfterTheWindowForgot()
     {
         var id = Guid.NewGuid();
-        var sentBefore = new NotePageState(NotePageStatus.Failed, IsOn: true, CanSend: true, HasNote: true, Folder: "Calls");
-        var neverSent = sentBefore with { HasNote = false };
+        var sentBefore = new NotePageState(
+            NotePageStatus.Failed, IsOn: true, CanSend: true, HasNote: true, Folder: "Calls", FailedSecondCopy: true);
+        var neverSent = sentBefore with { HasNote = false, FailedSecondCopy = false };
+        var failedUpdate = sentBefore with { FailedSecondCopy = false };
         var last = new NoteAsk(new NoteSendRequest(id, "Work", Again: true));
 
         Assert.Equal(
@@ -230,11 +232,29 @@ public sealed class MeetingNoteScreenTests
             new NoteSendRequest(id, "Calls", CreateFolder: true),
             NoteAsk.For(NoteLineAction.CreateFolder, id, null, neverSent, null)!.Send);
         Assert.Same(last, NoteAsk.For(NoteLineAction.TryAgain, id, last, sentBefore, null));
-        Assert.Null(NoteAsk.For(NoteLineAction.TryAgain, id, null, sentBefore, null)!.Send);
+        Assert.Null(NoteAsk.For(NoteLineAction.TryAgain, id, null, failedUpdate, null)!.Send);
+        Assert.Equal(
+            new NoteSendRequest(id, "Calls", Again: true),
+            NoteAsk.For(NoteLineAction.TryAgain, id, null, sentBefore, null)!.Send);
         Assert.Equal(new NoteSendRequest(id), NoteAsk.For(NoteLineAction.TryAgain, id, null, neverSent, null)!.Send);
         Assert.Equal(new NoteSendRequest(id, "Work", Again: true), NoteAsk.For(NoteLineAction.SendAgain, id, last, sentBefore, null)!.Send);
         Assert.True(NoteAsk.For(NoteLineAction.Replace, id, null, sentBefore, null)!.ReplaceEdits);
         Assert.Null(NoteAsk.For(NoteLineAction.Open, id, null, sentBefore, null));
+    }
+
+    // The user is not offered "Send again" for a note that turned out to have arrived.
+    [Fact]
+    public void ACouldNotConfirmIsDroppedOnceTheNoteIsKnownToBeThere()
+    {
+        var unsure = new NoteSendResult(NoteSendOutcome.Unsure, NoteSendReason.Unsure);
+        var sent = new NotePageState(NotePageStatus.Sent, IsOn: true, CanSend: true, HasNote: true, FilePath: "new.md");
+        var first = new NoteAsk(new NoteSendRequest(Guid.NewGuid()));
+
+        Assert.True(first.IsAnswered(unsure, null, sent));
+        Assert.True(new NoteAsk((NoteSendRequest?)null).IsAnswered(unsure, "new.md", sent));
+        Assert.False(first.IsAnswered(unsure, "new.md", sent));
+        Assert.False(first.IsAnswered(unsure, null, sent with { Status = NotePageStatus.Failed }));
+        Assert.False(first.IsAnswered(new NoteSendResult(NoteSendOutcome.Failed, NoteSendReason.WriteFailed), null, sent));
     }
 
     [Theory]

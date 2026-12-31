@@ -30,12 +30,16 @@ public sealed record NoteLineButton(string Label, NoteLineAction Action);
 /// <param name="Send">The send; null asks for an update of the sent note.</param>
 public sealed record NoteAsk(NoteSendRequest? Send, bool ReplaceEdits = false)
 {
-    /// <summary>
-    /// Whether a send from here makes a second copy. With a note already recorded, only a second copy can have
-    /// failed, also after the window has forgotten what it asked for.
-    /// </summary>
+    /// <summary>Whether a send from here makes a second copy, also after the window has forgotten what it asked.</summary>
     public static bool IsSecondCopy(NoteAsk? last, NotePageState? state) =>
-        last?.Send?.Again == true || state?.HasNote == true;
+        last?.Send?.Again == true || state?.FailedSecondCopy == true;
+
+    /// <summary>A "could not confirm" that the record has answered since: the note turned out to be there.</summary>
+    /// <param name="pathBefore">Where the sent note was when this was asked; null when there was none.</param>
+    public bool IsAnswered(NoteSendResult result, string? pathBefore, NotePageState now) =>
+        result.Reason is NoteSendReason.Unsure or NoteSendReason.RecordNotSaved &&
+        now.Status is NotePageStatus.Sent or NotePageStatus.ChangedSinceSent &&
+        (Send is null || now.FilePath != pathBefore);
 
     /// <summary>What a button on the line asks for; null for a button that sends nothing.</summary>
     public static NoteAsk? For(
@@ -49,8 +53,9 @@ public sealed record NoteAsk(NoteSendRequest? Send, bool ReplaceEdits = false)
             CreateFolder: true,
             Again: IsSecondCopy(last, state))),
         NoteLineAction.SendAgain => new NoteAsk(new NoteSendRequest(meetingId, last?.Send?.Folder, Again: true)),
-        NoteLineAction.TryAgain => last ??
-            new NoteAsk(state?.HasNote == true ? null : new NoteSendRequest(meetingId)),
+        NoteLineAction.TryAgain => last ?? (state?.FailedSecondCopy == true
+            ? new NoteAsk(new NoteSendRequest(meetingId, state.Folder, Again: true))
+            : new NoteAsk(state?.HasNote == true ? null : new NoteSendRequest(meetingId))),
         _ => null,
     };
 }
@@ -148,7 +153,7 @@ public static class MeetingNoteAppsText
                 NoteLineKind.Warning,
                 "You changed this meeting after it was sent.",
                 [new("Update in Obsidian", NoteLineAction.UpdateNote)]),
-            NotePageStatus.Failed => Failed(state.Reason, state.HasNote, state.Folder, vaultName),
+            NotePageStatus.Failed => Failed(state.Reason, state.HasNote && !state.FailedSecondCopy, state.Folder, vaultName),
             NotePageStatus.NewerVersion => new NoteLine(NoteLineKind.Warning, "Update EnviousWispr to send to Obsidian.", []),
             _ => null,
         };

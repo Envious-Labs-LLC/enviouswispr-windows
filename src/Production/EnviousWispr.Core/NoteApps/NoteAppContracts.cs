@@ -116,7 +116,8 @@ public sealed record NotePageState(
     bool HasNote,
     string? Folder = null,
     string? FilePath = null,
-    NoteSendReason? Reason = null);
+    NoteSendReason? Reason = null,
+    bool FailedSecondCopy = false);
 
 /// <summary>What a usage count may say about a send. Never a path, a folder, a title or any text.</summary>
 public sealed record NoteSendEvent(bool IsUpdate, NoteSendOutcome Outcome, NoteSendReason? Reason);

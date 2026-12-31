@@ -52,12 +52,12 @@ public sealed class NoteSendService
         _setup = new(options.DataDirectory);
     }
 
-    private sealed record Meeting(MeetingRecord Record, string? Notes, string Summary, string Directory)
+    private sealed record Meeting(MeetingRecord Record, string? Notes, string? Summary, string Directory)
     {
-        public MeetingNoteSource Source(NoteParts parts) => MeetingNoteSource.From(Record, Notes, Summary, parts);
+        public MeetingNoteSource Source(NoteParts parts) => MeetingNoteSource.From(Record, Notes, Summary ?? string.Empty, parts);
 
-        // Notes that could not be read are not the same as no notes.
-        public bool Lacks(NoteParts parts) => parts.OwnNotes && Notes is null;
+        // Text that could not be read is not the same as no text: a note without it would drop it unsaid.
+        public bool Lacks(NoteParts parts) => (parts.OwnNotes && Notes is null) || (parts.Summary && Summary is null);
     }
 
     /// <param name="Counted">False when nothing was tried, so the usage count says nothing.</param>
@@ -345,7 +345,12 @@ public sealed class NoteSendService
                 return null;
             }
 
-            var summary = await store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            string? summary = await store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            if (summary.Length == 0 && !await store.CanReadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false))
+            {
+                summary = null;
+            }
+
             string? notes = null;
             try
             {
@@ -422,7 +427,8 @@ public sealed class NoteSendService
             sent.HasNote,
             sent.Problem?.Folder ?? folder,
             sent.FilePath,
-            shown.Reason);
+            shown.Reason,
+            sent.Problem?.SecondCopy == true);
     }
 
     // What became of a write whose answer never came. It is looked for by its id; the vault is only read.
@@ -467,9 +473,8 @@ public sealed class NoteSendService
         }
 
         var (finished, path) = await WithinAsync(
-            Task.Run(() => File.Exists(sent.FilePath)
-                ? sent.FilePath
-                : ObsidianNoteFiles.Find(sent.VaultPath!, FolderOf(sent.VaultPath!, sent.FilePath!), sent.NoteId, null).Path),
+            Task.Run(() => ObsidianNoteFiles.Find(
+                sent.VaultPath!, FolderOf(sent.VaultPath!, sent.FilePath!), sent.NoteId, sent.FilePath).Path),
             LookLimit,
             cancellationToken).ConfigureAwait(false);
         if (!finished || path is null || path == sent.FilePath)
@@ -681,7 +686,9 @@ public sealed class NoteSendService
         _ = SentNoteStore.TryWrite(directory, sent with
         {
             Pending = mayStillArrive ? pending : null,
-            Problem = result.Reason is { } reason ? new(reason, folder) : null,
+            Problem = result.Reason is { } reason
+                ? new(reason, folder, SecondCopy: sent.HasNote && pending.NoteId != sent.NoteId)
+                : null,
         });
         return new(result);
     }

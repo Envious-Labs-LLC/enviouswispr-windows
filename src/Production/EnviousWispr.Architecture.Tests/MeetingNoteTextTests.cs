@@ -65,6 +65,14 @@ public sealed class MeetingNoteTextTests
             note.Blocks.Where(block => block.Kind == NoteBlockKind.Heading).Select(block => block.Text));
     }
 
+    // The user's indented lines stay under the list item they belong to.
+    [Fact]
+    public void AnIndentedLineKeepsItsIndent() =>
+        Assert.Contains(
+            "- a\n\n  still under a\n\n    code",
+            Text(Record("t"), "- a\n  still under a\n\n    code", string.Empty, NoteParts.Default),
+            StringComparison.Ordinal);
+
     [Fact]
     public void ATranscriptWithoutTurnsIsOneLineAndAFailedMeetingHasNone()
     {
