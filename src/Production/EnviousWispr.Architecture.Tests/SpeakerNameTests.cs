@@ -71,7 +71,7 @@ public sealed class SpeakerNameTests
                 using var recovery = new WindowsRecoveryTextStore(Path.Combine(directory, "recovery.dat"));
                 var presenter = new HistoryPresenter(store, recovery, () => new(true, 30));
 
-                Assert.Equal(HistoryMutationResult.Applied, await presenter.RenameSpeakerAsync(id, 1, name));
+                Assert.Equal(HistoryMutationResult.Applied, await presenter.RenameSpeakerAsync(id, Labels(), 1, name));
             }
 
             using var reread = new SqliteHistoryStore(path);
@@ -82,7 +82,7 @@ public sealed class SpeakerNameTests
             Assert.Single(HistoryPresenter.Filter([saved], name));
 
             using var again = new WindowsRecoveryTextStore(Path.Combine(directory, "recovery.dat"));
-            await new HistoryPresenter(reread, again, () => new(true, 30)).RenameSpeakerAsync(id, 1, null);
+            await new HistoryPresenter(reread, again, () => new(true, 30)).RenameSpeakerAsync(id, Labels(), 1, null);
             Assert.Empty(await reread.QueryMatchingIdsAsync(new HistoryPageQuery(30, DateTimeOffset.UtcNow, 10, name)));
         });
     }
@@ -99,7 +99,27 @@ public sealed class SpeakerNameTests
 
             Assert.Equal(
                 HistoryMutationResult.Failed,
-                await new HistoryPresenter(store, recovery, () => new(true, 30)).RenameSpeakerAsync(entry.Id, 1, Name));
+                await new HistoryPresenter(store, recovery, () => new(true, 30)).RenameSpeakerAsync(entry.Id, Labels(), 1, Name));
+        });
+    }
+
+    // TRANSCRIBED AGAIN, the entry keeps its id and may number the voices differently: the name on the old
+    // page belongs to nobody there.
+    [Fact]
+    public async Task ARecordingCutIntoVoicesAnewTakesNoNameFromTheOldPage()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            using var store = new SqliteHistoryStore(Path.Combine(directory, "history.db"));
+            var entry = await SaveAsync(store);
+            var anew = Labels() with { Turns = [.. Turns.Select(turn => turn with { Voice = turn.Voice == 1 ? 2 : 1 })] };
+            Assert.True((await store.ReplaceAsync(entry, entry with { Speakers = anew })).Succeeded);
+            using var recovery = new WindowsRecoveryTextStore(Path.Combine(directory, "recovery.dat"));
+
+            Assert.Equal(
+                HistoryMutationResult.Failed,
+                await new HistoryPresenter(store, recovery, () => new(true, 30)).RenameSpeakerAsync(entry.Id, Labels(), 1, Name));
+            Assert.Empty((await store.GetAsync(entry.Id))!.Speakers!.Names);
         });
     }
 
@@ -112,7 +132,7 @@ public sealed class SpeakerNameTests
             using var store = new SqliteHistoryStore(path);
             var entry = await SaveAsync(store);
             using var recovery = new WindowsRecoveryTextStore(Path.Combine(directory, "recovery.dat"));
-            await new HistoryPresenter(store, recovery, () => new(true, 30)).RenameSpeakerAsync(entry.Id, 1, Name);
+            await new HistoryPresenter(store, recovery, () => new(true, 30)).RenameSpeakerAsync(entry.Id, Labels(), 1, Name);
             Assert.True(Holds(path, Name));
 
             Assert.True((await store.ClearAsync()).Succeeded);

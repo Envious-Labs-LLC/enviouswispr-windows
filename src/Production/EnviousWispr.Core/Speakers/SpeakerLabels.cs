@@ -62,6 +62,15 @@ public sealed record SpeakerLabels(
         return this with { Names = names };
     }
 
+    /// <summary>
+    /// Whether a voice number means the same voice here and there: the same text, cut the same way. Polishing
+    /// again keeps that; transcribing again may not.
+    /// </summary>
+    public bool SameVoicesAs(SpeakerLabels other) =>
+        string.Equals(TextSha256, other.TextSha256, StringComparison.Ordinal) &&
+        Turns.Select(turn => (turn.Voice, turn.Start, turn.End))
+            .SequenceEqual(other.Turns.Select(turn => (turn.Voice, turn.Start, turn.End)));
+
     /// <summary>A typed name as it is kept: one line, no spaces around it, no longer than the longest.</summary>
     public static string CleanName(string? typed)
     {

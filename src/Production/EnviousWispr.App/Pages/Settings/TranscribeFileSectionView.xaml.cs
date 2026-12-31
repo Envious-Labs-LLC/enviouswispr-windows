@@ -37,7 +37,7 @@ public sealed partial class TranscribeFileSectionView : UserControl
 
     private void TranscribeFileSpeakerPeople_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
     {
-        if (args.Element is Grid { Children: [Border dot, TextBox box] } &&
+        if (args.Element is Grid { Children: [Border dot, TextBlock, TextBox box] } &&
             sender.ItemsSourceView.GetAt(args.Index) is SpeakerPersonRow person)
         {
             dot.Style = (Style)Resources[$"SpeakerBar{person.Colour + 1}Style"];

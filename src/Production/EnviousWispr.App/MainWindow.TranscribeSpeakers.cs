@@ -74,6 +74,8 @@ public sealed partial class MainWindow
     private string? _transcribeFilePeopleOf;
     private bool _showEveryTranscribeFilePerson;
     private Task _speakerNameWrites = Task.CompletedTask;
+    // Voices whose name History did not take: entering the same name again sends it again.
+    private readonly HashSet<int> _unsavedSpeakerVoices = [];
 
     private void ShowTranscribeFilePeople(SpeakerLabels? labels)
     {
@@ -82,6 +84,7 @@ public sealed partial class MainWindow
         if (_transcribeFilePeopleOf != labels?.TextSha256)
         {
             _showEveryTranscribeFilePerson = false;
+            _unsavedSpeakerVoices.Clear();
             SetLiveRegion(TranscribeFileSpeakerNameErrorText, string.Empty, Visibility.Collapsed);
         }
         else if (people.Select(person => (person.Voice, person.Typed))
@@ -122,7 +125,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var shown = _transcribeFileGuardGeneration;
+        var of = labels.TextSha256;
         var box = new TextBox
         {
             Text = labels.Names.GetValueOrDefault(voice, string.Empty),
@@ -150,7 +153,7 @@ public sealed partial class MainWindow
         flyout.Closed += (_, _) =>
         {
             // A box left open while the page moved on to another file renames nothing.
-            if (keep && shown == _transcribeFileGuardGeneration)
+            if (keep && _lastTranscribeFileResult?.Speakers?.TextSha256 == of)
             {
                 RenameTranscribeFileSpeaker(voice, box.Text);
             }
@@ -190,7 +193,7 @@ public sealed partial class MainWindow
     {
         var name = SpeakerLabels.CleanName(box.Text);
         box.Text = name;
-        if (name == person.Typed)
+        if (name == person.Typed && !_unsavedSpeakerVoices.Contains(person.Voice))
         {
             return;
         }
@@ -209,7 +212,8 @@ public sealed partial class MainWindow
         }
 
         var renamed = labels.WithName(voice, typed);
-        if (renamed.Equals(labels))
+        var again = _unsavedSpeakerVoices.Remove(voice);
+        if (renamed.Equals(labels) && !again)
         {
             return;
         }
@@ -222,29 +226,31 @@ public sealed partial class MainWindow
         TranscribeFileResultScrollViewer.ChangeView(null, scrolled, null, disableAnimation: true);
         if (result.SavedHistoryEntryId is { } id)
         {
-            _speakerNameWrites = SaveSpeakerNameAsync(_speakerNameWrites, id, voice, typed, _transcribeFileGuardGeneration);
+            _speakerNameWrites = SaveSpeakerNameAsync(_speakerNameWrites, id, renamed, voice, typed);
         }
     }
 
-    private async Task SaveSpeakerNameAsync(Task earlier, Guid entryId, int voice, string typed, int shown)
+    private async Task SaveSpeakerNameAsync(Task earlier, Guid entryId, SpeakerLabels shown, int voice, string typed)
     {
         var saved = false;
         try
         {
             await earlier.ConfigureAwait(true);
-            saved = await _session.History.RenameSpeakerAsync(entryId, voice, typed).ConfigureAwait(true)
-                != HistoryMutationResult.Failed;
+            saved = await _session.History.RenameSpeakerAsync(entryId, shown, voice, typed).ConfigureAwait(true)
+                == HistoryMutationResult.Applied;
             if (saved)
             {
-                await NotifyHistoryChangedAsync().ConfigureAwait(true);
+                // Not waited for: the next name must not sit behind History's redraw.
+                _ = NotifyHistoryChangedAsync();
             }
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
         }
 
-        if (!saved && shown == _transcribeFileGuardGeneration)
+        if (!saved && _lastTranscribeFileResult?.Speakers?.TextSha256 == shown.TextSha256)
         {
+            _unsavedSpeakerVoices.Add(voice);
             SetLiveRegion(TranscribeFileSpeakerNameErrorText, SpeakerTranscriptPresentation.NameNotSavedSentence, Visibility.Visible);
         }
     }

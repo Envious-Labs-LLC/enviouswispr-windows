@@ -1,6 +1,7 @@
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Presentation;
 
@@ -562,23 +563,30 @@ public sealed class HistoryPresenter
         ApplyMutationOnlyAsync(token => _history.ClearAsync(token), cancellationToken, () => EntriesDeleted?.Invoke(null));
 
     /// <summary>Gives one voice of a saved transcript a name; a blank name puts "Speaker N" back.</summary>
+    /// <param name="shown">The labels the person is looking at. An entry whose voices are others now is left alone.</param>
     public Task<HistoryMutationResult> RenameSpeakerAsync(
         Guid id,
+        SpeakerLabels shown,
         int voice,
         string? name,
-        CancellationToken cancellationToken = default) =>
-        ApplyMutationOnlyAsync(token => RenameSpeakerInStoreAsync(id, voice, name, token), cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        return ApplyMutationOnlyAsync(token => RenameSpeakerInStoreAsync(id, shown, voice, name, token), cancellationToken);
+    }
 
     // Written over the entry as just read; an entry that changed in between (polished again, say) is read again.
     private async Task<HistoryOperationResult> RenameSpeakerInStoreAsync(
         Guid id,
+        SpeakerLabels shown,
         int voice,
         string? name,
         CancellationToken cancellationToken)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
-            if (await _history.GetAsync(id, cancellationToken).ConfigureAwait(false) is not { Speakers: { } labels } entry)
+            if (await _history.GetAsync(id, cancellationToken).ConfigureAwait(false) is not { Speakers: { } labels } entry ||
+                !labels.SameVoicesAs(shown))
             {
                 break;
             }
