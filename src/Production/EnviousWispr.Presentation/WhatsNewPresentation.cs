@@ -19,12 +19,12 @@ public sealed record WhatsNewShowcase(
     string ReleaseSummaryText,
     IReadOnlyList<WhatsNewSectionGroup> Sections);
 
-/// <summary>Pure presentation catalog for the refreshed 2026 Windows What's New parity showcase.</summary>
+/// <summary>Pure presentation catalog for the Windows What's New page.</summary>
 public static class WhatsNewPresentation
 {
-    public const string CurrentVersionTitle = "Version 0.19.0";
+    public const string CurrentVersionTitle = "Version 1.0.0";
     public const string CurrentReleaseSummaryText =
-        "What's new in 2026 for Windows 11: EnviousMeet call recording and summaries, instant Control+F settings search, ChatGPT sign-in, Faster Polish, single-drop file transcription with subtitles, and refined audio, shortcut, and update controls.";
+        "The first public release for Windows 11. Dictate in any app, clean up your words with AI polish on your PC or through your own cloud account, record and summarize calls, and turn audio and video files into text.";
 
     private static readonly WhatsNewSectionGroup[] CachedSections =
     [
@@ -120,8 +120,8 @@ public static class WhatsNewPresentation
                 new(
                     "learning-blocked-idle-updates",
                     "\uE736",
-                    "Blocked words, look-alike learning, and idle Store auto-updates",
-                    "Review blocked words, learn look-alike spellings from your edits, and, in the Microsoft Store version, let updates install quietly while you are idle."),
+                    "Blocked words, look-alike learning, and updates you choose",
+                    "Review blocked words, learn look-alike spellings from your edits, and install a new version when you choose."),
             ]),
     ];
 
