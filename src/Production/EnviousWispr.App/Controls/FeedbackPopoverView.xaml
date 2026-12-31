@@ -189,21 +189,23 @@
                         BorderThickness="1"
                         CornerRadius="{StaticResource BrandSectionRadius}"
                         Padding="12,10">
-                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                        <Grid ColumnDefinitions="Auto,*">
                             <ProgressRing
                                 x:Name="SubmittingProgressRing"
                                 Width="18"
                                 Height="18"
                                 IsActive="False"
                                 Visibility="Collapsed"
+                                Margin="0,0,8,0"
                                 VerticalAlignment="Center" />
                             <TextBlock
                                 x:Name="FeedbackStatusText"
+                                Grid.Column="1"
                                 Style="{StaticResource BrandBodyStyle}"
                                 TextWrapping="Wrap"
                                 AutomationProperties.LiveSetting="Polite"
                                 VerticalAlignment="Center" />
-                        </StackPanel>
+                        </Grid>
                     </Border>
 
                     <HyperlinkButton

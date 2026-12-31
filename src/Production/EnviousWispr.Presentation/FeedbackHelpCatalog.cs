@@ -654,7 +654,7 @@ public static class FeedbackHelpCatalog
                 "how to get newest build",
             ]),
         new("remove-app-and-data", "Remove EnviousWispr and your data",
-            "Uninstalling keeps your data. To erase it too, open App Settings, then Backup, choose \"Delete all EnviousWispr data\", then uninstall EnviousWispr in Windows Settings. To keep a copy first, use \"Export my data\".",
+            "Uninstalling keeps your data. To erase it too, open App Settings, then Backup, choose \"Delete all EnviousWispr data\", then uninstall EnviousWispr in Windows Settings. To keep a copy of your text first, use \"Export my data\". It holds no audio and no meeting notes or summaries: export those from each meeting.",
             Page("windows-updates-and-removal/#remove-the-app"),
             [
                 "how do i uninstall",

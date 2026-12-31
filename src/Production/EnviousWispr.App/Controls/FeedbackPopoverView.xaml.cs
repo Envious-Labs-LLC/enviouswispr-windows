@@ -293,7 +293,8 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         HelpArticleLink.Visibility = help.Link is null ? Visibility.Collapsed : Visibility.Visible;
         SetHelpShown(true);
         SetLiveText(HelpHeaderText, "We found an article that might help");
-        SendMyMessageButton.Focus(FocusState.Programmatic);
+        // Not "Send my message": a second press of Enter, meant for "Send feedback", would send the message unread.
+        EditMessageButton.Focus(FocusState.Programmatic);
     }
 
     private void SetHelpShown(bool shown)
@@ -320,12 +321,12 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
     {
         _waitingOnHelp = null;
         SetHelpShown(false);
+        FocusInitialInput();
         ShowStatusBanner(
             "Not sent yet. Your message is still here.",
             isProgress: false,
             backgroundKey: "BrandAccentLightBrush",
             borderKey: "BrandDividerBrush");
-        FocusInitialInput();
     }
 
     private void HelpArticleLink_Click(object sender, RoutedEventArgs e)
@@ -496,12 +497,17 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         SubmittingProgressRing.IsActive = isProgress;
         SubmittingProgressRing.Visibility = isProgress ? Visibility.Visible : Visibility.Collapsed;
         SetLiveText(FeedbackStatusText, message);
+        // It sits under the form, out of sight until scrolled to. Lay it out first, or there is nothing to scroll to.
+        UpdateLayout();
+        FeedbackStatusBorder.StartBringIntoView();
     }
 
     private static void SetLiveText(TextBlock target, string text)
     {
         target.Text = text;
-        FrameworkElementAutomationPeer.FromElement(target)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        // A region that was hidden until now has no peer yet, and nothing is announced without one.
+        (FrameworkElementAutomationPeer.FromElement(target) ?? FrameworkElementAutomationPeer.CreatePeerForElement(target))
+            ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)

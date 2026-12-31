@@ -407,6 +407,10 @@ public sealed partial class MainWindow
             submitter,
             defaultIncludeDiagnostics,
             CheckUndeliverableFeedback);
+        // In a small window the pop-up scrolls instead of running off the bottom with its buttons.
+        var below = FeedbackToolbarButton.TransformToVisual(null)
+            .TransformPoint(new Windows.Foundation.Point(0, FeedbackToolbarButton.ActualHeight)).Y;
+        popover.MaxHeight = Math.Max(0, WindowRoot.XamlRoot.Size.Height - below - 16);
         var flyout = new Flyout
         {
             Content = popover,
