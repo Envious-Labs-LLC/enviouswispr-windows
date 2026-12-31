@@ -129,25 +129,28 @@ public sealed partial class MainWindow
             AllNoteApps.Select(app => (app, NoteStateOf(id, app), IsNoteSending(id, app))).ToArray());
         foreach (var (app, entry) in entries)
         {
-            menu.Items.Add(NoteMenuEntry(id, app, entry, NoteStateOf(id, app)!));
+            AddNoteMenuEntry(menu, id, app, entry, NoteStateOf(id, app)!);
         }
     }
 
-    private MenuFlyoutItemBase NoteMenuEntry(Guid id, NoteApp app, NoteMenu entry, NotePageState state)
+    private void AddNoteMenuEntry(MenuFlyout menu, Guid id, NoteApp app, NoteMenu entry, NotePageState state)
     {
         var notSent = MeetingNoteAppsText.NotSent(app);
         switch (entry)
         {
             case NoteMenu.SetUp:
-                return NoteItem(MeetingNoteAppsText.SetUpItem, () => OpenPage("meetings", "note-apps"));
+                menu.Items.Add(NoteItem(MeetingNoteAppsText.SetUpItem, () => OpenPage("meetings", "note-apps")));
+                break;
             case NoteMenu.Send:
                 Func<Task> send = app == NoteApp.Notion
                     ? () => SendToNotionPageAsync(id)
                     : () => SendToChosenFolderAsync(id);
-                return NoteItem(
-                    MeetingNoteAppsText.SendItem(app), () => _ = RunNoteClickAsync(send, notSent), state.CanSend);
+                menu.Items.Add(NoteItem(
+                    MeetingNoteAppsText.SendItem(app), () => _ = RunNoteClickAsync(send, notSent), state.CanSend));
+                break;
             case NoteMenu.Sending:
-                return NoteItem(MeetingNoteAppsText.SendingItem(app), press: null);
+                menu.Items.Add(NoteItem(MeetingNoteAppsText.SendingItem(app), press: null));
+                break;
             case NoteMenu.InApp:
                 var note = new MenuFlyoutSubItem { Text = MeetingNoteAppsText.InItem(app) };
                 note.Items.Add(NoteItem(
@@ -159,9 +162,11 @@ public sealed partial class MainWindow
                     () => _ = RunNoteClickAsync(
                         () => AttemptNoteAsync(id, app, new NoteAsk((NoteSendRequest?)null)), notSent),
                     state.IsOn));
-                return note;
+                menu.Items.Add(note);
+                break;
             default:
-                return NoteItem(MeetingNoteAppsText.NewerVersionItem, press: null);
+                menu.Items.Add(NoteItem(MeetingNoteAppsText.NewerVersionItem, press: null));
+                break;
         }
     }
 

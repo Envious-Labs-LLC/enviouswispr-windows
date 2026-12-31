@@ -135,7 +135,7 @@ public sealed partial class MainWindow
         }
 
         using var setup = new NotionSetupDialog(this, notion, read.Setup, account);
-        if (await setup.ShowAsync(start).ConfigureAwait(true) is not { } answer || _shuttingDownProductWindows)
+        if (await setup.AskAsync(start).ConfigureAwait(true) is not { } answer || _shuttingDownProductWindows)
         {
             return;
         }
@@ -253,7 +253,7 @@ public sealed partial class MainWindow
             var parts = saved?.Parts ?? NoteParts.Default;
             (_summary, _ownNotes, _transcript) = NotePartBoxes(parts);
             _noPart.Text = MeetingNoteAppsText.ChooseOnePart;
-            _ready.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["BrandSuccessBrush"];
+            _ready.Foreground = window.ResolveWindowThemeBrush("BrandSuccessBrush");
             _signOutLine.Visibility = Visibility.Collapsed;
             AutomationProperties.SetLiveSetting(_accountText, AutomationLiveSetting.Polite);
             AutomationProperties.SetLiveSetting(_listText, AutomationLiveSetting.Polite);
@@ -343,7 +343,7 @@ public sealed partial class MainWindow
         /// <summary>Something was signed in, signed out or turned off while the dialog was open.</summary>
         public bool Changed { get; private set; }
 
-        public async Task<ContentDialogResult?> ShowAsync(NotionSetupStart start)
+        public async Task<ContentDialogResult?> AskAsync(NotionSetupStart start)
         {
             Draw();
             // Only once the dialog is up: a browser must not open for a dialog that could not show.
