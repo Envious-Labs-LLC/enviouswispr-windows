@@ -97,6 +97,7 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
     [InlineData("error=access_denied", false, NotionSignInOutcome.Denied)]
     [InlineData("code=good", true, NotionSignInOutcome.StoreFailed)]
     [InlineData("code=", false, NotionSignInOutcome.NotFinished)]
+    [InlineData("code=blocked", false, NotionSignInOutcome.NotAllowed)]
     public async Task ASignInThatDoesNotEndWellKeepsNothing(string answer, bool refuse, NotionSignInOutcome expected)
     {
         _secrets.Refuses = refuse;
@@ -886,6 +887,11 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
             if (_holds.Remove(fields["grant_type"], out var held))
             {
                 await held.WaitAsync(cancellationToken);
+            }
+
+            if (fields.GetValueOrDefault("code") == "blocked")
+            {
+                return Reply(string.Empty, HttpStatusCode.Forbidden);
             }
 
             if (fields["grant_type"] == "refresh_token")
