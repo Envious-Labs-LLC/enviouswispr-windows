@@ -274,7 +274,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             return;
         }
 
-        NotSentText.Visibility = Visibility.Collapsed;
+        SetLiveText(NotSentText, string.Empty);
         if (_helpOffer.Next(submission.Message) is { } help)
         {
             ShowHelp(help, submission);
@@ -324,7 +324,6 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         SetHelpShown(false);
         FocusInitialInput();
         // Beside the buttons, not under the form: nothing has to scroll, so the message box stays in sight.
-        NotSentText.Visibility = Visibility.Visible;
         SetLiveText(NotSentText, "Not sent yet.");
     }
 

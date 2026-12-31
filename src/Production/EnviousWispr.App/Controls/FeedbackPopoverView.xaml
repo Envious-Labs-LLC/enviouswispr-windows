@@ -269,7 +269,6 @@
                     <TextBlock
                         x:Name="NotSentText"
                         Grid.Column="0"
-                        Visibility="Collapsed"
                         Style="{StaticResource BrandHelperStyle}"
                         VerticalAlignment="Center"
                         TextWrapping="Wrap"
