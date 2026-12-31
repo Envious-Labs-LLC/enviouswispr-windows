@@ -16,7 +16,7 @@ public sealed partial class FastBluetoothHeadsetRow : UserControl
 
     internal void Show(FastBluetoothHeadset headset, bool on)
     {
-        NameText.Text = headset.Connected ? headset.Name : $"{headset.Name} ({BluetoothTipsCopy.FastModeNotConnected})";
+        NameText.Text = headset.Connected ? headset.Name : BluetoothTipsCopy.FastModeNameNotConnected(headset.Name);
         HeadsetToggle.Tag = headset;
         HeadsetToggle.IsOn = on;
     }

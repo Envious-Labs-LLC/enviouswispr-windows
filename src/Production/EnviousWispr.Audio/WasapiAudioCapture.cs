@@ -1362,6 +1362,7 @@ public sealed class WasapiAudioCapture :
         if (Interlocked.CompareExchange(ref _headsetQuestionOut, 1, 0) == 0)
         {
             // A driver that does not answer must not keep the headset: the deadline lets it go without the answer.
+            var asked = _timeProvider.GetTimestamp();
             using var deadline = _timeProvider.CreateTimer(
                 _ => _ = EndHeadsetCheckAsync(generation, quiet: false),
                 state: null,
@@ -1369,7 +1370,9 @@ public sealed class WasapiAudioCapture :
                 Timeout.InfiniteTimeSpan);
             try
             {
-                quiet = _isHeadsetQuiet(device);
+                // An answer past the deadline does not count, even if the timer has not run yet.
+                quiet = _isHeadsetQuiet(device) &&
+                    _timeProvider.GetElapsedTime(asked) < HeadsetHold.PlaybackCheckDeadline;
             }
             catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
             {
