@@ -164,8 +164,11 @@ public sealed class UsageEventsTests
     {
         var path = Path.Combine(
             FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.Transcription.cs");
+        var start = Assert.Single(
+            CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>(),
+            method => method.Identifier.Text == "ConfigureTranscriptionCoreAsync");
         return Assert.Single(
-            CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot().DescendantNodes().OfType<IfStatementSyntax>(),
+            start.DescendantNodes().OfType<IfStatementSyntax>(),
             candidate => candidate.Condition.ToString() == "modelDirectory is null");
     }
 
