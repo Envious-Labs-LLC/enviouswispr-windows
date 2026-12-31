@@ -108,7 +108,7 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock x:Name="WordCountText" x:FieldModifier="internal" Style="{StaticResource BrandSubsectionEyebrowStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" Text="{l:T Text='0 WORDS'}" />
-                                        <StackPanel x:Name="WordListActionButtonsPanel" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                        <controls:WrapPanel x:Name="WordListActionButtonsPanel" x:FieldModifier="internal" Grid.Column="1" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}">
                                             <Button x:Name="OpenAddWordDialogButton" x:FieldModifier="internal" Click="OpenAddWordDialogButton_Click" Content="{l:T Text='+ Add word'}" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
                                             <Button x:Name="ImportWordsMenuButton" x:FieldModifier="internal" Content="{l:T Text='Import...'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="{l:T Text='Import words'}">
                                                 <Button.Flyout>
@@ -123,7 +123,7 @@
                                             </Button>
                                             <Button x:Name="ExportWordsButton" x:FieldModifier="internal" IsEnabled="False" Click="ExportWordsButton_Click" Content="{l:T Text='Export'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                                             <Button x:Name="MassEditWordsToggle" x:FieldModifier="internal" Click="MassEditWordsToggle_Click" Content="{l:T Text='Mass edit'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
-                                        </StackPanel>
+                                        </controls:WrapPanel>
                                     </Grid>
                                     <Grid>
                                         <TextBox x:Name="DictionarySearchBox" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Search custom words'}" Padding="36,6,36,6" PlaceholderText="{l:T Text='Search words or mishearings'}" TextChanged="DictionarySearchBox_TextChanged" />
@@ -507,12 +507,16 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE765;" AutomationProperties.AccessibilityView="Raw" />
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Add selected word to Dictionary'}" VerticalAlignment="Center" />
-                                        <Border Style="{StaticResource BrandAccentChipStyle}">
+                                    <Grid Grid.Column="1" ColumnSpacing="{StaticResource BrandSpacingS}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Add selected word to Dictionary'}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <Border Grid.Column="1" Style="{StaticResource BrandAccentChipStyle}" VerticalAlignment="Center">
                                             <TextBlock x:Name="QuickAddCurrentShortcutText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Ctrl+Alt+W" />
                                         </Border>
-                                    </StackPanel>
+                                    </Grid>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                         <Button x:Name="QuickAddOpenDialogButton" x:FieldModifier="internal" Click="OpenAddWordDialogButton_Click" Content="{l:T Text='Add a word'}" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
                                         <Button Click="GoToQuickAddKeybindButton_Click" Content="{l:T Text='Change shortcut'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />

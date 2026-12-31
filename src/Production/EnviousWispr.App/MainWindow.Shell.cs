@@ -555,7 +555,18 @@ public sealed partial class MainWindow
             WordCountText,
             WordListActionButtonsPanel,
             e.NewSize.Width,
-            stackThreshold: 500);
+            // Words longer than the English ones need more than the usual room to sit beside the count.
+            stackThreshold: Math.Max(500, OneLineWidth(WordCountText, WordListActionButtonsPanel)));
+
+    // What a label and its actions take on one line, from their own widths. The extra pixel stacks a row that
+    // already overflows, whose reported width is then exactly its content's.
+    private static double OneLineWidth(FrameworkElement? label, Panel? actions) =>
+        label is null || actions is null
+            ? 0
+            : label.DesiredSize.Width
+                + actions.Children.Sum(child => child.DesiredSize.Width)
+                + (actions.Children.Count * LayoutDouble("BrandSpacingS"))
+                + 1;
 
     internal void SnippetsToolbarGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
         UpdateSnippetsToolbarLayout(e.NewSize.Width);
