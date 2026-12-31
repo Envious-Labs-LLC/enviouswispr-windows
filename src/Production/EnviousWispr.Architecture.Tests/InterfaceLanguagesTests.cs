@@ -77,6 +77,7 @@ public sealed class InterfaceLanguagesTests
     [InlineData("es-ES", "de", "Donnerstag, 31 Dezember 2026 14:05")]
     [InlineData("es-ES", "en", "Thursday, 31 December 2026 14:05")]
     [InlineData("de-AT", "de", "Donnerstag, 31. Dezember 2026 14:05")]
+    [InlineData("he-IL", "fr", "jeudi, 31 décembre 2026 14:05")]
     public void AScreenDateTakesItsWordsFromTheApp(string windows, string language, string expected)
     {
         var culture = ScreenDates.For(new CultureInfo(windows, useUserOverride: false), language);

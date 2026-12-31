@@ -40,10 +40,16 @@ public static partial class ScreenDates
         return mixed;
     }
 
-    private static string WithoutWords(string pattern) =>
-        pattern.Contains('\'', StringComparison.Ordinal)
-            ? Spaces().Replace(QuotedWords().Replace(pattern, " "), " ").Trim()
-            : pattern;
+    // The letters that stand for a part of the date or the time. Any other letter outside quotes is written as it
+    // is, such as the Hebrew prefix before a month, so it is a word too.
+    private const string PatternLetters = "dfFghHKmMstyz";
+
+    private static string WithoutWords(string pattern)
+    {
+        var unquoted = QuotedWords().Replace(pattern, " ");
+        var kept = string.Concat(unquoted.Where(c => !char.IsLetter(c) || PatternLetters.Contains(c, StringComparison.Ordinal)));
+        return kept == pattern ? pattern : Spaces().Replace(kept, " ").Trim();
+    }
 
     // A quoted word of a date pattern, with the period that abbreviates it.
     [GeneratedRegex(@"'[^']*'\.?", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]

@@ -10,8 +10,9 @@ public sealed partial class MainWindow
     /// <summary>"Relaunch to apply" pressed on the App language row.</summary>
     internal async Task<string?> RelaunchToApplyLanguageAsync()
     {
-        // An Ollama download is followed by this window: closing the app would cut it off.
-        if (OllamaModels?.View.Rows.Any(row => row.Downloading) == true)
+        // An Ollama download is followed by this window: closing the app would cut it off. Asked of the download
+        // itself: the list can lose its row while the download goes on.
+        if (OllamaModels?.Downloading == true)
         {
             return Loc.T("A model is downloading. Relaunch when it finishes.");
         }

@@ -238,6 +238,18 @@ public sealed class OllamaModelsPresenter
         }
     }
 
+    /// <summary>Whether a download or a hosted add is running, whether or not the list shows a row for it.</summary>
+    public bool Downloading
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _downloading is not null;
+            }
+        }
+    }
+
     public OllamaModelsView SetSearchQuery(string? query)
     {
         lock (_lock)
