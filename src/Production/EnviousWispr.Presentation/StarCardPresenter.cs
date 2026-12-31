@@ -14,7 +14,7 @@ namespace EnviousWispr.Presentation;
 /// <param name="IsCardUp">The card is on the pill now.</param>
 /// <param name="CloseCard">Takes the card down; false when it was no longer there.</param>
 /// <param name="AnimationsEnabled">Windows shows animations.</param>
-/// <param name="OpenPage">Opens the star page in the browser.</param>
+/// <param name="OpenPage">Opens an address in the browser.</param>
 public sealed record StarCardHost(
     Func<bool> IsSetupComplete,
     Func<bool> IsMeetingRecording,
@@ -25,7 +25,7 @@ public sealed record StarCardHost(
     Func<bool> IsCardUp,
     Func<bool> CloseCard,
     Func<bool> AnimationsEnabled,
-    Func<Task> OpenPage);
+    Func<Uri, Task> OpenPage);
 
 /// <summary>
 /// Decides when the one-time GitHub star card shows and handles its answer, as on the Mac. Called on the screen's
@@ -240,7 +240,7 @@ public sealed class StarCardPresenter : IDisposable
             // A browser that came forward during a dictation would take the place its words must go to.
             if (!_host.IsDictationActive())
             {
-                await _host.OpenPage();
+                await _host.OpenPage(StarCardCopy.Page);
             }
         }
         catch (OperationCanceledException)

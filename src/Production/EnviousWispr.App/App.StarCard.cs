@@ -20,14 +20,15 @@ public partial class App
             new StarCardHost(
                 IsSetupComplete: () => _settings.HasCompletedOnboarding && _window is { IsSetupOnScreen: false },
                 IsMeetingRecording: () => _meetingCoordinator?.IsRecording == true,
-                IsDictationActive: () => IsSpeechEngineBusy,
+                // A press that is still starting counts: the browser must not come forward under it.
+                IsDictationActive: () => HasActiveOrStartingDictation() || IsSpeechEngineBusy,
                 CountWords: WindowsWordCount.Count,
                 SavedWords: CountSavedDictationWordsAsync,
                 TryShow: (words, spend) => !Leaving && _window?.TryShowStarCard(words, spend) == true,
                 IsCardUp: () => _window?.IsStarCardUp == true,
                 CloseCard: () => _window?.CloseStarCard() == true,
                 AnimationsEnabled: () => _window?.OverlayAnimationsEnabled == true,
-                OpenPage: () => DesktopWebLink.OpenAsync(StarCardCopy.Page)),
+                OpenPage: DesktopWebLink.OpenAsync),
             TimeProvider.System);
 
         // Settings this version could not read say nothing about whether setup was done.

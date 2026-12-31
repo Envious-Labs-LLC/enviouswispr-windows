@@ -122,7 +122,24 @@ public sealed class StarCardTests
         await world.Presenter.Opening;
 
         Assert.False(world.CardUp);
-        Assert.Equal(opened, world.PagesOpened);
+        Assert.Equal(
+            Enumerable.Repeat(new Uri("https://github.com/Envious-Labs-LLC/enviouswispr-windows"), opened),
+            world.Opened);
+        Assert.Equal(StarCardOutcome.Star, world.Saved().Outcome);
+    }
+
+    [Fact]
+    public async Task ARecordingThatStartsDuringTheThanksOpensNothing()
+    {
+        var world = new World();
+        await world.DictateAsync(10);
+        world.HoldWaits = true;
+
+        world.Presenter.Star();
+        world.Presenter.RecordingStarted();
+        await world.Presenter.Opening;
+
+        Assert.Empty(world.Opened);
         Assert.Equal(StarCardOutcome.Star, world.Saved().Outcome);
     }
 
@@ -144,6 +161,7 @@ public sealed class StarCardTests
         await restarted.DictateAsync(30);
 
         Assert.Equal(0, restarted.Asked);
+        Assert.Empty(first.Opened);
         Assert.Equal(outcome, restarted.Saved().Outcome);
     }
 
@@ -184,9 +202,16 @@ public sealed class StarCardTests
     public void ThePagesLineSaysOnlyWhatTheWordsAddUpTo(long words, string? expected) =>
         Assert.Equal(expected, StarCardCopy.PagesLine(words));
 
+    [Theory]
+    [InlineData("Hello, world. It isn't 3.14!", 5)]
+    [InlineData("  ", 0)]
+    public void PunctuationAndSpacesAreNotWords(string text, int words) =>
+        Assert.Equal(words, WindowsWordCount.Count(text));
+
+    // Six characters and no space. How Windows groups the last pair can change with Windows; six never counts.
     [Fact]
-    public void WordsAreCountedWithoutPunctuation() =>
-        Assert.Equal(5L, WindowsWordCount.Total(["Hello, world.", "  ", "It is done!"]));
+    public void ALanguageWrittenWithoutSpacesIsCountedInWords() =>
+        Assert.InRange(WindowsWordCount.Count("\u4ECA\u5929\u5929\u6C14\u5F88\u597D"), 3, 4);
 
     // The app around the card: a pill that is free or not, a real saved file and a clock the test moves.
     private sealed class World
@@ -217,9 +242,9 @@ public sealed class StarCardTests
                         return was;
                     },
                     AnimationsEnabled: () => true,
-                    OpenPage: () =>
+                    OpenPage: address =>
                     {
-                        PagesOpened++;
+                        Opened.Add(address);
                         return Task.CompletedTask;
                     }),
                 _clock,
@@ -245,7 +270,7 @@ public sealed class StarCardTests
 
         public int Drawn { get; private set; }
 
-        public int PagesOpened { get; private set; }
+        public List<Uri> Opened { get; } = [];
 
         public StarCardOutcome? SavedWhenDrawn { get; private set; }
 
