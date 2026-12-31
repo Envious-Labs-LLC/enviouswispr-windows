@@ -550,4 +550,7 @@ public enum AppEventCode
 
     /// <summary>The code-name model could not be loaded; only the sure code names change for this run. Local only.</summary>
     CodeNameCheckUnavailable,
+
+    /// <summary>The pointer moved and the mouse side-button hook saw nothing, so it was put in again (#835). Once until it is seen. Local only.</summary>
+    MouseButtonHookRenewed,
 }

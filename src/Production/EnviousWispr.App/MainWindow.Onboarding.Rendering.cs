@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Input;
 using System.ComponentModel;
 using System.Globalization;
 using EnviousWispr.Audio;
@@ -235,7 +236,7 @@ public sealed partial class MainWindow
                 OnboardingCopy.PracticeSubhead(
                     _onboarding.PracticeState,
                     _onboarding.PracticeSucceeded,
-                    _onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? "Ctrl+Win",
+                    HotkeyGestureText.Readable(_onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? "Ctrl+Win"),
                     _onboarding.Choices.RecordingMode,
                     _onboarding.MissedTo,
                     polishDeferred,
@@ -691,10 +692,10 @@ public sealed partial class MainWindow
     {
         var savedKey = _onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? DictationPreferences.Default.PushToTalkGesture;
         var isCapturing = _onboardingKeyCaptureSession is not null;
-        OnboardingKeycapText.Text = isCapturing ? "Press key..." : savedKey;
+        OnboardingKeycapText.Text = isCapturing ? "Press key..." : HotkeyGestureText.Readable(savedKey);
         OnboardingKeycapHintText.Text = isCapturing
             ? "Listening for your shortcut. Press Escape to cancel."
-            : "Click the keycap to capture a custom key, or pick a preset below.";
+            : "Click the keycap to choose your own key or mouse side button, or pick a preset below.";
 
         OnboardingKeycapButton.BorderBrush = ResolveWindowThemeBrush(
             isCapturing || _onboardingRehearsalKeyDown
@@ -868,7 +869,8 @@ public sealed partial class MainWindow
 
     private void DrawOnboardingPractice()
     {
-        var activeKey = _onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? "Ctrl+Win";
+        var activeKey = HotkeyGestureText.Readable(
+            _onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? "Ctrl+Win");
         OnboardingPracticeKeyChipText.Text = _onboarding.Choices.RecordingMode == DictationRecordingMode.Toggle
             ? $"Press: {activeKey}"
             : $"Hold: {activeKey}";
@@ -938,7 +940,8 @@ public sealed partial class MainWindow
             OnboardingPolishChoiceKind.Ollama => "Ollama",
             _ => "Off for now",
         };
-        var keyName = _onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? "Ctrl+Win";
+        var keyName = HotkeyGestureText.Readable(
+            _onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? "Ctrl+Win");
 
         OnboardingClosingFilm.SpeechModelName = speechName;
         OnboardingClosingFilm.PolishName = polishName;
