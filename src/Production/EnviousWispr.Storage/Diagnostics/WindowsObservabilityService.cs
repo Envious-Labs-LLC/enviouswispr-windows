@@ -469,6 +469,7 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
                 NoteSendReason.OtherWorkspace => "other_workspace",
                 NoteSendReason.HasOtherPages => "has_other_pages",
                 NoteSendReason.TooLong => "too_long",
+                NoteSendReason.SignInUnreadable => "sign_in_unreadable",
                 _ => sent.Outcome switch
                 {
                     NoteSendOutcome.Conflict => "conflict",

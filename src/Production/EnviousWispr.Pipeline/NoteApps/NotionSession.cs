@@ -76,9 +76,6 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
     /// <summary>Notion ends a sign-in at most this long after the person allowed it.</summary>
     public static readonly TimeSpan SignInLength = TimeSpan.FromDays(180);
 
-    // A saved sign-in that cannot be read or written. No reason of its own yet: the screen's words are being decided.
-    public const NoteSendReason Unreadable = NoteSendReason.WriteFailed;
-
     private const string Issuer = "https://mcp.notion.com";
     public const string Resource = "https://mcp.notion.com/mcp";
     private const string CallbackPath = "/callback";
@@ -258,7 +255,7 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
         Task<NotionToken> refreshing;
         lock (_sync)
         {
-            var saved = Load() ?? throw NotionFailure.Refused(Unreadable);
+            var saved = Load() ?? throw NotionFailure.Refused(NoteSendReason.SignInUnreadable);
             if (saved.RefreshToken is null || saved.ClientId is null)
             {
                 throw NotionFailure.Refused(NoteSendReason.SignedOut);
@@ -330,7 +327,7 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
                     var saved = Save();
                     _access = access;
                     _expires = time.GetUtcNow() + Lifetime(body);
-                    return saved ? new NotionToken(access, _grant, grant.WorkspaceId) : throw NotionFailure.Refused(Unreadable);
+                    return saved ? new NotionToken(access, _grant, grant.WorkspaceId) : throw NotionFailure.Refused(NoteSendReason.SignInUnreadable);
                 }
 
                 if (reply is { Status: HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized })
