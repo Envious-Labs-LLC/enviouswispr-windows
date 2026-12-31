@@ -95,8 +95,9 @@ public sealed partial class SpeakerNameCard : UserControl
     private void ListPeople()
     {
         var hidden = _people.Count - SpeakerTranscriptPresentation.PeopleShownAtFirst;
+        // A real array, whatever the caller built: Windows cannot be handed a list type the compiler made up.
         PeopleList.ItemsSource = hidden <= 0 || _showEveryPerson
-            ? _people
+            ? _people.ToArray()
             : _people.Take(SpeakerTranscriptPresentation.PeopleShownAtFirst).ToArray();
         MoreButton.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
         MoreButton.Content = _showEveryPerson

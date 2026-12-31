@@ -133,13 +133,13 @@ public sealed partial class MainWindow
         var assignment = MeetingSpeakers.Assignment(record);
         view.MeetingDetailSpeakersCard.Show(
             voices.Count == 0 ? null : $"{record.Id:N}{assignment:N}",
-            [.. voices.Select(voice => new SpeakerPersonRow(
+            voices.Select(voice => new SpeakerPersonRow(
                 voice,
                 voice == MeetingSpeakerLabel.You ? null : SpeakerTranscriptPresentation.ColourOf(voice),
                 _meetingSpeakerNamesOnTheWay.TryGetValue((record.Id, assignment, voice), out var entered)
                     ? entered
                     : record.SpeakerNames?.GetValueOrDefault(voice) ?? string.Empty,
-                voice == MeetingSpeakerLabel.You ? MeetingTrackKind.Microphone.SpeakerLabel() : null))]);
+                voice == MeetingSpeakerLabel.You ? MeetingTrackKind.Microphone.SpeakerLabel() : null)).ToArray());
 
         var notice = record.SpeakerState switch
         {
