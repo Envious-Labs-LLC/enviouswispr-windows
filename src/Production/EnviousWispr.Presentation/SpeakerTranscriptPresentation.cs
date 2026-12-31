@@ -4,11 +4,28 @@ using EnviousWispr.Core.Speakers;
 namespace EnviousWispr.Presentation;
 
 /// <summary>One turn as a person reads it.</summary>
+/// <param name="Voice">Whose turn; <see cref="SpeakerTurn.Both"/> for words nobody in particular is given.</param>
 /// <param name="Colour">Which of the speaker colours, from 0; null for words nobody in particular is given.</param>
-public sealed record SpeakerTurnRow(string Name, string Time, string Text, int? Colour)
+public sealed record SpeakerTurnRow(string Name, string Time, string Text, int? Colour, int Voice)
 {
     /// <summary>What a screen reader calls the row.</summary>
     public override string ToString() => $"{Name}, {Time}: {Text}";
+}
+
+/// <summary>One voice in the list where names are typed.</summary>
+public sealed class SpeakerPersonRow(int voice, int colour, string typed)
+{
+    public int Voice { get; } = voice;
+
+    public int Colour { get; } = colour;
+
+    /// <summary>The name the person gave this voice; empty while it is still "Speaker N".</summary>
+    public string Typed { get; set; } = typed;
+
+    /// <summary>What the voice is called while it has no name.</summary>
+    public string DefaultName { get; } = string.Create(CultureInfo.InvariantCulture, $"Speaker {voice}");
+
+    public override string ToString() => Typed.Length == 0 ? DefaultName : Typed;
 }
 
 /// <summary>How a transcript with speakers reads on screen, on the clipboard and in a text file. Ref: #836.</summary>
@@ -21,6 +38,36 @@ public static class SpeakerTranscriptPresentation
     public const string DidNotFinishSentence = "Speaker detection didn't finish for this recording.";
 
     public const string NoWordTimesSentence = "Speaker labels need the Parakeet or Whisper model.";
+
+    public const string NamePlaceholder = "Speaker name";
+
+    public const string RenameName = "Rename speaker";
+
+    public const string NameNotSavedSentence = "Couldn't save the name.";
+
+    /// <summary>How many voices the list of names shows before it is asked for the rest.</summary>
+    public const int PeopleShownAtFirst = 3;
+
+    public static string ShowMore(int hidden) =>
+        string.Create(CultureInfo.InvariantCulture, $"Show {hidden} more");
+
+    public const string ShowLess = "Show less";
+
+    /// <summary>The voices heard, each once, in the order they are numbered.</summary>
+    public static IReadOnlyList<SpeakerPersonRow> People(SpeakerLabels labels)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        return
+        [
+            .. labels.Turns.Select(turn => turn.Voice)
+                .Where(voice => voice != SpeakerTurn.Both)
+                .Distinct()
+                .Order()
+                .Select(voice => new SpeakerPersonRow(voice, ColourOf(voice), labels.Names.GetValueOrDefault(voice, string.Empty))),
+        ];
+    }
+
+    private static int ColourOf(int voice) => (voice - 1) % ColourCount;
 
     public static string Count(SpeakerLabels labels)
     {
@@ -44,7 +91,8 @@ public static class SpeakerTranscriptPresentation
                 labels.NameOf(turn.Voice),
                 Clock(turn.StartMs),
                 asHeard ? unpolished[turn.Start..turn.End] : turn.Text,
-                turn.Voice == SpeakerTurn.Both ? null : (turn.Voice - 1) % ColourCount)),
+                turn.Voice == SpeakerTurn.Both ? null : ColourOf(turn.Voice),
+                turn.Voice)),
         ];
     }
 

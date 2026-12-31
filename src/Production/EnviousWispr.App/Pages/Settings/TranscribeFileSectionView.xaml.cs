@@ -1,5 +1,6 @@
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
@@ -19,14 +20,40 @@ public sealed partial class TranscribeFileSectionView : UserControl
 
     private void TranscribeFileResultTurns_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
     {
-        if (args.Element is Grid { Children: [Border bar, StackPanel { Children: [StackPanel { Children: [TextBlock name, ..] }, ..] }] } &&
+        if (args.Element is Grid { Children: [Border bar, StackPanel { Children: [StackPanel { Children: [Button { Content: TextBlock name } rename, ..] }, ..] }] } &&
             sender.ItemsSourceView.GetAt(args.Index) is SpeakerTurnRow row)
         {
             var colour = row.Colour + 1 ?? 0;
             bar.Style = (Style)Resources[$"SpeakerBar{colour}Style"];
             name.Style = (Style)Resources[$"SpeakerName{colour}Style"];
+            // Words nobody in particular is given have no name to change.
+            rename.IsHitTestVisible = row.Colour is not null;
+            rename.IsTabStop = row.Colour is not null;
+            rename.Tag = row.Voice;
+            ToolTipService.SetToolTip(rename, row.Colour is null ? null : SpeakerTranscriptPresentation.RenameName);
+            AutomationProperties.SetName(rename, row.Colour is null ? row.Name : $"{SpeakerTranscriptPresentation.RenameName}, {row.Name}");
         }
     }
+
+    private void TranscribeFileSpeakerPeople_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        if (args.Element is Grid { Children: [Border dot, TextBox box] } &&
+            sender.ItemsSourceView.GetAt(args.Index) is SpeakerPersonRow person)
+        {
+            dot.Style = (Style)Resources[$"SpeakerBar{person.Colour + 1}Style"];
+            box.Tag = person;
+            box.Text = person.Typed;
+            AutomationProperties.SetName(box, $"{SpeakerTranscriptPresentation.NamePlaceholder}, {person.DefaultName}");
+        }
+    }
+
+    private void TranscribeFileSpeakerName_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileSpeakerName_Click(sender, e);
+
+    private void TranscribeFileSpeakerBox_KeyDown(object sender, KeyRoutedEventArgs e) => Host.TranscribeFileSpeakerBox_KeyDown(sender, e);
+
+    private void TranscribeFileSpeakerBox_LostFocus(object sender, RoutedEventArgs e) => Host.TranscribeFileSpeakerBox_LostFocus(sender, e);
+
+    private void TranscribeFileSpeakersMoreButton_Click(object sender, RoutedEventArgs e) => Host.TranscribeFileSpeakersMoreButton_Click(sender, e);
 
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) => Host.SettingRow_Tapped(sender, e);
 

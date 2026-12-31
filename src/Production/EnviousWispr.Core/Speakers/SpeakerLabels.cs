@@ -28,11 +28,53 @@ public sealed record SpeakerLabels(
     /// <summary>What stands between two turns in the transcript's text.</summary>
     public const string TurnSeparator = "\n\n";
 
+    /// <summary>The longest name a voice can be given, in UTF-16 units, as on macOS.</summary>
+    public const int MaxNameLength = 60;
+
     /// <summary>The typed name for a voice, or "Speaker N", or "Both".</summary>
     public string NameOf(int voice) =>
         voice == SpeakerTurn.Both ? "Both"
         : Names.TryGetValue(voice, out var typed) && !string.IsNullOrWhiteSpace(typed) ? typed
         : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Speaker {voice}");
+
+    /// <summary>
+    /// These labels with a voice called what was typed; nothing typed puts "Speaker N" back. Words no one voice
+    /// can be given take no name.
+    /// </summary>
+    public SpeakerLabels WithName(int voice, string? typed)
+    {
+        if (voice == SpeakerTurn.Both || Turns.All(turn => turn.Voice != voice))
+        {
+            return this;
+        }
+
+        var name = CleanName(typed);
+        var names = new Dictionary<int, string>(Names);
+        if (name.Length == 0)
+        {
+            names.Remove(voice);
+        }
+        else
+        {
+            names[voice] = name;
+        }
+
+        return this with { Names = names };
+    }
+
+    /// <summary>A typed name as it is kept: one line, no spaces around it, no longer than the longest.</summary>
+    public static string CleanName(string? typed)
+    {
+        var line = string.Concat((typed ?? string.Empty).Select(letter => char.IsControl(letter) ? ' ' : letter)).Trim();
+        if (line.Length <= MaxNameLength)
+        {
+            return line;
+        }
+
+        // Never half of a two-unit character.
+        var cut = char.IsHighSurrogate(line[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength;
+        return line[..cut].TrimEnd();
+    }
 
     /// <summary>The transcript's text: the turns as shown, without names.</summary>
     public static string Join(IEnumerable<SpeakerTurn> turns) =>

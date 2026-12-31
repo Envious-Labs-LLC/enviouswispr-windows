@@ -473,6 +473,10 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.ItemsRepeater TranscribeFileResultTurns => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileResultTurns;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileSpeakerNoticeText => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakerNoticeText;
     private global::Microsoft.UI.Xaml.Controls.CheckBox TranscribeFileSpeakerNamesCheck => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakerNamesCheck;
+    private global::Microsoft.UI.Xaml.Controls.Border TranscribeFileSpeakersCard => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakersCard;
+    private global::Microsoft.UI.Xaml.Controls.ItemsRepeater TranscribeFileSpeakerPeople => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakerPeople;
+    private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileSpeakersMoreButton => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakersMoreButton;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileSpeakerNameErrorText => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakerNameErrorText;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileCopyButton => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileCopyButton;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileExportSubtitlesButton => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileExportSubtitlesButton;
     private global::Microsoft.UI.Xaml.Controls.FontIcon TranscribeFileCopyIcon => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileCopyIcon;
