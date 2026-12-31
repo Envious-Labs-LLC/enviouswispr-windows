@@ -38,6 +38,7 @@ public static class PolishProviderCopy
     public static string DisplayName(PolishProvider provider) => provider switch
     {
         PolishProvider.EgOne => "EG-1",
+        PolishProvider.S1Mini => "S1-mini",
         PolishProvider.OpenAI => "OpenAI",
         PolishProvider.Anthropic => "Anthropic",
         PolishProvider.Gemini => "Gemini",
@@ -132,6 +133,7 @@ public static class PolishProviderCopy
     {
         PolishProvider.Ollama => "Ollama runs on this PC and does not use a direct cloud API key here. Local models stay on this PC; hosted models run on Ollama's servers.",
         PolishProvider.EgOne => "EG-1 runs on this PC and does not use a cloud API key.",
+        PolishProvider.S1Mini => "S1-mini runs on this PC and does not use a cloud API key.",
         _ => "AI polish is off; no provider key is used.",
     };
 

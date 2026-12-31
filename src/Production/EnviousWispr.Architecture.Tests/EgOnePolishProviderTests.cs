@@ -163,6 +163,55 @@ public sealed class EgOnePolishProviderTests
         Assert.False(result.UsedFallback);
     }
 
+    // S1-mini was trained on this exact system text and control line; anything else gives junk (#841).
+    [Theory]
+    [InlineData(null, "[Styling: semi-formal] [Structure: lists] [Context: general]")]
+    [InlineData("casual prose email", "[Styling: casual] [Structure: prose] [Context: email]")]
+    public async Task S1MiniIsAskedInItsOwnWords(string? chosen, string controlLine)
+    {
+        var control = chosen is null
+            ? null
+            : new S1ControlSettings(S1Styling.Casual, S1Structure.Prose, S1Context.Email);
+        string? body = null;
+        var handler = new StubHandler(async (request, cancellationToken) =>
+        {
+            body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return JsonResponse("Hello there.");
+        });
+        await using var provider = new EgOnePolishProvider(
+            new FakeRuntime(),
+            Options with { ModelId = EgOneModelCatalog.S1MiniId },
+            handler);
+
+        var result = await provider.TryPolishAsync(
+            new PolishRequest(Input("so um hello there"), "en", S1Control: control));
+
+        Assert.Equal(PolishAttemptStatus.Polished, result.Status);
+        Assert.Equal("s1-mini", provider.ProviderId);
+        using var document = System.Text.Json.JsonDocument.Parse(body!);
+        var messages = document.RootElement.GetProperty("messages");
+        Assert.Equal(
+            "You are a text normalizer for speech-to-text transcripts. The input begins with a control line " +
+            "specifying the styling, structure, and context settings; clean the transcript to match those " +
+            "settings and output only the cleaned text.",
+            messages[0].GetProperty("content").GetString());
+        Assert.Equal(controlLine + "\nso um hello there", messages[1].GetProperty("content").GetString());
+    }
+
+    // Without the two thinking-off flags the model answers with empty text; EG-1 must not get them (#841).
+    [Fact]
+    public void OnlyS1MiniStartsWithThinkingTurnedOff()
+    {
+        var plain = EgOneServerManager.CreateArguments(Options.Server, 18_082, "secret-token");
+        var s1 = EgOneServerManager.CreateArguments(
+            Options.Server with { ThinkingOffTemplate = true }, 18_082, "secret-token").ToList();
+
+        Assert.DoesNotContain("--jinja", plain);
+        Assert.DoesNotContain("--chat-template-kwargs", plain);
+        Assert.Contains("--jinja", s1);
+        Assert.Equal("{\"enable_thinking\":false}", s1[s1.IndexOf("--chat-template-kwargs") + 1]);
+    }
+
     [Theory]
     [InlineData("{\"choices\":[]}")]
     [InlineData("{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"Partial\"}}]}")]

@@ -175,7 +175,7 @@ public static class FileTranscriptionPolishPresentation
 
         var helperText = readiness.Provider switch
         {
-            PolishProvider.EgOne =>
+            PolishProvider.EgOne or PolishProvider.S1Mini =>
                 "Finish local AI Polish setup in AI Polish settings before cleaning file transcripts.",
             PolishProvider.Ollama when !isOllamaHosted =>
                 "Choose a working Ollama endpoint and model in AI Polish settings before cleaning file transcripts.",

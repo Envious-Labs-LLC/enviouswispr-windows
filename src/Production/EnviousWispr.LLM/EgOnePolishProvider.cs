@@ -66,7 +66,18 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
         _httpClient = SharedHttpClients.CreateClient(messageHandler);
     }
 
-    public string ProviderId => "eg-one";
+    public string ProviderId => IsS1Mini ? EgOneModelCatalog.S1MiniId : "eg-one";
+
+    /// <summary>True when the model served is S1-mini, which is asked in its own format (#841).</summary>
+    private bool IsS1Mini => string.Equals(_modelId, EgOneModelCatalog.S1MiniId, StringComparison.Ordinal);
+
+    private string SystemPromptFor(string? language) => IsS1Mini
+        ? S1MiniPrompt.SystemPrompt
+        : EgOnePrompt.BuildSystemPrompt(language);
+
+    private string UserMessageFor(PolishRequest request, string text) => IsS1Mini
+        ? S1MiniPrompt.BuildUserMessage(request.S1Control, text)
+        : EgOnePrompt.BuildUserMessage(text);
 
     public string ModelId => _modelId;
 
@@ -152,8 +163,8 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
         }
 
         var expectedLanguage = request.DetectedLanguage ?? request.RecognitionLanguage;
-        var systemPrompt = EgOnePrompt.BuildSystemPrompt(request.NameLanguage ? expectedLanguage : null);
-        var userMessage = EgOnePrompt.BuildUserMessage(input.Text);
+        var systemPrompt = SystemPromptFor(request.NameLanguage ? expectedLanguage : null);
+        var userMessage = UserMessageFor(request, input.Text);
         var maximumOutputTokens = Math.Max(input.Text.Length, 256);
         if (FitsContext(endpoint.ContextTokens, systemPrompt, userMessage, maximumOutputTokens) &&
             PolishChunker.CountWords(input.Text.AsSpan()) <= PolishChunker.MaximumLocalWordsPerChunk &&
@@ -222,7 +233,7 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
                 continue;
             }
 
-            var pieceMessage = EgOnePrompt.BuildUserMessage(piece.Text);
+            var pieceMessage = UserMessageFor(request, piece.Text);
             var pieceOutputTokens = Math.Max(piece.Text.Length, 256);
             if (!FitsContext(endpoint.ContextTokens, systemPrompt, pieceMessage, pieceOutputTokens))
             {
@@ -490,6 +501,12 @@ public sealed class EgOnePolishProvider : IPolishProvider, IMishearingAdvisor
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(existing);
+        // S1-mini only cleans transcripts; it was never trained to answer a question about a word.
+        if (IsS1Mini)
+        {
+            return MishearingAdvice.None(MishearingAdviceStatus.NotSupported);
+        }
+
         if (string.IsNullOrWhiteSpace(spokenForm))
         {
             return MishearingAdvice.None(MishearingAdviceStatus.NothingUsable);

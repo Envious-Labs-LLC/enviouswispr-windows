@@ -47,7 +47,7 @@ public sealed record AppSettings(
     /// </remarks>
     IReadOnlyDictionary<string, string>? FastBluetoothHeadsets = null)
 {
-    public const int CurrentSchemaVersion = 48;
+    public const int CurrentSchemaVersion = 49;
 
     /// <summary>The most headsets Fast Bluetooth Mode remembers, and the longest name it keeps.</summary>
     public const int MaximumFastBluetoothHeadsets = 16;

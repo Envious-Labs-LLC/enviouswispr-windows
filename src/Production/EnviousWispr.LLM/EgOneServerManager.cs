@@ -21,7 +21,9 @@ public sealed record EgOneServerOptions(
     bool AllowCpuFallback = false,
     int? BatchThreads = null,
     int? SleepIdleSeconds = null,
-    Func<CancellationToken, Task<string>>? ResolveModelFile = null)
+    Func<CancellationToken, Task<string>>? ResolveModelFile = null,
+    // S1-MINI'S CHAT TEMPLATE, WITH THINKING OFF. With EG-1's flags it answers with nothing or with junk (#841).
+    bool ThinkingOffTemplate = false)
 {
     public TimeSpan EffectiveStartupTimeout => StartupTimeout ?? TimeSpan.FromSeconds(60);
 }
@@ -369,6 +371,13 @@ public sealed class EgOneServerManager : IEgOneRuntime
             // second place for the check kept them, but held about 200 MB more on Full.
             "--cache-ram", "0",
         };
+        if (options.ThinkingOffTemplate)
+        {
+            arguments.Add("--jinja");
+            arguments.Add("--chat-template-kwargs");
+            arguments.Add("{\"enable_thinking\":false}");
+        }
+
         if (options.GpuLayers is { } gpuLayers)
         {
             arguments.Add("--gpu-layers");

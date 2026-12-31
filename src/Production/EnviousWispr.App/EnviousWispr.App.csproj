@@ -76,6 +76,7 @@
     <None Include="..\..\..\LICENSE" Link="licenses\LICENSE-GPLv3.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\..\THIRD-PARTY-NOTICES.md" Link="licenses\THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="licenses\*-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="licenses\S1-MINI-*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Remove="Assets\Brand\EnviousWispr.ico" />
     <None Remove="Assets\Brand\EnviousWisprAppIcon.png" />
     <None Remove="Assets\Brand\EnviousWisprMark.svg" />

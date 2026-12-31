@@ -230,6 +230,7 @@ public static class HistoryDiaryPresentation
             "gemini" => PolishProvider.Gemini,
             "ollama" => PolishProvider.Ollama,
             "eg_one" or "egone" or "eg-one" => PolishProvider.EgOne,
+            "s1-mini" or "s1mini" => PolishProvider.S1Mini,
             "none" => PolishProvider.None,
             _ => null,
         };
@@ -239,6 +240,7 @@ public static class HistoryDiaryPresentation
         providerId?.Trim().ToLowerInvariant() switch
         {
             "eg_one" or "egone" or "enviousegone" => "EG-1",
+            "s1-mini" or "s1mini" => "S1-mini",
             "ollama" => "Ollama",
             "openai" => "OpenAI",
             "anthropic" => "Anthropic",

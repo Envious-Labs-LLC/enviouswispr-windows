@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "modelId": "s1-mini",
+  "version": "1.0.0",
+  "minimumAppVersion": "1.0.0",
+  "license": {
+    "name": "Apache-2.0 with S1-mini naming term",
+    "url": "https://huggingface.co/superwhisper/s1-mini-GGUF/resolve/34add00a48a2e5d24e5a4ee5405a99620a3a240c/LICENSE",
+    "notice": "S1-mini by Superwhisper. Apache License 2.0 with an additional term: any use or distribution must keep identifying the model as \u0022S1-mini\u0022 by \u0022Superwhisper\u0022. Derived from Qwen3-0.6B (Apache-2.0)."
+  },
+  "files": [
+    {
+      "relativePath": "s1-mini-q4_k_m.gguf",
+      "sizeBytes": 484219808,
+      "sha256": "3b41ebe2502cbd03e811d5d16b022f5ab551eda58d62597d152f89535003c634",
+      "sources": [
+        "https://models.enviouslabs.co/s1/34add00a48a2e5d24e5a4ee5405a99620a3a240c/s1-mini-q4_k_m.gguf",
+        "https://huggingface.co/superwhisper/s1-mini-GGUF/resolve/34add00a48a2e5d24e5a4ee5405a99620a3a240c/s1-mini-q4_k_m.gguf"
+      ]
+    }
+  ],
+  "manifestDigest": "a182ac95a5da2131fda0a045c640fd9d3b215eba9da00b24ad1efa2d5f3f364e"
+}

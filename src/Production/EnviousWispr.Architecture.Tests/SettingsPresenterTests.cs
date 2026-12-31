@@ -262,7 +262,7 @@ public sealed class SettingsPresenterTests
         EscapeRecovery: true,
         AutoStop: true,
         AutoStopSeconds: 3.5,
-        PolishProviderIndex: 2,
+        PolishProviderIndex: 3,
         PolishModel: "  llama3  ",
         OllamaEndpoint: "http://localhost:11434",
         HistoryEnabled: true,

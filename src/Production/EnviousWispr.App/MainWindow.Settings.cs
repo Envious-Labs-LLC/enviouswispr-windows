@@ -39,6 +39,8 @@ public sealed partial class MainWindow
         var selectedProvider = PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices));
         var selectedPolishModelForSave = selectedProvider == PolishProvider.EgOne
             ? EnginePolishPresentation.NormalizeEgOneModelId(_selectedEgOneModelId)
+            : selectedProvider == PolishProvider.S1Mini
+            ? EnviousWispr.Core.Polish.EgOneModelCatalog.S1MiniId
             : _selectedPolishModelId;
         var wordCorrectionEnabled = DictionaryEnabledToggle?.IsOn ?? dictation.WordCorrectionEnabled;
         var hasPillCards = CapsulePillButton is not null || LevelRailPillButton is not null || ReadingWellPillButton is not null;
@@ -97,6 +99,10 @@ public sealed partial class MainWindow
             WarmMicrophonePolicyIndex: _warmMicrophonePolicyIndex,
             SilentMicWarningsEnabled: SilentMicWarningsToggle?.IsOn ?? dictation.SilentMicWarningsEnabled,
             OtherAudioBehaviorIndex: _otherAudioBehaviorIndex,
+            // The saved value while the page shows nothing new, so opening the page changes no setting.
+            S1Control: SelectedS1Control() is { } shown && shown != (prefs.Polish.S1Control ?? EnviousWispr.Core.Polish.S1ControlSettings.Default)
+                ? shown
+                : prefs.Polish.S1Control,
             OpenAiFasterPolish: _openAiFasterPolish,
             AnthropicFasterPolish: _anthropicFasterPolish,
             SpokenPunctuationStartWords: _spokenPunctuationStartWords,
@@ -1615,6 +1621,10 @@ public sealed partial class MainWindow
             EgOneUnloadPolicyComboBox.SelectedIndex = SettingsPresenter.PolishUnloadPolicyIndex(polish.UnloadPolicy);
         }
         UpdateEgOneUnloadImmediatelyNotice();
+        var s1Control = polish.S1Control ?? EnviousWispr.Core.Polish.S1ControlSettings.Default;
+        if (S1MiniToneComboBox is not null) S1MiniToneComboBox.SelectedIndex = (int)s1Control.Styling;
+        if (S1MiniStructureComboBox is not null) S1MiniStructureComboBox.SelectedIndex = (int)s1Control.Structure;
+        if (S1MiniContextComboBox is not null) S1MiniContextComboBox.SelectedIndex = (int)s1Control.Context;
         UpdateActivePolishProviderDisplay();
         UpdateFasterPolishUi();
         if (OllamaEndpointTextBox is not null) OllamaEndpointTextBox.Text = polish.OllamaEndpoint ?? string.Empty;

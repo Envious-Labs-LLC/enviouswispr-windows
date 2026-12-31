@@ -123,7 +123,7 @@ public sealed class AiPolishEgOneParityTests
             Assert.Equal("eg-1-mini", presenter.Current.Preferences.Polish.EgOneModelId);
             Assert.Equal("eg-1-mini", presenter.Current.Preferences.Polish.ModelId);
 
-            var openAiInput = CreateGeneralInput(polishProviderIndex: 3, polishModel: "gpt-4o-mini", egOneModelId: "eg-1-mini");
+            var openAiInput = CreateGeneralInput(polishProviderIndex: 4, polishModel: "gpt-4o-mini", egOneModelId: "eg-1-mini");
             var step2 = await presenter.SaveGeneralAsync(openAiInput);
             Assert.True(step2.Saved);
             Assert.Equal(PolishProvider.OpenAI, presenter.Current.Preferences.Polish.Provider);

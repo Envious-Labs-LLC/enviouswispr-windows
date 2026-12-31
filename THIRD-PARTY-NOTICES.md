@@ -77,6 +77,14 @@ GGUF by handy-computer, under the OpenMDW License Agreement, version 1.1. It is 
 `scripts/speaker-model.json` and shipped unchanged under `speaker-model`, with its `LICENSE` and `NOTICE`
 files beside it.
 
+## S1-mini
+
+S1-mini by Superwhisper is an optional AI polish model, downloaded only when a person asks for it and not part of
+the package. It is licensed under the Apache License 2.0 with one additional term: any use or distribution must
+keep identifying the model by its original name, "S1-mini" by "Superwhisper". It is derived from Qwen3-0.6B by
+Alibaba Cloud (Apache License 2.0). The license and notice ship in `licenses`, as `S1-MINI-LICENSE.txt` and
+`S1-MINI-NOTICE.txt`.
+
 ## Speech check model
 
 With Whisper, the app decides whether anyone is speaking with Silero VAD v6.0 (MIT, Copyright (c) 2020-present

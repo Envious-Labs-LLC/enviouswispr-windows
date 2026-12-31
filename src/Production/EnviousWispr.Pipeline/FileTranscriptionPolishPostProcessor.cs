@@ -84,6 +84,12 @@ public sealed class FileTranscriptionPolishPostProcessor
             };
         }
 
+        // S1-mini is split where a dictation is: 200 words a part (#841).
+        if (string.Equals(setup.Provider.ProviderId, EgOneModelCatalog.S1MiniId, StringComparison.OrdinalIgnoreCase))
+        {
+            return 200;
+        }
+
         return DefaultLocalChunkWordLimit;
     }
 

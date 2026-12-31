@@ -723,6 +723,7 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
                 OnboardingPolishChoiceKind.OpenAI => "openai",
                 OnboardingPolishChoiceKind.Claude => "claude",
                 OnboardingPolishChoiceKind.Gemini => "gemini",
+                OnboardingPolishChoiceKind.S1Mini => "s1mini",
             },
         });
 
@@ -866,7 +867,8 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         WhisperModelIds.Preview or
         EgOneModelCatalog.FullId or
         EgOneModelCatalog.MiniId or
-        EgOneModelCatalog.MicroId => modelId,
+        EgOneModelCatalog.MicroId or
+        EgOneModelCatalog.S1MiniId => modelId,
         _ => "other",
     };
 

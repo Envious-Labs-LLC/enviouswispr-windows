@@ -145,6 +145,8 @@ public static class GraphicsMemoryNeeds
         {
             EgOneModelCatalog.MiniId => 2940 * MiB,
             EgOneModelCatalog.MicroId => 1352 * MiB,
+            // #841: the same 50 texts against llama-server on the same kind of card.
+            EgOneModelCatalog.S1MiniId => 1891 * MiB,
             _ => 4639 * MiB,
         };
 

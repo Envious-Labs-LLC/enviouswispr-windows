@@ -13,6 +13,7 @@ public enum DiagnosticProvider
     Anthropic,
     Gemini,
     DictionaryModel,
+    S1Mini,
 }
 
 public static class DiagnosticProviderIds
@@ -21,6 +22,7 @@ public static class DiagnosticProviderIds
         providerId?.Trim().ToLowerInvariant() switch
         {
             "eg-one" or "eg-1" => DiagnosticProvider.EgOne,
+            "s1-mini" => DiagnosticProvider.S1Mini,
             "ollama" => DiagnosticProvider.Ollama,
             "openai" => DiagnosticProvider.OpenAi,
             "anthropic" => DiagnosticProvider.Anthropic,

@@ -609,7 +609,7 @@ public partial class App
         _modelDownload = download;
         _activeDownloadModelId = normalizedId;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var tierTitle = EnginePolishPresentation.DescribeEgOneTier(normalizedId).Title;
+        var tierTitle = EnginePolishPresentation.LocalModelTitle(normalizedId);
         _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ModelDeliveryStarted));
         _egOneDeliveries[normalizedId] = new(
             SpeechModelDelivery.Downloading,
@@ -657,7 +657,9 @@ public partial class App
 
         _egOneDeliveries[normalizedId] = new(
             SpeechModelDelivery.Activating,
-            Detail: "Download verified. Activating EG-1…");
+            Detail: normalizedId == EgOneModelCatalog.S1MiniId
+                ? "Download verified. Activating S1-mini…"
+                : "Download verified. Activating EG-1…");
         await RefreshEgOneInventoryAsync().ConfigureAwait(true);
 
         var attempt = _sessionCoordinator?.TryHold(SessionHolder.SpeechEngineSwitch)
@@ -744,7 +746,9 @@ public partial class App
             if (!removalOutcome.Succeeded)
             {
                 _window?.ShowEgOneNotice(
-                    "Could not remove all files for this EG-1 model because another process is using them. Try again in a moment.");
+                    normalizedId == EgOneModelCatalog.S1MiniId
+                        ? "Could not remove all files for S1-mini because another process is using them. Try again in a moment."
+                        : "Could not remove all files for this EG-1 model because another process is using them. Try again in a moment.");
             }
 
             if (Leaving)

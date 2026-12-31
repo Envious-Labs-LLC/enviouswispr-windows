@@ -333,6 +333,7 @@ public sealed class ProviderSettingsPresenter
         IReadOnlyList<string> models = provider switch
         {
             PolishProvider.EgOne => ["eg-1"],
+            PolishProvider.S1Mini => [EnviousWispr.Core.Polish.EgOneModelCatalog.S1MiniId],
             _ => [],
         };
 
