@@ -123,8 +123,6 @@ Cohere and Whisper can use a supported AMD, Intel or NVIDIA graphics card throug
 - **Transcribe a File:** drop in an audio or video file. Save the text, or export SRT or WebVTT subtitles.
 - **Searchable History:** find, play back and export past dictations and meetings. Try another speech model on a dictation while its recording is still there, or on a file while you still have the original.
 - **Paste Last Dictation:** press **Alt + Shift + Z** to paste your last dictation again.
-- **Mouse side button:** choose **Mouse Back** or **Mouse Forward** in **Keybinds**, hold it and speak.
-- **Fast Bluetooth Mode:** keep your Bluetooth headset ready for up to two minutes after a dictation. Turn it on in **Dictation Settings**, under **Microphone**.
 - **Settings search:** press **Ctrl + F** and describe what you want to change.
 - **Remote desktops:** in supported remote desktop and virtual machine apps, your text is copied, ready to paste with **Ctrl + V**. Automatic paste is there as an experiment in **Dictation Settings**, under **Clipboard**.
 
@@ -135,6 +133,8 @@ These Mac features are planned for Windows. Follow an issue to hear when it ship
 - [Speaker names in EnviousMeet](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/837) and [speaker labels in Transcribe a File](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/836)
 - [Meeting notes sent to Obsidian, Notion and OneNote](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/842)
 - [The app in German, French and Spanish](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/834)
+- [Dictation from a mouse side button](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/835)
+- [Fast Bluetooth mode for headsets](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/840)
 
 Something missing? Use **Send Feedback** in the app or [open an issue](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/new/choose). See [Releases](https://github.com/Envious-Labs-LLC/enviouswispr-windows/releases) for what's new.
 
