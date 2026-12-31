@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -77,7 +78,7 @@ public sealed partial class OnboardingPageView : UserControl
     private void OnboardingKeycapButton_Click(object sender, RoutedEventArgs e) => Host.OnboardingKeycapButton_Click(sender, e);
 
     // The shortcut button's name says the key it shows, so a screen reader hears which one it would change (#660).
-    private static string SpokenKeycapName(string key) => $"Change the dictation shortcut, now {key}";
+    private static string SpokenKeycapName(string key) => Loc.Format("Change the dictation shortcut, now {0}", key);
 
     private void OnboardingLanguageChipsHost_SizeChanged(object sender, SizeChangedEventArgs e) => Host.OnboardingLanguageChipsHost_SizeChanged(sender, e);
 

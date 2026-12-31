@@ -3,8 +3,9 @@
     x:Class="EnviousWispr.App.LanguagePickerDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    CloseButtonText="Cancel"
-    AutomationProperties.Name="Choose spoken language"
+    xmlns:l="using:EnviousWispr.App.Localization"
+    CloseButtonText="{l:T Text='Cancel'}"
+    AutomationProperties.Name="{l:T Text='Choose spoken language'}"
     DefaultButton="None"
     Opened="LanguagePickerDialog_Opened">
     <ContentDialog.Resources>
@@ -57,7 +58,7 @@
             </Border>
             <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                 <TextBlock
-                    Text="Choose spoken language"
+                    Text="{l:T Text='Choose spoken language'}"
                     Style="{StaticResource BrandRowTitleStyle}" />
                 <TextBlock
                     x:Name="ScopeText"
@@ -70,8 +71,8 @@
     <StackPanel Spacing="{StaticResource BrandSpacingM}">
         <TextBox
             x:Name="SearchBox"
-            PlaceholderText="Search language or ISO code (e.g. Spanish, 日本語, ja)"
-            AutomationProperties.Name="Search languages"
+            PlaceholderText="{l:T Text='Search language or ISO code (e.g. Spanish, 日本語, ja)'}"
+            AutomationProperties.Name="{l:T Text='Search languages'}"
             AutomationProperties.AutomationId="LanguagePickerSearchBox"
             TextChanged="SearchBox_TextChanged"
             KeyDown="SearchBox_KeyDown" />
@@ -85,7 +86,7 @@
             HorizontalAlignment="Stretch"
             HorizontalContentAlignment="Stretch"
             AutomationProperties.AutomationId="LanguageOptionAutomatic"
-            AutomationProperties.Name="Automatic detection"
+            AutomationProperties.Name="{l:T Text='Automatic detection'}"
             Click="AutomaticOptionButton_Click">
             <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                 <Grid.ColumnDefinitions>
@@ -96,10 +97,10 @@
                     <TextBlock
                         Style="{StaticResource BrandBodyStyle}"
                         Foreground="{ThemeResource BrandTextPrimaryBrush}"
-                        Text="Automatic detection" />
+                        Text="{l:T Text='Automatic detection'}" />
                     <TextBlock
                         Style="{StaticResource BrandHelperStyle}"
-                        Text="Detect the spoken language automatically"
+                        Text="{l:T Text='Detect the spoken language automatically'}"
                         TextWrapping="Wrap" />
                 </StackPanel>
                 <FontIcon
@@ -120,7 +121,7 @@
             Visibility="Collapsed">
             <TextBlock
                 Style="{StaticResource BrandSubsectionEyebrowStyle}"
-                Text="RECENT" />
+                Text="{l:T Text='RECENT'}" />
             <Border
                 BorderBrush="{ThemeResource BrandDividerBrush}"
                 BorderThickness="1"
@@ -134,7 +135,7 @@
                     ItemClick="LanguageListView_ItemClick"
                     ItemTemplate="{StaticResource LanguagePickerOptionTemplate}"
                     AutomationProperties.AutomationId="RecentLanguagePickerList"
-                    AutomationProperties.Name="Recent languages">
+                    AutomationProperties.Name="{l:T Text='Recent languages'}">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -148,7 +149,7 @@
             <TextBlock
                 x:Name="CatalogHeaderText"
                 Style="{StaticResource BrandSubsectionEyebrowStyle}"
-                Text="ALL LANGUAGES" />
+                Text="{l:T Text='ALL LANGUAGES'}" />
             <Border
                 BorderBrush="{ThemeResource BrandDividerBrush}"
                 BorderThickness="1"
@@ -162,7 +163,7 @@
                         ItemClick="LanguageListView_ItemClick"
                         ItemTemplate="{StaticResource LanguagePickerOptionTemplate}"
                         AutomationProperties.AutomationId="LanguagePickerList"
-                        AutomationProperties.Name="Available languages">
+                        AutomationProperties.Name="{l:T Text='Available languages'}">
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -186,7 +187,7 @@
             x:Name="NeedsModelPanel"
             Spacing="{StaticResource BrandSpacingXs}"
             Visibility="Collapsed">
-            <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="NEEDS ANOTHER MODEL" />
+            <TextBlock Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="{l:T Text='NEEDS ANOTHER MODEL'}" />
             <TextBlock x:Name="NeedsModelText" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
             <Button x:Name="NeedsModelButton" Style="{StaticResource BrandQuietButtonStyle}" Click="NeedsModelButton_Click" />
         </StackPanel>

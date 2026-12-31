@@ -98,7 +98,7 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         Assert.Null(FindNamed(snippetsDoc, "SnippetFlowExpansionText"));
 
         var importButtons = snippetsDoc.Descendants(PresentationNamespace + "Button")
-            .Where(b => string.Equals((string?)b.Attribute("Content"), "Import...", StringComparison.Ordinal))
+            .Where(b => string.Equals((string?)b.Attribute("Content"), "{l:T Text='Import...'}", StringComparison.Ordinal))
             .ToArray();
         Assert.Single(importButtons);
 

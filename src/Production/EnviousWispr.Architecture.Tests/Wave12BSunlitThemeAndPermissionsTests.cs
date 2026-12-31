@@ -218,9 +218,9 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
 
         var permissionsSection = FindNamed(settingsDoc, "PermissionsSection");
         var settingsButton = FindNamed(permissionsSection, "PermissionsOpenMicrophoneSettingsButton");
-        Assert.Equal("Open settings", (string?)settingsButton.Attribute("Content"));
+        Assert.Equal("{l:T Text='Open settings'}", (string?)settingsButton.Attribute("Content"));
         Assert.Equal(
-            "Open microphone privacy settings",
+            "{l:T Text='Open microphone privacy settings'}",
             (string?)settingsButton.Attribute("AutomationProperties.Name"));
         Assert.Single(
             permissionsSection.Descendants(XName.Get("Button", PresentationNamespace)),
@@ -228,23 +228,23 @@ public sealed class Wave12BSunlitThemeAndPermissionsTests
 
         var settingsAllowedBadge = FindNamed(permissionsSection, "PermissionsMicrophoneAllowedBadge");
         Assert.Equal(
-            "Microphone permission: Allowed",
+            "{l:T Text='Microphone permission: Allowed'}",
             (string?)settingsAllowedBadge.Attribute("AutomationProperties.Name"));
         var allowedText = settingsAllowedBadge.Descendants(XName.Get("TextBlock", PresentationNamespace)).Single();
-        Assert.Equal("Allowed", (string?)allowedText.Attribute("Text"));
+        Assert.Equal("{l:T Text='Allowed'}", (string?)allowedText.Attribute("Text"));
 
         var onboardingPanel = FindNamed(onboardingDoc, "OnboardingPermissionsPanel");
         var onboardingAllowedBadge = FindNamed(onboardingPanel, "OnboardingMicAllowedBadge");
         Assert.Equal(
-            "Microphone permission: Allowed",
+            "{l:T Text='Microphone permission: Allowed'}",
             (string?)onboardingAllowedBadge.Attribute("AutomationProperties.Name"));
         var onboardingAllowedText = onboardingAllowedBadge.Descendants(XName.Get("TextBlock", PresentationNamespace)).Single();
-        Assert.Equal("Allowed", (string?)onboardingAllowedText.Attribute("Text"));
+        Assert.Equal("{l:T Text='Allowed'}", (string?)onboardingAllowedText.Attribute("Text"));
 
         var onboardingButton = FindNamed(onboardingPanel, "OnboardingOpenMicSettingsButton");
-        Assert.Equal("Open settings", (string?)onboardingButton.Attribute("Content"));
+        Assert.Equal("{l:T Text='Open settings', Context='Windows settings'}", (string?)onboardingButton.Attribute("Content"));
         Assert.Equal(
-            "Open microphone privacy settings",
+            "{l:T Text='Open microphone privacy settings'}",
             (string?)onboardingButton.Attribute("AutomationProperties.Name"));
 
         foreach (var removedName in new[]

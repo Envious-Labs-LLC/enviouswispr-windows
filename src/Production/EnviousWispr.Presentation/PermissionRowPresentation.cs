@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Presentation;
 
@@ -12,13 +13,13 @@ public readonly record struct PermissionRowState(
 /// <summary>Shared formatting rules aligning App Settings &gt; Permissions and Onboarding Permissions rows.</summary>
 public static class PermissionRowPresentation
 {
-    public const string MicrophoneAllowedLabel = "Allowed";
-    public const string MicrophoneActionLabel = "Open settings";
+    public static string MicrophoneAllowedLabel => Loc.T("Allowed");
+    public static string MicrophoneActionLabel => Loc.T("Open settings");
 
-    private const string SettingsAllowedFallback = "Needed to capture your voice for dictation.";
-    private const string OnboardingAllowedFallback = "Needed to record your voice for dictation. EnviousWispr listens only while recording.";
-    private const string BlockedFallback = "Microphone access is turned off for desktop apps in Windows Privacy Settings.";
-    private const string UnknownFallback = "Windows microphone access could not be verified.";
+    private static string SettingsAllowedFallback => Loc.T("Needed to capture your voice for dictation.");
+    private static string OnboardingAllowedFallback => Loc.T("Needed to record your voice for dictation. EnviousWispr listens only while recording.");
+    private static string BlockedFallback => Loc.T("Microphone access is turned off for desktop apps in Windows Privacy Settings.");
+    private static string UnknownFallback => Loc.T("Windows microphone access could not be verified.");
 
     /// <summary>Computes the single-row permission state for Settings &gt; Permissions.</summary>
     public static PermissionRowState ForSettingsMicrophone(MicrophoneReadiness readiness, MicrophoneConsent consent)

@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -106,12 +107,12 @@ public sealed partial class PackWordRowView : UserControl
             var editedVisibility = state.IsEdited ? Visibility.Visible : Visibility.Collapsed;
             EditedBadge.Visibility = editedVisibility;
             RestoreButton.Visibility = editedVisibility;
-            AutomationProperties.SetName(RestoreButton, $"Restore {state.Canonical} to pack defaults");
+            AutomationProperties.SetName(RestoreButton, Loc.Format("Restore {0} to pack defaults", state.Canonical));
 
             WordToggle.IsOn = state.IsEnabled;
-            AutomationProperties.SetName(WordToggle, $"Enable {state.Canonical}");
-            AutomationProperties.SetName(NewAliasBox, $"Add a mishearing for {state.Canonical}");
-            AutomationProperties.SetName(AddAliasButton, $"Add mishearing for {state.Canonical}");
+            AutomationProperties.SetName(WordToggle, Loc.Format("Enable {0}", state.Canonical));
+            AutomationProperties.SetName(NewAliasBox, Loc.Format("Add a mishearing for {0}", state.Canonical));
+            AutomationProperties.SetName(AddAliasButton, Loc.Format("Add mishearing for {0}", state.Canonical));
 
             if (_renderedAliases is null
                 || !_renderedAliases.SequenceEqual(state.DisplayAliases, StringComparer.Ordinal))
@@ -182,8 +183,8 @@ public sealed partial class PackWordRowView : UserControl
                     FontSize = 11,
                 },
             };
-            AutomationProperties.SetName(removeButton, $"Remove mishearing {capturedAlias} from {state.Canonical}");
-            ToolTipService.SetToolTip(removeButton, "Remove mishearing");
+            AutomationProperties.SetName(removeButton, Loc.Format("Remove mishearing {0} from {1}", capturedAlias, state.Canonical));
+            ToolTipService.SetToolTip(removeButton, Loc.T("Remove mishearing"));
             removeButton.Click += async (_, _) => await RemoveAliasAsync(capturedAlias).ConfigureAwait(true);
 
             var contentGrid = new Grid { ColumnSpacing = 4 };
@@ -309,7 +310,7 @@ public sealed partial class PackWordRowView : UserControl
 
         if (currentAliases.Count >= CustomWordEntry.MaximumAliasesPerEntry)
         {
-            RowValidationText.Text = $"You can add up to {CustomWordEntry.MaximumAliasesPerEntry} mishearings per word.";
+            RowValidationText.Text = Loc.Format("You can add up to {0} mishearings per word.", CustomWordEntry.MaximumAliasesPerEntry);
             RowValidationText.Visibility = Visibility.Visible;
             return;
         }

@@ -45,4 +45,26 @@ public static class TabStripLayoutCalculator
 
         return weights;
     }
+
+    /// <summary>
+    /// The column weights that show every label whole on one row, or null when one row cannot. The weights by
+    /// label length are kept while they are enough; a longer translation gets columns as wide as its words.
+    /// </summary>
+    public static double[]? SingleRowWeights(double availableWidth, double[] labelWeights, IReadOnlyList<double> tabWidths)
+    {
+        ArgumentNullException.ThrowIfNull(labelWeights);
+        ArgumentNullException.ThrowIfNull(tabWidths);
+        if (availableWidth <= 0d || labelWeights.Length != tabWidths.Count)
+        {
+            return labelWeights;
+        }
+
+        var total = labelWeights.Sum();
+        if (labelWeights.Select((weight, i) => tabWidths[i] <= availableWidth * weight / total).All(fits => fits))
+        {
+            return labelWeights;
+        }
+
+        return tabWidths.Sum() <= availableWidth ? [.. tabWidths] : null;
+    }
 }

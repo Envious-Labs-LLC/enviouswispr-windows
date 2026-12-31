@@ -2,6 +2,7 @@ using System.Globalization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Presentation;
 
@@ -277,14 +278,14 @@ public static class EnginePolishPresentation
         FinalAsrEngine.CohereLarge => new EngineSummaryPresentation(
             Name: "Cohere Large",
             BadgeText: "14 languages",
-            Description: "Very accurate local speech recognition for 14 languages (1.4 GB).",
+            Description: Loc.T("Very accurate local speech recognition for 14 languages (1.4 GB)."),
             IconGlyph: "\uF272",
             ShowWhisperLanguage: true,
             IsRecommended: false),
         FinalAsrEngine.CohereSmall => new EngineSummaryPresentation(
             Name: "Cohere Small",
             BadgeText: "14 languages",
-            Description: "Small local speech recognition for 14 languages (368 MB) that is quick even without a graphics card.",
+            Description: Loc.T("Small local speech recognition for 14 languages (368 MB) that is quick even without a graphics card."),
             IconGlyph: "\uEC0A",
             ShowWhisperLanguage: true,
             IsRecommended: false),
@@ -555,11 +556,11 @@ public static class EnginePolishPresentation
             EgOneMiniModelId => new EgOneTierFacts(
                 ModelId: EgOneMiniModelId,
                 Title: "EG-1 Mini",
-                Tagline: "Balanced speed and quality",
-                Description: "High accuracy at roughly half the size of EG-1. Ideal for everyday laptops and fast GPU-accelerated polish.",
-                QualityText: "High accuracy",
-                SpeedText: "Fast",
-                MemoryText: "~1.6 GB memory",
+                Tagline: Loc.T("Balanced speed and quality"),
+                Description: Loc.T("High accuracy at roughly half the size of EG-1. Ideal for everyday laptops and fast GPU-accelerated polish."),
+                QualityText: Loc.T("High accuracy"),
+                SpeedText: Loc.T("Fast"),
+                MemoryText: Loc.T("~1.6 GB memory"),
                 DefaultDiskSizeText: "~1.4 GB disk",
                 EnglishScoreText: "96%",
                 InternationalScoreText: "82%",
@@ -567,11 +568,11 @@ public static class EnginePolishPresentation
             EgOneMicroModelId => new EgOneTierFacts(
                 ModelId: EgOneMicroModelId,
                 Title: "EG-1 Micro",
-                Tagline: "Smallest and fastest",
-                Description: "Ultra-lightweight model built for fast local polish on CPU-only laptops and PCs with tighter memory.",
-                QualityText: "Fast lightweight polish",
-                SpeedText: "Fastest",
-                MemoryText: "~1.0 GB memory",
+                Tagline: Loc.T("Smallest and fastest"),
+                Description: Loc.T("Ultra-lightweight model built for fast local polish on CPU-only laptops and PCs with tighter memory."),
+                QualityText: Loc.T("Fast lightweight polish"),
+                SpeedText: Loc.T("Fastest"),
+                MemoryText: Loc.T("~1.0 GB memory"),
                 DefaultDiskSizeText: "~520 MB disk",
                 EnglishScoreText: "92%",
                 InternationalScoreText: "71%",
@@ -579,11 +580,11 @@ public static class EnginePolishPresentation
             _ => new EgOneTierFacts(
                 ModelId: EgOneFullModelId,
                 Title: "EG-1",
-                Tagline: "Best quality",
-                Description: "The most accurate of the three EG-1 sizes. Best on PCs with 24 GB+ RAM and GPU acceleration for long dictation and multilingual cleanup.",
-                QualityText: "Best accuracy",
-                SpeedText: "Standard speed",
-                MemoryText: "~3.4 GB memory",
+                Tagline: Loc.T("Best quality"),
+                Description: Loc.T("The most accurate of the three EG-1 sizes. Best on PCs with 24 GB+ RAM and GPU acceleration for long dictation and multilingual cleanup."),
+                QualityText: Loc.T("Best accuracy"),
+                SpeedText: Loc.T("Standard speed"),
+                MemoryText: Loc.T("~3.4 GB memory"),
                 DefaultDiskSizeText: "~3.0 GB disk",
                 EnglishScoreText: "97%",
                 InternationalScoreText: "86%",

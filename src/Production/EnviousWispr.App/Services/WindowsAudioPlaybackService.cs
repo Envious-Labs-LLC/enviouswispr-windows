@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Dispatching;
 using Windows.Foundation;
@@ -177,7 +178,7 @@ internal sealed class WindowsAudioPlaybackService : IDisposable
         {
             if (!_disposed && generation == Volatile.Read(ref _loadGeneration))
             {
-                HandleFailure(entryId, "This local recording could not be opened.");
+                HandleFailure(entryId, Loc.T("This local recording could not be opened."));
             }
 
             return;
@@ -243,7 +244,7 @@ internal sealed class WindowsAudioPlaybackService : IDisposable
             stream?.Dispose();
             if (!_disposed && generation == Volatile.Read(ref _loadGeneration))
             {
-                HandleFailure(entryId, "Audio playback could not start on this device.");
+                HandleFailure(entryId, Loc.T("Audio playback could not start on this device."));
             }
         }
     }
@@ -378,7 +379,7 @@ internal sealed class WindowsAudioPlaybackService : IDisposable
                 return;
             }
 
-            HandleFailure(activeId, "This local recording could not be played.");
+            HandleFailure(activeId, Loc.T("This local recording could not be played."));
         });
     }
 

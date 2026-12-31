@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -131,11 +133,11 @@ public static class WindowsSetupRecommender
                 PrimaryModelId = model.ModelId,
                 PrimaryEngine = model.Engine,
                 PrimaryDisplayName = model.Name,
-                PrimaryLabel = $"Recommended for {language.EnglishName}",
+                PrimaryLabel = Loc.Format("Recommended for {0}", language.EnglishName),
                 PrimarySizeLabel = large ? "1.4 GB" : "368 MB",
                 PrimarySizeBytes = sizeBytes,
                 ParakeetUnavailableReason = ParakeetAdviceExclusions.Contains(language.LockCode)
-                    ? $"Parakeet is less accurate for {language.EnglishName}"
+                    ? Loc.Format("Parakeet is less accurate for {0}", language.EnglishName)
                     : recommendation.Speech.ParakeetUnavailableReason,
                 HeroTimeText = EstimateSpeechHeroTime(model.Engine, snapshot),
                 HardwareBadgeText = DescribeSpeechHardwareBadge(model.Engine, snapshot),
@@ -147,7 +149,16 @@ public static class WindowsSetupRecommender
 
     public static WindowsSetupRecommendation Recommend(
         SetupHardwareSnapshot snapshot,
-        WindowsSetupRules? rules = null)
+        WindowsSetupRules? rules = null) => Recommend(snapshot, rules, words: null);
+
+    /// <param name="words">
+    /// Null in the app. A test names a language here for the rules file's sentences, because
+    /// <see cref="Loc"/> is shared by every test in the process.
+    /// </param>
+    internal static WindowsSetupRecommendation Recommend(
+        SetupHardwareSnapshot snapshot,
+        WindowsSetupRules? rules,
+        LocCatalog? words)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var activeRules = rules ?? WindowsSetupRules.Current;
@@ -164,8 +175,8 @@ public static class WindowsSetupRecommender
             LanguageCatalog.ParakeetSupportedCodes.Contains(effectiveEntry.LockCode);
         var recommendParakeet = isParakeetSupported && !isParakeetAdviceExcluded;
 
-        var speech = EvaluateSpeech(snapshot, activeRules, effectiveEntry, isParakeetSupported, recommendParakeet, isParakeetAdviceExcluded);
-        var polish = EvaluatePolish(snapshot, activeRules, isLockedNonEnglish);
+        var speech = EvaluateSpeech(snapshot, activeRules, effectiveEntry, isParakeetSupported, recommendParakeet, isParakeetAdviceExcluded, words);
+        var polish = EvaluatePolish(snapshot, activeRules, isLockedNonEnglish, words);
 
         return new WindowsSetupRecommendation(
             Speech: speech,
@@ -181,10 +192,10 @@ public static class WindowsSetupRecommender
         ArgumentNullException.ThrowIfNull(snapshot);
         return engine switch
         {
-            FinalAsrEngine.Whisper => "99+ langs",
-            FinalAsrEngine.Parakeet => "Fast local",
-            FinalAsrEngine.CohereLarge => "Most accurate",
-            FinalAsrEngine.CohereSmall => "Fast local",
+            FinalAsrEngine.Whisper => Loc.T("99+ langs"),
+            FinalAsrEngine.Parakeet => Loc.T("Fast local"),
+            FinalAsrEngine.CohereLarge => Loc.T("Most accurate"),
+            FinalAsrEngine.CohereSmall => Loc.T("Fast local"),
         };
     }
 
@@ -194,14 +205,14 @@ public static class WindowsSetupRecommender
         return engine switch
         {
             // The Parakeet that Setup installs runs on the processor, whatever the card.
-            FinalAsrEngine.Parakeet => "Runs locally on your CPU",
+            FinalAsrEngine.Parakeet => Loc.T("Runs locally on your CPU"),
 
             // Whisper also uses any maker's card once the card passes its check (#521).
-            FinalAsrEngine.Whisper => snapshot.GpuKind == GpuAccelerationKind.None ? "Runs locally on your CPU"
-                : "Runs on your PC",
+            FinalAsrEngine.Whisper => snapshot.GpuKind == GpuAccelerationKind.None ? Loc.T("Runs locally on your CPU")
+                : Loc.T("Runs on your PC"),
 
             // Cohere uses any maker's card.
-            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "Runs on your PC",
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => Loc.T("Runs on your PC"),
         };
     }
 
@@ -222,34 +233,33 @@ public static class WindowsSetupRecommender
         LanguageEntry? effectiveEntry,
         bool isParakeetSupported,
         bool recommendParakeet,
-        bool isParakeetAdviceExcluded)
+        bool isParakeetAdviceExcluded,
+        LocCatalog? words)
     {
         var rule = rules.SpeechRules.FirstOrDefault(candidate => candidate.EffectiveLanguageInParakeet == recommendParakeet)
             ?? rules.SpeechRules[0];
-        var languageDisplay = effectiveEntry?.EnglishName ?? "your language";
+        var languageDisplay = effectiveEntry?.EnglishName ?? Loc.T("your language");
 
         var primaryCatalog = rules.SpeechCatalog[rule.PrimaryModelId];
         SpeechCatalogRuleEntry? secondaryCatalog = rule.SecondaryModelId is not null
             ? rules.SpeechCatalog[rule.SecondaryModelId]
             : null;
 
-        var primaryLabel = FormatTemplate(rule.PrimaryLabel, languageDisplay);
-        var secondaryLabel = rule.SecondaryLabel is null ? null : FormatTemplate(rule.SecondaryLabel, languageDisplay);
+        var primaryLabel = RuleSentence(rule.PrimaryLabel, languageDisplay, words);
+        var secondaryLabel = RuleSentence(rule.SecondaryLabel, languageDisplay, words);
         var parakeetUnavailableReason = isParakeetAdviceExcluded
-            ? $"Whisper is more accurate for {languageDisplay}"
-            : rule.ParakeetUnavailableReasonTemplate is null
-                ? null
-                : FormatTemplate(rule.ParakeetUnavailableReasonTemplate, languageDisplay);
+            ? Loc.Format("Whisper is more accurate for {0}", languageDisplay)
+            : RuleSentence(rule.ParakeetUnavailableReasonTemplate, languageDisplay, words);
 
         var parakeetSpeedNote = snapshot.GpuKind == GpuAccelerationKind.NvidiaCuda
-            ? "Fast local transcription across 25 European languages on this PC."
-            : "Fast local transcription on your CPU across 25 European languages.";
+            ? Loc.T("Fast local transcription across 25 European languages on this PC.")
+            : Loc.T("Fast local transcription on your CPU across 25 European languages.");
 
         var whisperSpeedNote = snapshot.GpuKind switch
         {
             GpuAccelerationKind.None =>
-                "Runs locally on your CPU. Covers 99+ languages, though slower than Parakeet on CPU.",
-            _ => "Can use your graphics card after a quick check. Runs on your processor until then.",
+                Loc.T("Runs locally on your CPU. Covers 99+ languages, though slower than Parakeet on CPU."),
+            _ => Loc.T("Can use your graphics card after a quick check. Runs on your processor until then."),
         };
 
         var parakeetHeroTime = EstimateSpeechHeroTime(FinalAsrEngine.Parakeet, snapshot);
@@ -286,7 +296,7 @@ public static class WindowsSetupRecommender
             ParakeetSpeedNote: parakeetSpeedNote,
             WhisperSpeedNote: whisperSpeedNote,
             HeroTimeText: primaryHeroTime,
-            HeroSubtext: DefaultHeroSubtext,
+            HeroSubtext: Loc.T("Private local transcription on this PC."),
             HardwareBadgeText: primaryHardwareBadge,
             ParakeetHeroTimeText: parakeetHeroTime,
             WhisperHeroTimeText: whisperHeroTime,
@@ -297,7 +307,8 @@ public static class WindowsSetupRecommender
     private static PolishRecommendation EvaluatePolish(
         SetupHardwareSnapshot snapshot,
         WindowsSetupRules rules,
-        bool isLockedNonEnglish)
+        bool isLockedNonEnglish,
+        LocCatalog? words)
     {
         var matchedRule = rules.PolishRules.FirstOrDefault(rule => MatchesPolishRule(rule, snapshot, isLockedNonEnglish))
             ?? rules.PolishRules[^1];
@@ -324,17 +335,17 @@ public static class WindowsSetupRecommender
             Tier: matchedRule.Tier,
             PrimaryModelId: matchedRule.PrimaryModelId,
             PrimaryDisplayName: primaryCatalog.DisplayName,
-            PrimaryTag: matchedRule.PrimaryTag,
+            PrimaryTag: RuleSentence(matchedRule.PrimaryTag, "", words),
             PrimarySizeLabel: WindowsSetupRules.FormatDownloadLabel(primaryCatalog.SizeLabel, primaryCatalog.SizeBytes),
             PrimarySizeBytes: primaryCatalog.SizeBytes,
             SecondaryModelId: secondaryId,
             SecondaryDisplayName: secondaryCatalog?.DisplayName,
-            SecondaryTag: secondaryTag,
+            SecondaryTag: RuleSentence(secondaryTag, "", words),
             SecondarySizeLabel: secondaryCatalog is null
                 ? null
                 : WindowsSetupRules.FormatDownloadLabel(secondaryCatalog.SizeLabel, secondaryCatalog.SizeBytes),
             SecondarySizeBytes: secondaryCatalog?.SizeBytes,
-            SecondaryAdvisory: matchedRule.SecondaryAdvisory,
+            SecondaryAdvisory: RuleSentence(matchedRule.SecondaryAdvisory, "", words),
             SecondaryPromoted: matchedRule.SecondaryPromoted,
             LowSpecPolishAdvisory: matchedRule.LowSpecPolishAdvisory,
             ParallelDownloads: matchedRule.ParallelDownloads);
@@ -402,6 +413,38 @@ public static class WindowsSetupRecommender
         }
 
         return true;
+    }
+
+    // THE RULES FILE IS DATA, WRITTEN IN ENGLISH: ITS SENTENCES ARE TRANSLATED ON THE WAY OUT. They are
+    // matched by their words, not by the rule's id, because a refreshed rules file can reword a rule: a
+    // reworded or new sentence is then shown as written, never with the translation of what it used to say.
+    [return: NotNullIfNotNull(nameof(text))]
+    private static string? RuleSentence(string? text, string languageDisplay, LocCatalog? words)
+    {
+        if (text is null)
+        {
+            return null;
+        }
+
+        var sentence = text switch
+        {
+            "Recommended" => Loc.T("Recommended"),
+            "99+ languages" => Loc.T("99+ languages"),
+            "Recommended for {language}" => Loc.T("Recommended for {0}"),
+            "Doesn't support {language}" => Loc.T("Doesn't support {0}"),
+            "Recommended for your PC" => Loc.T("Recommended for your PC"),
+            "Lightest local option" => Loc.T("Lightest local option"),
+            "Smaller download" => Loc.T("Smaller download"),
+            "Even better results" => Loc.T("Even better results"),
+            "Consider Cloud API polish or skipping local AI polish on this PC." => Loc.T("Consider Cloud API polish or skipping local AI polish on this PC."),
+            "Strong secondary choice for non-English accuracy; uses extra memory on 10 to 12 GB PCs." => Loc.T("Strong secondary choice for non-English accuracy; uses extra memory on 10 to 12 GB PCs."),
+            "Uses extra memory on 8 to 12 GB PCs." => Loc.T("Uses extra memory on 8 to 12 GB PCs."),
+            _ => null,
+        };
+
+        return sentence is null
+            ? FormatTemplate(text, languageDisplay)
+            : (words?.T(sentence) ?? sentence).Replace("{0}", languageDisplay, StringComparison.Ordinal);
     }
 
     private static string FormatTemplate(string template, string languageDisplay) =>

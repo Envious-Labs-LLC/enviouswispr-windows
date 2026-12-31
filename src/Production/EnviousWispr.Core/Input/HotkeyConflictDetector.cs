@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Input;
 
 /// <summary>How severely a configured binding collides with a Windows reserved system shortcut.</summary>
@@ -37,15 +39,15 @@ public static class HotkeyConflictDetector
 
     private static readonly ReservedSystemChord[] ReservedSystemChords =
     [
-        new(HotkeyModifiers.Windows, "L", "Win+L", SystemShortcutConflictSeverity.Blocked, "locks Windows"),
-        new(HotkeyModifiers.Control | HotkeyModifiers.Alt, "Delete", "Ctrl+Alt+Del", SystemShortcutConflictSeverity.Blocked, "opens Windows Security"),
-        new(HotkeyModifiers.Alt, "Tab", "Alt+Tab", SystemShortcutConflictSeverity.Blocked, "switches apps in Windows"),
-        new(HotkeyModifiers.Alt, "F4", "Alt+F4", SystemShortcutConflictSeverity.Blocked, "closes the active window"),
-        new(HotkeyModifiers.Control | HotkeyModifiers.Shift, "Escape", "Ctrl+Shift+Esc", SystemShortcutConflictSeverity.Warning, "opens Task Manager"),
-        new(HotkeyModifiers.Windows | HotkeyModifiers.Shift, "S", "Win+Shift+S", SystemShortcutConflictSeverity.Warning, "opens Snipping Tool"),
-        new(HotkeyModifiers.Windows, "G", "Win+G", SystemShortcutConflictSeverity.Warning, "opens Xbox Game Bar"),
-        new(HotkeyModifiers.Windows, "Space", "Win+Space", SystemShortcutConflictSeverity.Warning, "switches Windows input language"),
-        new(HotkeyModifiers.Alt | HotkeyModifiers.Shift, string.Empty, "Alt+Shift", SystemShortcutConflictSeverity.Warning, "switches Windows keyboard layout"),
+        new(HotkeyModifiers.Windows, "L", "Win+L", SystemShortcutConflictSeverity.Blocked, Loc.T("locks Windows")),
+        new(HotkeyModifiers.Control | HotkeyModifiers.Alt, "Delete", "Ctrl+Alt+Del", SystemShortcutConflictSeverity.Blocked, Loc.T("opens Windows Security")),
+        new(HotkeyModifiers.Alt, "Tab", "Alt+Tab", SystemShortcutConflictSeverity.Blocked, Loc.T("switches apps in Windows")),
+        new(HotkeyModifiers.Alt, "F4", "Alt+F4", SystemShortcutConflictSeverity.Blocked, Loc.T("closes the active window")),
+        new(HotkeyModifiers.Control | HotkeyModifiers.Shift, "Escape", "Ctrl+Shift+Esc", SystemShortcutConflictSeverity.Warning, Loc.T("opens Task Manager")),
+        new(HotkeyModifiers.Windows | HotkeyModifiers.Shift, "S", "Win+Shift+S", SystemShortcutConflictSeverity.Warning, Loc.T("opens Snipping Tool")),
+        new(HotkeyModifiers.Windows, "G", "Win+G", SystemShortcutConflictSeverity.Warning, Loc.T("opens Xbox Game Bar")),
+        new(HotkeyModifiers.Windows, "Space", "Win+Space", SystemShortcutConflictSeverity.Warning, Loc.T("switches Windows input language")),
+        new(HotkeyModifiers.Alt | HotkeyModifiers.Shift, string.Empty, "Alt+Shift", SystemShortcutConflictSeverity.Warning, Loc.T("switches Windows keyboard layout")),
     ];
 
     /// <summary>Two roles that resolved to the same key.</summary>
@@ -128,9 +130,9 @@ public static class HotkeyConflictDetector
         }
 
         var sentences = clashes
-            .Select(clash => $"{clash.FirstRole} and {clash.SecondRole} are both set to {HotkeyGestureText.Spoken(clash.Gesture)}.");
+            .Select(clash => Loc.Format("{0} and {1} are both set to {2}.", RoleName(clash.FirstRole), RoleName(clash.SecondRole), HotkeyGestureText.Spoken(clash.Gesture)));
 
-        return string.Join(" ", sentences) + " Give each one its own shortcut.";
+        return Loc.Format("{0} Give each one its own shortcut.", string.Join(" ", sentences));
     }
 
     /// <summary>Describes Windows reserved system shortcut conflicts across configured fields.</summary>
@@ -145,11 +147,32 @@ public static class HotkeyConflictDetector
 
         var sentences = conflicts.Select(conflict =>
             conflict.Severity == SystemShortcutConflictSeverity.Blocked
-                ? $"{conflict.Role} cannot use {HotkeyGestureText.Spoken(conflict.Gesture)} because it {conflict.Description} in Windows."
-                : $"{conflict.Role} uses {HotkeyGestureText.Spoken(conflict.Gesture)}, which {conflict.Description} and may be intercepted by Windows.");
+                ? Loc.Format("{0} cannot use {1} because it {2} in Windows.", RoleName(conflict.Role), ChordName(conflict.Gesture), conflict.Description)
+                : Loc.Format("{0} uses {1}, which {2} and may be intercepted by Windows.", RoleName(conflict.Role), ChordName(conflict.Gesture), conflict.Description));
 
         return string.Join(" ", sentences);
     }
+
+    // A role is also a key that callers compare, so it stays English and only the sentence shows its name.
+    private static string RoleName(string role) => role switch
+    {
+        "Recording" => Loc.T("Recording", "shortcut"),
+        "Record without AI Polish" => Loc.T("Record without AI Polish"),
+        "Record and translate" => Loc.T("Record and translate"),
+        "Cancel" => Loc.T("Cancel"),
+        "Add selected word to Dictionary" => Loc.T("Add selected word to Dictionary"),
+        "Paste last dictation" => Loc.T("Paste last dictation"),
+        "Copy last dictation" => Loc.T("Copy last dictation"),
+        "Paste last" => Loc.T("Paste last"),
+        "Copy last" => Loc.T("Copy last"),
+        _ => role,
+    };
+
+    // The reserved chords are written with "Del" and "Esc"; another language needs the saved key names to translate.
+    private static string ChordName(string chord) => HotkeyGestureText.Spoken(
+        Loc.Language == LocCatalog.English.Language
+            ? chord
+            : chord.Replace("+Del", "+Delete", StringComparison.Ordinal).Replace("+Esc", "+Escape", StringComparison.Ordinal));
 
     private static bool TryNormalizeForSystemMatch(
         string text,

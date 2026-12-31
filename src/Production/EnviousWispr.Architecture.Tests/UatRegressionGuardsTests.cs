@@ -100,6 +100,20 @@ public sealed class UatRegressionGuardsTests
     }
 
     [Fact]
+    public void AOneRowTabStripWidensTheTabsWithLongWordsBeforeItCutsOne()
+    {
+        double[] byLength = [10, 10, 20];
+
+        // Every label fits its share: the shares by length stand.
+        Assert.Equal(byLength, TabStripLayoutCalculator.SingleRowWeights(400d, byLength, [100, 90, 200])!);
+        // One label is wider than its share but the row has room: columns follow the words.
+        Assert.Equal([150d, 90d, 150d], TabStripLayoutCalculator.SingleRowWeights(400d, byLength, [150, 90, 150])!);
+        // No room for all of them on one row.
+        Assert.Null(TabStripLayoutCalculator.SingleRowWeights(400d, byLength, [180, 90, 180]));
+        Assert.Equal(byLength, TabStripLayoutCalculator.SingleRowWeights(0d, byLength, [180, 90, 180])!);
+    }
+
+    [Fact]
     public void TabStripLayoutCalculatorAllocatesProportionalWidthsAndWrapsCleanly()
     {
         var appTabLabels = new[] { "Appearance", "Permissions", "Privacy", "Backup", "Updates & Licenses" };
@@ -258,8 +272,11 @@ public sealed class UatRegressionGuardsTests
                 .SingleOrDefault(text => !string.IsNullOrWhiteSpace(text));
 
             Assert.False(string.IsNullOrWhiteSpace(labelText), $"Top-tab button {xName} must contain a label TextBlock.");
+            const string Lookup = "{l:T Text='";
             Assert.Equal(
-                $"{labelText} tab",
+                labelText!.StartsWith(Lookup, StringComparison.Ordinal)
+                    ? $"{Lookup}{labelText[Lookup.Length..^2]} tab'}}"
+                    : $"{labelText} tab",
                 (string?)button.Attribute("AutomationProperties.Name"));
 
             foreach (var inner in button.Descendants().Where(el => el.Name.LocalName is "FontIcon" or "TextBlock"))

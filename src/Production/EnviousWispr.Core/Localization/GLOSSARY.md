@@ -103,6 +103,7 @@ says "Paramètres" and "Configuración" for its own.
 | Delete all EnviousWispr data | Alle EnviousWispr-Daten löschen | Supprimer toutes les données EnviousWispr | Eliminar todos los datos de EnviousWispr |
 | Import | Importieren | Importer | Importar |
 | Engine | Engine | Moteur | Motor |
+| Mic is on (label before the choice of the input socket, "Input 1", not a switch) | Mikrofoneingang | Entrée du micro | Entrada del micrófono |
 
 Where a sentence is the same as one on macOS, copy that translation word for word, then check it against this
 page: names of Apple things, "Mac", and the few French lines there that say "tu" are not copied.

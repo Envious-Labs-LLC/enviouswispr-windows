@@ -2,6 +2,7 @@ using System.ComponentModel;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Services.UserData;
@@ -226,10 +227,10 @@ public partial class App
             if (!cleared)
             {
                 var message = exportInProgress
-                    ? "Finish active audio exports before deleting saved recordings."
+                    ? Loc.T("Finish active audio exports before deleting saved recordings.")
                     : errorCode == AppErrorCode.AccessDenied
-                        ? "Windows denied permission to remove one or more recording files."
-                        : "One or more saved recording files are in use on this PC. Try again in a moment.";
+                        ? Loc.T("Windows denied permission to remove one or more recording files.")
+                        : Loc.T("One or more saved recording files are in use on this PC. Try again in a moment.");
                 return (false, !exportInProgress, null, message);
             }
 

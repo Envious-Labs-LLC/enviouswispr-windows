@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using System.Globalization;
 using System.Text;
 
@@ -217,7 +218,7 @@ public static class SnippetImportTextPolicy
 
     /// <summary>How to name a rejected value in a sentence: quoted, or "a blank entry".</summary>
     public static string Describe(string value) =>
-        value.Trim().Length > 0 ? $"\"{Displayable(value)}\"" : "a blank entry";
+        value.Trim().Length > 0 ? Loc.Format("\"{0}\"", Displayable(value)) : Loc.T("a blank entry");
 
     private static bool IsAcceptable(Rune rune)
     {
@@ -242,52 +243,52 @@ public static class SnippetImportTextPolicy
 public static class SnippetImportMessages
 {
     public static string TooManySnippets(int limit) =>
-        $"That has more than {limit} snippets, which is more than EnviousWispr can import at once. Nothing was imported.";
+        Loc.Format("That has more than {0} snippets, which is more than EnviousWispr can import at once. Nothing was imported.", limit);
 
     public static string TooMuchText(int limit) =>
-        $"That has more than {limit} characters of snippet text in total, which is more than EnviousWispr can import at once. Nothing was imported.";
+        Loc.Format("That has more than {0} characters of snippet text in total, which is more than EnviousWispr can import at once. Nothing was imported.", limit);
 
     public static string TriggerTooLong(int limit) =>
-        $"That contains a trigger longer than {limit} characters, which is too long to say. Nothing was imported.";
+        Loc.Format("That contains a trigger longer than {0} characters, which is too long to say. Nothing was imported.", limit);
 
     public static string ExpansionTooLong(string trigger, int limit) =>
-        $"The text for {SnippetImportTextPolicy.Describe(trigger)} is longer than {limit} characters. Nothing was imported.";
+        Loc.Format("The text for {0} is longer than {1} characters. Nothing was imported.", SnippetImportTextPolicy.Describe(trigger), limit);
 
     public static string UnusableTrigger(string trigger) =>
-        $"That contains a trigger EnviousWispr can't use ({SnippetImportTextPolicy.Describe(trigger)}). Nothing was imported.";
+        Loc.Format("That contains a trigger EnviousWispr can't use ({0}). Nothing was imported.", SnippetImportTextPolicy.Describe(trigger));
 
     public static string UnusableExpansion(string trigger) =>
-        $"The text for {SnippetImportTextPolicy.Describe(trigger)} contains characters EnviousWispr can't store. Nothing was imported.";
+        Loc.Format("The text for {0} contains characters EnviousWispr can't store. Nothing was imported.", SnippetImportTextPolicy.Describe(trigger));
 
-    public const string Unreadable = "That couldn't be read.";
+    public static string Unreadable => Loc.T("That couldn't be read.");
 
-    public const string TooLarge = "That is too big to be a snippet list. Check you picked the right one.";
+    public static string TooLarge => Loc.T("That is too big to be a snippet list. Check you picked the right one.");
 
     public static string UnsupportedType(string extension) =>
-        $"EnviousWispr can't read {SnippetImportTextPolicy.Describe(extension)} files yet. Try the {SnippetsTransferDocument.DefaultFileName} you exported, a CSV, or a plain list.";
+        Loc.Format("EnviousWispr can't read {0} files yet. Try the {1} you exported, a CSV, or a plain list.", SnippetImportTextPolicy.Describe(extension), SnippetsTransferDocument.DefaultFileName);
 
     public static string MalformedCsv(int line) =>
-        $"That CSV has a quoting problem on line {line}. Nothing was imported.";
+        Loc.Format("That CSV has a quoting problem on line {0}. Nothing was imported.", line);
 
-    public const string NotOurFile = "That file isn't an EnviousWispr snippets file.";
+    public static string NotOurFile => Loc.T("That file isn't an EnviousWispr snippets file.");
 
     public static string UnsupportedVersion(int version) =>
-        $"That file was exported by a newer version of EnviousWispr (format {version}). Update the app, then try again.";
+        Loc.Format("That file was exported by a newer version of EnviousWispr (format {0}). Update the app, then try again.", version);
 
-    public const string Damaged = "That file is damaged and can't be read.";
+    public static string Damaged => Loc.T("That file is damaged and can't be read.");
 
-    public static string AppNotFound(string app) => $"Couldn't find any {app} snippets on this PC.";
+    public static string AppNotFound(string app) => Loc.Format("Couldn't find any {0} snippets on this PC.", app);
 
     public static string AppUnreadable(string app) =>
-        $"Couldn't read your {app} snippets, so nothing was imported. If {app} is running, quitting it and trying again can help.";
+        Loc.Format("Couldn't read your {0} snippets, so nothing was imported. If {0} is running, quitting it and trying again can help.", app);
 
     public static string TooManySourceEntries(string app, int limit) =>
-        $"{app} has more than {limit} entries where it keeps snippets, counting ones that can't be snippets here. EnviousWispr stopped without importing anything.";
+        Loc.Format("{0} has more than {1} entries where it keeps snippets, counting ones that can't be snippets here. EnviousWispr stopped without importing anything.", app, limit);
 
     /// <summary>Windows only: the store's own ceiling, reached by adding the approved rows to the list as it stands.</summary>
     public static string WouldExceedStore(int limit) =>
-        $"That would make more than {limit} snippets, which is more than EnviousWispr can keep. Nothing was imported.";
+        Loc.Format("That would make more than {0} snippets, which is more than EnviousWispr can keep. Nothing was imported.", limit);
 
-    public const string StaleNotice =
-        "Your snippets changed while you were reviewing. Nothing was imported. Here is the updated list.";
+    public static string StaleNotice =>
+        Loc.T("Your snippets changed while you were reviewing. Nothing was imported. Here is the updated list.");
 }

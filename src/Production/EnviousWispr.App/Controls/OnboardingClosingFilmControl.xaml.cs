@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -425,14 +426,14 @@ public sealed partial class OnboardingClosingFilmControl : UserControl
     {
         if (ReduceMotion)
         {
-            PausePlayButton.Content = "Next tip";
-            AutomationProperties.SetName(PausePlayButton, "Next closing film tip");
+            PausePlayButton.Content = Loc.T("Next tip");
+            AutomationProperties.SetName(PausePlayButton, Loc.T("Next closing film tip"));
             PlaybackStateChanged?.Invoke(this, EventArgs.Empty);
             return;
         }
 
-        PausePlayButton.Content = _isPaused ? "Play" : "Pause";
-        AutomationProperties.SetName(PausePlayButton, _isPaused ? "Play closing film" : "Pause closing film");
+        PausePlayButton.Content = _isPaused ? Loc.T("Play") : Loc.T("Pause");
+        AutomationProperties.SetName(PausePlayButton, _isPaused ? Loc.T("Play closing film") : Loc.T("Pause closing film"));
         PlaybackStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -797,7 +798,7 @@ public sealed partial class OnboardingClosingFilmControl : UserControl
                 FontSize = 14,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.Wrap,
             };
 
             var content = new Grid { ColumnSpacing = 10 };

@@ -2,8 +2,9 @@
 <UserControl
     x:Class="EnviousWispr.App.Pages.SettingsPageView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer x:Name="SettingsPage" x:FieldModifier="internal" AutomationProperties.Name="Settings page" HorizontalScrollMode="Disabled" Visibility="Collapsed">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:EnviousWispr.App.Localization">
+    <ScrollViewer x:Name="SettingsPage" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Settings page'}" HorizontalScrollMode="Disabled" Visibility="Collapsed">
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" />
@@ -12,79 +13,79 @@
                 <Border x:Name="SettingsTabStrip" x:FieldModifier="internal" Style="{StaticResource BrandTabStripContainerStyle}" Visibility="Collapsed">
                     <Grid>
                         <Grid x:Name="DictationTabStrip" x:FieldModifier="internal" SizeChanged="SettingsTabStrip_SizeChanged" Visibility="Collapsed">
-                            <Button x:Name="DictationTabEngine" x:FieldModifier="internal" AutomationProperties.Name="Engine tab" Click="DictationTab_Click" Tag="engine" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTopTabActiveButtonStyle}">
+                            <Button x:Name="DictationTabEngine" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Engine tab'}" Click="DictationTab_Click" Tag="engine" AutomationProperties.ItemStatus="{l:T Text='Selected'}" Style="{StaticResource BrandTopTabActiveButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="SettingsTranscriptionNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE8BD;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Engine" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Engine'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictationTabMicrophone" x:FieldModifier="internal" AutomationProperties.Name="Microphone tab" Click="DictationTab_Click" Tag="microphone" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictationTabMicrophone" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Microphone tab'}" Click="DictationTab_Click" Tag="microphone" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="SettingsMicrophoneNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE720;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Microphone" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Microphone'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictationTabLivePreview" x:FieldModifier="internal" AutomationProperties.Name="Live Preview tab" Click="DictationTab_Click" Tag="live-preview" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictationTabLivePreview" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Live Preview tab'}" Click="DictationTab_Click" Tag="live-preview" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="SettingsLivePreviewNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE890;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Live Preview" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Live Preview'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictationTabPill" x:FieldModifier="internal" AutomationProperties.Name="Recording Pill tab" Click="DictationTab_Click" Tag="pill" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictationTabPill" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Recording Pill tab'}" Click="DictationTab_Click" Tag="pill" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="SettingsPillNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE790;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Recording Pill" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Recording Pill'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictationTabChimes" x:FieldModifier="internal" AutomationProperties.Name="Chimes tab" Click="DictationTab_Click" Tag="chimes" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictationTabChimes" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Chimes tab'}" Click="DictationTab_Click" Tag="chimes" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="SettingsChimesNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE767;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Chimes" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Chimes'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictationTabClipboard" x:FieldModifier="internal" AutomationProperties.Name="Clipboard tab" Click="DictationTab_Click" Tag="clipboard" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictationTabClipboard" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Clipboard tab'}" Click="DictationTab_Click" Tag="clipboard" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="SettingsClipboardNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE8C8;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Clipboard" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Clipboard'}" />
                                 </StackPanel>
                             </Button>
                         </Grid>
                         <Grid x:Name="AppTabStrip" x:FieldModifier="internal" SizeChanged="SettingsTabStrip_SizeChanged" Visibility="Collapsed">
-                            <Button x:Name="AppTabAppearance" x:FieldModifier="internal" AutomationProperties.Name="Appearance tab" Click="AppTab_Click" Tag="appearance" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTopTabActiveButtonStyle}">
+                            <Button x:Name="AppTabAppearance" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Appearance tab'}" Click="AppTab_Click" Tag="appearance" AutomationProperties.ItemStatus="{l:T Text='Selected'}" Style="{StaticResource BrandTopTabActiveButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="SettingsAppearanceNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE790;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Appearance" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Appearance'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="AppTabPermissions" x:FieldModifier="internal" AutomationProperties.Name="Permissions tab" Click="AppTab_Click" Tag="permissions" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="AppTabPermissions" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Permissions tab'}" Click="AppTab_Click" Tag="permissions" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="HelpPermissionsNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE72E;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Permissions" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Permissions'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="AppTabPrivacy" x:FieldModifier="internal" AutomationProperties.Name="Privacy tab" Click="AppTab_Click" Tag="privacy" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="AppTabPrivacy" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Privacy tab'}" Click="AppTab_Click" Tag="privacy" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="HelpPrivacyNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE897;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Privacy" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Privacy'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="AppTabRecordings" x:FieldModifier="internal" AutomationProperties.Name="Recordings tab" Click="AppTab_Click" Tag="recordings" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="AppTabRecordings" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Recordings tab'}" Click="AppTab_Click" Tag="recordings" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="SettingsHistoryNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE81C;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Recordings" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Recordings'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="AppTabBackup" x:FieldModifier="internal" AutomationProperties.Name="Backup tab" Click="AppTab_Click" Tag="backup" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="AppTabBackup" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Backup tab'}" Click="AppTab_Click" Tag="backup" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="SettingsProfileNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE78C;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Backup" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Backup'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="AppTabUpdatesLicenses" x:FieldModifier="internal" AutomationProperties.Name="Updates &amp; Licenses tab" Click="AppTab_Click" Tag="updates-licenses" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="AppTabUpdatesLicenses" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Updates &amp; Licenses tab'}" Click="AppTab_Click" Tag="updates-licenses" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="HelpUpdatesNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE895;" FontSize="14" />
                                     <FontIcon x:Name="HelpLicensesNavGlyph" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Glyph="&#xEB95;" Visibility="Collapsed" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Updates &amp; Licenses" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Updates &amp; Licenses'}" />
                                 </StackPanel>
                             </Button>
                         </Grid>

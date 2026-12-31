@@ -2,6 +2,7 @@ using System.ComponentModel;
 using EnviousWispr.App.Controls;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
@@ -59,13 +60,13 @@ public sealed partial class MainWindow
     {
         // One shortcut phrase, used on screen and in the tray, so the two cannot drift apart.
         var shortcut = recordingMode == DictationRecordingMode.PushToTalk
-            ? $"Hold {HotkeyGestureText.Readable(gesture)}"
-            : $"Toggle with {HotkeyGestureText.Readable(gesture)}";
+            ? Loc.Format("Hold {0}", HotkeyGestureText.Readable(gesture))
+            : Loc.Format("Toggle with {0}", HotkeyGestureText.Readable(gesture));
         ObserveRecordingKeyForOnboarding(gesture, recordingMode);
         // A full stop rather than a middle dot. The tray tooltip is a SENTENCE - it has no
         // layout to separate, and a screen reader either announces a middle dot literally or
         // drops it. Text that is laid out on screen may still use one; this is not.
-        SessionStatusChanged?.Invoke(DictationStatus.Quiet($"ready. {shortcut}"));
+        SessionStatusChanged?.Invoke(DictationStatus.Quiet(Loc.Format("ready. {0}", shortcut)));
     }
 
     public void SetHotkeyUnavailable(string status)
@@ -74,7 +75,7 @@ public sealed partial class MainWindow
         // AN ERROR FOR THE TRAY, WHICH IS THE ONLY PLACE IT SHOWS. The recording key not being
         // available means the app cannot be used at all, and unlike a pill the icon stays. It
         // raises no pill, because SetSessionStatus is not on this path.
-        SessionStatusChanged?.Invoke(DictationStatus.Error("shortcut unavailable"));
+        SessionStatusChanged?.Invoke(DictationStatus.Error(Loc.T("shortcut unavailable")));
     }
 
     /// <summary>Names each shortcut another program holds, under the shortcuts, until it is changed or comes free.</summary>
@@ -88,21 +89,23 @@ public sealed partial class MainWindow
     /// <summary>The Mac's sentence for each, said only while its field still holds the refused key.</summary>
     private (ShortcutField Box, string Sentence)[] TakenShortcutSentences()
     {
-        (GeneralShortcutField Field, ShortcutField Box, string Start, string While)[] rows =
+        (GeneralShortcutField Field, ShortcutField Box, string Start, bool WhileRecording)[] rows =
         [
-            (GeneralShortcutField.Recording, ChangeHotkeyButton, "The recording keybind", string.Empty),
-            (GeneralShortcutField.Cancel, ChangeCancelHotkeyButton, "The cancel keybind", " while you're recording"),
-            (GeneralShortcutField.QuickAdd, ChangeQuickAddHotkeyButton, "Add selected word to Dictionary", string.Empty),
-            (GeneralShortcutField.PasteLast, ChangePasteLastHotkeyButton, "Paste last dictation", string.Empty),
-            (GeneralShortcutField.CopyLast, ChangeCopyLastHotkeyButton, "Copy last dictation", string.Empty),
-            (GeneralShortcutField.RecordUnpolished, ChangeRecordUnpolishedHotkeyButton, "Record without AI Polish", string.Empty),
-            (GeneralShortcutField.RecordTranslate, ChangeRecordTranslateHotkeyButton, "Record and translate", string.Empty),
+            (GeneralShortcutField.Recording, ChangeHotkeyButton, Loc.T("The recording keybind"), false),
+            (GeneralShortcutField.Cancel, ChangeCancelHotkeyButton, Loc.T("The cancel keybind"), true),
+            (GeneralShortcutField.QuickAdd, ChangeQuickAddHotkeyButton, Loc.T("Add selected word to Dictionary"), false),
+            (GeneralShortcutField.PasteLast, ChangePasteLastHotkeyButton, Loc.T("Paste last dictation"), false),
+            (GeneralShortcutField.CopyLast, ChangeCopyLastHotkeyButton, Loc.T("Copy last dictation"), false),
+            (GeneralShortcutField.RecordUnpolished, ChangeRecordUnpolishedHotkeyButton, Loc.T("Record without AI Polish"), false),
+            (GeneralShortcutField.RecordTranslate, ChangeRecordTranslateHotkeyButton, Loc.T("Record and translate"), false),
         ];
         return rows
             .Where(row => _takenShortcuts.TryGetValue(row.Field, out var keys) &&
                 string.Equals(row.Box.Shortcut.Trim(), keys.Trim(), StringComparison.OrdinalIgnoreCase))
             .Select(row => (row.Box,
-                $"{row.Start} ({HotkeyGestureText.Spoken(row.Box.Shortcut)}) isn't working{row.While}. Windows says this key combination is already taken. Choose another."))
+                row.WhileRecording
+                    ? Loc.Format("{0} ({1}) isn't working while you're recording. Windows says this key combination is already taken. Choose another.", row.Start, HotkeyGestureText.Spoken(row.Box.Shortcut))
+                    : Loc.Format("{0} ({1}) isn't working. Windows says this key combination is already taken. Choose another.", row.Start, HotkeyGestureText.Spoken(row.Box.Shortcut))))
             .ToArray();
     }
 
@@ -189,7 +192,7 @@ public sealed partial class MainWindow
     {
         if (_currentOverlayState is DictationOverlayState.Recording or DictationOverlayState.Processing)
         {
-            ShowKeybindCaptureHint(slot, "Stop the current recording before changing shortcuts.");
+            ShowKeybindCaptureHint(slot, Loc.T("Stop the current recording before changing shortcuts."));
             return;
         }
 
@@ -218,12 +221,12 @@ public sealed partial class MainWindow
                 onCancelled: CancelKeybindCaptureOnRequest,
                 onInvalidAttempt: hint => ShowKeybindCaptureHint(slot, hint),
                 dispatchToUi: action => DispatcherQueue.TryEnqueue(() => action()));
-            Speak(field, $"Press keys. {field.ListeningHint}.");
+            Speak(field, Loc.Format("Press keys. {0}.", field.ListeningHint));
         }
         catch (Win32Exception)
         {
             CancelKeybindCapture();
-            ShowKeybindCaptureHint(slot, "Could not start keyboard capture. Try again.");
+            ShowKeybindCaptureHint(slot, Loc.T("Could not start keyboard capture. Try again."));
         }
     }
 
@@ -238,7 +241,7 @@ public sealed partial class MainWindow
         field.Shortcut = gestureText;
         RefreshKeybindConflicts();
         KeybindCaptureActiveChanged?.Invoke(false);
-        Speak(field, gestureText.Length == 0 ? "Shortcut cleared" : HotkeyGestureText.Readable(gestureText));
+        Speak(field, gestureText.Length == 0 ? Loc.T("Shortcut cleared") : HotkeyGestureText.Readable(gestureText));
         _ = TriggerAutoSaveAsync();
     }
 
@@ -249,7 +252,7 @@ public sealed partial class MainWindow
         CancelKeybindCapture();
         if (field is not null)
         {
-            Speak(field, "Cancelled. Shortcut not changed.");
+            Speak(field, Loc.T("Cancelled. Shortcut not changed."));
         }
     }
 
@@ -347,7 +350,7 @@ public sealed partial class MainWindow
 
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
             AutoStopSecondsBox,
-            $"Seconds of silence before stopping, {formatted}");
+            Loc.Format("Seconds of silence before stopping, {0}", formatted));
     }
 
     /// <summary>The five shortcut fields with the roles the presenter's Save checks them under: the live warning and the refusal share one detector and one set of names.</summary>

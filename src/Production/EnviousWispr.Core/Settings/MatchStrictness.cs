@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Settings;
 
 /// <summary>
@@ -35,8 +37,8 @@ public static class MatchStrictnessFormatting
 
     public static string Label(MatchStrictness strictness) => strictness switch
     {
-        MatchStrictness.Loose => "Loose (match similar-sounding words)",
-        MatchStrictness.Strict => "Strict (exact match only)",
-        _ => "Balanced (recommended)",
+        MatchStrictness.Loose => Loc.T("Loose (match similar-sounding words)"),
+        MatchStrictness.Strict => Loc.T("Strict (exact match only)"),
+        _ => Loc.T("Balanced (recommended)"),
     };
 }

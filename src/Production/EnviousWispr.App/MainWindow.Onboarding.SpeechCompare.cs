@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Settings;
 using Microsoft.UI.Xaml;
@@ -41,10 +42,10 @@ public sealed partial class MainWindow
 
         var hasParakeetAdvisory = !parakeetAllowed || !string.IsNullOrWhiteSpace(rec.Speech.ParakeetUnavailableReason);
         var parakeetStatusText = hasParakeetAdvisory
-            ? (rec.Speech.ParakeetUnavailableReason ?? $"Doesn't support {rec.EffectiveLanguageEntry?.DisplayName ?? "this language"}")
+            ? (rec.Speech.ParakeetUnavailableReason ?? Loc.Format("Doesn't support {0}", rec.EffectiveLanguageEntry?.DisplayName ?? Loc.T("this language")))
             : ModelStateFor(FinalAsrEngine.Parakeet).IsInstalled
-                ? "Installed \u00B7 25 languages"
-                : "25 European languages";
+                ? Loc.T("Installed \u00B7 25 languages")
+                : Loc.T("25 European languages");
         OnboardingParakeetCompareStatusBadgeText.Text = parakeetStatusText;
         ApplyOnboardingStyle(
             OnboardingParakeetCompareStatusBadge,
@@ -55,13 +56,13 @@ public sealed partial class MainWindow
 
         var parakeetSize = FormatSpeechBundleSize(FinalAsrEngine.Parakeet, ModelStateFor(FinalAsrEngine.Parakeet).BundleSizeText);
         OnboardingParakeetCompareSizeText.Text = ModelStateFor(FinalAsrEngine.Parakeet).IsInstalled
-            ? "Ready on this PC"
-            : $"Download: {parakeetSize}";
+            ? Loc.T("Ready on this PC")
+            : Loc.Format("Download: {0}", parakeetSize);
         OnboardingParakeetCompareDetailText.Text = rec.Speech.ParakeetSpeedNote;
 
         OnboardingWhisperCompareStatusBadgeText.Text = ModelStateFor(FinalAsrEngine.Whisper).IsInstalled
-            ? "Installed \u00B7 99+ languages"
-            : "99+ languages";
+            ? Loc.T("Installed \u00B7 99+ languages")
+            : Loc.T("99+ languages");
         ApplyOnboardingStyle(
             OnboardingWhisperCompareStatusBadge,
             ModelStateFor(FinalAsrEngine.Whisper).IsInstalled ? "BrandSuccessChipStyle" : "BrandAccentChipStyle");
@@ -71,8 +72,8 @@ public sealed partial class MainWindow
 
         var whisperSize = FormatSpeechBundleSize(FinalAsrEngine.Whisper, ModelStateFor(FinalAsrEngine.Whisper).BundleSizeText);
         OnboardingWhisperCompareSizeText.Text = ModelStateFor(FinalAsrEngine.Whisper).IsInstalled
-            ? "Ready on this PC"
-            : $"Download: {whisperSize}";
+            ? Loc.T("Ready on this PC")
+            : Loc.Format("Download: {0}", whisperSize);
         OnboardingWhisperCompareDetailText.Text = rec.Speech.WhisperSpeedNote;
 
         DrawOnboardingCohereCompare(
@@ -119,10 +120,10 @@ public sealed partial class MainWindow
 
         recommendedBadge.Visibility = rec.Speech.PrimaryEngine == engine ? Visibility.Visible : Visibility.Collapsed;
         statusText.Text = !supported
-            ? $"Doesn't support {language!.DisplayName}"
+            ? Loc.Format("Doesn't support {0}", language!.DisplayName)
             : state.IsInstalled
-                ? "Installed \u00B7 14 languages"
-                : "14 languages";
+                ? Loc.T("Installed \u00B7 14 languages")
+                : Loc.T("14 languages");
         ApplyOnboardingStyle(
             statusBadge,
             !supported ? "BrandWarningChipStyle" : state.IsInstalled ? "BrandSuccessChipStyle" : "BrandNeutralChipStyle");
@@ -130,7 +131,7 @@ public sealed partial class MainWindow
             statusText,
             !supported ? "BrandWarningChipTextStyle" : state.IsInstalled ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
         sizeText.Text = state.IsInstalled
-            ? "Ready on this PC"
-            : $"Download: {FormatSpeechBundleSize(engine, state.BundleSizeText)}";
+            ? Loc.T("Ready on this PC")
+            : Loc.Format("Download: {0}", FormatSpeechBundleSize(engine, state.BundleSizeText));
     }
 }

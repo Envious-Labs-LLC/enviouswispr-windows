@@ -162,7 +162,9 @@ public sealed class FluentShellTests
                 var flyout = button.Descendants(XName.Get("Flyout", PresentationNamespace)).Single();
                 Assert.Equal("{StaticResource BrandHelpFlyoutPresenterStyle}", (string?)flyout.Attribute("FlyoutPresenterStyle"));
                 var helpText = flyout.Descendants(XName.Get("TextBlock", PresentationNamespace)).Single();
-                Assert.False(string.IsNullOrWhiteSpace((string?)helpText.Attribute("Text")));
+                // A sentence with a quote or an apostrophe carries its translation extension as a child element.
+                Assert.False(string.IsNullOrWhiteSpace((string?)helpText.Attribute("Text")
+                    ?? (string?)helpText.Descendants().SingleOrDefault(element => element.Name.LocalName == "T")?.Attribute("Text")));
             }
         }
     }
@@ -257,10 +259,10 @@ public sealed class FluentShellTests
             .ToArray();
 
         Assert.Contains(
-            "Audio stays on this PC; dictated text stays local unless you turn on cloud polish. Anonymous usage metrics and crash reports are on by default to help us catch broken updates, and can be turned off anytime in Privacy.",
+            "{l:T Text='Audio stays on this PC; dictated text stays local unless you turn on cloud polish. Anonymous usage metrics and crash reports are on by default to help us catch broken updates, and can be turned off anytime in Privacy.'}",
             onboardingTexts);
         Assert.Contains(
-            "Your chosen key applies immediately for practice and everyday dictation. Change it any time on the Keybinds page.",
+            "{l:T Text='Your chosen key applies immediately for practice and everyday dictation. Change it any time on the Keybinds page.'}",
             onboardingTexts);
 
         var permissions = FindNamed(document, "PermissionsSection");
@@ -449,25 +451,25 @@ public sealed class FluentShellTests
         var toggle = FindNamed(document, "SmartInsertionToggle");
         Assert.Equal("internal", (string?)label.Attribute(XName.Get("FieldModifier", XamlNamespace)));
         Assert.Equal("internal", (string?)toggle.Attribute(XName.Get("FieldModifier", XamlNamespace)));
-        Assert.Equal("Smart insertion", (string?)label.Attribute("Text"));
+        Assert.Equal("{l:T Text='Smart insertion'}", (string?)label.Attribute("Text"));
         Assert.Equal("{StaticResource BrandToggleSwitchStyle}", (string?)toggle.Attribute("Style"));
 
         var headerGrid = label.Parent!;
         var helpButton = headerGrid.Element(XName.Get("Button", PresentationNamespace));
         Assert.NotNull(helpButton);
-        Assert.Equal("About Smart insertion", (string?)helpButton!.Attribute("AutomationProperties.Name"));
+        Assert.Equal("{l:T Text='About Smart insertion'}", (string?)helpButton!.Attribute("AutomationProperties.Name"));
 
         var row = toggle.Parent!;
         var textStack = row.Elements(XName.Get("StackPanel", PresentationNamespace)).Single();
         var stackBlocks = textStack.Elements(XName.Get("TextBlock", PresentationNamespace)).ToArray();
         Assert.True(stackBlocks.Length >= 2);
-        Assert.Equal("Fits text to the spacing and capitals around your cursor.", (string?)stackBlocks[0].Attribute("Text"));
+        Assert.Equal("{l:T Text='Fits text to the spacing and capitals around your cursor.'}", (string?)stackBlocks[0].Attribute("Text"));
         var pausedNote = FindNamed(document, "SmartInsertionPausedText");
-        Assert.Equal("Paused while copy-only mode is on.", (string?)pausedNote.Attribute("Text"));
+        Assert.Equal("{l:T Text='Paused while copy-only mode is on.'}", (string?)pausedNote.Attribute("Text"));
 
         var flyoutText = helpButton.Descendants(XName.Get("TextBlock", PresentationNamespace)).Single();
         Assert.Equal(
-            "Matches spacing and capitalization to the text around your cursor when you dictate into the middle of a sentence.",
+            "{l:T Text='Matches spacing and capitalization to the text around your cursor when you dictate into the middle of a sentence.'}",
             (string?)flyoutText.Attribute("Text"));
 
         var pageControls = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.PageControls.cs"));

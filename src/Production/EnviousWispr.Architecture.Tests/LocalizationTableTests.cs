@@ -54,6 +54,38 @@ public sealed partial class LocalizationTableTests
         Assert.Contains(uses, use => use.Where.Contains(".cs:", StringComparison.Ordinal));
     }
 
+    // Two marks in a row are a slip from editing a translation by hand. An abbreviation may end before a comma.
+    [Fact]
+    public void NoTranslationHasTwoPunctuationMarksInARow()
+    {
+        var found = new List<string>();
+        foreach (var (name, json) in LocCatalog.EmbeddedTables())
+        {
+            using var document = JsonDocument.Parse(json);
+            foreach (var row in document.RootElement.EnumerateArray())
+            {
+                foreach (var language in Languages)
+                {
+                    var text = row.GetProperty(language).GetString() ?? "";
+                    if (TwoMarks().IsMatch(Abbreviation().Replace(text, "")))
+                    {
+                        found.Add($"{name} {language}: {text}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
+        Assert.Matches(TwoMarks(), Abbreviation().Replace("Aufnahmen,; danach", ""));
+        Assert.DoesNotMatch(TwoMarks(), Abbreviation().Replace("(p. ej., envy)", ""));
+    }
+
+    [GeneratedRegex("[,;:.!?][,;:.!?]", RegexOptions.None, 1000)]
+    private static partial Regex TwoMarks();
+
+    [GeneratedRegex("\\b(ej|ex|etc|usw|bzw)\\.(?=,)", RegexOptions.None, 1000)]
+    private static partial Regex Abbreviation();
+
     private const string Row =
         """{"en": "Theme", "de": "Design", "es": "Tema", "fr": "Thème"}""";
 

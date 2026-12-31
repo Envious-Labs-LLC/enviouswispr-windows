@@ -7,21 +7,21 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class OnboardingDownloadCopyTests
 {
     [Theory]
-    [InlineData(Downloading, Failed, OnboardingCopy.DownloadsTitle, OnboardingCopy.DownloadsSubtitle)]
-    [InlineData(Installed, Activating, OnboardingCopy.DownloadsTitle, OnboardingCopy.DownloadsSubtitle)]
-    [InlineData(Failed, Failed, OnboardingCopy.DownloadStoppedTitle, OnboardingCopy.DownloadGoOnSubtitle)]
-    [InlineData(Cancelled, Failed, OnboardingCopy.DownloadStoppedTitle, OnboardingCopy.DownloadGoOnSubtitle)]
-    [InlineData(Cancelled, Cancelled, OnboardingCopy.DownloadPausedTitle, OnboardingCopy.DownloadResumeSubtitle)]
-    [InlineData(Installed, Cancelled, OnboardingCopy.DownloadPausedTitle, OnboardingCopy.DownloadResumeSubtitle)]
-    [InlineData(CannotDownload, CannotDownload, OnboardingCopy.DownloadStoppedTitle, OnboardingCopy.DownloadUnavailableSubtitle)]
-    [InlineData(Installed, Installed, OnboardingCopy.DownloadsReadyTitle, OnboardingCopy.DownloadsReadySubtitle)]
+    [InlineData(Downloading, Failed, nameof(OnboardingCopy.DownloadsTitle), nameof(OnboardingCopy.DownloadsSubtitle))]
+    [InlineData(Installed, Activating, nameof(OnboardingCopy.DownloadsTitle), nameof(OnboardingCopy.DownloadsSubtitle))]
+    [InlineData(Failed, Failed, nameof(OnboardingCopy.DownloadStoppedTitle), nameof(OnboardingCopy.DownloadGoOnSubtitle))]
+    [InlineData(Cancelled, Failed, nameof(OnboardingCopy.DownloadStoppedTitle), nameof(OnboardingCopy.DownloadGoOnSubtitle))]
+    [InlineData(Cancelled, Cancelled, nameof(OnboardingCopy.DownloadPausedTitle), nameof(OnboardingCopy.DownloadResumeSubtitle))]
+    [InlineData(Installed, Cancelled, nameof(OnboardingCopy.DownloadPausedTitle), nameof(OnboardingCopy.DownloadResumeSubtitle))]
+    [InlineData(CannotDownload, CannotDownload, nameof(OnboardingCopy.DownloadStoppedTitle), nameof(OnboardingCopy.DownloadUnavailableSubtitle))]
+    [InlineData(Installed, Installed, nameof(OnboardingCopy.DownloadsReadyTitle), nameof(OnboardingCopy.DownloadsReadySubtitle))]
     public void TheTitleOverTheDownloadsFollowsTheCards(
         SpeechModelDelivery speech,
         SpeechModelDelivery polish,
         string title,
         string subtitle) =>
         Assert.Equal(
-            (title, subtitle),
+            (Copy(title), Copy(subtitle)),
             OnboardingCopy.DownloadsHeader([speech, polish], speechWouldNotStart: false, driveFull: false));
 
     [Fact]
@@ -31,17 +31,17 @@ public sealed class OnboardingDownloadCopyTests
             OnboardingCopy.DownloadsHeader([Failed, Failed], speechWouldNotStart: false, driveFull: true));
 
     [Theory]
-    [InlineData(Downloading, Failed, OnboardingCopy.DownloadsContinueNote)]
-    [InlineData(Installed, Downloading, OnboardingCopy.DownloadsContinueNote)]
-    [InlineData(Failed, Downloading, OnboardingCopy.DownloadsStoppedNote)]
-    [InlineData(Cancelled, Cancelled, OnboardingCopy.DownloadsStoppedNote)]
+    [InlineData(Downloading, Failed, nameof(OnboardingCopy.DownloadsContinueNote))]
+    [InlineData(Installed, Downloading, nameof(OnboardingCopy.DownloadsContinueNote))]
+    [InlineData(Failed, Downloading, nameof(OnboardingCopy.DownloadsStoppedNote))]
+    [InlineData(Cancelled, Cancelled, nameof(OnboardingCopy.DownloadsStoppedNote))]
     [InlineData(Installed, Installed, null)]
     [InlineData(Installed, Failed, null)]
     public void TheNoteUnderTheDownloadsPromisesOnlyWhatIsHappening(
         SpeechModelDelivery speech,
         SpeechModelDelivery polish,
         string? note) =>
-        Assert.Equal(note, OnboardingCopy.DownloadsFooter(speech, [speech, polish], speechWouldNotStart: false));
+        Assert.Equal(note is null ? null : Copy(note), OnboardingCopy.DownloadsFooter(speech, [speech, polish], speechWouldNotStart: false));
 
     [Fact]
     public void ASpeechModelThatWouldNotStartIsNotCalledAStoppedDownload()
@@ -56,21 +56,21 @@ public sealed class OnboardingDownloadCopyTests
     }
 
     [Theory]
-    [InlineData(Downloading, OnboardingGateDecision.PendingOrBlocked, Downloading, OnboardingCopy.GateTitle, OnboardingCopy.GateSubtitle)]
-    [InlineData(Failed, OnboardingGateDecision.PendingOrBlocked, Failed, OnboardingCopy.SpeechNotReadyTitle, OnboardingCopy.SpeechFailedSubtitle)]
-    [InlineData(Cancelled, OnboardingGateDecision.PendingOrBlocked, Cancelled, OnboardingCopy.SpeechNotReadyTitle, OnboardingCopy.SpeechPausedSubtitle)]
-    [InlineData(CannotDownload, OnboardingGateDecision.PendingOrBlocked, Installed, OnboardingCopy.SpeechNotReadyTitle, OnboardingCopy.SpeechUnavailableSubtitle)]
-    [InlineData(Installed, OnboardingGateDecision.PolishFailedContinueWithout, Failed, OnboardingCopy.PolishNotReadyTitle, OnboardingCopy.PolishNotReadySubtitle)]
-    [InlineData(Installed, OnboardingGateDecision.PolishFailedContinueWithout, Cancelled, OnboardingCopy.PolishPausedTitle, OnboardingCopy.PolishPausedSubtitle)]
-    [InlineData(Cancelled, OnboardingGateDecision.PendingOrBlocked, Failed, OnboardingCopy.SpeechNotReadyTitle, OnboardingCopy.SpeechGoOnSubtitle)]
-    [InlineData(Installed, OnboardingGateDecision.WaitingWithPolishDownloading, Downloading, OnboardingCopy.GateTitle, OnboardingCopy.GateSubtitle)]
+    [InlineData(Downloading, OnboardingGateDecision.PendingOrBlocked, Downloading, nameof(OnboardingCopy.GateTitle), nameof(OnboardingCopy.GateSubtitle))]
+    [InlineData(Failed, OnboardingGateDecision.PendingOrBlocked, Failed, nameof(OnboardingCopy.SpeechNotReadyTitle), nameof(OnboardingCopy.SpeechFailedSubtitle))]
+    [InlineData(Cancelled, OnboardingGateDecision.PendingOrBlocked, Cancelled, nameof(OnboardingCopy.SpeechNotReadyTitle), nameof(OnboardingCopy.SpeechPausedSubtitle))]
+    [InlineData(CannotDownload, OnboardingGateDecision.PendingOrBlocked, Installed, nameof(OnboardingCopy.SpeechNotReadyTitle), nameof(OnboardingCopy.SpeechUnavailableSubtitle))]
+    [InlineData(Installed, OnboardingGateDecision.PolishFailedContinueWithout, Failed, nameof(OnboardingCopy.PolishNotReadyTitle), nameof(OnboardingCopy.PolishNotReadySubtitle))]
+    [InlineData(Installed, OnboardingGateDecision.PolishFailedContinueWithout, Cancelled, nameof(OnboardingCopy.PolishPausedTitle), nameof(OnboardingCopy.PolishPausedSubtitle))]
+    [InlineData(Cancelled, OnboardingGateDecision.PendingOrBlocked, Failed, nameof(OnboardingCopy.SpeechNotReadyTitle), nameof(OnboardingCopy.SpeechGoOnSubtitle))]
+    [InlineData(Installed, OnboardingGateDecision.WaitingWithPolishDownloading, Downloading, nameof(OnboardingCopy.GateTitle), nameof(OnboardingCopy.GateSubtitle))]
     public void TheLastCheckDoesNotSayItIsWaitingWhenNothingIsComing(
         SpeechModelDelivery speech,
         OnboardingGateDecision decision,
         SpeechModelDelivery polish,
         string title,
         string subtitle) =>
-        Assert.Equal((title, subtitle), OnboardingCopy.GateHeader([speech, polish], speechWouldNotStart: false, decision));
+        Assert.Equal((Copy(title), Copy(subtitle)), OnboardingCopy.GateHeader([speech, polish], speechWouldNotStart: false, decision));
 
     // "Retry" after the person pressed Pause reads as if something broke.
     [Theory]
@@ -90,4 +90,7 @@ public sealed class OnboardingDownloadCopyTests
         Assert.Equal(downloads, OnboardingCopy.DownloadsRetryLabel(onlyPaused));
         Assert.Equal(gate, OnboardingCopy.GateRetryLabel(onlyPaused));
     }
+
+    // A sentence is translated when it is read, so a row names it and the test reads it.
+    private static string Copy(string name) => (string)typeof(OnboardingCopy).GetProperty(name)!.GetValue(null)!;
 }

@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
@@ -39,128 +40,128 @@ public sealed record OnboardingWelcomeValueRow(
 /// </remarks>
 public static class OnboardingCopy
 {
-    public const string WelcomeTitle = "Talk naturally.\nCapture perfectly.";
+    public static string WelcomeTitle => Loc.T("Talk naturally.\nCapture perfectly.");
 
-    public const string WelcomeSubtitle = "Turn spoken thoughts into polished text in the apps you use.";
+    public static string WelcomeSubtitle => Loc.T("Turn spoken thoughts into polished text in the apps you use.");
 
-    public const string WelcomePrimaryCta = "Set up dictation";
+    public static string WelcomePrimaryCta => Loc.T("Set up dictation");
 
-    public const string WelcomeFooterNote = "Six short steps to your first dictation.";
+    public static string WelcomeFooterNote => Loc.T("Six short steps to your first dictation.");
 
     public static IReadOnlyList<OnboardingWelcomeValueRow> WelcomeValueRows { get; } =
     [
-        new("\uEA18", "Private", "Your voice stays on this PC."),
-        new("\uE945", "Fast, even offline", "Runs locally on GPU or CPU. Works offline once models download."),
-        new("\uE734", "Polished for you", "Filler words, grammar, and formatting get fixed."),
-        new("\uE77B", "Free and open source", "No account. No subscription. Anonymous usage and crash reports."),
+        new("\uEA18", Loc.T("Private"), Loc.T("Your voice stays on this PC.")),
+        new("\uE945", Loc.T("Fast, even offline"), Loc.T("Runs locally on GPU or CPU. Works offline once models download.")),
+        new("\uE734", Loc.T("Polished for you"), Loc.T("Filler words, grammar, and formatting get fixed.")),
+        new("\uE77B", Loc.T("Free and open source"), Loc.T("No account. No subscription. Anonymous usage and crash reports.")),
     ];
 
-    public const string PermissionsTitle = "One quick permission";
+    public static string PermissionsTitle => Loc.T("One quick permission");
 
-    public const string PermissionsReadyTitle = "Microphone is ready";
+    public static string PermissionsReadyTitle => Loc.T("Microphone is ready");
 
-    public const string PermissionsSubtitle = "Your audio never leaves this PC.";
+    public static string PermissionsSubtitle => Loc.T("Your audio never leaves this PC.");
 
-    public const string PermissionsCardTitle = "Microphone access";
+    public static string PermissionsCardTitle => Loc.T("Microphone access");
 
-    public const string PermissionsCardBody =
-        "EnviousWispr listens only while you hold or toggle your dictation key.";
+    public static string PermissionsCardBody =>
+        Loc.T("EnviousWispr listens only while you hold or toggle your dictation key.");
 
-    public const string SetupPaused = "Setup paused. Start it again whenever you're ready.";
+    public static string SetupPaused => Loc.T("Setup paused. Start it again whenever you're ready.");
 
-    public const string TrySetupAgain = "Try setup again";
+    public static string TrySetupAgain => Loc.T("Try setup again");
 
-    public const string Retry = "Retry";
+    public static string Retry => Loc.T("Retry");
 
-    public const string Cancelling = "Cancelling\u2026";
+    public static string Cancelling => Loc.T("Cancelling\u2026");
 
     /// <summary>The speech model row's line while nothing more specific is known.</summary>
-    public const string OneTimeSetup = "One-time setup";
+    public static string OneTimeSetup => Loc.T("One-time setup");
 
     /// <summary>The engine is here and would not start: said without the mechanism, with the way on.</summary>
-    public const string EngineUnavailable =
-        "Local transcription could not start on this PC. Try again, or check the Transcription page later.";
+    public static string EngineUnavailable =>
+        Loc.T("Local transcription could not start on this PC. Try again, or check Dictation Settings, Engine, later.");
 
-    public const string StartingEngine = "Starting local transcription\u2026";
+    public static string StartingEngine => Loc.T("Starting local transcription\u2026");
 
-    public const string WarmingTitle = "Warming up";
+    public static string WarmingTitle => Loc.T("Warming up");
 
-    public const string WarmingFailedTitle = "Nearly there";
+    public static string WarmingFailedTitle => Loc.T("Nearly there");
 
-    public const string WarmingSubtitle = "Getting the speech engine ready\nso your first go is instant.";
+    public static string WarmingSubtitle => Loc.T("Getting the speech engine ready\nso your first go is instant.");
 
-    public const string WarmingFailedSubtitle = "The speech engine did not finish waking up.";
+    public static string WarmingFailedSubtitle => Loc.T("The speech engine did not finish waking up.");
 
-    public const string WarmingFailedMessage =
-        "You can try again, or skip ahead and fix it later on the Transcription page.";
+    public static string WarmingFailedMessage =>
+        Loc.T("You can try again, or skip ahead and fix it later in Dictation Settings, Engine.");
 
-    public const string WarmingCaption = "This usually takes a moment. Nothing else is needed from you.";
+    public static string WarmingCaption => Loc.T("This usually takes a moment. Nothing else is needed from you.");
 
-    public const string WarmingSkip = "In a hurry? Skip ahead";
+    public static string WarmingSkip => Loc.T("In a hurry? Skip ahead");
 
-    public const string WarmingSkipAfterFailure = "Skip and finish setup";
+    public static string WarmingSkipAfterFailure => Loc.T("Skip and finish setup");
 
-    public const string GateTitle = "Getting ready";
+    public static string GateTitle => Loc.T("Getting ready");
 
-    public const string GateSubtitle = "Waiting for your chosen downloads or microphone check to finish.";
+    public static string GateSubtitle => Loc.T("Waiting for your chosen downloads or microphone check to finish.");
 
     // THE TITLE OVER THE DOWNLOADS SAYS WHAT THE CARDS UNDER IT SAY. "Downloading your models" over two cards
     // that read Failed, or Ready, is untrue (#36).
-    public const string DownloadsTitle = "Downloading your models";
+    public static string DownloadsTitle => Loc.T("Downloading your models");
 
-    public const string DownloadsSubtitle = "Downloads keep running in the background while you finish setup.";
+    public static string DownloadsSubtitle => Loc.T("Downloads keep running in the background while you finish setup.");
 
-    public const string DownloadsReadyTitle = "Your models are ready";
+    public static string DownloadsReadyTitle => Loc.T("Your models are ready");
 
-    public const string DownloadsReadySubtitle = "Next: your microphone and shortcut.";
+    public static string DownloadsReadySubtitle => Loc.T("Next: your microphone and shortcut.");
 
-    public const string DownloadStoppedTitle = "Your download stopped";
+    public static string DownloadStoppedTitle => Loc.T("Your download stopped");
 
-    public const string DownloadPausedTitle = "Your download is paused";
+    public static string DownloadPausedTitle => Loc.T("Your download is paused");
 
-    public const string DownloadGoOnSubtitle = "Press Retry download to go on where it stopped.";
+    public static string DownloadGoOnSubtitle => Loc.T("Press Retry download to go on where it stopped.");
 
-    public const string DownloadResumeSubtitle = "Press Resume download to go on where it stopped.";
+    public static string DownloadResumeSubtitle => Loc.T("Press Resume download to go on where it stopped.");
 
-    public const string DownloadDriveFullSubtitle = "Free up space on this drive, then press Retry download.";
+    public static string DownloadDriveFullSubtitle => Loc.T("Free up space on this drive, then press Retry download.");
 
-    public const string DownloadUnavailableSubtitle = "See what is shown below.";
+    public static string DownloadUnavailableSubtitle => Loc.T("See what is shown below.");
 
-    public const string SpeechWouldNotStartDownloadsSubtitle = "Press Retry download to try again.";
+    public static string SpeechWouldNotStartDownloadsSubtitle => Loc.T("Press Retry download to try again.");
 
-    public const string DownloadsContinueNote =
-        "You can click Continue right now to set up your microphone and shortcut while your models finish downloading.";
+    public static string DownloadsContinueNote =>
+        Loc.T("You can click Continue right now to set up your microphone and shortcut while your models finish downloading.");
 
-    public const string DownloadsStoppedNote =
-        "You can set up your microphone and shortcut now. Dictation works once the speech model has downloaded. Setup is saved if you close it.";
+    public static string DownloadsStoppedNote =>
+        Loc.T("You can set up your microphone and shortcut now. Dictation works once the speech model has downloaded. Setup is saved if you close it.");
 
-    public const string SpeechNotReadyTitle = "Speech model is not ready yet";
+    public static string SpeechNotReadyTitle => Loc.T("Speech model is not ready yet");
 
-    public const string SpeechFailedSubtitle =
-        "Dictation needs it. Fix what is shown below, then press Retry downloads. You can close setup: nothing is lost.";
+    public static string SpeechFailedSubtitle =>
+        Loc.T("Dictation needs it. Fix what is shown below, then press Retry downloads. You can close setup: nothing is lost.");
 
-    public const string SpeechPausedSubtitle =
-        "Dictation needs it. Press Resume downloads to go on where it stopped. You can close setup: nothing is lost.";
+    public static string SpeechPausedSubtitle =>
+        Loc.T("Dictation needs it. Press Resume downloads to go on where it stopped. You can close setup: nothing is lost.");
 
     // The person paused the speech model and another download had failed: the button says Retry.
-    public const string SpeechGoOnSubtitle =
-        "Dictation needs it. Press Retry downloads to go on where it stopped. You can close setup: nothing is lost.";
+    public static string SpeechGoOnSubtitle =>
+        Loc.T("Dictation needs it. Press Retry downloads to go on where it stopped. You can close setup: nothing is lost.");
 
-    public const string SpeechWouldNotStartSubtitle =
-        "Dictation needs it. Press Retry downloads to try again. You can close setup: nothing is lost.";
+    public static string SpeechWouldNotStartSubtitle =>
+        Loc.T("Dictation needs it. Press Retry downloads to try again. You can close setup: nothing is lost.");
 
-    public const string SpeechUnavailableSubtitle =
-        "Dictation needs it. See what is shown below. You can close setup: nothing is lost.";
+    public static string SpeechUnavailableSubtitle =>
+        Loc.T("Dictation needs it. See what is shown below. You can close setup: nothing is lost.");
 
-    public const string PolishNotReadyTitle = "AI polish is not ready";
+    public static string PolishNotReadyTitle => Loc.T("AI polish is not ready");
 
-    public const string PolishPausedTitle = "AI polish download is paused";
+    public static string PolishPausedTitle => Loc.T("AI polish download is paused");
 
-    public const string PolishNotReadySubtitle =
-        "Dictation works without it. Press Retry downloads, or continue without AI polish.";
+    public static string PolishNotReadySubtitle =>
+        Loc.T("Dictation works without it. Press Retry downloads, or continue without AI polish.");
 
-    public const string PolishPausedSubtitle =
-        "Dictation works without it. Press Resume downloads, or continue without AI polish.";
+    public static string PolishPausedSubtitle =>
+        Loc.T("Dictation works without it. Press Resume downloads, or continue without AI polish.");
 
     /// <summary>Whether everything that stands still was paused by the person, so going on is not a retry.</summary>
     public static bool OnlyPaused(IReadOnlyList<SpeechModelDelivery> cards, bool speechWouldNotStart)
@@ -172,9 +173,9 @@ public static class OnboardingCopy
             standing.All(card => card == SpeechModelDelivery.Cancelled);
     }
 
-    public static string DownloadsRetryLabel(bool onlyPaused) => onlyPaused ? "Resume download" : "Retry download";
+    public static string DownloadsRetryLabel(bool onlyPaused) => onlyPaused ? Loc.T("Resume download") : Loc.T("Retry download");
 
-    public static string GateRetryLabel(bool onlyPaused) => onlyPaused ? "Resume downloads" : "Retry downloads";
+    public static string GateRetryLabel(bool onlyPaused) => onlyPaused ? Loc.T("Resume downloads") : Loc.T("Retry downloads");
 
     /// <summary>The title and line over the download cards, from what the cards show.</summary>
     /// <param name="cards">One per card. A download still waiting its turn counts as downloading.</param>
@@ -276,64 +277,64 @@ public static class OnboardingCopy
     private static bool IsUnderWay(SpeechModelDelivery card) =>
         card is SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating;
 
-    public const string GateSkipAhead = "Skip ahead";
+    public static string GateSkipAhead => Loc.T("Skip ahead");
 
-    public const string GateKeepWaiting = "Keep waiting";
+    public static string GateKeepWaiting => Loc.T("Keep waiting");
 
-    public const string GateContinueWithoutPolish = "Continue without AI polish";
+    public static string GateContinueWithoutPolish => Loc.T("Continue without AI polish");
 
-    public const string GateSlowPolishTitle = "This download is taking longer than expected.";
+    public static string GateSlowPolishTitle => Loc.T("This download is taking longer than expected.");
 
-    public const string GateSlowPolishBody =
-        "You can skip ahead and start dictating now. AI polish keeps downloading while EnviousWispr is open and turns on by itself when it is done.";
+    public static string GateSlowPolishBody =>
+        Loc.T("You can skip ahead and start dictating now. AI polish keeps downloading while EnviousWispr is open and turns on by itself when it is done.");
 
-    public const string GatePolishDownloadingNotice =
-        "AI polish keeps downloading while EnviousWispr is open and turns on by itself when it is done.";
+    public static string GatePolishDownloadingNotice =>
+        Loc.T("AI polish keeps downloading while EnviousWispr is open and turns on by itself when it is done.");
 
-    public const string GatePolishFailedNotice =
-        "The AI polish model could not be downloaded just now. You can retry, or continue without AI polish for now.";
+    public static string GatePolishFailedNotice =>
+        Loc.T("The AI polish model could not be downloaded just now. You can retry, or continue without AI polish for now.");
 
     public const string PracticePrompt = SetupLanguageMetadata.EnglishPracticeLine;
 
-    public const string PracticeWorkedWithoutPolishHeadline = "Dictation worked";
+    public static string PracticeWorkedWithoutPolishHeadline => Loc.T("Dictation worked");
 
-    public const string PracticeBasicCleanupTitle = "Basic cleanup for now";
+    public static string PracticeBasicCleanupTitle => Loc.T("Basic cleanup for now");
 
-    public const string PracticeBasicCleanupBody =
-        "AI polish keeps downloading while EnviousWispr is open and turns on by itself when it is done.";
+    public static string PracticeBasicCleanupBody =>
+        Loc.T("AI polish keeps downloading while EnviousWispr is open and turns on by itself when it is done.");
 
-    public const string PracticeFootnote = "Your recording indicator appears while you hold the key.";
+    public static string PracticeFootnote => Loc.T("Your recording indicator appears while you hold the key.");
 
     /// <summary>What setup says when a cloud service refuses a pasted key. It never shows the key.</summary>
     public static string KeyRefused(string service, bool earlierKeyKept) => earlierKeyKept
-        ? $"{service} refused that key, so it was not saved. Your earlier key is still there."
-        : $"{service} refused that key, so it was not saved. Paste it again, or press Continue to go on without it.";
+        ? Loc.Format("{0} refused that key, so it was not saved. Your earlier key is still there.", service)
+        : Loc.Format("{0} refused that key, so it was not saved. Paste it again, or press Continue to go on without it.", service);
 
     /// <summary>The line under the practice box, for the way this person's key records.</summary>
     public static string PracticeFootnoteFor(DictationRecordingMode mode) => mode == DictationRecordingMode.Toggle
-        ? "Your recording indicator appears while you record."
+        ? Loc.T("Your recording indicator appears while you record.")
         : PracticeFootnote;
 
     /// <summary>The words waiting in the practice box, for the way this person's key records.</summary>
     public static string PracticePlaceholderFor(DictationRecordingMode mode) => mode == DictationRecordingMode.Toggle
-        ? "Click here, press your key, speak naturally, then press it again..."
-        : "Click here, hold your key, speak naturally, then release...";
+        ? Loc.T("Click here, press your key, speak naturally, then press it again...")
+        : Loc.T("Click here, hold your key, speak naturally, then release...");
 
     /// <summary>The line under "Meet EG-1". It says what is chosen now when that is not an EG-1 size.</summary>
     public static string PolishPickSubtitle(OnboardingPolishChoiceKind choice) => choice switch
     {
-        OnboardingPolishChoiceKind.EgOne => "Our local AI polish model, picked to match your PC memory and graphics.",
-        OnboardingPolishChoiceKind.None => "AI polish is off. Continue keeps it off, or pick EG-1 below.",
-        _ => $"You use {choice} now. Continue keeps it, or pick EG-1 below.",
+        OnboardingPolishChoiceKind.EgOne => Loc.T("Our local AI polish model, picked to match your PC memory and graphics."),
+        OnboardingPolishChoiceKind.None => Loc.T("AI polish is off. Continue keeps it off, or pick EG-1 below."),
+        _ => Loc.Format("You use {0} now. Continue keeps it, or pick EG-1 below.", choice),
     };
 
-    public const string PracticeSkip = "Skip practice";
+    public static string PracticeSkip => Loc.T("Skip practice");
 
-    public const string PracticeBusy = "One moment, still working on that";
+    public static string PracticeBusy => Loc.T("One moment, still working on that");
 
-    public const string TurnOnMicrophone = "Turn on the microphone";
+    public static string TurnOnMicrophone => Loc.T("Turn on the microphone");
 
-    public const string FinishWithoutModel = "Finish setup without it";
+    public static string FinishWithoutModel => Loc.T("Finish setup without it");
 
     public static IReadOnlyList<OnboardingClosingBeat> ClosingBeats { get; } =
     [
@@ -341,51 +342,51 @@ public static class OnboardingCopy
             Index: 0,
             Kind: OnboardingClosingBeatKind.Ready,
             DurationSeconds: OnboardingClosingFilmEngine.Scenes[0].DurationSeconds,
-            Title: "Congratulations! You are all set.",
-            Subtitle: "Here is a quick refresher.",
-            SpokenSummaryTemplate: "Congratulations! You are all set. Speech model: {speech}. AI polish: {polish}. Dictation key: {key}."),
+            Title: Loc.T("Congratulations! You are all set."),
+            Subtitle: Loc.T("Here is a quick refresher."),
+            SpokenSummaryTemplate: Loc.T("Congratulations! You are all set. Speech model: {speech}. AI polish: {polish}. Dictation key: {key}.")),
         new(
             Index: 1,
             Kind: OnboardingClosingBeatKind.Apps,
             DurationSeconds: OnboardingClosingFilmEngine.Scenes[1].DurationSeconds,
-            Title: "Works in any app with a text box.",
-            Subtitle: "Email, chat, docs, code and more.",
-            SpokenSummaryTemplate: "Works in any app with a text box. Email, chat, docs, code and more."),
+            Title: Loc.T("Works in any app with a text box."),
+            Subtitle: Loc.T("Email, chat, docs, code and more."),
+            SpokenSummaryTemplate: Loc.T("Works in any app with a text box. Email, chat, docs, code and more.")),
         new(
             Index: 2,
             Kind: OnboardingClosingBeatKind.Land,
             DurationSeconds: OnboardingClosingFilmEngine.Scenes[2].DurationSeconds,
-            Title: "Hold your key and talk.",
-            Subtitle: "Click away if you need to. Your words land where you started.",
-            SpokenSummaryTemplate: "Hold {key} and talk. Click away if you need to. Your words land where you started."),
+            Title: Loc.T("Hold your key and talk."),
+            Subtitle: Loc.T("Click away if you need to. Your words land where you started."),
+            SpokenSummaryTemplate: Loc.T("Hold {key} and talk. Click away if you need to. Your words land where you started.")),
         new(
             Index: 3,
             Kind: OnboardingClosingBeatKind.Copied,
             DurationSeconds: OnboardingClosingFilmEngine.Scenes[3].DurationSeconds,
-            Title: "No text box selected?",
-            Subtitle: "EnviousWispr copies your words. Press Ctrl+V wherever you want them.",
-            SpokenSummaryTemplate: "No text box selected? EnviousWispr copies your words. Click any text box and press Ctrl+V to paste them."),
+            Title: Loc.T("No text box selected?"),
+            Subtitle: Loc.T("EnviousWispr copies your words. Press Ctrl+V wherever you want them."),
+            SpokenSummaryTemplate: Loc.T("No text box selected? EnviousWispr copies your words. Click any text box and press Ctrl+V to paste them.")),
         new(
             Index: 4,
             Kind: OnboardingClosingBeatKind.Learn,
             DurationSeconds: OnboardingClosingFilmEngine.Scenes[4].DurationSeconds,
-            Title: "Fix a word once.",
-            Subtitle: "It heard \"twist\". You type \"Tuist\". EnviousWispr learns it.",
-            SpokenSummaryTemplate: "Fix a word once and EnviousWispr learns it. Use Undo if it learned the wrong word."),
+            Title: Loc.T("Fix a word once."),
+            Subtitle: Loc.T("It heard \"twist\". You type \"Tuist\". EnviousWispr learns it."),
+            SpokenSummaryTemplate: Loc.T("Fix a word once and EnviousWispr learns it. Use Undo if it learned the wrong word.")),
         new(
             Index: 5,
             Kind: OnboardingClosingBeatKind.More,
             DurationSeconds: OnboardingClosingFilmEngine.Scenes[5].DurationSeconds,
-            Title: "And there is a lot more.",
-            Subtitle: "Find all of it in Settings whenever you like.",
-            SpokenSummaryTemplate: "And there is a lot more in Settings, including Transcribe a File, Snippets, Your Words, History, and Live preview."),
+            Title: Loc.T("And there is a lot more."),
+            Subtitle: Loc.T("Find all of it in Settings whenever you like."),
+            SpokenSummaryTemplate: Loc.T("And there is a lot more in Settings, including Transcribe a File, Snippets, Your Words, History, and Live preview.")),
         new(
             Index: 6,
             Kind: OnboardingClosingBeatKind.Yours,
             DurationSeconds: OnboardingClosingFilmEngine.Scenes[6].DurationSeconds,
-            Title: "You're all set.",
+            Title: Loc.T("You're all set."),
             Subtitle: OnboardingClosingFilmEngine.TrayTeachingText,
-            SpokenSummaryTemplate: "You're all set. Find EnviousWispr in your system tray. Bring your words with you: open Dictionary, then Your Words, then Import."),
+            SpokenSummaryTemplate: Loc.T("You're all set. Find EnviousWispr in your system tray. Bring your words with you: open Dictionary, then Your Words, then Import.")),
     ];
 
     public static string FormatClosingSummary(
@@ -396,8 +397,8 @@ public static class OnboardingCopy
     {
         ArgumentNullException.ThrowIfNull(beat);
         var effectiveSpeech = string.IsNullOrWhiteSpace(speechModelName) ? "Parakeet" : speechModelName;
-        var effectivePolish = string.IsNullOrWhiteSpace(polishName) ? "Off for now" : polishName;
-        var effectiveKey = string.IsNullOrWhiteSpace(keyLabel) ? "your dictation key" : keyLabel;
+        var effectivePolish = string.IsNullOrWhiteSpace(polishName) ? Loc.T("Off for now") : polishName;
+        var effectiveKey = string.IsNullOrWhiteSpace(keyLabel) ? Loc.T("your dictation key") : keyLabel;
 
         return beat.SpokenSummaryTemplate
             .Replace("{speech}", effectiveSpeech, StringComparison.Ordinal)
@@ -407,7 +408,7 @@ public static class OnboardingCopy
 
     public static string StepOf(int step) => StepOf(step, OnboardingFlow.LegacyShellStepCount);
 
-    public static string StepOf(int step, int totalSteps) => $"Step {step} of {totalSteps}";
+    public static string StepOf(int step, int totalSteps) => Loc.Format("Step {0} of {1}", step, totalSteps);
 
     public static string StepOf(OnboardingStep step) =>
         StepOf(OnboardingFlow.PrimaryStepNumberFor(step), OnboardingFlow.PrimaryStepCount);
@@ -415,7 +416,7 @@ public static class OnboardingCopy
     /// <summary>Accessible milestone announcement matching macOS ("Step N of 6: Language").</summary>
     public static string MilestoneLabel(OnboardingStep step) =>
         OnboardingFlow.MilestoneNameFor(step) is { } name
-            ? $"{StepOf(step)}: {name}"
+            ? Loc.Format("{0}: {1}", StepOf(step), name)
             : StepOf(step);
 
     /// <summary>The recording key's checklist line.</summary>
@@ -423,14 +424,14 @@ public static class OnboardingCopy
     {
         ArgumentNullException.ThrowIfNull(flow);
         return flow.RecordingKey is { } key
-            ? $"Your key: {HotkeyGestureText.Readable(key)}"
-            : flow.RecordingKeyProblem ?? "Getting your keybind ready\u2026";
+            ? Loc.Format("Your key: {0}", HotkeyGestureText.Readable(key))
+            : flow.RecordingKeyProblem ?? Loc.T("Getting your keybind ready\u2026");
     }
 
     /// <summary>What the Ready screen says the key does.</summary>
     public static string KeyUsage(DictationRecordingMode mode) => mode == DictationRecordingMode.Toggle
-        ? "Press to dictate. Press again to transcribe."
-        : "Hold to dictate. Release to transcribe.";
+        ? Loc.T("Press to dictate. Press again to transcribe.")
+        : Loc.T("Hold to dictate. Release to transcribe.");
 
     public static string PermissionsHeadline(bool microphoneAllowed) =>
         microphoneAllowed ? PermissionsReadyTitle : PermissionsTitle;
@@ -440,24 +441,24 @@ public static class OnboardingCopy
         bool succeeded,
         bool polishSkippedOrFailed = false)
     {
-        const string youAreSet = "That is it. You are set.";
+        var youAreSet = Loc.T("That is it. You are set.");
         var workedTitle = polishSkippedOrFailed ? PracticeWorkedWithoutPolishHeadline : youAreSet;
         return state switch
         {
-            OnboardingPracticeState.CannotHear => "We cannot hear you",
-            OnboardingPracticeState.Listening => "Listening\u2026",
-            OnboardingPracticeState.SomethingBroke => "That did not work",
-            OnboardingPracticeState.MissedTheBox => "Click the box first",
-            OnboardingPracticeState.SaidNothing => "All quiet",
+            OnboardingPracticeState.CannotHear => Loc.T("We cannot hear you"),
+            OnboardingPracticeState.Listening => Loc.T("Listening\u2026"),
+            OnboardingPracticeState.SomethingBroke => Loc.T("That did not work"),
+            OnboardingPracticeState.MissedTheBox => Loc.T("Click the box first"),
+            OnboardingPracticeState.SaidNothing => Loc.T("All quiet"),
             OnboardingPracticeState.Worked => workedTitle,
-            _ => succeeded ? workedTitle : "Time for your first dictation!",
+            _ => succeeded ? workedTitle : Loc.T("Time for your first dictation!"),
         };
     }
 
     public static string PracticeWorkedWithoutPolishSubhead(string shortcut, DictationRecordingMode mode) =>
         mode == DictationRecordingMode.Toggle
-            ? $"Basic cleanup ran while AI polish finishes downloading. Once it is ready, press {shortcut} to try it, or continue now."
-            : $"Basic cleanup ran while AI polish finishes downloading. Once it is ready, hold {shortcut} to try it, or continue now.";
+            ? Loc.Format("Basic cleanup ran while AI polish finishes downloading. Once it is ready, press {0} to try it, or continue now.", shortcut)
+            : Loc.Format("Basic cleanup ran while AI polish finishes downloading. Once it is ready, hold {0} to try it, or continue now.", shortcut);
 
     /// <param name="shortcut">The recording key as the Ready screen showed it, so the two never disagree about its name.</param>
     public static string PracticeSubhead(
@@ -470,30 +471,38 @@ public static class OnboardingCopy
         string? practicePrompt = null,
         string? failure = null)
     {
-        const string worked = "Those are your words, typed for you.\nIn any other app, click into a text box first.";
+        var worked = Loc.T("Those are your words, typed for you.\nIn any other app, click into a text box first.");
         var workedMessage = polishSkippedOrFailed ? PracticeWorkedWithoutPolishSubhead(shortcut, mode) : worked;
         var toggle = mode == DictationRecordingMode.Toggle;
         var promptLine = string.IsNullOrWhiteSpace(practicePrompt) ? PracticePrompt : practicePrompt;
         return state switch
         {
             OnboardingPracticeState.CannotHear =>
-                "EnviousWispr needs permission to use your microphone.\nYou can turn it on and come back, or skip ahead.",
+                Loc.T("EnviousWispr needs permission to use your microphone.\nYou can turn it on and come back, or skip ahead."),
             OnboardingPracticeState.Listening => toggle
-                ? $"Go ahead. Press {shortcut} again when you are done."
-                : $"Go ahead. Let go of {shortcut} when you are done.",
+                ? Loc.Format("Go ahead. Press {0} again when you are done.", shortcut)
+                : Loc.Format("Go ahead. Let go of {0} when you are done.", shortcut),
             OnboardingPracticeState.SomethingBroke =>
-                $"{failure ?? "Something went wrong on our side, not yours."}\nTry once more, or skip ahead and dictate anywhere.",
+                Loc.Format(
+                    "{0}\nTry once more, or skip ahead and dictate anywhere.",
+                    failure ?? Loc.T("Something went wrong on our side, not yours.")),
             OnboardingPracticeState.MissedTheBox => missedTo == OnboardingTakeDelivery.Delivered
-                ? $"We heard you. The box was not selected, so your words went to another window.\nClick inside the box, then {(toggle ? "press" : "hold")} {shortcut} again."
-                : $"We heard you. The box was not selected, so your words went to the clipboard.\nClick inside the box, then {(toggle ? "press" : "hold")} {shortcut} again.",
+                ? toggle
+                    ? Loc.Format("We heard you. The box was not selected, so your words went to another window.\nClick inside the box, then press {0} again.", shortcut)
+                    : Loc.Format("We heard you. The box was not selected, so your words went to another window.\nClick inside the box, then hold {0} again.", shortcut)
+                : toggle
+                    ? Loc.Format("We heard you. The box was not selected, so your words went to the clipboard.\nClick inside the box, then press {0} again.", shortcut)
+                    : Loc.Format("We heard you. The box was not selected, so your words went to the clipboard.\nClick inside the box, then hold {0} again.", shortcut),
             OnboardingPracticeState.SaidNothing =>
-                $"Your microphone is working. We just did not hear anything.\nTry {(toggle ? "pressing" : "holding")} {shortcut} and saying: {promptLine}",
+                toggle
+                    ? Loc.Format("Your microphone is working. We just did not hear anything.\nTry pressing {0} and saying: {1}", shortcut, promptLine)
+                    : Loc.Format("Your microphone is working. We just did not hear anything.\nTry holding {0} and saying: {1}", shortcut, promptLine),
             OnboardingPracticeState.Worked => workedMessage,
             _ => succeeded
                 ? workedMessage
                 : toggle
-                    ? $"Press {shortcut} and say something.\nPress it again when you are done."
-                    : $"Hold {shortcut} and say something.\nLet go when you are done.",
+                    ? Loc.Format("Press {0} and say something.\nPress it again when you are done.", shortcut)
+                    : Loc.Format("Hold {0} and say something.\nLet go when you are done.", shortcut),
         };
     }
 }

@@ -86,15 +86,15 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
         Assert.Contains(
             clipboardSection.Descendants(),
             e => NameOf(e) == "ExcludeFromClipboardHistoryToggleLabel"
-                && (string?)e.Attribute("Text") == "Keep dictations out of clipboard history");
+                && (string?)e.Attribute("Text") == "{l:T Text='Keep dictations out of clipboard history'}");
 
         var remoteCombo = Assert.Single(clipboardSection.Descendants(), e => NameOf(e) == "RemoteDesktopPasteModeComboBox");
         Assert.Contains(
             clipboardSection.Descendants(),
             e => NameOf(e) == "RemoteDesktopPasteModeLabel"
-                && (string?)e.Attribute("Text") == "Remote desktop & VM apps");
-        var comboItems = remoteCombo.Elements().Select(e => e.Value).ToArray();
-        Assert.Equal(["Off (copy only)", "Ctrl+V (experimental)"], comboItems);
+                && (string?)e.Attribute("Text") == "{l:T Text='Remote desktop & VM apps'}");
+        var comboItems = remoteCombo.Elements().Select(e => (string?)e.Attribute("Content") ?? string.Empty).ToArray();
+        Assert.Equal(["{l:T Text='Off (copy only)'}", "{l:T Text='Ctrl+V (experimental)'}"], comboItems);
 
         // Windows privacy guarantees remain intact without macOS search-exception copy (#5489 note).
         var diagnosticsSection = doc.Descendants().Single(e => NameOf(e) == "DiagnosticsSection");
@@ -122,7 +122,7 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
 
     [Theory]
     // unsaved result, running, polishing, History on => what the question warns about
-    [InlineData(true, false, false, true, FileTranscriptionSaveGuard.TranscriptUnsavedWarning)]
+    [InlineData(true, false, false, true, "This transcript is not saved to History. Copy or save it first to keep it.")]
     [InlineData(false, true, false, true, QuitQuestion.StillRunningWarning)]
     [InlineData(false, true, true, false, QuitQuestion.StillRunningWarning)]
     [InlineData(false, true, true, true, null)]

@@ -28,6 +28,9 @@ public sealed class SettingRow : Grid
 
     private const double StackedRowSpacing = 8;
 
+    /// <summary>For a row whose words are a few short labels: its control moves down only when they would be cut.</summary>
+    public bool StacksOnlyWhenTextWouldBeCut { get; set; }
+
     private FrameworkElement? _control;
     private bool _stacked;
     private double _stackedAtWidth;
@@ -59,7 +62,7 @@ public sealed class SettingRow : Grid
         }
 
         var iconWidth = 0.0;
-        foreach (var icon in Children.OfType<FrameworkElement>().Where(child => GetColumn(child) == 0))
+        foreach (var icon in Children.OfType<FrameworkElement>().Where(child => child != _control && GetColumn(child) == 0))
         {
             icon.Measure(unbounded);
             iconWidth = Math.Max(iconWidth, icon.DesiredSize.Width);
@@ -68,7 +71,32 @@ public sealed class SettingRow : Grid
         var textWidth = width - Padding.Left - Padding.Right - BorderThickness.Left - BorderThickness.Right
             - iconWidth - controlWidth - (2 * ColumnSpacing);
 
-        if (!_stacked && controlWidth > SmallControlWidth && textWidth < MinimumTextWidth)
+        var minimum = MinimumTextWidth;
+        if (StacksOnlyWhenTextWouldBeCut)
+        {
+            minimum = 0;
+            foreach (var text in Children.OfType<FrameworkElement>().Where(child => GetColumn(child) == 1 && GetRow(child) == 0))
+            {
+                text.Measure(unbounded);
+                minimum = Math.Max(minimum, text.DesiredSize.Width);
+            }
+        }
+
+        if (StacksOnlyWhenTextWouldBeCut)
+        {
+            // Whatever the control's width: a short one still has to move when the labels would be cut.
+            var shouldStack = controlWidth > 0 && textWidth < minimum;
+            if (shouldStack && !_stacked)
+            {
+                Stack();
+                _stackedAtWidth = width;
+            }
+            else if (!shouldStack && _stacked)
+            {
+                Unstack();
+            }
+        }
+        else if (!_stacked && controlWidth > SmallControlWidth && textWidth < minimum)
         {
             Stack();
             _stackedAtWidth = width;
@@ -76,9 +104,19 @@ public sealed class SettingRow : Grid
         else if (_stacked
             && (controlWidth == 0
                 || (width > _stackedAtWidth
-                    && (controlWidth <= SmallControlWidth || textWidth >= MinimumTextWidth + ReturnSlack))))
+                    && (controlWidth <= SmallControlWidth || textWidth >= minimum + ReturnSlack))))
         {
             Unstack();
+        }
+
+        if (_stacked)
+        {
+            // A control too wide for the space beside the icon starts under it, rather than losing its right end.
+            var besideIcon = width - Padding.Left - Padding.Right - BorderThickness.Left - BorderThickness.Right
+                - iconWidth - ColumnSpacing;
+            var underIcon = controlWidth > besideIcon;
+            SetColumn(_control, underIcon ? 0 : 1);
+            SetColumnSpan(_control, underIcon ? 3 : 2);
         }
     }
 

@@ -1,4 +1,5 @@
 using EnviousWispr.App.Controls;
+using EnviousWispr.Core.Localization;
 using System.Runtime.InteropServices;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Polish;
@@ -36,8 +37,8 @@ public sealed partial class MainWindow
         {
             OpenPage("dictionary", "quick-add");
             ShowMessage(
-                "Add a word",
-                message ?? "Highlight a word in another app and press the \"Add selected word to Dictionary\" shortcut, or choose Add word.",
+                Loc.T("Add a word"),
+                message ?? Loc.T("Highlight a word in another app and press the \"Add selected word to Dictionary\" shortcut, or choose Add word."),
                 InfoBarSeverity.Warning);
         }
     }
@@ -64,14 +65,14 @@ public sealed partial class MainWindow
         var selected = _dictionaryPageView?.GetSelectedWords() ?? Array.Empty<CustomWordEntry>();
         if (selected.Length == 0)
         {
-            ShowMessage("Select a word first", "Choose the dictionary rows you want to remove.", InfoBarSeverity.Informational);
+            ShowMessage(Loc.T("Select a word first"), Loc.T("Choose the dictionary rows you want to remove."), InfoBarSeverity.Informational);
             return;
         }
 
         if (selected.Length > 1 && !await ConfirmAsync(
-            $"Remove {selected.Length} words?",
-            "They are deleted from this PC. Nothing else changes, and you can add them again.",
-            "Remove them").ConfigureAwait(true))
+            Loc.Format("Remove {0} words?", selected.Length),
+            Loc.T("They are deleted from this PC. Nothing else changes, and you can add them again."),
+            Loc.T("Remove them")).ConfigureAwait(true))
         {
             return;
         }
@@ -96,17 +97,17 @@ public sealed partial class MainWindow
         if (removedCount == 0)
         {
             ShowMessage(
-                "Nothing was removed",
-                "Those words changed while this was saving. Select them again to remove them.",
+                Loc.T("Nothing was removed"),
+                Loc.T("Those words changed while this was saving. Select them again to remove them."),
                 InfoBarSeverity.Warning);
             return;
         }
 
         ShowMessage(
-            removedCount == 1 ? "Dictionary entry removed" : $"{removedCount} dictionary entries removed",
+            removedCount == 1 ? Loc.T("Dictionary entry removed") : Loc.Format("{0} dictionary entries removed", removedCount),
             removedCount < selected.Length
-                ? $"{selected.Length - removedCount} of them changed while this was saving and were left alone."
-                : "The change was saved locally.",
+                ? Loc.Format("{0} of them changed while this was saving and were left alone.", selected.Length - removedCount)
+                : Loc.T("The change was saved locally."),
             InfoBarSeverity.Success);
     }
 
@@ -168,9 +169,9 @@ public sealed partial class MainWindow
 
     internal Task<bool> ConfirmRestoreVocabularyPackAsync(string packName, int editedCount) =>
         ConfirmAsync(
-            $"Restore {packName}?",
-            $"This resets all {editedCount} edited words in {packName} back to their shipped defaults.",
-            "Restore all");
+            Loc.Format("Restore {0}?", packName),
+            Loc.Format("This resets all {0} edited words in {1} back to their shipped defaults.", editedCount, packName),
+            Loc.T("Restore all"));
 
     private async Task<SettingsSaveResult> CommitVocabularyPackMutationAsync(Task<SettingsSaveResult> mutation)
     {
@@ -227,8 +228,8 @@ public sealed partial class MainWindow
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             ShowMessage(
-                "That file could not be read",
-                "Windows would not open it. Nothing was changed.",
+                Loc.T("That file could not be read"),
+                Loc.T("Windows would not open it. Nothing was changed."),
                 InfoBarSeverity.Error);
             return;
         }
@@ -238,8 +239,8 @@ public sealed partial class MainWindow
         if (SnippetFileImport.Decode(bytes) is not { } text)
         {
             ShowMessage(
-                "That file couldn't be read.",
-                "Save it as CSV UTF-8 and import it again. Nothing was changed.",
+                Loc.T("That file couldn't be read."),
+                Loc.T("Save it as CSV UTF-8 and import it again. Nothing was changed."),
                 InfoBarSeverity.Error);
             return;
         }
@@ -278,7 +279,7 @@ public sealed partial class MainWindow
 
         var committed = outcome.Value;
         ShowMessage(
-            committed.Additions.Count == 0 ? "No new words to add" : "Words imported",
+            committed.Additions.Count == 0 ? Loc.T("No new words to add") : Loc.T("Words imported"),
             DescribeImport(committed),
             committed.Additions.Count == 0 ? InfoBarSeverity.Informational : InfoBarSeverity.Success,
             ReplaceConflictsAction(committed));
@@ -311,8 +312,8 @@ public sealed partial class MainWindow
             // rather than to COMException, so protected clipboard content escaped this handler -
             // and an async void handler that throws takes the process down with it.
             ShowMessage(
-                "The clipboard could not be read",
-                "Another app may be using it. Copy the list again and retry. Nothing was changed.",
+                Loc.T("The clipboard could not be read"),
+                Loc.T("Another app may be using it. Copy the list again and retry. Nothing was changed."),
                 InfoBarSeverity.Error);
             return;
         }
@@ -320,9 +321,9 @@ public sealed partial class MainWindow
         if (string.IsNullOrWhiteSpace(text))
         {
             ShowMessage(
-                "There is no text on the clipboard",
-                "Copy a list of word pairs first. Each line needs a spoken form and a replacement, "
-                    + "separated by a comma, a tab, or an equals sign.",
+                Loc.T("There is no text on the clipboard"),
+                Loc.T("Copy a list of word pairs first. Each line needs a spoken form and a replacement, "
+                    + "separated by a comma, a tab, or an equals sign."),
                 InfoBarSeverity.Informational);
             return;
         }
@@ -345,7 +346,7 @@ public sealed partial class MainWindow
     {
         return CommitVocabularyAsync(
             _session.VocabularyImport.ReplaceConflictsAsync(replacements),
-            "Corrections replaced",
+            Loc.T("Corrections replaced"),
             CustomWordImportCopy.ConflictsReplaced(replacements.Count));
     }
 
@@ -358,8 +359,8 @@ public sealed partial class MainWindow
         if (_settings.UserData.CustomWords.Count == 0)
         {
             ShowMessage(
-                "No personal words to export",
-                "Built-in words are already included automatically. Add or edit a word first to export your own list.",
+                Loc.T("No personal words to export"),
+                Loc.T("Built-in words are already included automatically. Add or edit a word first to export your own list."),
                 InfoBarSeverity.Informational);
             return;
         }
@@ -369,7 +370,7 @@ public sealed partial class MainWindow
             SuggestedFileName = "EnviousWispr-words",
             DefaultFileExtension = ".csv",
         };
-        picker.FileTypeChoices.Add("Word list", [".csv"]);
+        picker.FileTypeChoices.Add(Loc.T("Word list"), [".csv"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         var file = await picker.PickSaveFileAsync();
         if (file is null || RefuseExportIntoDataFolder(file.Path))
@@ -389,15 +390,15 @@ public sealed partial class MainWindow
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             ShowMessage(
-                "That file could not be written",
-                "Windows would not save it. Your words are unchanged.",
+                Loc.T("That file could not be written"),
+                Loc.T("Windows would not save it. Your words are unchanged."),
                 InfoBarSeverity.Error);
             return;
         }
 
         ShowMessage(
-            "Words exported",
-            "Your word list was saved. You can edit it and import it back.",
+            Loc.T("Words exported"),
+            Loc.T("Your word list was saved. You can edit it and import it back."),
             InfoBarSeverity.Success);
     }
 
@@ -415,17 +416,17 @@ public sealed partial class MainWindow
         var already = plan.Lines.Count(line => line.Outcome == ImportedWordOutcome.AlreadyPresent);
         if (plan.Additions.Count > 0)
         {
-            parts.Add($"{plan.Additions.Count} added");
+            parts.Add(Loc.Format("{0} added", plan.Additions.Count));
         }
 
         if (already > 0)
         {
-            parts.Add($"{already} you already had");
+            parts.Add(Loc.Format("{0} you already had", already));
         }
 
         if (plan.ConflictCount > 0)
         {
-            parts.Add($"{plan.ConflictCount} left alone because you already correct them differently");
+            parts.Add(Loc.Format("{0} left alone because you already correct them differently", plan.ConflictCount));
         }
 
         if (plan.UnreadableCount > 0)
@@ -438,14 +439,14 @@ public sealed partial class MainWindow
             // to agree with its count. The others are correct at any number: "1 added", "1 you
             // already had", "1 left alone because you already correct them differently". Checked
             // rather than assumed, so this is one line rather than a pattern to sweep for.
-            var lineWord = plan.UnreadableCount == 1 ? "line" : "lines";
-            parts.Add(
-                $"{plan.UnreadableCount} {lineWord} could not be read. Each needs a spoken form "
-                + "and a replacement, separated by a comma, a tab, or an equals sign");
+            parts.Add(Loc.Plural(
+                plan.UnreadableCount,
+                "{0} line could not be read. Each needs a spoken form and a replacement, separated by a comma, a tab, or an equals sign",
+                "{0} lines could not be read. Each needs a spoken form and a replacement, separated by a comma, a tab, or an equals sign"));
         }
 
         return parts.Count == 0
-            ? "That file had no word pairs in it."
+            ? Loc.T("That file had no word pairs in it.")
             : string.Join(". ", parts) + ".";
     }
 
@@ -485,7 +486,7 @@ public sealed partial class MainWindow
     private async Task<bool> CommitVocabularyAsync(
         Task<SettingsSaveResult> change,
         string title,
-        string message = "The change was saved locally.",
+        string? message = null,
         UserDataRefreshScope scope = UserDataRefreshScope.Dictionary)
     {
         var result = await change.ConfigureAwait(true);
@@ -497,7 +498,7 @@ public sealed partial class MainWindow
 
         PublishSettings();
         ApplyUserDataRefresh(scope);
-        ShowMessage(title, message, InfoBarSeverity.Success);
+        ShowMessage(title, message ?? Loc.T("The change was saved locally."), InfoBarSeverity.Success);
         return true;
     }
 
@@ -590,8 +591,8 @@ public sealed partial class MainWindow
         if (DictLearnFromPausedText is not null)
         {
             DictLearnFromPausedText.Text = fixOn
-                ? "Turn on Enable Dictionary above to use learned words."
-                : "Turn on Enable Dictionary above and Fix words it learned below to apply learned words again.";
+                ? Loc.T("Turn on Enable Dictionary above to use learned words.")
+                : Loc.T("Turn on Enable Dictionary above and Fix words it learned below to apply learned words again.");
         }
 
         if (FixLearnedWordsToggle is not null)
@@ -602,10 +603,10 @@ public sealed partial class MainWindow
         if (FixLearnedWordsStatusText is not null)
         {
             FixLearnedWordsStatusText.Text = !fixOn
-                ? "Off"
+                ? Loc.T("Off")
                 : !dictOn
-                    ? "Paused (Enable Dictionary is off)"
-                    : "Active";
+                    ? Loc.T("Paused (Enable Dictionary is off)")
+                    : Loc.T("Active", "feature state");
         }
     }
 
@@ -614,7 +615,7 @@ public sealed partial class MainWindow
         if (LearnFromEditsStatusText is not null)
         {
             var isOn = LearnFromEditsToggle?.IsOn ?? (_settings?.Preferences?.Dictation?.LearnFromEditsEnabled ?? true);
-            LearnFromEditsStatusText.Text = isOn ? "Available" : "Off";
+            LearnFromEditsStatusText.Text = isOn ? Loc.T("Available") : Loc.T("Off");
         }
 
         RefreshDictionaryPausedUi();
@@ -626,7 +627,7 @@ public sealed partial class MainWindow
 
         var state = QueryLearnMemoryState?.Invoke() ?? (HasStoredMemory: false, BlockedCount: 0);
         LearnMemoryRow.Visibility = state.HasStoredMemory ? Visibility.Visible : Visibility.Collapsed;
-        LearnMemorySummaryText.Text = $"Learning memory: {state.BlockedCount} blocked";
+        LearnMemorySummaryText.Text = Loc.Format("Learning memory: {0} blocked", state.BlockedCount);
     }
 
     internal async void ManageBlockedWordsButton_Click(object sender, RoutedEventArgs e)
@@ -647,10 +648,10 @@ public sealed partial class MainWindow
 
         var searchBox = new TextBox
         {
-            PlaceholderText = "Search blocked words",
+            PlaceholderText = Loc.T("Search blocked words"),
             MaxLength = 128,
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(searchBox, "Search blocked words");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(searchBox, Loc.T("Search blocked words"));
 
         var undoText = new TextBlock
         {
@@ -660,7 +661,7 @@ public sealed partial class MainWindow
         };
         var undoButton = new Button
         {
-            Content = "Undo",
+            Content = Loc.T("Undo"),
             Style = quietButtonStyle,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -699,24 +700,24 @@ public sealed partial class MainWindow
         };
         var forgetAllButton = new Button
         {
-            Content = "Reset learning memory...",
+            Content = Loc.T("Reset learning memory..."),
             Style = quietButtonStyle,
             VerticalAlignment = VerticalAlignment.Center,
         };
         var confirmForgetText = new TextBlock
         {
             Style = helperStyle,
-            Text = "Reset all learning memory? Clears all blocks and past correction decisions, even outside this search. Words in Your Words stay saved.",
+            Text = Loc.T("Reset all learning memory? Clears all blocks and past correction decisions, even outside this search. Words in Your Words stay saved."),
             TextWrapping = TextWrapping.Wrap,
         };
         var confirmCancelButton = new Button
         {
-            Content = "Cancel",
+            Content = Loc.T("Cancel"),
             Style = quietButtonStyle,
         };
         var confirmResetButton = new Button
         {
-            Content = "Reset memory",
+            Content = Loc.T("Reset memory"),
             Style = destructiveButtonStyle,
         };
         var confirmActions = new StackPanel
@@ -767,10 +768,9 @@ public sealed partial class MainWindow
 
             if (activeUndoToken is { } token)
             {
-                var displayText = CorrectionPairKey.TryParse(token.Key, out var h, out var f)
-                    ? $"{h} \u2192 {f}"
-                    : "fix";
-                undoText.Text = $"Unblocked {displayText}.";
+                undoText.Text = CorrectionPairKey.TryParse(token.Key, out var h, out var f)
+                    ? Loc.Format("Unblocked {0}.", $"{h} \u2192 {f}")
+                    : Loc.T("Unblocked fix.");
                 undoBanner.Visibility = Visibility.Visible;
                 // The list scrolls with the whole dialog, so a row far down would leave Undo above the view.
                 undoBanner.StartBringIntoView();
@@ -783,10 +783,10 @@ public sealed partial class MainWindow
             if (filtered.Count == 0)
             {
                 emptyText.Text = !string.IsNullOrEmpty(query)
-                    ? $"No blocked words match \"{query}\"."
+                    ? Loc.Format("No blocked words match \"{0}\".", query)
                     : state.HasStoredMemory
-                        ? "No blocked words. Earlier correction decisions are still remembered."
-                        : "No blocked words. Fixes you undo or remove twice appear here so EnviousWispr stops suggesting them.";
+                        ? Loc.T("No blocked words. Earlier correction decisions are still remembered.")
+                        : Loc.T("No blocked words. Fixes you undo or remove twice appear here so EnviousWispr stops suggesting them.");
                 emptyText.Visibility = Visibility.Visible;
             }
             else
@@ -803,13 +803,13 @@ public sealed partial class MainWindow
                     };
                     var removeBtn = new Button
                     {
-                        Content = "Unblock",
+                        Content = Loc.T("Unblock"),
                         Style = quietButtonStyle,
                         VerticalAlignment = VerticalAlignment.Center,
                     };
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
                         removeBtn,
-                        $"Unblock {pair.Heard}, fixed as {pair.Fixed}");
+                        Loc.Format("Unblock {0}, fixed as {1}", pair.Heard, pair.Fixed));
                     var capturedPair = pair;
                     removeBtn.Click += (_, _) =>
                     {
@@ -838,8 +838,8 @@ public sealed partial class MainWindow
                         }
 
                         transientNote = stillExists
-                            ? "Could not remove blocked pair. Try again."
-                            : "That blocked pair was already removed.";
+                            ? Loc.T("Could not remove blocked pair. Try again.")
+                            : Loc.T("That blocked pair was already removed.");
                         RefreshLearnMemoryUi();
                         RebuildRows();
                     };
@@ -861,7 +861,7 @@ public sealed partial class MainWindow
             }
 
             statusNoteText.Text = transientNote
-                ?? $"{allPairs.Count} {(allPairs.Count == 1 ? "pair" : "pairs")} blocked";
+                ?? Loc.Plural(allPairs.Count, "{0} pair blocked", "{0} pairs blocked");
             forgetAllButton.IsEnabled = state.HasStoredMemory || allPairs.Count > 0;
         }
 
@@ -876,7 +876,7 @@ public sealed partial class MainWindow
             if (IsBlockedLearnPairRestorable?.Invoke(token) != true)
             {
                 activeUndoToken = null;
-                transientNote = "Could not restore because learning memory changed.";
+                transientNote = Loc.T("Could not restore because learning memory changed.");
                 RebuildRows();
                 return;
             }
@@ -884,13 +884,13 @@ public sealed partial class MainWindow
             if (RestoreBlockedLearnPair?.Invoke(token) == true)
             {
                 activeUndoToken = null;
-                transientNote = "Blocked pair restored.";
+                transientNote = Loc.T("Blocked pair restored.");
                 RefreshLearnMemoryUi();
                 RebuildRows();
             }
             else
             {
-                transientNote = "Could not restore blocked pair. Try again.";
+                transientNote = Loc.T("Could not restore blocked pair. Try again.");
                 RebuildRows();
             }
         };
@@ -911,13 +911,13 @@ public sealed partial class MainWindow
             if (ForgetLearnMemory?.Invoke() == true)
             {
                 activeUndoToken = null;
-                transientNote = "Learning memory cleared.";
+                transientNote = Loc.T("Learning memory cleared.");
                 RefreshLearnMemoryUi();
                 RebuildRows();
             }
             else
             {
-                transientNote = "Could not clear learning memory. Try again.";
+                transientNote = Loc.T("Could not clear learning memory. Try again.");
                 RebuildRows();
             }
         };
@@ -933,7 +933,7 @@ public sealed partial class MainWindow
             {
                 new TextBlock
                 {
-                    Text = "Fixes you undo or delete twice are listed here so EnviousWispr will not learn them again automatically.",
+                    Text = Loc.T("Fixes you undo or delete twice are listed here so EnviousWispr will not learn them again automatically."),
                     Style = bodyStyle,
                     TextWrapping = TextWrapping.Wrap,
                 },
@@ -949,8 +949,8 @@ public sealed partial class MainWindow
         {
             XamlRoot = WindowRoot.XamlRoot ?? Content.XamlRoot,
             RequestedTheme = WindowRoot.ActualTheme,
-            Title = "Blocked words",
-            CloseButtonText = "Done",
+            Title = Loc.T("Blocked words"),
+            CloseButtonText = Loc.T("Done"),
             DefaultButton = ContentDialogButton.Close,
             Content = dialogContent,
         };
@@ -962,9 +962,9 @@ public sealed partial class MainWindow
     internal async void ForgetLearnMemoryButton_Click(object sender, RoutedEventArgs e)
     {
         if (!await ConfirmAsync(
-                "Reset all learning memory?",
-                "Clears all blocks and past correction decisions. Words in Your Words stay saved.",
-                "Reset memory").ConfigureAwait(true))
+                Loc.T("Reset all learning memory?"),
+                Loc.T("Clears all blocks and past correction decisions. Words in Your Words stay saved."),
+                Loc.T("Reset memory")).ConfigureAwait(true))
         {
             return;
         }
@@ -972,11 +972,11 @@ public sealed partial class MainWindow
         if (ForgetLearnMemory?.Invoke() == true)
         {
             RefreshLearnMemoryUi();
-            ShowMessage("Learning memory cleared", "Previously blocked words can now be learned again.", InfoBarSeverity.Success);
+            ShowMessage(Loc.T("Learning memory cleared"), Loc.T("Previously blocked words can now be learned again."), InfoBarSeverity.Success);
         }
         else
         {
-            ShowMessage("Couldn\u2019t forget. Try again.", "Learning memory could not be removed cleanly.", InfoBarSeverity.Warning);
+            ShowMessage(Loc.T("Couldn\u2019t forget. Try again."), Loc.T("Learning memory could not be removed cleanly."), InfoBarSeverity.Warning);
         }
     }
 }

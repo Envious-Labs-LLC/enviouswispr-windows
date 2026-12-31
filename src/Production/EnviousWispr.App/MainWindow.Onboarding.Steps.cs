@@ -1,6 +1,7 @@
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
@@ -78,7 +79,7 @@ public sealed partial class MainWindow
         if (_onboardingAllLanguageRows.FirstOrDefault(row =>
                 string.Equals(row.Code, _onboarding.Choices.LanguageCode, StringComparison.OrdinalIgnoreCase)) is { } chosen)
         {
-            Announce($"{chosen.DisplayTitle}, selected");
+            Announce(Loc.Format("{0}, selected", chosen.DisplayTitle));
         }
     }
 
@@ -425,9 +426,9 @@ public sealed partial class MainWindow
         var status = _session.Provider.KeyStatus(provider);
         var message = status switch
         {
-            ApiKeyReadStatus.Found => $"{PolishProviderCopy.DisplayName(provider)} API key is saved in Windows Credential Manager.",
-            ApiKeyReadStatus.Unavailable => "Windows Credential Manager is unavailable right now.",
-            _ => $"Paste your {PolishProviderCopy.DisplayName(provider)} API key and click Check my key, or choose a model below.",
+            ApiKeyReadStatus.Found => Loc.Format("{0} API key is saved in Windows Credential Manager.", PolishProviderCopy.DisplayName(provider)),
+            ApiKeyReadStatus.Unavailable => Loc.T("Windows Credential Manager is unavailable right now."),
+            _ => Loc.Format("Paste your {0} API key and click Check my key, or choose a model below.", PolishProviderCopy.DisplayName(provider)),
         };
         SetLiveText(OnboardingCloudKeyStatusText, message);
     }
@@ -450,13 +451,13 @@ public sealed partial class MainWindow
 
         if (_session.Provider.KeyStatus(provider) != ApiKeyReadStatus.Found)
         {
-            SetLiveText(OnboardingCloudKeyStatusText, $"Enter a {PolishProviderCopy.DisplayName(provider)} API key first.");
+            SetLiveText(OnboardingCloudKeyStatusText, Loc.Format("Enter a {0} API key first.", PolishProviderCopy.DisplayName(provider)));
             OnboardingCloudApiKeyBox.Focus(FocusState.Programmatic);
             return;
         }
 
         var generation = ++_onboardingCloudCheckGeneration;
-        SetLiveText(OnboardingCloudKeyStatusText, $"Checking {PolishProviderCopy.DisplayName(provider)} key...");
+        SetLiveText(OnboardingCloudKeyStatusText, Loc.Format("Checking {0} key...", PolishProviderCopy.DisplayName(provider)));
         OnboardingCloudCheckKeyButton.IsEnabled = false;
         try
         {
@@ -517,11 +518,11 @@ public sealed partial class MainWindow
             var dialog = new ContentDialog
             {
                 XamlRoot = WindowRoot.XamlRoot,
-                Title = $"Remove the stored {PolishProviderCopy.DisplayName(provider)} key?",
-                Content = "This deletes the EnviousWispr credential from Windows Credential Manager. You can add one again anytime.",
-                PrimaryButtonText = "Remove key",
+                Title = Loc.Format("Remove the stored {0} key?", PolishProviderCopy.DisplayName(provider)),
+                Content = Loc.T("This deletes the EnviousWispr credential from Windows Credential Manager. You can add one again anytime."),
+                PrimaryButtonText = Loc.T("Remove key"),
                 PrimaryButtonStyle = (Style)Application.Current.Resources["BrandDestructiveButtonStyle"],
-                CloseButtonText = "Cancel",
+                CloseButtonText = Loc.T("Cancel"),
                 DefaultButton = ContentDialogButton.Close,
             };
             if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary ||
@@ -813,7 +814,7 @@ public sealed partial class MainWindow
         CancelOnboardingKeyCapture();
         KeybindCaptureActiveChanged?.Invoke(true);
         OnboardingKeyRehearsalActiveChanged?.Invoke(false);
-        SetLiveText(OnboardingKeyStatusText, "Press your new dictation shortcut or a mouse side button (press Esc to cancel)...");
+        SetLiveText(OnboardingKeyStatusText, Loc.T("Press your new dictation shortcut or a mouse side button (press Esc to cancel)..."));
         SetLiveVisibility(OnboardingKeyStatusText, Visibility.Visible);
 
         try
@@ -845,7 +846,7 @@ public sealed partial class MainWindow
         catch (System.ComponentModel.Win32Exception)
         {
             CancelOnboardingKeyCapture();
-            SetLiveText(OnboardingKeyStatusText, "Could not start shortcut capture. Pick a preset or try again.");
+            SetLiveText(OnboardingKeyStatusText, Loc.T("Could not start shortcut capture. Pick a preset or try again."));
             SetLiveVisibility(OnboardingKeyStatusText, Visibility.Visible);
         }
 
@@ -873,7 +874,7 @@ public sealed partial class MainWindow
         var parsed = HotkeyGestureParser.Parse(gestureText);
         if (!parsed.Succeeded || parsed.Gesture is not { } parsedGesture)
         {
-            SetLiveText(OnboardingKeyStatusText, "Use a supported shortcut such as Ctrl+Win, RightCtrl, or F8.");
+            SetLiveText(OnboardingKeyStatusText, Loc.T("Use a supported shortcut such as Ctrl+Win, RightCtrl, or F8."));
             SetLiveVisibility(OnboardingKeyStatusText, Visibility.Visible);
             return;
         }
@@ -886,7 +887,7 @@ public sealed partial class MainWindow
             var (applied, error) = await ApplyOnboardingRecordingKey(canonical, mode).ConfigureAwait(true);
             if (!applied)
             {
-                SetLiveText(OnboardingKeyStatusText, error ?? "Could not switch shortcut right now.");
+                SetLiveText(OnboardingKeyStatusText, error ?? Loc.T("Could not switch shortcut right now."));
                 SetLiveVisibility(OnboardingKeyStatusText, Visibility.Visible);
                 return;
             }
@@ -898,8 +899,8 @@ public sealed partial class MainWindow
         _onboardingLastTapUpUtc = null;
         _onboarding.ReportRecordingKey(canonical, mode);
         SetLiveText(OnboardingKeyStatusText, mode == DictationRecordingMode.Toggle
-            ? $"Shortcut set to {HotkeyGestureText.Readable(canonical)}. Press it to try it below."
-            : $"Shortcut set to {HotkeyGestureText.Readable(canonical)}. Test holding or double-pressing it below.");
+            ? Loc.Format("Shortcut set to {0}. Press it to try it below.", HotkeyGestureText.Readable(canonical))
+            : Loc.Format("Shortcut set to {0}. Test holding or double-pressing it below.", HotkeyGestureText.Readable(canonical)));
         SetLiveVisibility(OnboardingKeyStatusText, Visibility.Visible);
         QueueOnboardingCheckpointSave();
         RenderOnboarding();
