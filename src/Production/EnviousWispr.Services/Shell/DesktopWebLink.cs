@@ -66,6 +66,10 @@ public static class DesktopWebLink
         return LaunchAsync(address.OriginalString, desktopShell, fromThisProcess, answerLimit);
     }
 
+    /// <summary>A Notion page, in the browser or in Notion's own program, by its id.</summary>
+    public static Task<WebLinkResult> OpenNotionAsync(string pageId) =>
+        throw new NotSupportedException();
+
     private static bool ObsidianLinkRegistered()
     {
         if (!OperatingSystem.IsWindows())
