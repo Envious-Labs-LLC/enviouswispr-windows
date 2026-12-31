@@ -619,7 +619,8 @@ public sealed class NoteSendService
         _ = _records.TryWrite(directory, sent with
         {
             Pending = mayStillArrive ? pending : null,
-            Problem = result.Reason is { } reason
+            // A missing or unreadable sign-in is a fact about the sign-in, not about this meeting's note.
+            Problem = result.Reason is { } reason and not (NoteSendReason.SignedOut or NoteSendReason.SignInUnreadable)
                 ? new(reason, folder, SecondCopy: sent.HasNote && pending.NoteId != sent.NoteId)
                 : null,
         });

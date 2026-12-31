@@ -84,8 +84,8 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
         Assert.Contains("refresh-1", _secrets.Value, StringComparison.Ordinal);
         Assert.DoesNotContain("access-1", _secrets.Value, StringComparison.Ordinal);
         var account = await _destination.GetAccountAsync();
-        Assert.Equal((true, "Acme", _clock.GetUtcNow().AddDays(180)),
-            (account.SignedIn, account.WorkspaceName, account.SignInEndsAt));
+        Assert.Equal((true, "Acme", "w", _clock.GetUtcNow().AddDays(180)),
+            (account.SignedIn, account.WorkspaceName, account.WorkspaceId, account.SignInEndsAt));
     }
 
     [Theory]
@@ -122,6 +122,33 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
         Assert.DoesNotContain("refresh", _secrets.Value ?? string.Empty, StringComparison.Ordinal);
     }
 
+    // "Delete all data" does not wait for us, and removes the stored entry right after the call.
+    [Theory]
+    [InlineData("authorization_code")]
+    [InlineData("refresh_token")]
+    public async Task ErasureHasEndedTheSessionWhenItReturns(string waitingFor)
+    {
+        if (waitingFor == "refresh_token")
+        {
+            await SignIn();
+        }
+
+        var session = Destination();
+        var held = _notion.Hold(waitingFor);
+        Task under = waitingFor == "refresh_token"
+            ? session.ListPagesAsync(null)
+            : session.SignInAsync(address => Answer(address, "code=good"));
+        await held.Entered;
+
+        var erasing = session.EndForErasureAsync();
+
+        Assert.True(erasing.IsCompletedSuccessfully);
+        Assert.Null(_secrets.Value);
+        held.Release();
+        await under;
+        Assert.Null(_secrets.Value);
+    }
+
     // Mac: "a refresh that ends after the user signed out does not sign in again".
     [Theory]
     [InlineData(false)]
@@ -131,7 +158,7 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
         await SignIn();
         // A new run has no access token in memory, so its first request refreshes.
         var session = Destination();
-        var held = _notion.Hold("refresh");
+        var held = _notion.Hold("refresh_token");
         var refreshing = session.ListPagesAsync(null);
         await held.Entered;
 
@@ -170,6 +197,40 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
 
         Assert.Equal(stillSignedIn, (await _destination.GetAccountAsync()).SignedIn);
         Assert.Equal(0, _notion.Count("notion-create-pages"));
+    }
+
+    // A sign-in that is gone or cannot be read says nothing about this meeting's note, and nothing is deleted.
+    [Theory]
+    [InlineData(false, NoteSendReason.SignedOut)]
+    [InlineData(true, NoteSendReason.SignInUnreadable)]
+    public async Task AMissingOrUnreadableSignInLeavesNoProblemOnTheMeeting(bool unreadable, NoteSendReason reason)
+    {
+        await SignedInAndSetUp();
+        if (unreadable)
+        {
+            _secrets.Value = "not ours";
+        }
+        else
+        {
+            await _destination.SignOutAsync();
+        }
+
+        var kept = _secrets.Value;
+        var destination = Destination();
+        var service = new NoteSendService(new NoteSendOptions(_store, _events.Add), destination, _clock);
+        var before = _notion.Requests;
+
+        Assert.Equal(reason, (await service.SendAsync(new(_id))).Reason);
+
+        var state = await service.GetStateAsync(_id);
+        Assert.Equal((NotePageStatus.NotSent, null), (state.Status, state.Reason));
+        Assert.Equal(new NotionPageMade(null, reason), await destination.UsePageAsync(new(Parent, "Meetings", null)));
+        // The page already chosen can still have what is sent changed, and none of this asks Notion anything.
+        Assert.True(destination.SaveNotion(new(Parent, "Meetings", null), NoteParts.Default with { Transcript = false }));
+        Assert.False((await destination.GetAccountAsync()).SignedIn);
+        Assert.Equal("w", destination.ReadSetup().Setup!.WorkspaceId);
+        Assert.Equal(before, _notion.Requests);
+        Assert.Equal(kept, _secrets.Value);
     }
 
     // Sign out clears this PC first, then tells the person when Notion did not confirm.
@@ -458,6 +519,57 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
         Assert.Equal(new NotionPageMade(null, NoteSendReason.PlaceReadOnly), await _destination.UsePageAsync(under));
     }
 
+    // The reply that made the page is lost: the next call finds that page and does not make another.
+    [Fact]
+    public async Task AMeetingsPageWhoseReplyWasLostIsFoundNotMadeAgain()
+    {
+        await SignIn();
+        const string Clients = "00000000-0000-0000-0000-000000000002";
+        _notion.Add(Clients, "Clients", parent: null);
+        var under = new NotionPage(Clients, "Clients", null);
+        _notion.Fail("notion-create-pages", Fault.LostAfterWork);
+
+        Assert.Equal(new NotionPageMade(null, NoteSendReason.Unsure), await _destination.UsePageAsync(under));
+        Assert.Equal("Meetings", (await _destination.UsePageAsync(under)).Page!.Title);
+        Assert.Equal(1, _notion.Count("notion-create-pages"));
+
+        _notion.Remove(Clients);
+        Assert.Equal(new NotionPageMade(null, NoteSendReason.FolderMissing), await _destination.UsePageAsync(under));
+    }
+
+    // Screen pictures use a fake Notion on this PC. Only a Debug build listens, and only beside a test sign-in entry.
+    [Theory]
+    [InlineData("http://127.0.0.1:5123", "x", true)]
+    [InlineData("http://localhost:80/", "x", true)]
+    [InlineData("http://127.0.0.1:5123", null, false)]
+    [InlineData("https://127.0.0.1:5123", "x", false)]
+    [InlineData("http://127.0.0.1", "x", false)]
+    [InlineData("http://192.168.1.2:5123", "x", false)]
+    [InlineData("http://127.0.0.1:5123/notion", "x", false)]
+    [InlineData("http://me@127.0.0.1:5123", "x", false)]
+    public void TheFakeNotionAddressIsTakenOnlyInADebugBuild(string address, string? suffix, bool accepted)
+    {
+#if !DEBUG
+        accepted = false;
+#endif
+        var found = NotionUatOrigin.Resolve(name => name == NotionUatOrigin.Variable ? address : suffix);
+
+        Assert.Equal(accepted, found is not null);
+    }
+
+#if DEBUG
+    // With the fake, no browser opens: the app visits the sign-in address itself.
+    [Fact]
+    public async Task WithAFakeNotionTheSignInOpensNoBrowser()
+    {
+        var destination = new NotionDestination(_root, _secrets, "1.0", _notion, _clock, new Uri("http://127.0.0.1:5123"));
+
+        var outcome = await destination.SignInAsync(_ => throw new InvalidOperationException("a browser"));
+
+        Assert.Equal(NotionSignInOutcome.Done, outcome);
+    }
+#endif
+
     // Mac: "the four lists in order, without databases and without a page twice" and "one list that fails does not hide the others".
     [Fact]
     public async Task ThePagesOfferedLeaveOutDatabasesAndRepeats()
@@ -738,7 +850,13 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests++;
-            Assert.Equal(("https", "mcp.notion.com"), (request.RequestUri!.Scheme, request.RequestUri.Host));
+            if (request.Method == HttpMethod.Get && request.RequestUri!.Host == "127.0.0.1")
+            {
+                _ = await Answer(request.RequestUri, "code=good");
+                return Reply(string.Empty);
+            }
+
+            Assert.True(request.RequestUri!.GetLeftPart(UriPartial.Authority) is "https://mcp.notion.com" or "http://127.0.0.1:5123");
             var body = await request.Content!.ReadAsStringAsync(cancellationToken);
             return request.RequestUri.AbsolutePath switch
             {
@@ -759,13 +877,13 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
                 return Reply(string.Empty, RevokeStatus);
             }
 
+            if (_holds.Remove(fields["grant_type"], out var held))
+            {
+                await held.WaitAsync(cancellationToken);
+            }
+
             if (fields["grant_type"] == "refresh_token")
             {
-                if (_holds.Remove("refresh", out var held))
-                {
-                    await held.WaitAsync(cancellationToken);
-                }
-
                 if (LoseRefreshes-- > 0)
                 {
                     throw new HttpRequestException("lost");

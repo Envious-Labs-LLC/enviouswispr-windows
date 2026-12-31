@@ -17,7 +17,6 @@ internal sealed class NotionClient(HttpClient http, NotionSession session, strin
 {
     private const string ProtocolVersion = "2025-06-18";
     private const int MostToolPages = 20;
-    private static readonly Uri Endpoint = new(NotionSession.Resource);
     private static readonly TimeSpan LongestWait = TimeSpan.FromHours(1);
 
     // What Notion's validation errors say of a note that is too long for it.
@@ -230,7 +229,7 @@ internal sealed class NotionClient(HttpClient http, NotionSession session, strin
     private async Task<(string Body, bool IsEventStream, string? SessionId)> SendAsync(
         JsonObject message, NotionToken token, string? sessionId, CancellationToken limit)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint)
+        using var request = new HttpRequestMessage(HttpMethod.Post, session.Resource)
         {
             Content = new StringContent(message.ToJsonString(), Encoding.UTF8, "application/json"),
         };

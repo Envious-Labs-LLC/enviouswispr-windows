@@ -34,7 +34,9 @@ public sealed class NotionDestination : INoteDestination
     /// <param name="secrets">Keeps the sign-in between runs.</param>
     /// <param name="appVersion">Notion gets it with the app's name.</param>
     public NotionDestination(string dataDirectory, INoteSecretStore secrets, string appVersion)
-        : this(dataDirectory, secrets, appVersion, handler: null, TimeProvider.System)
+        : this(
+            dataDirectory, secrets, appVersion, handler: null, TimeProvider.System,
+            NotionUatOrigin.Resolve(Environment.GetEnvironmentVariable))
     {
     }
 
@@ -43,7 +45,8 @@ public sealed class NotionDestination : INoteDestination
         INoteSecretStore secrets,
         string appVersion,
         HttpMessageHandler? handler,
-        TimeProvider time)
+        TimeProvider time,
+        Uri? uatOrigin = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         ArgumentNullException.ThrowIfNull(secrets);
@@ -52,7 +55,7 @@ public sealed class NotionDestination : INoteDestination
         var http = SharedHttpClients.CreateClient(handler, HttpClientProfile.NoRedirectNoCookies, Timeout.InfiniteTimeSpan);
         _time = time;
         _setup = new(dataDirectory);
-        _session = new(secrets, http, time);
+        _session = new(secrets, http, time, uatOrigin);
         _client = new(http, _session, appVersion, time);
     }
 
