@@ -269,19 +269,21 @@ public sealed class MeetingNoteScreenTests
     [InlineData(NoteSendReason.NotAllowed, "Not sent to Notion. Your Notion admin must allow EnviousWispr.", "")]
     [InlineData(NoteSendReason.PlaceReadOnly, "Not sent to Notion. You cannot add notes to this Notion page.", "Choose page…|Try again")]
     [InlineData(NoteSendReason.FolderMissing, "Not sent to Notion. The page Calls is gone.", "Choose page…")]
-    [InlineData(NoteSendReason.OtherWorkspace, "Not sent to Notion. This note is in the Calls workspace. Sign in there to update it.", "")]
+    [InlineData(NoteSendReason.OtherWorkspace, "Not sent to Notion. Your Notion page is in the Calls workspace. Choose a page in the one you are signed in to.", "Choose page…")]
+    [InlineData(NoteSendReason.OtherWorkspace, "Not updated in Notion. This note is in the Calls workspace. Sign in there to update it.", "", true)]
     [InlineData(NoteSendReason.HasOtherPages, "Not sent to Notion. This note holds other pages. Move them out of it, then try again.", "Try again")]
     [InlineData(NoteSendReason.TooLong, "Not sent to Notion. This note is too long for Notion with the transcript.", "Send without transcript")]
     [InlineData(NoteSendReason.WriteFailed, "Not sent to Notion. We could not write the note.", "Try again")]
     [InlineData(NoteSendReason.NoteMissing, "Not sent to Notion. We cannot find this note in Notion.", "Send again")]
     [InlineData(NoteSendReason.NewerVersion, "Not sent to Notion. Update EnviousWispr to send to Notion.", "")]
     [InlineData(NoteSendReason.Unsure, "We could not confirm that this note was saved. Look in Notion before you send it again. Sending again may make a second copy.", "Send again")]
-    public void AFailedSendToNotionSaysWhyAndNamesNotion(NoteSendReason reason, string words, string buttons)
+    public void AFailedSendToNotionSaysWhyAndNamesNotion(
+        NoteSendReason reason, string words, string buttons, bool isUpdate = false)
     {
         var state = new NotePageState(NotePageStatus.NotSent, IsOn: true, CanSend: true, HasNote: false);
         var failed = new NoteSendResult(NoteSendOutcome.Failed, reason, Folder: "Calls");
 
-        var line = MeetingNoteAppsText.Line(state, failed, false, sending: false, null, NoteApp.Notion)!;
+        var line = MeetingNoteAppsText.Line(state, failed, isUpdate, sending: false, null, NoteApp.Notion)!;
 
         Assert.Equal(words, line.Text);
         Assert.Equal(buttons, Labels(line));
@@ -337,7 +339,17 @@ public sealed class MeetingNoteScreenTests
         Assert.Equal(NoteLineAction.SendAgain, Action(lost with { HasNote = false }, NoteApp.Notion));
         Assert.Equal(NoteLineAction.SendAgain, Action(lost with { FailedSecondCopy = true }, NoteApp.Notion));
         Assert.Equal(NoteLineAction.SendAgain, Action(lost, NoteApp.Obsidian));
+        Assert.Equal(
+            "We could not confirm that this note was updated. Look in Notion before you send it again.",
+            MeetingNoteAppsText.Line(lost, null, false, false, null, NoteApp.Notion)!.Text);
     }
+
+    // The card does not call Notion "On" while the person is signed in to another workspace than their page's.
+    [Fact]
+    public void ANotionCardSignedInElsewhereAsksForAPageThere() =>
+        Assert.Equal(
+            ("You are signed in to Acme. Choose a page there to send notes.", false),
+            MeetingNoteAppsText.Notion.CardProblem(new NotionAccount(true, "Acme", null, "y"), "x"));
 
     // "Send without transcript" repeats what failed, leaving the transcript out.
     [Fact]
