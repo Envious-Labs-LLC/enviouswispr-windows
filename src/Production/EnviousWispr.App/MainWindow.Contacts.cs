@@ -158,7 +158,7 @@ public sealed partial class MainWindow
         var overLimit = Text(
             $"One import adds up to {ContactWords.MaximumNamesPerImport:N0} names. Import the same file again for the rest.",
             "BrandHelperStyle");
-        var newList = ContactList(names, "Names to add", 240);
+        var newList = ContactList(names, "Names to add", 270);
         var everydayList = ContactList(everyday, "Left out names", 160);
 
         // All new names start ticked. SelectAll needs the list loaded, and Loaded can come more than once.
