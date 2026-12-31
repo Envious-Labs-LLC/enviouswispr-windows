@@ -9,6 +9,8 @@ namespace EnviousWispr.Architecture.Tests;
 /// The names step of one paste. When this fails, the paste waits on the name model, or a name goes where it was not
 /// said, or a pair the person refused comes back. Ref: #810.
 /// </summary>
+/// <remarks>The step's limit is counted on a clock that moves only when a test moves it, so a slow machine changes
+/// no result. Ref: #881.</remarks>
 public sealed class ScreenNameStepTests
 {
     // "Shivon" is sure to be Siobhan; whether "Joakim" is Joaquin is a question for the check.
@@ -52,15 +54,35 @@ public sealed class ScreenNameStepTests
         Assert.Equal(ScreenNameCheckState.Unavailable, found.Check);
     }
 
-    // Takes the step's own limit (800 ms) to answer.
     [Fact]
     public async Task ACheckThatDoesNotAnswerKeepsTheSureNameAndLetsThePasteGo()
     {
-        var found = await Find(Step(new Checker(async (_, cancellationToken) =>
+        var clock = new Deterministic.ManualClock();
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stopped = new ManualResetEventSlim();
+        var finding = Find(Step(new Checker(async (questions, cancellationToken) =>
         {
+            // A model that is slow to stop. The paste does not wait for it.
+            cancellationToken.UnsafeRegister(_ => stopped.Wait(Patience + Patience), null);
+            asked.SetResult();
             await Task.Delay(Timeout.Infinite, cancellationToken);
             throw new InvalidOperationException("The wait ends only by cancellation.");
-        }))).WaitAsync(TimeSpan.FromSeconds(30));
+        }), time: clock));
+        await asked.Task.WaitAsync(Patience);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(800), clock.NextDue);
+        clock.Advance(TimeSpan.FromMilliseconds(799));
+        Assert.False(finding.IsCompleted);
+        // On a thread that may not run the paste's next step itself, so the two really run side by side.
+        var limitReached = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new ApartContext());
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+        });
+        limitReached.Start();
+        var found = await finding;
+        stopped.Set();
+        Assert.True(limitReached.Join(Patience));
 
         Assert.Equal(["Siobhan"], found.Edits.Select(edit => edit.Shown));
         Assert.Equal(ScreenNameCheckState.Late, found.Check);
@@ -79,7 +101,7 @@ public sealed class ScreenNameStepTests
     [Fact]
     public async Task WithoutTheEnglishWordsNoNameChanges()
     {
-        var found = await Find(new ScreenNameStep(new Checker(Yes), () => null));
+        var found = await Find(new ScreenNameStep(new Checker(Yes), () => null, time: new Deterministic.ManualClock()));
 
         Assert.Empty(found.Edits);
         Assert.Equal(ScreenNameCheckState.None, found.Check);
@@ -89,14 +111,21 @@ public sealed class ScreenNameStepTests
     public async Task AFailureInTheNamesDoesNotStopThePaste()
     {
         var found = await Find(new ScreenNameStep(
-            new Checker(Yes), () => throw new InvalidOperationException("The word lists are broken.")));
+            new Checker(Yes), () => throw new InvalidOperationException("The word lists are broken."),
+            time: new Deterministic.ManualClock()));
 
         Assert.Empty(found.Edits);
         Assert.Equal(ScreenNameCheckState.Unavailable, found.Check);
     }
 
-    private static ScreenNameStep Step(ILearnedWordChecker? checker, Func<string, bool>? isBlocked = null) =>
-        new(checker, () => ScreenSpellingTests.Sample, isBlocked);
+    // A wait on a clock that stands still has no end of its own.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    private sealed class ApartContext : SynchronizationContext;
+
+    private static ScreenNameStep Step(
+        ILearnedWordChecker? checker, Func<string, bool>? isBlocked = null, TimeProvider? time = null) =>
+        new(checker, () => ScreenSpellingTests.Sample, isBlocked, time: time ?? new Deterministic.ManualClock());
 
     [Theory]
     // In an app that shows code the name in the code is written; anywhere else the words stay.
@@ -104,12 +133,14 @@ public sealed class ScreenNameStepTests
     [InlineData(false, new string[0])]
     public async Task ACodeNameIsWrittenOnlyWhereTheWindowShowsCode(bool showsCode, string[] written)
     {
-        var step = new ScreenNameStep(checker: null, () => ScreenSpellingTests.Sample, codeChecker: new Checker(Yes));
+        var step = new ScreenNameStep(
+            checker: null, () => ScreenSpellingTests.Sample, codeChecker: new Checker(Yes),
+            time: new Deterministic.ManualClock());
         var take = new ScreenTake(new TargetWindowId(1), "1", IsMailBody: false, [new ScreenItem(ScreenPart.Text, "let retryCount = 3")]);
 
         var found = await step.FindAsync(
             "Set the retry count to five.", take, saved: [], kept: [], codingApp: true,
-            code: showsCode ? new ScreenCodeRequest(Before: null) : null);
+            code: showsCode ? new ScreenCodeRequest(Before: null) : null).WaitAsync(Patience);
 
         Assert.Equal(written, found.Edits.Select(edit => edit.Shown));
         Assert.Equal(written.Length, found.CodeNames);
@@ -118,7 +149,7 @@ public sealed class ScreenNameStepTests
     }
 
     private static Task<ScreenNameChanges> Find(ScreenNameStep step) =>
-        step.FindAsync(Said, Take, saved: [], kept: [], codingApp: false);
+        step.FindAsync(Said, Take, saved: [], kept: [], codingApp: false).WaitAsync(Patience);
 
     private static Task<LearnedWordCheckResult> Yes(
         IReadOnlyList<LearnedWordCheckQuestion> questions, CancellationToken cancellationToken) =>

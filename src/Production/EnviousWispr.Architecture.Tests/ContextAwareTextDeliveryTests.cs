@@ -151,7 +151,8 @@ public sealed class ContextAwareTextDeliveryTests
         var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
         var take = new ScreenTake(
             Target, Target.FocusedElementId!, IsMailBody: false, [new ScreenItem(ScreenPart.To, "Vincenzo Cipollina")]);
-        var names = new ScreenNameStep(checker: null, () => ScreenSpellingTests.Sample);
+        var names = new ScreenNameStep(
+            checker: null, () => ScreenSpellingTests.Sample, time: new Deterministic.ManualClock());
 
         var result = await new ContextAwareTextDelivery(adapter, screenNames: names).DeliverAsync(
             Request("Hi Kipolina, are you free?") with { Screen = take });
@@ -171,7 +172,9 @@ public sealed class ContextAwareTextDeliveryTests
         var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
         var target = Target with { ProcessName = process };
         var take = new ScreenTake(target, target.FocusedElementId!, IsMailBody: false, [new ScreenItem(ScreenPart.Text, "let retryCount = 3")]);
-        var names = new ScreenNameStep(checker: null, () => ScreenSpellingTests.Sample, codeChecker: new ApprovesAll());
+        var names = new ScreenNameStep(
+            checker: null, () => ScreenSpellingTests.Sample, codeChecker: new ApprovesAll(),
+            time: new Deterministic.ManualClock());
 
         await new ContextAwareTextDelivery(adapter, screenNames: names).DeliverAsync(
             Request("Set the retry count to five.") with { Target = target, Screen = take });
