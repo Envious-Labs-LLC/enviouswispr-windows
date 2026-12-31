@@ -1,5 +1,6 @@
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -118,7 +119,10 @@ public sealed partial class MainWindow
             ExcludeDictationsFromClipboardHistory: ExcludeFromClipboardHistoryToggle?.IsOn ?? prefs.ExcludeDictationsFromClipboardHistory,
             ShowTrayUpdateAlert: ShowTrayUpdateAlertToggle?.IsOn ?? prefs.ShowTrayUpdateAlert,
             ShowBluetoothTips: ShowBluetoothTipsToggle?.IsOn ?? prefs.ShowBluetoothTips,
-            InstallUpdatesAutomatically: InstallUpdatesAutomaticallyToggle?.IsOn ?? prefs.InstallUpdatesAutomatically);
+            // In a website copy that switch is AppSettings.InstallWebsiteUpdatesAutomatically; the Store's choice stays.
+            InstallUpdatesAutomatically: _installOrigin.UpdatesFromWebsite()
+                ? prefs.InstallUpdatesAutomatically
+                : InstallUpdatesAutomaticallyToggle?.IsOn ?? prefs.InstallUpdatesAutomatically);
 
         var putBack = _controlsPutBack;
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
@@ -1325,11 +1329,34 @@ public sealed partial class MainWindow
             prefs => prefs.ShowBluetoothTips,
             (prefs, value) => prefs with { ShowBluetoothTips = value });
 
-    private Task SaveInstallUpdatesAutomaticallyAsync() =>
-        SaveDirectPreferenceToggleAsync(
+    private Task SaveInstallUpdatesAutomaticallyAsync() => _installOrigin.UpdatesFromWebsite()
+        ? SaveInstallWebsiteUpdatesAutomaticallyAsync()
+        : SaveDirectPreferenceToggleAsync(
             InstallUpdatesAutomaticallyToggle,
             prefs => prefs.InstallUpdatesAutomatically,
             (prefs, value) => prefs with { InstallUpdatesAutomatically = value });
+
+    private async Task SaveInstallWebsiteUpdatesAutomaticallyAsync()
+    {
+        if (_isApplyingSettings || InstallUpdatesAutomaticallyToggle is not { } toggle)
+        {
+            return;
+        }
+
+        var on = toggle.IsOn;
+        // Turning it on tries a version that was given up on again.
+        var saved = await UpdateSettingsAsync(
+            current => current with
+            {
+                InstallWebsiteUpdatesAutomatically = on,
+                GivenUpUpdateVersion = on ? null : current.GivenUpUpdateVersion,
+            },
+            say: true).ConfigureAwait(true);
+        if (!saved)
+        {
+            WithApplyingSettings(() => toggle.IsOn = _settings.InstallWebsiteUpdatesAutomatically);
+        }
+    }
 
     private async Task SaveDirectPreferenceToggleAsync(
         ToggleSwitch? toggle,
@@ -1684,7 +1711,12 @@ public sealed partial class MainWindow
     private void ApplySettingsToAppUpdatesLicensesSectionCore()
     {
         var preferences = _settings.Preferences;
-        if (InstallUpdatesAutomaticallyToggle is not null) InstallUpdatesAutomaticallyToggle.IsOn = preferences.InstallUpdatesAutomatically;
+        if (InstallUpdatesAutomaticallyToggle is not null)
+        {
+            InstallUpdatesAutomaticallyToggle.IsOn = _installOrigin.UpdatesFromWebsite()
+                ? _settings.InstallWebsiteUpdatesAutomatically
+                : preferences.InstallUpdatesAutomatically;
+        }
         if (ShowTrayUpdateAlertToggle is not null) ShowTrayUpdateAlertToggle.IsOn = preferences.ShowTrayUpdateAlert;
     }
 

@@ -53,6 +53,50 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// The launch's first show after an update that installed itself. The window is drawn once, cloaked and
+    /// without taking the keyboard, and then hidden, so nobody sees it and it opens as after being closed.
+    /// </summary>
+    public void StartHidden()
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (hwnd == 0 || !WindowCloak.TrySet(hwnd, cloaked: true))
+        {
+            // Without the cloak it would flash on the screen, so it is drawn when somebody opens it.
+            return;
+        }
+
+        _firstShow = () => _ = WindowCloak.TrySet(hwnd, cloaked: false);
+        try
+        {
+            var drawn = WindowCloak.FrameCommittedAsync(FirstFrameWaitLimit);
+            AppWindow.Show(activateWindow: false);
+            _ = HideAfterAsync(drawn);
+        }
+        catch
+        {
+            Reveal();
+            throw;
+        }
+    }
+
+    private async Task HideAfterAsync(Task drawn)
+    {
+        try
+        {
+            await drawn.ConfigureAwait(true);
+        }
+        finally
+        {
+            // Nothing is pending when somebody opened the window meanwhile, and then it stays on the screen.
+            if (_firstShow is not null)
+            {
+                AppWindow.Hide();
+                Reveal();
+            }
+        }
+    }
+
     private async Task RevealAfterAsync(Task drawn)
     {
         try

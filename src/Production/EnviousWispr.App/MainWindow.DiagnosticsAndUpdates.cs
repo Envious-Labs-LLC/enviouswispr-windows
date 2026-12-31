@@ -180,7 +180,8 @@ public sealed partial class MainWindow
             UpdateStatusText,
             effectiveResult.Status == UpdateOperationStatus.NotPackaged
                 ? UpdateSourcePresentation.InstalledSentence(_installOrigin, _installedVersionDisplay)
-                : UpdateSourcePresentation.StatusText(_installOrigin, effectiveResult, CurrentVersionForUpdatePolicy(), ReadUatBehindOverride()));
+                : QuietUpdateSentence(effectiveResult) ??
+                    UpdateSourcePresentation.StatusText(_installOrigin, effectiveResult, CurrentVersionForUpdatePolicy(), ReadUatBehindOverride()));
     }
 
     private void ApplyUatUpdateBehindOverrideIfConfigured()
@@ -206,12 +207,13 @@ public sealed partial class MainWindow
     {
         var assessment = UpdateUrgencyPolicy.Evaluate(_updateOffered, CurrentVersionForUpdatePolicy(), _latestOfferedUpdateVersion, _dismissedUpdateBannerVersionKey, status, _updateInstallInProgress, ReadUatBehindOverride());
         _currentUpdateBannerUrgency = assessment.Urgency;
-        if ((!assessment.ShouldShowBanner && _updateBannerCard is null) || !EnsureUpdateUrgencyBannerBuilt())
+        var showBanner = assessment.ShouldShowBanner && !_updateCuesHeld;
+        if ((!showBanner && _updateBannerCard is null) || !EnsureUpdateUrgencyBannerBuilt())
         {
             return;
         }
 
-        if (!assessment.ShouldShowBanner)
+        if (!showBanner)
         {
             SetLiveRegion(_updateBannerBodyText!, string.Empty, Visibility.Collapsed);
             _updateBannerCard!.Visibility = Visibility.Collapsed;
