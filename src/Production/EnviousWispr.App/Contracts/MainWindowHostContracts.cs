@@ -31,7 +31,9 @@ internal sealed record WindowDictationHost(
     Func<string, DictationRecordingMode, Task<(bool Applied, string? Error)>>? ApplyOnboardingRecordingKey = null,
     Func<string, FinalAsrEngine?, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile = null,
     Action<DictationStatus?>? OverlayStatusChanged = null,
-    Action? DismissRemoteDesktopDiscoveryPermanently = null);
+    Action? DismissRemoteDesktopDiscoveryPermanently = null,
+    Action? StarCardStarChosen = null,
+    Action? StarCardDeclined = null);
 
 internal sealed record WindowHistoryHost(
     Action? RecoveryCleared = null,

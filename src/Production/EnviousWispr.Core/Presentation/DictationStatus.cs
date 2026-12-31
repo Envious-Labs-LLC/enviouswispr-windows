@@ -65,6 +65,9 @@ public enum DictationOverlayState
 
     /// <summary>Checked paste arrival was not observed; dictated text remains on the clipboard.</summary>
     RetainedPaste,
+
+    /// <summary>The one-time card with the person's word count that asks for a GitHub star.</summary>
+    StarCard,
 }
 
 /// <summary>Inline notice shown inside an active recording overlay surface.</summary>
@@ -145,6 +148,12 @@ public enum PillActionKind
 
     /// <summary>Show History, where an entry being transcribed again can be watched or stopped.</summary>
     OpenHistory,
+
+    /// <summary>Open the app's GitHub page from the star card.</summary>
+    StarOnGitHub,
+
+    /// <summary>Answer the star card with "No thanks".</summary>
+    DismissStarCard,
 }
 
 /// <summary>The one button a notice may carry.</summary>
@@ -177,7 +186,9 @@ public readonly record struct DictationStatus(
     bool OnlyOntoEmptyPill = false,
     bool LeavesThePill = false,
     // Drawn only while the pill still shows this line: a later word about the same wait. Ref: #755.
-    string? OnlyOver = null)
+    string? OnlyOver = null,
+    // The person's word count on the star card. Ref: #845.
+    long Words = 0)
 {
     /// <summary>A dictation History did not keep, in the Mac's words. Ref: #627.</summary>
     /// <remarks>
@@ -384,6 +395,15 @@ public readonly record struct DictationStatus(
                 RemoteDesktopDiscoveryCopy.DontShowAgainLabel,
                 PillActionKind.DismissRemoteDesktopDiscovery,
                 "Don't show remote desktop discovery card again"));
+
+    /// <summary>The one-time card that asks for a GitHub star. It stays until answered or the next recording.</summary>
+    public static DictationStatus StarCard(long words) =>
+        new(
+            StarCardCopy.AskLine,
+            DictationOverlayState.StarCard,
+            Action: new(StarCardCopy.StarLabel, PillActionKind.StarOnGitHub),
+            SecondaryAction: new(StarCardCopy.NoThanksLabel, PillActionKind.DismissStarCard),
+            Words: words);
 
     /// <summary>Floating prompt card asking whether to record an active detected call.</summary>
     public static DictationStatus MeetingCallAsk(string? appName = null) =>

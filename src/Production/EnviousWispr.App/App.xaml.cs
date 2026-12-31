@@ -365,6 +365,7 @@ public partial class App : Application, IAsyncDisposable
         _snippetVocabulary = SnippetVocabulary.From(settings.UserData);
         _deterministicTextOptions = DeterministicTextOptions.From(settings.Preferences.Dictation);
         ConfigurePolish(settings.Preferences.Polish);
+        ComposeStarCard(loadResult.Status, settings);
 
         try
         {
@@ -699,7 +700,9 @@ public partial class App : Application, IAsyncDisposable
                 ApplyOnboardingRecordingKey: TryApplyOnboardingRecordingKeyAsync,
                 TranscribeFile: TranscribeFileAsync,
                 OverlayStatusChanged: OnOverlayStatusChanged,
-                DismissRemoteDesktopDiscoveryPermanently: OnDismissRemoteDesktopDiscoveryPermanently),
+                DismissRemoteDesktopDiscoveryPermanently: OnDismissRemoteDesktopDiscoveryPermanently,
+                StarCardStarChosen: () => _starCard?.Star(),
+                StarCardDeclined: () => _starCard?.NoThanks()),
             History: new WindowHistoryHost(
                 RecoveryCleared: OnRecoveryCleared,
                 RecoveryUndoRequested: OnRecoveryUndoRequested,
@@ -1029,6 +1032,9 @@ public partial class App : Application, IAsyncDisposable
                 window.ReportDeliveryAndMaybeOfferLanguage(delivered, detectedLanguage);
                 app.MaybeShowPolishSetupCard(delivered, window);
             });
+
+        public void ReportDictationCompleted(string text) =>
+            app.PostToLiveWindow(_ => app._starCard?.DictationCompleted(text));
 
         public void CancelRecordingCue() =>
             app.PostToLiveWindow(window => window.CancelRecordingSoundCue());
