@@ -53,18 +53,18 @@ public sealed partial class MainWindow
         view.NoteAppsNotionButton.Content = on is null ? "Set up" : "Change";
         view.NoteAppsNotionButton.IsEnabled = Notion is not null && read.State != NoteAppsStoreState.NewerVersion;
         AutomationProperties.SetName(view.NoteAppsNotionButton, on is null ? Words.SetUpTitle : Words.ChangeTitle);
-        _ = ShowNotionSignInAsync(view, on is not null);
+        _ = ShowNotionSignInAsync(view, on);
         return read.State;
     }
 
-    // What the sign-in adds to a card that is on: that it has ended, or that it ends soon.
-    private async Task ShowNotionSignInAsync(MeetingsPageView view, bool isOn)
+    // What the sign-in adds to a card that is on: why nothing can be sent, or that it ends soon.
+    private async Task ShowNotionSignInAsync(MeetingsPageView view, NotionSetup? on)
     {
         var version = ++_notionCardVersion;
         NotionAccount? account = null;
         try
         {
-            if (isOn && Notion is { } notion)
+            if (on is not null && Notion is { } notion)
             {
                 account = await notion.GetAccountAsync().ConfigureAwait(true);
             }
@@ -79,16 +79,10 @@ public sealed partial class MainWindow
             return;
         }
 
-        // A sign-in that only cannot be read now is kept, so the card stays on.
-        if (account is { Unreadable: true })
+        if (on is not null && account is not null && Words.CardProblem(account, on.WorkspaceId) is { } problem)
         {
-            view.NoteAppsNotionStatusText.Text = Words.SignInUnreadable;
-        }
-        // On, but nothing can be sent before a new sign-in: no "On" mark.
-        else if (account is { SignedIn: false })
-        {
-            view.NoteAppsNotionOnText.Visibility = Visibility.Collapsed;
-            view.NoteAppsNotionStatusText.Text = Words.SignInToSend;
+            view.NoteAppsNotionOnText.Visibility = problem.IsOn ? Visibility.Visible : Visibility.Collapsed;
+            view.NoteAppsNotionStatusText.Text = problem.Words;
         }
 
         var ending = account is { SignedIn: true }

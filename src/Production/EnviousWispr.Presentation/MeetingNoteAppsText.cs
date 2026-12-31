@@ -228,10 +228,12 @@ public static class MeetingNoteAppsText
         if (reason is NoteSendReason.Unsure or NoteSendReason.RecordNotSaved)
         {
             // After an update in Notion, sending again writes to that page, so it cannot make a second one.
-            var again = app == NoteApp.Notion && isUpdate
-                ? sendAgain with { Action = NoteLineAction.UpdateNote }
-                : sendAgain;
-            return new NoteLine(NoteLineKind.Warning, unconfirmed, [again]);
+            return app == NoteApp.Notion && isUpdate
+                ? new NoteLine(
+                    NoteLineKind.Warning,
+                    "We could not confirm that this note was updated. Look in Notion before you send it again.",
+                    [sendAgain with { Action = NoteLineAction.UpdateNote }])
+                : new NoteLine(NoteLineKind.Warning, unconfirmed, [sendAgain]);
         }
 
         var first = isUpdate ? $"Not updated in {Name(app)}." : NotSent(app);
@@ -250,8 +252,12 @@ public static class MeetingNoteAppsText
                 NoteSendReason.PlaceReadOnly => ("You cannot add notes to this Notion page.", [choosePage, tryAgain]),
                 NoteSendReason.FolderMissing => ($"The page {Notion.PageTitle(folder)} is gone.", [choosePage]),
                 // The folder of this reason is the workspace's name.
-                NoteSendReason.OtherWorkspace =>
+                NoteSendReason.OtherWorkspace when isUpdate =>
                     ($"This note is in the {folder} workspace. Sign in there to update it.", []),
+                // Nothing was sent yet, so a page in the signed-in workspace will do.
+                NoteSendReason.OtherWorkspace => (
+                    $"Your Notion page is in the {folder} workspace. Choose a page in the one you are signed in to.",
+                    [choosePage]),
                 NoteSendReason.HasOtherPages =>
                     ("This note holds other pages. Move them out of it, then try again.", [tryAgain]),
                 NoteSendReason.TooLong => (
@@ -403,6 +409,27 @@ public static class MeetingNoteAppsText
 
         public static string GoUnder(string? workspace) =>
             $"Meeting notes go under this page in {Workspace(workspace)}.";
+
+        /// <summary>What the sign-in says on a card that is on. Null: notes can be sent.</summary>
+        /// <returns>The words, and whether the card keeps its "On" mark.</returns>
+        public static (string Words, bool IsOn)? CardProblem(NotionAccount account, string savedWorkspaceId)
+        {
+            ArgumentNullException.ThrowIfNull(account);
+            // A sign-in that only cannot be read now is kept, so the card stays on.
+            if (account.Unreadable)
+            {
+                return (SignInUnreadable, true);
+            }
+
+            if (!account.SignedIn)
+            {
+                return (SignInToSend, false);
+            }
+
+            return account.WorkspaceId == savedWorkspaceId
+                ? null
+                : ($"You are signed in to {Workspace(account.WorkspaceName)}. Choose a page there to send notes.", false);
+        }
 
         /// <summary>Null until the sign-in is near its end.</summary>
         public static string? SignInAgain(DateTimeOffset? endsAt, DateTimeOffset now) =>
