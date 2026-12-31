@@ -15,7 +15,8 @@
                 HorizontalAlignment="Center"
                 TapToBounceEnabled="False" />
 
-            <Grid Height="60">
+            <!-- At least 60 high: a longer language wraps to more lines and must not be cut. -->
+            <Grid MinHeight="60">
                 <StackPanel
                     x:Name="CaptionStack"
                     HorizontalAlignment="Center"
@@ -352,7 +353,7 @@
                             <Border Width="14" Height="14" Background="{ThemeResource BrandSpectrumVioletBrush}" CornerRadius="3" />
                             <Border Width="14" Height="14" Background="{ThemeResource BrandSpectrumSpringBrush}" CornerRadius="3" />
                         </StackPanel>
-                        <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="9:41 AM" />
+                        <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{l:T Text='9:41 AM'}" />
                     </Grid>
                 </Grid>
 
@@ -506,7 +507,7 @@
                             <Border Width="14" Height="14" Background="{ThemeResource BrandSpectrumGoldBrush}" CornerRadius="3" />
                             <Border Width="14" Height="14" Background="{ThemeResource BrandSpectrumCyanBrush}" CornerRadius="3" />
                         </StackPanel>
-                        <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="9:41 AM" />
+                        <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{l:T Text='9:41 AM'}" />
                     </Grid>
                 </Grid>
 
@@ -715,7 +716,7 @@
                                     </Border>
                                     <FontIcon FontSize="11" Foreground="{ThemeResource BrandTextSecondaryBrush}" Glyph="&#xE701;" />
                                     <FontIcon FontSize="11" Foreground="{ThemeResource BrandTextSecondaryBrush}" Glyph="&#xE767;" />
-                                    <TextBlock VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="9:41 AM" />
+                                    <TextBlock VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource BrandTextPrimaryBrush}" Text="{l:T Text='9:41 AM'}" />
                                 </StackPanel>
                             </Grid>
                         </Grid>

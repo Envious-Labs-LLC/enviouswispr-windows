@@ -798,7 +798,7 @@ public sealed partial class OnboardingClosingFilmControl : UserControl
                 FontSize = 14,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.Wrap,
             };
 
             var content = new Grid { ColumnSpacing = 10 };

@@ -863,11 +863,9 @@ public sealed partial class MainWindow
                 activity,
                 loadedModelId: loadedModelId);
             // A lost line, or the check after the last byte, is said on the card, as the speech rows say it.
-            if (state is
-                {
-                    DeliveryStage: SpeechModelDelivery.Downloading,
-                    StatusDetail: ModelDownloadWords.ConnectionLost or ModelDownloadWords.Checking,
-                })
+            if (state is { DeliveryStage: SpeechModelDelivery.Downloading }
+                && (state.StatusDetail == ModelDownloadWords.ConnectionLost
+                    || state.StatusDetail == ModelDownloadWords.Checking))
             {
                 card = card with { CompactFooterText = state.StatusDetail };
             }

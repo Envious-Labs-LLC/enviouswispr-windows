@@ -241,7 +241,7 @@ public sealed partial class MainWindow
                     polishDeferred,
                     SetupLanguageMetadata.GetPracticeLine(
                         _onboarding.Choices.LanguageCode,
-                        CultureInfo.CurrentUICulture),
+                        PracticeFallbackCulture()),
                     _onboarding.PracticeFailure)),
             _ => (Loc.T("Setup"), string.Empty),
         };
@@ -586,7 +586,7 @@ public sealed partial class MainWindow
         ApplyOnboardingStyle(statusText, installed ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
 
         descText.Text = facts.Description;
-        specsText.Text = $"{facts.QualityText} \u00B7 {facts.SpeedText} \u00B7 {SizeText.Shown(facts.MemoryText, Loc.Language)}";
+        specsText.Text = $"{facts.QualityText} \u00B7 {facts.SpeedText} \u00B7 {facts.MemoryText}";
     }
 
     private void DrawOnboardingPolishSeeAll()
@@ -884,7 +884,7 @@ public sealed partial class MainWindow
         OnboardingPracticeBox.PlaceholderText = OnboardingCopy.PracticePlaceholderFor(_onboarding.Choices.RecordingMode);
         OnboardingPracticePromptText.Text = SetupLanguageMetadata.GetPracticeLine(
             _onboarding.Choices.LanguageCode,
-            CultureInfo.CurrentUICulture);
+            PracticeFallbackCulture());
 
         OnboardingPracticeBoxFrame.BorderBrush = ResolveWindowThemeBrush(
             _onboarding.PracticeSucceeded
@@ -970,6 +970,10 @@ public sealed partial class MainWindow
 
         UpdateOnboardingClosingPausePlayButton();
     }
+
+    // With dictation on automatic, the example sentence is in the app's language. In English it follows Windows, as before.
+    private static CultureInfo PracticeFallbackCulture() =>
+        Loc.Language == "en" ? CultureInfo.CurrentUICulture : CultureInfo.GetCultureInfo(Loc.Language);
 
     private void DrawOnboardingFooter(OnboardingStep step)
     {
