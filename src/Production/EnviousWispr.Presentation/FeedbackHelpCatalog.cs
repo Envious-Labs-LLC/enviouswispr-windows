@@ -1,0 +1,376 @@
+namespace EnviousWispr.Presentation;
+
+/// <summary>One short help answer that Send Feedback can show before a message is sent.</summary>
+/// <param name="Cues">Each cue is a set of word groups joined by "+" that must all be in the message. A group is
+/// alternatives joined by "|"; an alternative is a word, a run of words, or the start of a word ending in "*".</param>
+public sealed record FeedbackHelpArticle(
+    string Id,
+    string Title,
+    string Answer,
+    Uri? Link,
+    IReadOnlyList<string> Cues);
+
+/// <summary>
+/// The help answers for Send Feedback (#844). Written for Windows and shipped in the app, so no message leaves the
+/// PC to find them: the website's help search only knows the Mac.
+/// </summary>
+/// <remarks>
+/// A quoted phrase in an answer is a label on a screen of this app; a test fails when the app stops using it. Name no
+/// size, speed, ranking or model count here: those change and the answer would then be wrong.
+/// </remarks>
+public static class FeedbackHelpCatalog
+{
+    private const string No = "not|nothing|never|no|doesnt|dont|didnt|wont|cant|cannot|isnt|stopped|fail*|broken|issue*|problem*|trouble|error|wrong|unable";
+    private const string How = "how|can i|can it|can you|can this|is there|where|what|does it|do i|is it|will it|way to|help";
+
+    private static Uri Page(string path) => new("https://enviouswispr.com/help/" + path);
+
+    public static IReadOnlyList<FeedbackHelpArticle> Articles { get; } =
+    [
+        // Pasting and history.
+        new("paste-into-admin-app", "Pasting into apps run as administrator",
+            "Windows blocks pasting into apps that run as administrator. EnviousWispr copies your words instead. Click in that app and press Ctrl+V.",
+            null,
+            ["admin|administrator|elevated+paste*|pasting|type*|text|work*|terminal|powershell|nothing|app|program"]),
+        new("text-not-pasted", "My words did not appear",
+            "If the pill says Copied, your words are on the clipboard. Click where you want them and press Ctrl+V. This happens with password boxes, some apps that cannot take a paste safely, and remote desktop apps. Also check that \"Copy to the clipboard instead of pasting\" is off in Dictation Settings, Clipboard. If the pill says the text is held, press \"Show text\".",
+            null,
+            [
+                "paste*|pasting+" + No,
+                "text|words|dictation|transcription|anything+paste*|pasting|appear*|show*|insert*|type*|land*+" + No,
+                "nothing+appear*|paste*|shows|show up|typed|inserted|pasted",
+                "only+copies|copy|copied|clipboard",
+                "nothing showed|nothing shows|nothing comes|nothing came",
+                "text|words|dictation+gone|vanished|disappeared|missing",
+            ]),
+        new("find-past-dictations", "Find your past dictations",
+            "Click in the text box and press Alt+Shift+Z to paste your last dictation again. You can change that key in Keybinds. Or open History in the sidebar, find the dictation and press \"Copy\", then press Ctrl+V.",
+            null,
+            [
+                "where+dictation*|text|words|transcript*+go|gone|went|did|find|see",
+                "lost|recover|retrieve|get back+dictation*|text|words|transcript*|said|it",
+                "paste*+last|again|previous",
+                "history+see|where|old|past|view|look",
+                "old|past|previous|earlier+dictation*|transcript*",
+            ]),
+        new("delete-or-keep-history", "Delete history, or choose how long to keep it",
+            "To delete one dictation, open its three dots and choose \"Delete dictation\". \"Delete all history\" is in the three dots menu at the top and includes meetings. To set how long history and recordings are kept, go to App Settings, then Recordings. \"Free up space\" there removes the audio and keeps the text.",
+            null,
+            [
+                "delete|clear|remove|erase|wipe|get rid+history|dictations|transcript*|recordings",
+                "history+keep|retention|long|auto*|limit|turn off|disable|stop",
+                "stop saving|dont save|not save|saving+history|say|said|dictation*|audio|recording*|voice",
+                "delete|remove+one|single|old+dictation*|entry|entries|stuff|transcript*",
+                "delete|remove|clean up+old|automatic*",
+            ]),
+
+        // Recording.
+        new("shortcut-not-working", "The shortcut does nothing, or changing it",
+            "The shortcut is Ctrl+Win unless you changed it. Hold it, speak, then let go. Make sure EnviousWispr is running. To change it, open Keybinds, click the shortcut next to \"Start / stop recording\" and press your new keys. If the app says Windows has already taken a combination, pick another.",
+            null,
+            [
+                "shortcut*|hotkey*|hot key*|keybind*|key bind*|keyboard shortcut*+" + No,
+                "shortcut*|hotkey*|hot key*|keybind*|key bind*|record key|recording key+change|customi*|different|set|remap|rebind|how|choose",
+                "change|remap|rebind|set|different+key|keys+record*|dictat*|start|talk",
+                "press*|hold*+key|keys|ctrl win+nothing|no response",
+                "ctrl win",
+                "f8|f9|f10|f12|f13|right ctrl|right alt+use|key|record|instead",
+            ]),
+        new("recording-modes", "Hold to talk, toggle and hands free",
+            "Open Keybinds and find \"Recording mode\". \"Push to Talk\": hold the shortcut to record, let go to stop. \"Toggle\": press once to start, press again to stop. In Push to Talk with Ctrl+Win, you can also record hands free: tap the keys twice quickly, or press Space while holding them. Press the shortcut once to stop.",
+            null,
+            [
+                "hands free|handsfree|push to talk|hold to talk",
+                "toggle+record*|dictat*|mode|key|talk|mic",
+                "hold|holding|keep pressing|keep holding+key|keys|button|shortcut+dont want|without|instead|whole|long|tired|hurt*|have to",
+                "press once|tap once|click once|press to start",
+            ]),
+        new("cancel-recording", "Cancel a recording",
+            "Press Escape while recording. You can change this key in Keybinds, under \"Cancel recording\". If \"Escape Recovery\" is on, your words are still written up and you can press \"Undo\". They stay in History for a while unless you press \"Keep\". Turn \"Escape Recovery\" off to throw recordings away.",
+            null,
+            [
+                "cancel*|abort|discard|throw away+record*|dictation|it|paste|talking|key|button|how",
+                "stop without+past*|typing|sending",
+                "escape+key|record*|recovery|cancel*|dictat*",
+                "accident*|by mistake+start*|record*|dictat*",
+            ]),
+        new("mouse-button-dictation", "Start dictation with a mouse button",
+            "Open Keybinds, click the shortcut next to \"Start / stop recording\", then press a side button on your mouse. Only side buttons work, not left, right or middle. If nothing happens, your mouse software may be using the button. In that software, set the button to a key such as F13, then choose that key in Keybinds.",
+            null,
+            [
+                "mouse+button*|click|side|thumb|dictat*|record*|talk",
+                "side button*|thumb button*|middle click|middle mouse",
+            ]),
+        new("microphone-not-working", "The app does not hear you",
+            "Open Dictation Settings, then Microphone. Pick your mic (or \"Auto\"), press \"Test microphone\" and talk. If the bars do not move, unmute the mic, or press \"Open microphone privacy settings\" and allow desktop apps. If you hold a key to talk, keep holding it while you speak. A very quick tap is thrown away. Also check \"Spoken language\" under Engine.",
+            null,
+            [
+                "mic|mics|microphone*+" + No + "|choose|pick|select|change|switch|which|use|using|test",
+                "hear|hearing|heard|picking up|pick up|picks up+" + No,
+                "nothing|empty|blank+transcri*|recorded|heard|picked up",
+                "didnt|did not|doesnt|does not+transcribe*",
+                "no sound|no audio|no input|not listening",
+            ]),
+        new("first-word-cut-off", "The first word is missing",
+            "A mic that has been idle may need a moment to wake. Wait a second before you speak. In Dictation Settings, Microphone, you can set \"Microphone readiness\" to keep it ready longer. A longer setting uses more power and Windows may keep showing the mic icon. A built in or wired mic usually starts faster.",
+            null,
+            [
+                "first|beginning|start of|starting+word*|sentence|part|few words+cut*|miss*|lost|lose|skip*|chop*|gone|drop*",
+                "cut*|chop*|miss*|lose|losing+off|out|the+beginning|start|first",
+                "slow|delay*|lag*|takes a while+start listening|start recording|to start|to listen|starts listening",
+            ]),
+        new("recording-stops-early", "Recording stops on its own",
+            "\"Stop recording when I stop speaking\", in Dictation Settings, Engine, ends toggle or hands free recordings after a pause. Turn it off, or raise \"Seconds of silence before stopping\". It never stops a key you are holding. Very long recordings also stop by themselves and are then written up.",
+            null,
+            [
+                "record*|dictation|it|mic|listening+stop*|end*|cuts|cut me|cut off+early|own|itself|suddenly|middle|think*|pause*|too soon|before i|randomly",
+                "auto stop|autostop|silence detection+stop*|record*|turn|off",
+                "time limit|how long can i|maximum length+record*|dictat*|talk*|speak*",
+                "cut me off|cuts me off|cutting me off",
+                "time limit|maximum length",
+            ]),
+        new("bluetooth-headset", "A Bluetooth headset is slow or poor",
+            "Bluetooth mics can take a moment to wake. Wait before speaking, or pick a built in or wired mic in Dictation Settings, Microphone. There you can also turn on \"Fast Bluetooth Mode\". It keeps the headset mic open for a while after you dictate, and the battery may drain faster.",
+            null,
+            [
+                "bluetooth|airpods|headset|headphones|earbuds|wireless mic+slow|delay*|lag*|quality|bad|take*|cut*|connect*|work*|sound*|" + No,
+                "fast bluetooth",
+            ]),
+        new("recording-sounds", "Turn recording sounds on or off",
+            "Open Dictation Settings, then Chimes, and use \"Play recording chimes\". To control music and video while you dictate, open Microphone and set \"Media during dictation\".",
+            null,
+            [
+                "sound|sounds|beep*|chime*+off|turn|disable|mute|change|volume|hear|annoying|different|custom",
+                "music|video|spotify|youtube|media+dictat*|record*|talk*|speak*|pause*|lower|playing|mute*",
+                "hear|play*+sound|sounds|chime*|beep*+start*|stop*|record*",
+            ]),
+        new("recording-pill", "Move or restyle the recording pill",
+            "The pill is the small bar you see while dictating. Open Dictation Settings, then \"Recording Pill\". Choose \"Top\" or \"Bottom\" and pick a style. A style that shows your words as you speak shows a rough draft.",
+            null,
+            [
+                "pill|overlay|floating bar|little bar|popup|pop up|bubble|indicator+move|position|where|style|change|hide|cover*|block*|top|bottom|remove|how|way|annoying",
+                "move|hide|remove+bar|pill|popup+bottom|top|screen|tabs",
+            ]),
+
+        // Words, languages and speed.
+        new("wrong-words-and-names", "Fix words or names that come out wrong",
+            "Open Dictionary, then \"Your Words\", and press \"+ Add word\". Type the right spelling, and under \"When you say (mishearings)\" add what gets typed instead. You can also select a word in any app and press Ctrl+Alt+W (unless you changed it). For colour or color, see \"English spelling\" in Dictation Settings, Engine.",
+            null,
+            [
+                "name*|word|words|acronym*|term*+wrong|wrongly|misspel*|incorrect*|misheard|mishear*",
+                "wrong|wrongly|incorrect*+spell*|name*|word|words",
+                "spell*|spelt+name*|word|words|wrong*",
+                "add|teach|learn+word|words|name|names|acronym*",
+                "dictionary|custom word*|vocabulary+add|how|teach|learn|where|import",
+                "british|american|colour|color+spelling|english",
+                "spelling+how|change|fix|wrong|keeps|not|can|my",
+                "nonsense|gibberish|mangle*|butcher*+name|names|word|words",
+            ]),
+        new("dictate-in-another-language", "Dictate in another language",
+            "Open Dictation Settings, then Engine. Under \"Spoken language\", keep \"Automatic detection\" or pick yours. Your speech model must know it. For a language such as Hindi, press \"Change\" and pick Whisper, which knows 99+ languages. It downloads first if needed.",
+            null,
+            [
+                "language*|multilingual|bilingual+how|change|which|speak*|work*|not|wrong|another|other|types|comes out|dictat*|does|can|my",
+                "spanish|french|german|italian|hindi|portuguese|chinese|mandarin|japanese|arabic|dutch|korean|russian|ukrainian|turkish|vietnamese|greek|swedish",
+                "english+instead|translat*|accent",
+            ]),
+        new("choose-speech-model", "Choose a speech model",
+            "Open Dictation Settings, then Engine, and press \"Change\". Each speech model there says what it is good at, which languages it knows and how big its download is. If your pick is not on your PC yet, it downloads first and your current model keeps working.",
+            null,
+            [
+                "speech model*|parakeet|cohere|whisper|engine*|transcription model*+which|choose|switch|change|better|best|differ*|vs|versus|accura*|select|should|how",
+                "which+model*",
+                "more accurate|accuracy|inaccurate|not accurate",
+            ]),
+        new("model-download-problems", "A speech model will not download",
+            "Check your internet, then press \"Retry\" next to the model in Dictation Settings, Engine. A download picks up where it stopped. If you are low on disk space, free some, or remove a model you no longer use. If it says the model needs a newer version, check for updates first.",
+            null,
+            [
+                "download*+model*|speech|engine|parakeet|cohere|whisper+" + No + "|stuck|slow",
+                "download*+stuck|frozen at|keeps failing",
+                "model*+" + No + "|stuck+load*|download*|start*",
+                "model*+wont load|not loading|failed to load|wont download|not downloading|stuck downloading",
+                "download*+fail*|again|wont|not work*",
+            ]),
+        new("slow-dictation", "Slow transcription and graphics cards",
+            "You do not need a graphics card to dictate. Try a different speech model in Dictation Settings, Engine. AI Polish adds a step: turn it off on the AI Polish page, or pick a smaller polish model. If you see a note that your graphics card is full, close games or video apps.",
+            null,
+            [
+                "slow*|lag*|delay*|takes forever|takes so long|takes ages|taking long|taking forever+transcri*|dictat*|text|words|paste*|it|app|polish|everything",
+                "speed up|make it faster|be faster|performance",
+                "gpu|graphics card|nvidia|cuda|vram|video card+need|require*|how|use|using|full|without|support*|work*",
+            ]),
+
+        // AI Polish and text.
+        new("polish-changes-my-words", "AI Polish changes my words too much",
+            "AI Polish can reword text. To keep your own words, turn off \"Enable AI Polish\" on the AI Polish page, or set \"Record without AI Polish\" in Keybinds for single dictations. To get your words back for an earlier dictation, open History and, if the entry has \"Show edits\", press it, then \"Original\".",
+            null,
+            [
+                "polish*|ai|it+chang*|rewrit*|rephras*|reword*|rewrote|rewrites|replac*+word*|said|say|text|sentence*|what i|meaning|message*",
+                "exact words|verbatim|my own words|word for word|too formal|less formal|writing style|my tone",
+                "polish*+chang*|rewrit*|rephras*|reword*|rewrote|too much",
+            ]),
+        new("cloud-api-key-not-working", "A cloud AI key is not working",
+            "Open AI Polish, press \"Change\" and pick your provider. For OpenAI with a key, choose API key, not the ChatGPT plan. Paste the key and press \"Save API key\". If the key is rejected, copy a fresh one. If access is denied or you are out of credits, check billing with your provider. Your words are still pasted, without polish.",
+            null,
+            [
+                "api key*|apikey|openai|open ai|anthropic|gemini|claude|chatgpt+" + No + "|reject*|invalid|denied|credit*|quota|work*",
+                "api key*|apikey+how|add|enter|set|save|where|put",
+                "claude key|gemini key|openai key|my key",
+                "polish+fail*+gemini|openai|claude|anthropic|chatgpt",
+            ]),
+        new("ollama-polish-not-working", "Fix Ollama polish",
+            "Ollama must be running on this PC. Open AI Polish, press \"Change\" and pick Ollama. If it is missing, press \"Download Ollama\". If it is not running, press \"Open Ollama\", then \"Check again\". If you have no model, download one there and pick it under \"Available models\".",
+            null,
+            [
+                "ollama+" + No + "|how|detect*|reach*|connect*|show up|find|set up|setup|work*",
+                "local ai|local model*+polish|stopped|not|work*",
+            ]),
+        new("what-is-ai-polish", "Turn AI Polish on or off",
+            "AI Polish fixes grammar, punctuation and formatting after you speak. Turn it on or off with \"Enable AI Polish\" on the AI Polish page. EG-1 runs on your PC and needs no key. You can also pick another engine there. Cloud choices send your text to that provider.",
+            null,
+            [
+                "ai polish|polishing|eg 1|eg1+what|turn|enable|disable|how|use|set up|setup|work*|off|cloud|offline|explain",
+                "polish+turn on|turn off|enable|disable|what is|how do|how does|set up",
+                "grammar+fix*|correct*|how|can|turn",
+            ]),
+        new("spoken-punctuation", "Say punctuation out loud",
+            "Turn on \"Convert spoken punctuation\" in Dictation Settings, Engine. Then say words like comma, period, question mark or new line. In German, French, Spanish and Italian, say a start word before the command. For no full stop at the end of each dictation, turn on \"Casual mode\".",
+            null,
+            [
+                "punctuation|comma|commas|full stop|new line|newline|new paragraph|question mark+how|say|saying|voice|spoken|writes|types|stop|add*|" + No,
+                "period|periods+say|saying|add*|end|remove|how|stop",
+            ]),
+        new("filler-words", "Remove um and uh",
+            "\"Remove filler words\" drops sounds like um, uh and hmm. It is on by default. Turn it on or off in Dictation Settings, Engine.",
+            null,
+            ["um|umm|uh|uhm|ums|uhs|hmm|filler*"]),
+        new("spoken-emoji", "Type emoji with your voice",
+            "Say the emoji's name and then the word emoji, for example thumbs up emoji. This works in English. Turn it on or off with \"Spoken emoji\" in Dictation Settings, Engine.",
+            null,
+            [
+                "emoji|emojis+how|can|type*|say*|dictat*|not|turn|insert|add|doesnt|dont|wont",
+                "thumbs up|smiley|heart emoji",
+            ]),
+
+        // The app.
+        new("windows-protected-your-pc", "Windows warns about the installer",
+            "Windows can show this for a new app. Press More info, check that the publisher is Envious Labs LLC, then press Run anyway. If you see a different publisher, close the box and download the installer again from enviouswispr.com.",
+            Page("windows-setup/#install-the-app"),
+            [
+                "windows protected|unknown publisher|publisher unknown|smartscreen|smart screen|blue box|blocked by windows",
+                "install*|setup|download*+blocked|warning|protect*|virus|safe|unsafe|publisher|defender|antivirus|malware",
+                "virus|malware",
+            ]),
+        new("supported-pcs", "Which Windows PCs are supported",
+            "You need Windows 11 on a 64-bit Intel or AMD PC, a microphone, and internet for setup. You do not need a graphics card. After setup, dictation and EG-1 polish work offline.",
+            Page("windows-requirements/"),
+            [
+                "windows 10|windows 7|arm64|snapdragon|system requirements|minimum specs|minimum requirements",
+                "work*|run*|support*|compatible+my pc|my laptop|my computer|old laptop|old pc|old computer",
+                "offline|without internet|no internet|without wifi+work*|use|can|does",
+                "nvidia|graphics card+need|require*",
+                "windows+too old|too new|version",
+            ]),
+        new("disk-space", "How much disk space you need",
+            "EnviousWispr needs disk space for the app, at least one speech model and, if you want it, a polish model. The Windows requirements page lists the sizes. You can add or remove models later. If a download says there is not enough disk space, free up room and try again.",
+            Page("windows-requirements/#how-much-space-do-the-models-take"),
+            [
+                "disk space|disk full|storage|enough space|free space",
+                "how big|how large|what size|how much space",
+                "space|gb|gigabyte*+need|take*|taking|eating|using|model*",
+                "model*+eating|taking up|drive|disk|storage|space",
+            ]),
+        new("update-not-installed", "An update did not install",
+            "You still have your old version. Finish any dictation, file or meeting, check you have free disk space, and try \"Check for updates\" again. If it still fails, or the app does not open, download the installer from enviouswispr.com/windows and run it.",
+            Page("windows-updates-and-removal/#it-says-update-not-installed"),
+            [
+                "update*|upgrade*+fail*|stuck|error|didnt|did not|wont|not install*|cannot|cant|keeps+install*|update*|upgrade*|finish*|open*|work*",
+                "update*|upgrade*+fail*|stuck|error",
+                "update*|upgrade*+wont open|doesnt open|didnt open|not opening|never came back|wont start|doesnt start|disappear*",
+            ]),
+        new("update-the-app", "Update EnviousWispr",
+            "The app checks for a new version when it starts and once a day. Open App Settings, then \"Updates & Licenses\", press \"Check for updates\", then \"Install update\". Your settings, History and models stay.",
+            Page("windows-updates-and-removal/#install-an-update"),
+            [
+                "update*|upgrade*|latest version|new version|newest version+how|check|get|where|auto*|itself|available",
+                "latest version|newest version",
+                "update*|updating+settings|history|wipe|keep|lose",
+            ]),
+        new("remove-app-and-data", "Remove EnviousWispr and your data",
+            "Uninstalling keeps your data. To erase it too, open App Settings, then Backup, choose \"Delete all EnviousWispr data\", then uninstall EnviousWispr in Windows Settings. To keep a copy first, use \"Export my data\".",
+            Page("windows-updates-and-removal/#remove-the-app"),
+            [
+                "uninstall*+how|want|can|all|completely|data|app|fully",
+                "remove|delete|erase|wipe+the app|this app|app completely|everything|all data|my data|all my data|enviouswispr",
+                "data+gone|deleted|removed|wiped",
+            ]),
+        new("turn-off-reports", "Turn off usage metrics and crash reports",
+            "Open App Settings, then Privacy. Turning off \"Share usage metrics\" stops it at once. Turning off \"Send crash reports\" stops them after a restart. Neither carries words you said or typed.",
+            Page("windows-privacy/#what-we-receive"),
+            [
+                "telemetry|analytics|tracking|track me|usage metrics|usage data|crash report*|opt out|data collection|collect*",
+                "crash report*|reporting+switch|off|disable|stop",
+            ]),
+        new("what-leaves-your-pc", "What leaves your PC",
+            "Your audio stays on your PC. If you choose cloud polish or a hosted Ollama model, your text goes to that provider under your own account. A cloud meeting summary is sent only when you ask for one. Usage counts and crash reports are on for new installs and never carry words you said or typed. Send Feedback sends what you write.",
+            Page("windows-privacy/#what-stays-on-your-pc"),
+            [
+                "privacy|private|confidential|sensitive|hipaa|gdpr+what|how|sent|send|safe|data|concern*|worried|stay*|store*|is it|is my|does",
+                "cloud|server*|internet|upload*|sent|send*|store*|leave*|shared+voice|audio|recording*|data|my text|what i say",
+                "are you listening|listening to me|spying|spy on|record* me",
+                "using|uses|use+the internet|my internet|network",
+            ]),
+        new("is-it-free", "Is EnviousWispr free",
+            "Yes. EnviousWispr is free and open source. There is no account and no subscription. If you choose cloud AI polish, you use your own account or key with that company, and their terms apply.",
+            null,
+            ["is it free|is this free|is this app free|cost*|price*|pricing|subscription*|free trial|trial|pro version|paid version|sign up|an account|pay for|have to pay"]),
+        new("record-a-meeting", "Record a meeting",
+            "EnviousMeet records your mic and call audio on your PC. Open EnviousMeet, tick the consent box the first time, and press \"Record a meeting\". Past meetings are in History under Meetings.",
+            null,
+            [
+                "meeting*|zoom|teams call*|enviousmeet|google meet+record*|notes|how|where|can i|can it|can this",
+                "how+summary|summaries|summari*",
+            ]),
+        new("transcribe-a-file", "Transcribe an audio or video file",
+            "Open \"Transcribe a File\", choose or drag in a file, then press \"Start transcription\". You can copy the text, save it, or export subtitles.",
+            null,
+            [
+                "transcri*|convert|turn|upload|import+file*|mp3|mp4|wav|m4a|video*|voice memo*|audio file*|recording*+" + How,
+                "subtitle*|srt",
+                "transcri*+file|files|mp3|mp4|wav|m4a|video|videos+how|can|does|where|want|need|way|is it",
+                "voice memo*|audio file*|video file*+how|can|upload|import|transcri*|convert|turn",
+            ]),
+        new("snippets", "Paste saved text with snippets",
+            "Open Snippets, press \"+ Add snippet\" and save a trigger with its text. While dictating, say your keyword, then the trigger. The keyword is backslash unless you change it. AI Polish never rewrites your snippets.",
+            null,
+            [
+                "snippet*|text expan*|voice shortcut*|canned+how|not|work*|make|create|add|set*|keyword|type*|can|doesnt|wont",
+                "type*|insert*|say+my email address|my address|my signature|boilerplate",
+                "voice shortcut*+make|create|how|add|set up",
+            ]),
+        new("live-preview", "See your words while you speak",
+            "Turn on \"Show Live Preview while speaking\" in Dictation Settings, Live Preview. If nothing shows, check the status on that tab, since a model may need to download. The preview never changes the text that gets pasted.",
+            null,
+            [
+                "live preview|preview|live text|real time|realtime+how|turn|not|show*|off|on|enable|disable|where|what|can",
+                "see*|show*+words|text+as i|while i|while talking|while speaking|as you|live",
+                "preview+word|words+wrong|different|inaccurate",
+            ]),
+        new("start-with-windows", "Start EnviousWispr when you sign in",
+            "Open App Settings, then Appearance, and use \"Start EnviousWispr when you sign in\". If Windows has turned it off, press \"Open Windows startup settings\".",
+            null,
+            [
+                "startup|start up|at boot|on boot|autostart|auto start+start*|launch*|open*|run*|stop|disable|turn|app|how",
+                "start*|launch*|open*|run*+with windows|when i turn on|when windows|on login|at login|when i log|when i sign|automatically",
+            ]),
+        new("close-window-and-tray", "Closing the window keeps the app running",
+            "Closing the window does not quit. EnviousWispr stays in the tray near the clock and your dictation key still works. To quit fully, right-click the icon and choose \"Quit EnviousWispr\".",
+            null,
+            [
+                "close|closed|closing|exit|quit*+running|tray|background|still|actually|completely|fully|window|app|how",
+                "tray|system tray|taskbar|background+find|where|running|keep|minimi*",
+                "where did+window|app|it go",
+            ]),
+    ];
+}

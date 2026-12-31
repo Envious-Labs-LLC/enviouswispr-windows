@@ -10,6 +10,7 @@
         </Grid.RowDefinitions>
 
         <ScrollViewer
+            x:Name="ContentScroller"
             Grid.Row="0"
             VerticalScrollBarVisibility="Auto"
             HorizontalScrollBarVisibility="Disabled"
@@ -52,165 +53,207 @@
                     </Button>
                 </Grid>
 
-                <Border
-                    Background="{ThemeResource BrandPageBgBrush}"
-                    BorderBrush="{ThemeResource BrandDividerBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{ThemeResource BrandButtonRadius}"
-                    Padding="4">
-                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="{StaticResource BrandSpacingXs}">
-                        <Button
-                            x:Name="BugCategoryButton"
-                            Grid.Column="0"
-                            Content="Bug report"
-                            HorizontalAlignment="Stretch"
-                            AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}"
-                            AutomationProperties.Name="Bug report"
-                            Click="CategoryButton_Click" />
-                        <Button
-                            x:Name="FeatureCategoryButton"
-                            Grid.Column="1"
-                            Content="Feature idea"
-                            HorizontalAlignment="Stretch"
-                            Style="{StaticResource BrandSegmentedButtonStyle}"
-                            AutomationProperties.Name="Feature idea"
-                            Click="CategoryButton_Click" />
-                        <Button
-                            x:Name="GeneralCategoryButton"
-                            Grid.Column="2"
-                            Content="General"
-                            HorizontalAlignment="Stretch"
-                            Style="{StaticResource BrandSegmentedButtonStyle}"
-                            AutomationProperties.Name="General"
-                            Click="CategoryButton_Click" />
-                    </Grid>
-                </Border>
-
-                <StackPanel Spacing="{StaticResource BrandSpacingXs}">
-                    <TextBox
-                        x:Name="MessageTextBox"
-                        AcceptsReturn="True"
-                        MinHeight="96"
-                        MaxHeight="150"
-                        MaxLength="4000"
-                        TextWrapping="Wrap"
-                        ScrollViewer.VerticalScrollBarVisibility="Auto"
-                        PlaceholderText="What happened, or what would you like to see?"
-                        AutomationProperties.Name="Feedback message"
-                        TextChanged="MessageTextBox_TextChanged" />
-                    <TextBlock
-                        x:Name="CharacterCountText"
-                        Text="0 / 4000"
-                        Style="{StaticResource BrandHelperStyle}"
-                        HorizontalAlignment="Right"
-                        AutomationProperties.Name="Character count" />
-                </StackPanel>
-
-                <StackPanel Spacing="{StaticResource BrandSpacingXs}">
-                    <TextBox
-                        x:Name="EmailTextBox"
-                        MaxLength="254"
-                        PlaceholderText="Email (optional, if you'd like a reply)"
-                        AutomationProperties.Name="Contact email"
-                        TextChanged="EmailTextBox_TextChanged" />
-                    <TextBlock
-                        x:Name="EmailValidationText"
-                        AutomationProperties.LiveSetting="Polite"
-                        Visibility="Collapsed"
-                        Style="{StaticResource BrandHelperStyle}"
-                        Foreground="{ThemeResource BrandErrorBrush}"
-                        TextWrapping="Wrap" />
-                </StackPanel>
-
-                <Border
-                    Background="{ThemeResource BrandPageBgBrush}"
-                    BorderBrush="{ThemeResource BrandDividerBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource BrandSectionRadius}"
-                    Padding="12,10">
-                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource BrandSpacingM}">
-                            <StackPanel Grid.Column="0" Spacing="{StaticResource BrandSpacingXs}">
-                                <TextBlock Text="Include privacy-safe diagnostics" Style="{StaticResource BrandRowLabelStyle}" />
-                                <TextBlock
-                                    Text="App version, OS, engine, hardware class, and recent event codes. No dictated text, audio, API keys, or paths."
-                                    Style="{StaticResource BrandHelperStyle}"
-                                    TextWrapping="Wrap" />
-                            </StackPanel>
-                            <ToggleSwitch
-                                x:Name="IncludeDiagnosticsToggle"
+                <StackPanel x:Name="FormPanel" Spacing="{StaticResource BrandSpacingM}">
+                    <Border
+                        Background="{ThemeResource BrandPageBgBrush}"
+                        BorderBrush="{ThemeResource BrandDividerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{ThemeResource BrandButtonRadius}"
+                        Padding="4">
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                            <Button
+                                x:Name="BugCategoryButton"
+                                Grid.Column="0"
+                                Content="Bug report"
+                                HorizontalAlignment="Stretch"
+                                AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}"
+                                AutomationProperties.Name="Bug report"
+                                Click="CategoryButton_Click" />
+                            <Button
+                                x:Name="FeatureCategoryButton"
                                 Grid.Column="1"
-                                Style="{StaticResource BrandToggleSwitchStyle}"
-                                IsOn="True"
-                                OnContent=""
-                                OffContent=""
-                                MinWidth="0"
-                                VerticalAlignment="Center"
-                                AutomationProperties.Name="Include privacy-safe diagnostics"
-                                Toggled="IncludeDiagnosticsToggle_Toggled" />
+                                Content="Feature idea"
+                                HorizontalAlignment="Stretch"
+                                Style="{StaticResource BrandSegmentedButtonStyle}"
+                                AutomationProperties.Name="Feature idea"
+                                Click="CategoryButton_Click" />
+                            <Button
+                                x:Name="GeneralCategoryButton"
+                                Grid.Column="2"
+                                Content="General"
+                                HorizontalAlignment="Stretch"
+                                Style="{StaticResource BrandSegmentedButtonStyle}"
+                                AutomationProperties.Name="General"
+                                Click="CategoryButton_Click" />
                         </Grid>
+                    </Border>
 
-                        <Expander
-                            x:Name="DiagnosticsPreviewExpander"
-                            Header="Preview diagnostics"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Stretch"
-                            IsExpanded="False"
-                            AutomationProperties.Name="Preview diagnostics">
-                            <ScrollViewer
-                                MaxHeight="130"
-                                HorizontalScrollBarVisibility="Auto"
-                                VerticalScrollBarVisibility="Auto"
-                                Background="{ThemeResource BrandCardBgBrush}"
-                                BorderBrush="{ThemeResource BrandDividerBrush}"
-                                BorderThickness="1"
-                                CornerRadius="{StaticResource BrandSectionRadius}"
-                                Padding="10">
-                                <TextBlock
-                                    x:Name="DiagnosticsPreviewTextBlock"
-                                    FontFamily="Consolas"
-                                    FontSize="14"
-                                    Foreground="{ThemeResource BrandTextBodyBrush}"
-                                    IsTextSelectionEnabled="True"
-                                    TextWrapping="NoWrap"
-                                    AutomationProperties.Name="Diagnostics preview" />
-                            </ScrollViewer>
-                        </Expander>
-                    </StackPanel>
-                </Border>
-
-                <Border
-                    x:Name="FeedbackStatusBorder"
-                    Visibility="Collapsed"
-                    Background="{ThemeResource BrandAccentLightBrush}"
-                    BorderBrush="{ThemeResource BrandDividerBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource BrandSectionRadius}"
-                    Padding="12,10">
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                        <ProgressRing
-                            x:Name="SubmittingProgressRing"
-                            Width="18"
-                            Height="18"
-                            IsActive="False"
-                            Visibility="Collapsed"
-                            VerticalAlignment="Center" />
-                        <TextBlock
-                            x:Name="FeedbackStatusText"
-                            Style="{StaticResource BrandBodyStyle}"
+                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                        <TextBox
+                            x:Name="MessageTextBox"
+                            AcceptsReturn="True"
+                            MinHeight="96"
+                            MaxHeight="150"
+                            MaxLength="4000"
                             TextWrapping="Wrap"
-                            AutomationProperties.LiveSetting="Polite"
-                            VerticalAlignment="Center" />
+                            ScrollViewer.VerticalScrollBarVisibility="Auto"
+                            PlaceholderText="What happened, or what would you like to see?"
+                            AutomationProperties.Name="Feedback message"
+                            TextChanged="MessageTextBox_TextChanged" />
+                        <TextBlock
+                            x:Name="CharacterCountText"
+                            Text="0 / 4000"
+                            Style="{StaticResource BrandHelperStyle}"
+                            HorizontalAlignment="Right"
+                            AutomationProperties.Name="Character count" />
                     </StackPanel>
-                </Border>
 
-                <HyperlinkButton
-                    x:Name="GitHubIssuesLink"
-                    Content="Or open GitHub Issues"
-                    Style="{StaticResource BrandHyperlinkButtonStyle}"
-                    AutomationProperties.Name="Or open GitHub Issues"
-                    Padding="0,2,0,2"
-                    Click="GitHubIssuesLink_Click" />
+                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                        <TextBox
+                            x:Name="EmailTextBox"
+                            MaxLength="254"
+                            PlaceholderText="Email (optional, if you'd like a reply)"
+                            AutomationProperties.Name="Contact email"
+                            TextChanged="EmailTextBox_TextChanged" />
+                        <TextBlock
+                            x:Name="EmailValidationText"
+                            AutomationProperties.LiveSetting="Polite"
+                            Visibility="Collapsed"
+                            Style="{StaticResource BrandHelperStyle}"
+                            Foreground="{ThemeResource BrandErrorBrush}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Border
+                        Background="{ThemeResource BrandPageBgBrush}"
+                        BorderBrush="{ThemeResource BrandDividerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource BrandSectionRadius}"
+                        Padding="12,10">
+                        <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <StackPanel Grid.Column="0" Spacing="{StaticResource BrandSpacingXs}">
+                                    <TextBlock Text="Include privacy-safe diagnostics" Style="{StaticResource BrandRowLabelStyle}" />
+                                    <TextBlock
+                                        Text="App version, OS, engine, hardware class, and recent event codes. No dictated text, audio, API keys, or paths."
+                                        Style="{StaticResource BrandHelperStyle}"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch
+                                    x:Name="IncludeDiagnosticsToggle"
+                                    Grid.Column="1"
+                                    Style="{StaticResource BrandToggleSwitchStyle}"
+                                    IsOn="True"
+                                    OnContent=""
+                                    OffContent=""
+                                    MinWidth="0"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Include privacy-safe diagnostics"
+                                    Toggled="IncludeDiagnosticsToggle_Toggled" />
+                            </Grid>
+
+                            <Expander
+                                x:Name="DiagnosticsPreviewExpander"
+                                Header="Preview diagnostics"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                IsExpanded="False"
+                                AutomationProperties.Name="Preview diagnostics">
+                                <ScrollViewer
+                                    MaxHeight="130"
+                                    HorizontalScrollBarVisibility="Auto"
+                                    VerticalScrollBarVisibility="Auto"
+                                    Background="{ThemeResource BrandCardBgBrush}"
+                                    BorderBrush="{ThemeResource BrandDividerBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{StaticResource BrandSectionRadius}"
+                                    Padding="10">
+                                    <TextBlock
+                                        x:Name="DiagnosticsPreviewTextBlock"
+                                        FontFamily="Consolas"
+                                        FontSize="14"
+                                        Foreground="{ThemeResource BrandTextBodyBrush}"
+                                        IsTextSelectionEnabled="True"
+                                        TextWrapping="NoWrap"
+                                        AutomationProperties.Name="Diagnostics preview" />
+                                </ScrollViewer>
+                            </Expander>
+                        </StackPanel>
+                    </Border>
+
+                    <Border
+                        x:Name="FeedbackStatusBorder"
+                        Visibility="Collapsed"
+                        Background="{ThemeResource BrandAccentLightBrush}"
+                        BorderBrush="{ThemeResource BrandDividerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource BrandSectionRadius}"
+                        Padding="12,10">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                            <ProgressRing
+                                x:Name="SubmittingProgressRing"
+                                Width="18"
+                                Height="18"
+                                IsActive="False"
+                                Visibility="Collapsed"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                x:Name="FeedbackStatusText"
+                                Style="{StaticResource BrandBodyStyle}"
+                                TextWrapping="Wrap"
+                                AutomationProperties.LiveSetting="Polite"
+                                VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <HyperlinkButton
+                        x:Name="GitHubIssuesLink"
+                        Content="Or open GitHub Issues"
+                        Style="{StaticResource BrandHyperlinkButtonStyle}"
+                        AutomationProperties.Name="Or open GitHub Issues"
+                        Padding="0,2,0,2"
+                        Click="GitHubIssuesLink_Click" />
+                </StackPanel>
+
+                <StackPanel
+                    x:Name="HelpPanel"
+                    Visibility="Collapsed"
+                    Spacing="{StaticResource BrandSpacingM}">
+                    <TextBlock
+                        x:Name="HelpHeaderText"
+                        Style="{StaticResource BrandRowTitleStyle}"
+                        TextWrapping="Wrap"
+                        AutomationProperties.LiveSetting="Polite" />
+                    <Border
+                        Background="{ThemeResource BrandPageBgBrush}"
+                        BorderBrush="{ThemeResource BrandDividerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource BrandSectionRadius}"
+                        Padding="12,10">
+                        <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                            <TextBlock
+                                x:Name="HelpTitleText"
+                                Style="{StaticResource BrandRowLabelStyle}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                x:Name="HelpAnswerText"
+                                Style="{StaticResource BrandBodyStyle}"
+                                IsTextSelectionEnabled="True"
+                                TextWrapping="Wrap" />
+                            <HyperlinkButton
+                                x:Name="HelpArticleLink"
+                                Content="Read the full article"
+                                Style="{StaticResource BrandHyperlinkButtonStyle}"
+                                Padding="0,2,0,2"
+                                Visibility="Collapsed"
+                                Click="HelpArticleLink_Click" />
+                            <TextBlock
+                                Text="This might help. You can still send your message."
+                                Style="{StaticResource BrandHelperStyle}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
 
@@ -219,20 +262,42 @@
             BorderBrush="{ThemeResource BrandDividerBrush}"
             BorderThickness="0,1,0,0"
             Padding="16,12">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource BrandSpacingS}">
-                <Button
-                    x:Name="CancelButton"
-                    Grid.Column="1"
-                    Content="Close"
-                    Style="{StaticResource BrandQuietButtonStyle}"
-                    Click="CancelButton_Click" />
-                <Button
-                    x:Name="SendFeedbackButton"
-                    Grid.Column="2"
-                    Content="Send feedback"
-                    IsEnabled="False"
-                    Style="{StaticResource BrandPrimaryButtonStyle}"
-                    Click="SendFeedbackButton_Click" />
+            <Grid>
+                <Grid x:Name="FormFooter" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource BrandSpacingS}">
+                    <Button
+                        x:Name="CancelButton"
+                        Grid.Column="1"
+                        Content="Close"
+                        Style="{StaticResource BrandQuietButtonStyle}"
+                        Click="CancelButton_Click" />
+                    <Button
+                        x:Name="SendFeedbackButton"
+                        Grid.Column="2"
+                        Content="Send feedback"
+                        IsEnabled="False"
+                        Style="{StaticResource BrandPrimaryButtonStyle}"
+                        Click="SendFeedbackButton_Click" />
+                </Grid>
+                <Grid x:Name="HelpFooter" Visibility="Collapsed" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource BrandSpacingS}">
+                    <TextBlock
+                        Grid.Column="0"
+                        Text="Not sent yet."
+                        Style="{StaticResource BrandHelperStyle}"
+                        VerticalAlignment="Center"
+                        TextWrapping="Wrap" />
+                    <Button
+                        x:Name="EditMessageButton"
+                        Grid.Column="1"
+                        Content="Edit message"
+                        Style="{StaticResource BrandQuietButtonStyle}"
+                        Click="EditMessageButton_Click" />
+                    <Button
+                        x:Name="SendMyMessageButton"
+                        Grid.Column="2"
+                        Content="Send my message"
+                        Style="{StaticResource BrandPrimaryButtonStyle}"
+                        Click="SendMyMessageButton_Click" />
+                </Grid>
             </Grid>
         </Border>
     </Grid>

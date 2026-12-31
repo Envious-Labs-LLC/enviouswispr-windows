@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Feedback;
+using EnviousWispr.Presentation;
 using EnviousWispr.Services.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -24,6 +25,9 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
     private bool _isSubmitting;
     private bool _isRestoringDraft;
     private bool _disposed;
+    private readonly FeedbackHelpOffer _helpOffer = new();
+    private FeedbackSubmission? _waitingOnHelp;
+    private Uri? _helpArticle;
 
     public FeedbackPopoverView(
         FeedbackDraftStore? draftStore,
@@ -270,7 +274,66 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             return;
         }
 
+        if (_helpOffer.Next(submission.Message) is { } help)
+        {
+            ShowHelp(help, submission);
+            return;
+        }
+
         await SubmitCoreAsync(submission).ConfigureAwait(true);
+    }
+
+    /// <summary>Shows one help answer in place of the form. Nothing is sent until the person says so.</summary>
+    private void ShowHelp(FeedbackHelpArticle help, FeedbackSubmission submission)
+    {
+        _waitingOnHelp = submission;
+        _helpArticle = help.Link;
+        HelpTitleText.Text = help.Title;
+        HelpAnswerText.Text = help.Answer;
+        HelpArticleLink.Visibility = help.Link is null ? Visibility.Collapsed : Visibility.Visible;
+        SetHelpShown(true);
+        SetLiveText(HelpHeaderText, "We found an article that might help");
+        SendMyMessageButton.Focus(FocusState.Programmatic);
+    }
+
+    private void SetHelpShown(bool shown)
+    {
+        FormPanel.Visibility = FormFooter.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+        HelpPanel.Visibility = HelpFooter.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        ContentScroller.ChangeView(null, 0, null, disableAnimation: true);
+        UpdateLayout();
+    }
+
+    private async void SendMyMessageButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_disposed || _waitingOnHelp is not { } submission)
+        {
+            return;
+        }
+
+        _waitingOnHelp = null;
+        SetHelpShown(false);
+        await SubmitCoreAsync(submission).ConfigureAwait(true);
+    }
+
+    private void EditMessageButton_Click(object sender, RoutedEventArgs e)
+    {
+        _waitingOnHelp = null;
+        SetHelpShown(false);
+        ShowStatusBanner(
+            "Not sent yet. Your message is still here.",
+            isProgress: false,
+            backgroundKey: "BrandAccentLightBrush",
+            borderKey: "BrandDividerBrush");
+        FocusInitialInput();
+    }
+
+    private void HelpArticleLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (_helpArticle is { } article)
+        {
+            _ = DesktopWebLink.OpenAsync(article);
+        }
     }
 
     private async Task SubmitCoreAsync(FeedbackSubmission submission)
