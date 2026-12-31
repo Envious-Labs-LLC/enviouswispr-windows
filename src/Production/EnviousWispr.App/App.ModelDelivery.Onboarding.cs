@@ -254,7 +254,7 @@ public partial class App
                     var provisioner = new ModelProvisioner(
                         CreateModelStore(observer),
                         id => BundledModelManifests.Load(id, verifier));
-                    return await provisioner.ProvisionAsync(modelId, ct).ConfigureAwait(true);
+                    return await ProvisionWithUsageAsync(provisioner, modelId, ct).ConfigureAwait(true);
                 },
                 onSpeechInstalledAsync: ct => DispatchOnUiThreadAsync(async () =>
                 {

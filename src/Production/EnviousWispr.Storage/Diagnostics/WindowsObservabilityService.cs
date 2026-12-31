@@ -1,11 +1,35 @@
+using System.Diagnostics;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Sessions;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Services.Diagnostics;
+
+/// <summary>How a model download attempt ended.</summary>
+public enum UsageModelResult
+{
+    Ok,
+    Failed,
+    Cancelled,
+}
+
+/// <summary>Why an update attempt ended without the new version.</summary>
+public enum UsageUpdateFailure
+{
+    DownloadFailed,
+    Unverified,
+    NotUnpacked,
+    NotInstalled,
+    Busy,
+    Cancelled,
+    AppClosed,
+    Failed,
+}
 
 /// <summary>
 /// Coordinates PostHog usage metrics and Sentry crash/error reporting on Windows.
@@ -22,6 +46,11 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
     private AppSettings _currentSettings = AppSettings.Default;
     private bool _processHandlersAttached;
     private bool _disposed;
+
+    // One service per run, so these are "the first time in this run".
+    private readonly HashSet<OnboardingStep> _setupScreensSeen = [];
+    private Stopwatch? _setupClock;
+    private OnboardingStep _setupScreen;
 
     public WindowsObservabilityService(
         PostHogTelemetryClient postHog,
@@ -618,6 +647,195 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
                 break;
         }
     }
+
+    /// <summary>A setup screen is on the glass. Says nothing for a screen already reported in this run.</summary>
+    /// <param name="step">The screen that was drawn.</param>
+    /// <param name="resumed">Whether this run of setup was restored from where an earlier run stopped.</param>
+    public void RecordOnboardingScreen(OnboardingStep step, bool resumed)
+    {
+        var entry = resumed ? "resume" : "forward";
+        bool first;
+        lock (_lock)
+        {
+            first = _setupClock is null;
+            if (first)
+            {
+                _setupClock = Stopwatch.StartNew();
+            }
+            else
+            {
+                // The steps are declared in the order setup shows them.
+                entry = step < _setupScreen ? "back" : "forward";
+            }
+
+            _setupScreen = step;
+            if (!_setupScreensSeen.Add(step) && !first)
+            {
+                return;
+            }
+        }
+
+        if (first)
+        {
+            _postHog.Capture("onboarding.started", new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["entry"] = resumed ? "resume" : "fresh",
+            });
+        }
+
+        _postHog.Capture("onboarding.screen_viewed", new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["step"] = FormatSetupStep(step),
+            ["entry"] = entry,
+            ["elapsed_seconds"] = SetupSeconds(),
+        });
+    }
+
+    public bool RecordOnboardingCompleted(bool practiceSucceeded, string speechModelId, OnboardingPolishChoiceKind polishChoice) =>
+        _postHog.Capture("onboarding.completed", new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["elapsed_seconds"] = SetupSeconds(),
+            ["practice"] = practiceSucceeded ? "succeeded" : "skipped",
+            ["speech_model"] = FormatModelId(speechModelId),
+            ["polish_choice"] = polishChoice switch
+            {
+                OnboardingPolishChoiceKind.None => "none",
+                OnboardingPolishChoiceKind.EgOne => "eg_one",
+                OnboardingPolishChoiceKind.Ollama => "ollama",
+                OnboardingPolishChoiceKind.OpenAI => "openai",
+                OnboardingPolishChoiceKind.Claude => "claude",
+                OnboardingPolishChoiceKind.Gemini => "gemini",
+            },
+        });
+
+    public bool RecordModelDeliveryAttempt(
+        string modelId,
+        UsageModelResult result,
+        Enum? failure,
+        TimeSpan elapsed,
+        bool duringSetup)
+    {
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["model"] = FormatModelId(modelId),
+            ["result"] = result switch
+            {
+                UsageModelResult.Ok => "ok",
+                UsageModelResult.Failed => "failed",
+                UsageModelResult.Cancelled => "cancelled",
+            },
+            ["seconds"] = Math.Max(0, (long)elapsed.TotalSeconds),
+            ["during_setup"] = duringSetup,
+        };
+
+        // Only a named member of a list in code, never a number or a message.
+        if (failure is not null && Enum.IsDefined(failure.GetType(), failure))
+        {
+            props["failure"] = failure.ToString();
+        }
+
+        return _postHog.Capture("model_delivery.attempt_completed", props);
+    }
+
+    public bool RecordUpdateInstallStarted(string? fromVersion, string? toVersion)
+    {
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal);
+        AddVersion(props, "from_version", fromVersion);
+        AddVersion(props, "to_version", toVersion);
+        return _postHog.Capture("update.install_started", props);
+    }
+
+    public bool RecordUpdateInstallFailed(string? fromVersion, UsageUpdateFailure reason)
+    {
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["reason"] = reason switch
+            {
+                UsageUpdateFailure.DownloadFailed => "download_failed",
+                UsageUpdateFailure.Unverified => "unverified",
+                UsageUpdateFailure.NotUnpacked => "not_unpacked",
+                UsageUpdateFailure.NotInstalled => "not_installed",
+                UsageUpdateFailure.Busy => "busy",
+                UsageUpdateFailure.Cancelled => "cancelled",
+                UsageUpdateFailure.AppClosed => "app_closed",
+                UsageUpdateFailure.Failed => "failed",
+            },
+        };
+        AddVersion(props, "from_version", fromVersion);
+        return _postHog.Capture("update.install_failed", props);
+    }
+
+    /// <summary>What a start that follows an update says: the new version is here, or the old one is back.</summary>
+    public void RecordUpdateOutcomeOfStart(IReadOnlyList<string> arguments, string? runningVersion)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        if (DirectUpdatePolicy.UpdateDidNotInstall(arguments, runningVersion))
+        {
+            RecordUpdateInstallFailed(runningVersion, UsageUpdateFailure.NotInstalled);
+            return;
+        }
+
+        var prefix = DirectUpdatePolicy.UpdatingFromArgument(null);
+        var from = arguments.FirstOrDefault(argument => argument.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..];
+        if (!UpdateUrgencyPolicy.TryParseVersion(from, out var previous) ||
+            !UpdateUrgencyPolicy.TryParseVersion(runningVersion, out var running) ||
+            running <= previous)
+        {
+            return;
+        }
+
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal);
+        AddVersion(props, "from_version", from);
+        AddVersion(props, "to_version", runningVersion);
+        _postHog.Capture("update.install_completed", props);
+    }
+
+    private long SetupSeconds()
+    {
+        lock (_lock)
+        {
+            return (long)(_setupClock?.Elapsed.TotalSeconds ?? 0);
+        }
+    }
+
+    private static void AddVersion(Dictionary<string, object?> props, string key, string? raw)
+    {
+        if (UpdateUrgencyPolicy.TryParseVersion(raw, out var version))
+        {
+            props[key] = version.ToDisplayString();
+        }
+    }
+
+    private static string FormatModelId(string? modelId) => modelId switch
+    {
+        ParakeetModelIds.Final or
+        CohereModelIds.Large or
+        CohereModelIds.Small or
+        WhisperModelIds.Final or
+        WhisperModelIds.Preview or
+        EgOneModelCatalog.FullId or
+        EgOneModelCatalog.MiniId or
+        EgOneModelCatalog.MicroId => modelId,
+        _ => "other",
+    };
+
+    private static string FormatSetupStep(OnboardingStep step) => step switch
+    {
+        OnboardingStep.Welcome => "welcome",
+        OnboardingStep.Language => "language",
+        OnboardingStep.SpeechPick => "speech_pick",
+        OnboardingStep.SpeechCompare => "speech_compare",
+        OnboardingStep.PolishIntro => "polish_intro",
+        OnboardingStep.PolishPick => "polish_pick",
+        OnboardingStep.PolishSeeAll => "polish_see_all",
+        OnboardingStep.Downloads => "downloads",
+        OnboardingStep.Permissions => "permissions",
+        OnboardingStep.Key => "key",
+        OnboardingStep.GettingReady => "getting_ready",
+        OnboardingStep.Practice => "practice",
+        OnboardingStep.Closing => "closing",
+        OnboardingStep.Done => "done",
+    };
 
     public async ValueTask DisposeAsync()
     {

@@ -83,7 +83,7 @@ public partial class App
                     Percent: 0,
                     Detail: $"Downloading {ModelDisplayName(modelId)}…");
                 await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
-                var result = await provisioner.ProvisionAsync(modelId, download.Token).ConfigureAwait(true);
+                var result = await ProvisionWithUsageAsync(provisioner, modelId, download.Token).ConfigureAwait(true);
                 if (!result.Succeeded)
                 {
                     _logger.Write(new AppLogEntry(
@@ -241,8 +241,8 @@ public partial class App
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ModelDeliveryStarted));
             try
             {
-                var result = await CreateBundledProvisioner()
-                    .ProvisionAsync(ParakeetModelIds.Final, download.Token).ConfigureAwait(true);
+                var result = await ProvisionWithUsageAsync(
+                    CreateBundledProvisioner(), ParakeetModelIds.Final, download.Token).ConfigureAwait(true);
                 if (!result.Succeeded)
                 {
                     _logger.Write(new AppLogEntry(
@@ -394,7 +394,7 @@ public partial class App
 
         try
         {
-            var result = await CreateBundledProvisioner().ProvisionAsync(modelId, download.Token).ConfigureAwait(true);
+            var result = await ProvisionWithUsageAsync(CreateBundledProvisioner(), modelId, download.Token).ConfigureAwait(true);
             if (!result.Succeeded)
             {
                 _logger.Write(new AppLogEntry(
@@ -619,7 +619,7 @@ public partial class App
 
         try
         {
-            var result = await CreateBundledProvisioner().ProvisionAsync(normalizedId, download.Token).ConfigureAwait(true);
+            var result = await ProvisionWithUsageAsync(CreateBundledProvisioner(), normalizedId, download.Token).ConfigureAwait(true);
             if (!result.Succeeded)
             {
                 _logger.Write(new AppLogEntry(
@@ -798,7 +798,7 @@ public partial class App
             Stage: SpeechModelDelivery.Downloading));
         try
         {
-            var result = await CreateBundledProvisioner().ProvisionAsync(previewModelId, download.Token).ConfigureAwait(true);
+            var result = await ProvisionWithUsageAsync(CreateBundledProvisioner(), previewModelId, download.Token).ConfigureAwait(true);
             if (!result.Succeeded)
             {
                 _logger.Write(new AppLogEntry(

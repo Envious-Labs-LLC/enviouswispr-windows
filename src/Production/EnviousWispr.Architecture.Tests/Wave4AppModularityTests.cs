@@ -15,6 +15,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.Onboarding.SpeechCompare.cs",
         "MainWindow.Onboarding.Steps.cs",
         "MainWindow.Onboarding.TimersAndFocus.cs",
+        "MainWindow.Onboarding.UsageEvents.cs",
     ];
 
     private static readonly string[] ExpectedHistoryPartials =
@@ -68,6 +69,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.Onboarding.SpeechCompare.cs",
         "MainWindow.Onboarding.Steps.cs",
         "MainWindow.Onboarding.TimersAndFocus.cs",
+        "MainWindow.Onboarding.UsageEvents.cs",
         "MainWindow.Onboarding.cs",
         "MainWindow.OpenAiAuth.cs",
         "MainWindow.PageControls.cs",

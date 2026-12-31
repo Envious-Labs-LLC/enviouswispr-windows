@@ -454,6 +454,7 @@ public sealed partial class MainWindow
                 var rec = ComputeOnboardingRecommendation(_onboarding.Choices.LanguageCode);
                 _onboarding.ApplyRecommendation(rec, applyPrimaryChoices: !decision.ShouldResume);
                 _onboardingRecommendation = rec;
+                _onboardingResumed = decision.ShouldResume;
 
                 if (decision.ShouldResume && TryGetCloudProvider(_onboarding.Choices.PolishChoice, out var savedCloud))
                 {
@@ -591,6 +592,7 @@ public sealed partial class MainWindow
 
     private void EnsureOnboardingChromeBuilt()
     {
+        WatchOnboardingScreens();
         if (OnboardingRainbowLips is not null && OnboardingRainbowLips.VoiceLevelSource is null)
         {
             OnboardingRainbowLips.VoiceLevelSource = SampleOnboardingVoiceLevel;
@@ -997,6 +999,8 @@ public sealed partial class MainWindow
             {
                 return;
             }
+
+            ReportOnboardingCompleted(choices);
 
             // Only after the save: this takes the closing film down, and a refused save leaves the screen as it was.
             StopOnboardingTimers();
