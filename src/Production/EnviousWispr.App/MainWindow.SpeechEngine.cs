@@ -312,7 +312,7 @@ public sealed partial class MainWindow
         if (IsSpeechEngineBusy?.Invoke() == true)
         {
             ShowMessage(
-                "Finish dictation first",
+                Loc.T("Finish dictation first"),
                 EnginePolishPresentation.RemovalBlockedBusyNotice,
                 InfoBarSeverity.Warning);
             return;
@@ -351,7 +351,7 @@ public sealed partial class MainWindow
         if (IsSpeechEngineBusy?.Invoke() == true)
         {
             ShowMessage(
-                "Finish dictation first",
+                Loc.T("Finish dictation first"),
                 EnginePolishPresentation.RemovalBlockedBusyNotice,
                 InfoBarSeverity.Warning);
             return;
@@ -556,21 +556,21 @@ public sealed partial class MainWindow
         if (ActiveLivePreviewEngineNameText is not null)
         {
             ActiveLivePreviewEngineNameText.Text = isWhisper
-                ? "Whisper (Higher accuracy)"
-                : "Parakeet (Fast - Default)";
+                ? Loc.T("Whisper (Higher accuracy)")
+                : Loc.T("Parakeet (Fast - Default)");
         }
 
         ApplySpeechEngineChipBadge(
             ActiveLivePreviewEngineBadge,
             ActiveLivePreviewEngineBadgeText,
-            isWhisper ? "99+ languages" : "Recommended",
+            isWhisper ? Loc.T("99+ languages") : Loc.T("Recommended"),
             isRecommended: !isWhisper);
 
         if (ActiveLivePreviewEngineDescriptionText is not null)
         {
             ActiveLivePreviewEngineDescriptionText.Text = isWhisper
-                ? "Multilingual live preview powered by local Whisper Small (190 MB)."
-                : "Fast everyday live preview in 25 languages with 0 MB extra download.";
+                ? Loc.T("Multilingual live preview powered by local Whisper Small (190 MB).")
+                : Loc.T("Fast everyday live preview in 25 languages with 0 MB extra download.");
         }
 
         var (statusText, statusChipStyleKey, statusTextBrushKey) = isWhisper
@@ -582,8 +582,8 @@ public sealed partial class MainWindow
                 _ => (presentation.WhisperCard.StatusHeadline, "BrandWarningChipStyle", "BrandWarningBrush"),
             }
             : (_livePreviewParakeetInstalled
-                ? ("Included", "BrandSuccessChipStyle", "BrandSuccessBrush")
-                : ("Needs Parakeet", "BrandWarningChipStyle", "BrandWarningBrush"));
+                ? (Loc.T("Included"), "BrandSuccessChipStyle", "BrandSuccessBrush")
+                : (Loc.T("Needs Parakeet"), "BrandWarningChipStyle", "BrandWarningBrush"));
 
         if (ActiveLivePreviewEngineStatusBadge is not null &&
             Application.Current.Resources[statusChipStyleKey] is Style chipStyle)
@@ -654,9 +654,9 @@ public sealed partial class MainWindow
         var notice = state.IsInstalled
             ? null
             : state.DeliveryStage == SpeechModelDelivery.CannotDownload
-                ? "This build cannot download this speech model. Reinstall EnviousWispr."
+                ? Loc.T("This build cannot download this speech model. Reinstall EnviousWispr.")
                 : _activeSpeechDownloadEngine is { } busy && busy != engine
-                    ? "Finish or cancel the current download first."
+                    ? Loc.T("Finish or cancel the current download first.")
                     : null;
         if (notice is not null)
         {
@@ -924,7 +924,7 @@ public sealed partial class MainWindow
 
             var item = new MenuFlyoutItem
             {
-                Text = $"Remove {model.Name}",
+                Text = Loc.Format("Remove {0}", model.Name),
                 IsEnabled = _activeSpeechDownloadEngine is null,
             };
             var engine = model.Engine;
@@ -1002,7 +1002,7 @@ public sealed partial class MainWindow
                 activeState,
                 otherDownloadInFlight: false);
             ActiveEngineStatusText.Text = activeState.DeliveryStage == SpeechModelDelivery.Unknown
-                ? "Checking..."
+                ? Loc.T("Checking...")
                 : activeCard.StatusText;
         }
 
@@ -1039,7 +1039,7 @@ public sealed partial class MainWindow
         RetrySpeechEngineButton.IsEnabled = !loading;
         SetLiveRegion(
             ActiveEngineLoadText,
-            loading ? "Loading the speech model" : "Local transcription could not start",
+            loading ? Loc.T("Loading the speech model") : Loc.T("Local transcription could not start"),
             shown);
     }
 
