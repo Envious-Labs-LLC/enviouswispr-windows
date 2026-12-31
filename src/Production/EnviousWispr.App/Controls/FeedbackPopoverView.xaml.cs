@@ -495,9 +495,10 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         SubmittingProgressRing.IsActive = isProgress;
         SubmittingProgressRing.Visibility = isProgress ? Visibility.Visible : Visibility.Collapsed;
         SetLiveText(FeedbackStatusText, message);
-        // It sits under the form, out of sight until scrolled to. Lay it out first, or there is nothing to scroll to.
+        // The status and the link some messages point to sit under the form, out of sight until scrolled to. The link
+        // is the lower of the two, so bringing it into view shows both. Lay them out first, or there is nothing to scroll to.
         UpdateLayout();
-        FeedbackStatusBorder.StartBringIntoView();
+        GitHubIssuesLink.StartBringIntoView();
     }
 
     private static void SetLiveText(TextBlock target, string text)
