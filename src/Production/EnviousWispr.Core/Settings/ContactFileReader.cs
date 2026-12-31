@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using System.Text;
 
 namespace EnviousWispr.Core.Settings;
@@ -39,9 +40,9 @@ public static class ContactFileReader
     /// <summary>A vCard export with photos inside is large; a names list past this is not a contacts file.</summary>
     public const int MaximumBytes = 64 * 1024 * 1024;
 
-    public const string UnreadableMessage = "This file could not be read.";
+    public static string UnreadableMessage => Loc.T("This file could not be read.");
 
-    public const string TooLargeMessage = "This file is too big to read.";
+    public static string TooLargeMessage => Loc.T("This file is too big to read.");
 
     private static readonly string[] GivenHeadings = ["first name", "given name"];
 

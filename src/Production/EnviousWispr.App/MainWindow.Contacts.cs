@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
 using Microsoft.UI.Xaml;
@@ -16,10 +17,7 @@ namespace EnviousWispr.App;
 /// </remarks>
 public sealed partial class MainWindow
 {
-    private const string ContactsTitle = "Import from Contacts";
-
-    private const string ContactsPrivacyLine =
-        "EnviousWispr never uploads your address book. These names are added to your word list on this PC so dictation spells them right.";
+    private static string ContactsTitle => Loc.T("Import from Contacts");
 
     internal async void ContactNamesButton_Click(object sender, RoutedEventArgs e)
     {
@@ -50,7 +48,7 @@ public sealed partial class MainWindow
 
         if (found.Names.Count + found.Everyday.Count == 0)
         {
-            ShowMessage(ContactsTitle, "No names were found in this file. Try exporting your contacts as a vCard (.vcf).", InfoBarSeverity.Warning);
+            ShowMessage(ContactsTitle, Loc.T("No names were found in this file. Try exporting your contacts as a vCard (.vcf)."), InfoBarSeverity.Warning);
             return;
         }
 
@@ -71,23 +69,23 @@ public sealed partial class MainWindow
 
         if (added.Value.WouldNotFit)
         {
-            ShowMessage("Import didn't finish", WordImportMessages.WouldExceedStore(AppSettingsValidator.MaximumCustomWords), InfoBarSeverity.Error);
+            ShowMessage(Loc.T("Import didn't finish"), WordImportMessages.WouldExceedStore(AppSettingsValidator.MaximumCustomWords), InfoBarSeverity.Error);
             return;
         }
 
         ShowMessage(
-            added.Value.Added == 1 ? "Added 1 name" : $"Added {added.Value.Added} names",
-            "They are in your word list.",
+            Loc.Plural(added.Value.Added, "Added {0} name", "Added {0} names"),
+            Loc.T("They are in your word list."),
             InfoBarSeverity.Success);
     }
 
     internal async void RemoveContactNamesButton_Click(object sender, RoutedEventArgs e)
     {
         if (!await ConfirmAsync(
-            "Remove imported names?",
-            "This removes the names added from Contacts that are still in Your Words. Your contacts file is not changed.",
-            "Remove names",
-            "Cancel").ConfigureAwait(true))
+            Loc.T("Remove imported names?"),
+            Loc.T("This removes the names added from Contacts that are still in Your Words. Your contacts file is not changed."),
+            Loc.T("Remove names"),
+            Loc.T("Cancel")).ConfigureAwait(true))
         {
             return;
         }
@@ -102,8 +100,8 @@ public sealed partial class MainWindow
         WordsRemovedFromDictionary?.Invoke(removal.Value);
         RefreshLearnMemoryUi();
         ShowMessage(
-            removal.Value.Count == 1 ? "Removed 1 name" : $"Removed {removal.Value.Count} names",
-            "Your contacts file is not changed.",
+            Loc.Plural(removal.Value.Count, "Removed {0} name", "Removed {0} names"),
+            Loc.T("Your contacts file is not changed."),
             InfoBarSeverity.Success);
     }
 
@@ -135,12 +133,7 @@ public sealed partial class MainWindow
     private async Task<IReadOnlyList<string>?> ReviewContactNamesAsync(
         IReadOnlyList<string> names, IReadOnlyList<string> everyday, int listed)
     {
-        var already = listed switch
-        {
-            0 => string.Empty,
-            1 => "1 is already in your list.",
-            _ => $"{listed} are already in your list.",
-        };
+        var already = listed == 0 ? string.Empty : Loc.Plural(listed, "{0} is already in your list.", "{0} are already in your list.");
         if (names.Count + everyday.Count == 0)
         {
             await TryShowContentDialogAsync(new ContentDialog
@@ -148,18 +141,20 @@ public sealed partial class MainWindow
                 XamlRoot = Content.XamlRoot,
                 RequestedTheme = WindowRoot.ActualTheme,
                 Title = ContactsTitle,
-                CloseButtonText = "Done",
-                Content = Text("All your contacts are already in your word list.", "BrandBodyStyle"),
+                CloseButtonText = Loc.T("Done"),
+                Content = Text(Loc.T("All your contacts are already in your word list."), "BrandBodyStyle"),
             }).ConfigureAwait(true);
             return null;
         }
 
         var summary = Text(string.Empty, "BrandBodyStyle");
         var overLimit = Text(
-            $"One import adds up to {ContactWords.MaximumNamesPerImport:N0} names. Import the same file again for the rest.",
+            Loc.Format(
+                "One import adds up to {0} names. Import the same file again for the rest.",
+                ContactWords.MaximumNamesPerImport.ToString("N0", CultureInfo.CurrentCulture)),
             "BrandHelperStyle");
-        var newList = ContactList(names, "Names to add", 270);
-        var everydayList = ContactList(everyday, "Left out names", 160);
+        var newList = ContactList(names, Loc.T("Names to add"), 270);
+        var everydayList = ContactList(everyday, Loc.T("Left out names"), 160);
 
         // All new names start ticked. SelectAll needs the list loaded, and Loaded can come more than once.
         var tickedOnce = false;
@@ -180,17 +175,19 @@ public sealed partial class MainWindow
 
         if (everyday.Count > 0)
         {
-            content.Children.Add(Text("Left out: everyday words and names dictation already knows. Tick any you want:", "BrandHelperStyle"));
+            content.Children.Add(Text(Loc.T("Left out: everyday words and names dictation already knows. Tick any you want:"), "BrandHelperStyle"));
             content.Children.Add(everydayList);
         }
 
-        content.Children.Add(Text(ContactsPrivacyLine, "BrandHelperStyle"));
+        content.Children.Add(Text(
+            Loc.T("EnviousWispr never uploads your address book. These names are added to your word list on this PC so dictation spells them right."),
+            "BrandHelperStyle"));
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = WindowRoot.ActualTheme,
             Title = ContactsTitle,
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
             Content = content,
         };
@@ -200,10 +197,10 @@ public sealed partial class MainWindow
         {
             var ticked = Ticked();
             var adding = Math.Min(ticked, ContactWords.MaximumNamesPerImport);
-            var line = adding == 1 ? "We'll add 1 name from your contacts file." : $"We'll add {adding} names from your contacts file.";
+            var line = Loc.Plural(adding, "We'll add {0} name from your contacts file.", "We'll add {0} names from your contacts file.");
             summary.Text = already.Length == 0 ? line : $"{line} {already}";
             overLimit.Visibility = ticked > ContactWords.MaximumNamesPerImport ? Visibility.Visible : Visibility.Collapsed;
-            dialog.PrimaryButtonText = adding == 1 ? "Add 1 name" : $"Add {adding} names";
+            dialog.PrimaryButtonText = Loc.Plural(adding, "Add {0} name", "Add {0} names");
             dialog.IsPrimaryButtonEnabled = adding > 0;
         }
 
