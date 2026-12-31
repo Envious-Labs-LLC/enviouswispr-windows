@@ -332,7 +332,7 @@ public sealed class WindowsTrayIcon : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _ = copyShortcut;
-        _pasteLast.ShortcutKeyDisplayString = pasteShortcut ?? string.Empty;
+        _pasteLast.ShortcutKeyDisplayString = EnviousWispr.Core.Input.HotkeyGestureText.Readable(pasteShortcut);
         _pasteLast.ShowShortcutKeys = !string.IsNullOrEmpty(pasteShortcut);
     }
 
