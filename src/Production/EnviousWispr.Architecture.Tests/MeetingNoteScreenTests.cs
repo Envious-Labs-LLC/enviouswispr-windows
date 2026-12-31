@@ -48,6 +48,7 @@ public sealed class MeetingNoteScreenTests
     [InlineData(NoteSendReason.TimedOut, false, "Not sent to Obsidian. Obsidian could not be reached.", "Try again")]
     [InlineData(NoteSendReason.RecordNotSaved, false, Unconfirmed, "Send again")]
     [InlineData(NoteSendReason.NothingToSend, false, "Not sent to Obsidian.", "")]
+    [InlineData(NoteSendReason.PlaceReadOnly, true, "Not updated in Obsidian. You cannot add notes to this folder.", "Try again")]
     public void AFailedSendSaysWhyAndWhatCanBeDone(NoteSendReason reason, bool wasUpdate, string words, string buttons)
     {
         var state = new NotePageState(NotePageStatus.NotSent, IsOn: true, CanSend: true, HasNote: false);
@@ -268,6 +269,7 @@ public sealed class MeetingNoteScreenTests
     [InlineData(NoteSendReason.SignInUnreadable, "Not sent to Notion. We cannot read your Notion sign-in right now.", "Try again")]
     [InlineData(NoteSendReason.NotAllowed, "Not sent to Notion. Your Notion admin must allow EnviousWispr.", "")]
     [InlineData(NoteSendReason.PlaceReadOnly, "Not sent to Notion. You cannot add notes to this Notion page.", "Choose page…|Try again")]
+    [InlineData(NoteSendReason.PlaceReadOnly, "Not updated in Notion. You cannot add notes to this Notion page.", "Try again", true)]
     [InlineData(NoteSendReason.FolderMissing, "Not sent to Notion. The page Calls is gone.", "Choose page…")]
     [InlineData(NoteSendReason.OtherWorkspace, "Not sent to Notion. Your Notion page is in the Calls workspace. Choose a page in the one you are signed in to.", "Choose page…")]
     [InlineData(NoteSendReason.OtherWorkspace, "Not updated in Notion. This note is in the Calls workspace. Sign in there to update it.", "", true)]

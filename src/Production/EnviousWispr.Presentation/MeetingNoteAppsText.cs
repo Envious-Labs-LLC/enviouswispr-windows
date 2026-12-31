@@ -249,7 +249,9 @@ public static class MeetingNoteAppsText
                 NoteSendReason.SignedOut => (Notion.SignInToSend, [new("Sign in", NoteLineAction.SignIn)]),
                 NoteSendReason.SignInUnreadable => (Notion.SignInUnreadable, [tryAgain]),
                 NoteSendReason.NotAllowed => (Notion.AdminMustAllow, []),
-                NoteSendReason.PlaceReadOnly => ("You cannot add notes to this Notion page.", [choosePage, tryAgain]),
+                // A note that is there already stays where it is, so another place would not help an update.
+                NoteSendReason.PlaceReadOnly =>
+                    ("You cannot add notes to this Notion page.", isUpdate ? [tryAgain] : [choosePage, tryAgain]),
                 NoteSendReason.FolderMissing => ($"The page {Notion.PageTitle(folder)} is gone.", [choosePage]),
                 // The folder of this reason is the workspace's name.
                 NoteSendReason.OtherWorkspace when isUpdate =>
@@ -278,7 +280,8 @@ public static class MeetingNoteAppsText
             NoteSendReason.FolderMissing => (
                 string.IsNullOrEmpty(folder) ? "The folder is gone." : $"The folder {folder} is gone.",
                 [new("Create it", NoteLineAction.CreateFolder), chooseFolder]),
-            NoteSendReason.PlaceReadOnly => ("You cannot add notes to this folder.", [chooseFolder, tryAgain]),
+            NoteSendReason.PlaceReadOnly =>
+                ("You cannot add notes to this folder.", isUpdate ? [tryAgain] : [chooseFolder, tryAgain]),
             NoteSendReason.NoteLocked => ("This note is locked.", [tryAgain]),
             NoteSendReason.WriteFailed => ("We could not write the note.", [tryAgain]),
             NoteSendReason.NoteMissing => (NoteNotFound(app), [sendAgain]),
