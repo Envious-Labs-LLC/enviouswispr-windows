@@ -47,6 +47,12 @@
                                 <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Call Apps" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="MeetingsTabNoteApps" x:FieldModifier="internal" AutomationProperties.Name="Note Apps tab" Click="MeetingsTab_Click" Tag="note-apps" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE8A5;" FontSize="14" />
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Note Apps" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="MeetingsTabPermissions" x:FieldModifier="internal" AutomationProperties.Name="Permissions tab" Click="MeetingsTab_Click" Tag="permissions" Style="{StaticResource BrandTopTabButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                 <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE72E;" FontSize="14" />
@@ -616,7 +622,35 @@
                     </Border>
                 </StackPanel>
 
-                <!-- Tab 5: Permissions -->
+                <!-- Tab 5: Note Apps -->
+                <StackPanel x:Name="MeetingsPanelNoteApps" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingL}" Visibility="Collapsed">
+                    <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
+                        <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                            <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Send notes to" />
+                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Obsidian" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="NoteAppsObsidianOnText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="&#x2713; On" VerticalAlignment="Center" Visibility="Collapsed" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="NoteAppsObsidianStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Choose the vault for your notes." TextWrapping="Wrap" />
+                                    <TextBlock x:Name="NoteAppsObsidianHelpText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="A meeting note is a file in your Obsidian vault. A vault is the folder where Obsidian keeps your notes." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button x:Name="NoteAppsObsidianButton" x:FieldModifier="internal" Grid.Column="2" Click="NoteAppsObsidianButton_Click" Content="Set up" AutomationProperties.Name="Set up Obsidian" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                            </controls:SettingRow>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock x:Name="NoteAppsProblemText" x:FieldModifier="internal" Style="{StaticResource BrandErrorHelperStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
+                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Notes go straight from this PC to the app you choose. Envious Labs never receives them." TextWrapping="Wrap" />
+                </StackPanel>
+
+                <!-- Tab 6: Permissions -->
                 <StackPanel x:Name="MeetingsPanelPermissions" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingL}" Visibility="Collapsed">
                     <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                         <StackPanel Spacing="{StaticResource BrandSpacingM}">

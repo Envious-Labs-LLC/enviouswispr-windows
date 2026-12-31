@@ -493,6 +493,7 @@ public sealed partial class MainWindow
         _isMeetingMixPending = !mix.IsCompleted;
         _activeDetailSnapshot = detail;
         RenderMeetingDetail(detail);
+        _ = RefreshNoteSendAsync(meetingId);
         var mixWavPath = await mix.ConfigureAwait(true);
         if (_shuttingDownProductWindows || _activeDetailMeetingId != meetingId)
         {
@@ -791,7 +792,7 @@ public sealed partial class MainWindow
             _activeDetailMixWavPath = null;
         }
 
-        await _meetingHost.DeleteMeetingAsync(id).ConfigureAwait(true);
+        await DeleteMeetingAfterNoteSendAsync(id).ConfigureAwait(true);
         if (_shuttingDownProductWindows)
         {
             return;

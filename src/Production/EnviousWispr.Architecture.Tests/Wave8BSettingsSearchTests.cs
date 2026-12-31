@@ -29,7 +29,7 @@ public sealed class Wave8BSettingsSearchTests
         };
         var validMeetingsTabs = new HashSet<string>(StringComparer.Ordinal)
         {
-            "general", "models", "summaries", "call-apps", "permissions",
+            "general", "models", "summaries", "call-apps", "note-apps", "permissions",
         };
         var validPageTags = new HashSet<string>(StringComparer.Ordinal)
         {

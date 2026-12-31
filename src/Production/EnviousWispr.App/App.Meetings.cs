@@ -7,10 +7,13 @@ using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
+using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Pipeline.Meetings;
+using EnviousWispr.Pipeline.NoteApps;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.History;
 using EnviousWispr.Services.Meetings;
+using EnviousWispr.Services.Shell;
 
 namespace EnviousWispr.App;
 
@@ -22,6 +25,7 @@ public partial class App
     private MeetingCoordinator? _meetingCoordinator;
     private MeetingSummaryService? _meetingSummaryService;
     private MeetingExportService? _meetingExportService;
+    private NoteSendService? _noteSendService;
     private WindowsMeetingUiHost? _meetingUiHost;
     private System.Threading.Timer? _trayMeetingTimer;
     private readonly object _meetingHealthGate = new();
@@ -93,6 +97,14 @@ public partial class App
             TimeProvider.System);
 
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
+        // Obsidian's vault list is under Windows' roaming folder, read from the variable so a test run can move it.
+        // Telemetry starts after this, so the count looks it up when a send finishes.
+        _noteSendService = new NoteSendService(new NoteSendOptions(
+            _dataDirectory,
+            _meetingStore,
+            Environment.GetEnvironmentVariable("APPDATA") ?? string.Empty,
+            RecycleBin.TryRecycleCopy,
+            sent => _observabilityService?.RecordMeetingNoteSent(sent)));
         _meetingUiHost = new WindowsMeetingUiHost(this);
         _meetingCoordinator.StateChanged += OnAppMeetingStateChanged;
         _meetingCoordinator.HistorySaveRefused += OnMeetingHistorySaveRefused;
@@ -144,8 +156,17 @@ public partial class App
 
         foreach (var meetingId in meetingIds)
         {
-            _ = _meetingCoordinator.DeleteMeetingFromHistoryRemovalAsync(meetingId);
+            _ = DeleteRemovedMeetingAsync(_meetingCoordinator, meetingId);
         }
+    }
+
+    // A note being written for the meeting is let finish before its folder goes.
+    private async Task DeleteRemovedMeetingAsync(MeetingCoordinator coordinator, Guid meetingId)
+    {
+        using var held = _noteSendService is { } notes
+            ? await notes.HoldAsync(meetingId).ConfigureAwait(false)
+            : null;
+        await coordinator.DeleteMeetingFromHistoryRemovalAsync(meetingId).ConfigureAwait(false);
     }
 
     private void OnHistoryCleared() => _ = _meetingCoordinator?.ForgetOwedHistoryAsync();
@@ -793,9 +814,11 @@ public partial class App
         }
     }
 
-    private sealed class WindowsMeetingUiHost : IMeetingUiHost
+    private sealed class WindowsMeetingUiHost : IMeetingUiHost, INoteSendHost
     {
         private readonly App _app;
+
+        public INoteSendService? NoteSend => _app._noteSendService;
 
         public WindowsMeetingUiHost(App app)
         {

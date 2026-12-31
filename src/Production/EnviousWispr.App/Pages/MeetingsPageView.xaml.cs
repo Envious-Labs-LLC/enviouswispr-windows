@@ -51,6 +51,9 @@ public sealed partial class MeetingsPageView : UserControl
     private void GoToMeetingsGeneralTabButton_Click(object sender, RoutedEventArgs e) =>
         Host.GoToMeetingsGeneralTabButton_Click(sender, e);
 
+    private void NoteAppsObsidianButton_Click(object sender, RoutedEventArgs e) =>
+        Host.NoteAppsObsidianButton_Click(sender, e);
+
     private void OpenMicrophonePrivacyButton_Click(object sender, RoutedEventArgs e) =>
         Host.OpenMicrophonePrivacyButton_Click(sender, e);
 
