@@ -6,18 +6,20 @@ test build. For the Store route the operator begins with the
 Phase 22 Microsoft Store private-audience and flight admission criteria and then verifies every Phase 23
 evidence class below.
 
-| Evidence class | Required proof | Current state |
-| --- | --- | --- |
-| Product parity | Agreed feature matrix and native end-to-end UAT across the final pipeline | Incomplete |
-| Legal | GPL source notice plus reviewed notices for every NuGet, native runtime, and model artifact | NuGet inventory automated; model/native source inventory recorded; approval open |
-| Privacy | Approved user notice, telemetry server record, schema/redaction review, and deletion procedure | Engineering boundary implemented; approval open |
-| Security | Private reporting, secret scanning, dependency review, threat review, and signed artifact scan | Repository protections enabled; candidate review open |
-| Accessibility | Keyboard, screen reader, contrast, DPI, multi-monitor, locale, RTL, and IME evidence | Partial matrix only |
-| Compatibility | Written Windows/hardware/audio/display/security/target-app requirements from real machines | Single desktop cell only |
-| Performance | Latency, memory, battery, power, and thermal budgets on target laptops | Desktop baseline only |
-| Distribution | Either the signed direct-download checklist below, or a Store-signed MSIX, self-contained publish validation, clean user install, WACK certification pass, Store-mediated idle update apply, unvirtualized user data preservation across updates/uninstall, and higher-version roll-forward | Unsigned UAT only |
-| Operations | Partner Center package flighting, rollback ownership via higher-version release, privacy-safe diagnostics, incident response, and retained last-known-good package | Contracts present; production operation open |
-| Approval | Saurabh approves the exact version, channel, hashes, evidence record, and public exposure | Not granted |
+| Evidence class | Required proof |
+| --- | --- |
+| Product parity | Agreed feature matrix and native end-to-end UAT across the final pipeline |
+| Legal | GPL source notice plus reviewed notices for every NuGet, native runtime, and model artifact |
+| Privacy | Approved user notice, telemetry server record, schema/redaction review, and deletion procedure |
+| Security | Private reporting, secret scanning, dependency review, threat review, and signed artifact scan |
+| Accessibility | Keyboard, screen reader, contrast, DPI, multi-monitor, locale, RTL, and IME evidence |
+| Compatibility | Written Windows/hardware/audio/display/security/target-app requirements from real machines |
+| Performance | Latency, memory, battery, power, and thermal budgets on target laptops |
+| Distribution | Either the signed direct-download checklist below, or a Store-signed MSIX, self-contained publish validation, clean user install, WACK certification pass, Store-mediated idle update apply, unvirtualized user data preservation across updates/uninstall, and higher-version roll-forward |
+| Operations | Partner Center package flighting, rollback ownership via higher-version release, privacy-safe diagnostics, incident response, and retained last-known-good package |
+| Approval | Saurabh approves the exact version, channel, hashes, evidence record, and public exposure |
+
+The evidence for each release is recorded in issue #42 for the direct download and in issue #52 for the Store.
 
 ## Release gate commands
 

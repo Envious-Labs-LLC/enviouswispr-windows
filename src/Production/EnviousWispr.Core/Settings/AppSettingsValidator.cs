@@ -111,8 +111,8 @@ public static class AppSettingsValidator
         Enum.IsDefined(preferences.Dictation.WarmMicrophonePolicy) &&
         SpokenPunctuationRules.AreStartWordOverridesValid(preferences.Dictation.SpokenPunctuationStartWords) &&
         HotkeyGestureParser.Parse(preferences.Dictation.PushToTalkGesture).Succeeded &&
-        HotkeyGestureParser.Parse(preferences.Dictation.CancelGesture).Succeeded &&
-        HotkeyGestureParser.Parse(preferences.Dictation.QuickAddGesture).Succeeded &&
+        IsKeyboardShortcut(preferences.Dictation.CancelGesture) &&
+        IsKeyboardShortcut(preferences.Dictation.QuickAddGesture) &&
         preferences.Dictation.PasteLastGesture is not null &&
         preferences.Dictation.CopyLastGesture is not null &&
         preferences.Dictation.RecordUnpolishedGesture is not null &&
@@ -189,6 +189,13 @@ public static class AppSettingsValidator
         }
 
         return true;
+    }
+
+    /// <summary>A shortcut the keyboard alone presses: the cancel and Add-a-word keys never take a mouse button.</summary>
+    private static bool IsKeyboardShortcut(string value)
+    {
+        var parsed = HotkeyGestureParser.Parse(value);
+        return parsed.Succeeded && !HotkeyGestureParser.IsMouseButton(parsed.Gesture?.Key);
     }
 
     private static bool HasDistinctDictationGestures(DictationPreferences preferences)

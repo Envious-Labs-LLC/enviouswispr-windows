@@ -6,7 +6,8 @@ namespace EnviousWispr.Services.Input;
 
 /// <summary>
 /// Installs a temporary low-level keyboard hook while capturing a shortcut so Windows menus, Start,
-/// and WinUI focus traversal never intercept modifier presses like LeftAlt, RightAlt, or Win.
+/// and WinUI focus traversal never intercept modifier presses like LeftAlt, RightAlt, or Win. Listens
+/// for the mouse's side buttons the same while, so one can be pressed to choose it.
 /// </summary>
 public sealed class WindowsKeybindCaptureSession : IDisposable
 {
@@ -25,6 +26,7 @@ public sealed class WindowsKeybindCaptureSession : IDisposable
     private readonly Action<Action> _dispatchToUi;
     private readonly LowLevelKeyboardProcedure _procedure;
     private nint _hook;
+    private readonly IDisposable? _sideButtons;
     private bool _finished;
     private bool _disposed;
 
@@ -60,6 +62,9 @@ public sealed class WindowsKeybindCaptureSession : IDisposable
         {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Keybind capture keyboard hook unavailable.");
         }
+
+        // A refused mouse hook costs only the side buttons: the keyboard still records a shortcut.
+        _sideButtons = WindowsSideButtonHook.Shared.Listen(SideButtonPriority.Capture, OnSideButton, OnOtherButton);
     }
 
     public bool IsInstalled => Volatile.Read(ref _hook) != 0;
@@ -77,6 +82,7 @@ public sealed class WindowsKeybindCaptureSession : IDisposable
             _finished = true;
         }
 
+        _sideButtons?.Dispose();
         var hook = Interlocked.Exchange(ref _hook, 0);
         if (hook != 0)
         {
@@ -121,16 +127,34 @@ public sealed class WindowsKeybindCaptureSession : IDisposable
             return CallNextHookEx(_hook, code, message, data);
         }
 
-        var isKeyDown = message is WmKeyDown or WmSystemKeyDown;
+        _ = Step(keyboard.VirtualKey, message is WmKeyDown or WmSystemKeyDown);
+        return 1;
+    }
+
+    /// <summary>A side button, while this app is in front: it belongs to the shortcut being recorded.</summary>
+    private bool OnSideButton(uint button, bool isDown) =>
+        IsCurrentProcessForeground() && Step(button, isDown);
+
+    private void OnOtherButton(uint button)
+    {
+        if (IsCurrentProcessForeground())
+        {
+            _ = Step(button, isKeyDown: true);
+        }
+    }
+
+    /// <summary>Feeds one edge to the recording; false when it had already ended.</summary>
+    private bool Step(uint virtualKey, bool isKeyDown)
+    {
         KeybindCaptureStepResult result;
         lock (_sync)
         {
             if (_finished || _disposed)
             {
-                return 1;
+                return false;
             }
 
-            result = _stateMachine.Process(keyboard.VirtualKey, isKeyDown);
+            result = _stateMachine.Process(virtualKey, isKeyDown);
             if (result.Status is KeybindCaptureStatus.Committed or KeybindCaptureStatus.Cancelled)
             {
                 _finished = true;
@@ -154,7 +178,7 @@ public sealed class WindowsKeybindCaptureSession : IDisposable
                 break;
         }
 
-        return 1;
+        return true;
     }
 
     private static Action<Action> CreateDefaultDispatcher()

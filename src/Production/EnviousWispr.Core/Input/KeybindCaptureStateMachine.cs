@@ -20,6 +20,10 @@ public readonly record struct KeybindCaptureStepResult(
 /// </summary>
 public sealed class KeybindCaptureStateMachine
 {
+    private const uint VirtualKeyRightButton = 0x02;
+    private const uint VirtualKeyMiddleButton = 0x04;
+    private const uint VirtualKeyBackButton = 0x05;
+    private const uint VirtualKeyForwardButton = 0x06;
     private const uint VirtualKeyBackspace = 0x08;
     private const uint VirtualKeyTab = 0x09;
     private const uint VirtualKeySpace = 0x20;
@@ -44,6 +48,7 @@ public sealed class KeybindCaptureStateMachine
     private readonly HashSet<uint> _heldModifiers = [];
     private readonly HashSet<uint> _chordModifiers = [];
     private bool _ordinaryKeyPressedInChord;
+    private (uint Button, HotkeyModifiers Modifiers)? _sideButtonDown;
 
     public KeybindCaptureStateMachine(
         bool allowModifierOnly,
@@ -66,10 +71,23 @@ public sealed class KeybindCaptureStateMachine
         _heldModifiers.Clear();
         _chordModifiers.Clear();
         _ordinaryKeyPressedInChord = false;
+        _sideButtonDown = null;
     }
 
     public KeybindCaptureStepResult Process(uint virtualKey, bool isKeyDown)
     {
+        if (virtualKey is VirtualKeyRightButton or VirtualKeyMiddleButton)
+        {
+            return isKeyDown
+                ? Invalid("Only the side buttons of a mouse can be used. Press a side button, or keys.")
+                : new KeybindCaptureStepResult(KeybindCaptureStatus.Listening);
+        }
+
+        if (virtualKey is VirtualKeyBackButton or VirtualKeyForwardButton)
+        {
+            return ProcessSideButton(virtualKey, isKeyDown);
+        }
+
         var canonical = CanonicalModifierKey(virtualKey);
         if (IsModifierKey(canonical))
         {
@@ -129,6 +147,42 @@ public sealed class KeybindCaptureStateMachine
         return new KeybindCaptureStepResult(
             KeybindCaptureStatus.InvalidAttempt,
             HintMessage: "Use supported keys such as F8, Escape, or Ctrl+Alt+W.");
+    }
+
+    private static KeybindCaptureStepResult Invalid(string hint) =>
+        new(KeybindCaptureStatus.InvalidAttempt, HintMessage: hint);
+
+    /// <summary>A side button is chosen when it comes up, with the keys that were held when it went down.</summary>
+    private KeybindCaptureStepResult ProcessSideButton(uint button, bool isDown)
+    {
+        if (isDown)
+        {
+            if (!_allowModifierOnly)
+            {
+                return Invalid("A mouse button works only for the recording shortcuts. Press a key or combination such as Ctrl+Alt+W.");
+            }
+
+            // Held modifiers belong to this chord now: letting them go first must not read as a modifier shortcut.
+            _ordinaryKeyPressedInChord |= _heldModifiers.Count > 0;
+            _sideButtonDown = (button, CurrentModifiers());
+            return new KeybindCaptureStepResult(KeybindCaptureStatus.Listening);
+        }
+
+        if (_sideButtonDown is not { } down || down.Button != button)
+        {
+            return new KeybindCaptureStepResult(KeybindCaptureStatus.Listening);
+        }
+
+        _sideButtonDown = null;
+        var name = button == VirtualKeyBackButton ? "MouseBack" : "MouseForward";
+        var parsed = _validator(new HotkeyGesture(down.Modifiers, name).ToString());
+        if (parsed.Succeeded && parsed.Gesture is { } gesture)
+        {
+            Reset();
+            return new KeybindCaptureStepResult(KeybindCaptureStatus.Committed, gesture.ToString());
+        }
+
+        return Invalid("Use supported keys such as F8, Escape, or Ctrl+Alt+W.");
     }
 
     private KeybindCaptureStepResult ProcessModifier(uint virtualKey, bool isKeyDown)

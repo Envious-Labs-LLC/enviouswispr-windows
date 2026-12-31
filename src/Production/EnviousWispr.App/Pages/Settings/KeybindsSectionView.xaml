@@ -58,7 +58,7 @@
                                         <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                         <Button.Flyout>
                                             <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                <TextBlock x:Name="HandsFreeHelperText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Bind a modifier, or two held together such as Ctrl+Win, and the key learns four gestures: hold to talk, tap twice to record hands-free, tap once to stop, tap three times to throw it away. Holding waits a moment first, so shortcuts still work." TextWrapping="Wrap" />
+                                                <TextBlock x:Name="HandsFreeHelperText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Bind a modifier, two held together such as Ctrl+Win, or a mouse side button, and it learns four gestures: hold to talk, tap twice to record hands-free, tap once to stop, tap three times to throw it away. Holding waits a moment first, so shortcuts still work." TextWrapping="Wrap" />
                                             </Flyout>
                                         </Button.Flyout>
                                     </Button>
@@ -66,10 +66,10 @@
                                 <TextBlock x:Name="RecordingShortcutSummaryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Click the shortcut to choose the keys you use." TextWrapping="Wrap" />
                                 <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}" Margin="0,4,0,0">
                                     <Button x:Name="HandsFreeGestureButton" x:FieldModifier="internal" Click="HandsFreeGestureButton_Click" Content="Use Right Ctrl" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="Sets the recording keybind to the right Control key, which unlocks the hands-free gestures." />
-                                    <Button x:Name="MouseButtonHelpButton" x:FieldModifier="internal" Content="Using a mouse side button?" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="Explains how to remap a mouse side button for dictation.">
+                                    <Button x:Name="MouseButtonHelpButton" x:FieldModifier="internal" Content="Using a mouse side button?" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="Explains how to use a mouse side button for dictation.">
                                         <Button.Flyout>
                                             <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Most side buttons need to be remapped in Logitech Options+, Razer Synapse, or Mouse and Keyboard Center to F13 through F20 or an unused key combo first, then set as the shortcut here. Toggle mode suits a mouse button well." TextWrapping="Wrap" />
+                                                <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Click a recording shortcut, then press a side button of the mouse. If nothing happens, your mouse software may be using the button: set it there to a key such as F13 and choose that key here." TextWrapping="Wrap" />
                                             </Flyout>
                                         </Button.Flyout>
                                     </Button>

@@ -292,6 +292,42 @@ public sealed class FastBluetoothModeTests
     }
 
     [Fact]
+    public async Task AVersion47FileWithAMouseButtonShortcutOpensUnchanged()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var path = Path.Combine(directory, "settings.json");
+            var settings = AppSettings.Default with
+            {
+                LaunchCount = 7,
+                Preferences = AppSettings.Default.Preferences with
+                {
+                    Dictation = AppSettings.Default.Preferences.Dictation with { PushToTalkGesture = "MouseBack" },
+                },
+            };
+            await new JsonSettingsStore(path).SaveAsync(settings);
+            // As a used app leaves it: the first load has already added what a new file is given once.
+            await new JsonSettingsStore(path).SaveAsync((await new JsonSettingsStore(path).LoadAsync()).Settings);
+            var current = await File.ReadAllTextAsync(path);
+            // As the version before this one wrote it: no headsets, and its own number.
+            var older = System.Text.RegularExpressions.Regex.Replace(current, "\"schemaVersion\": ?48", "\"schemaVersion\": 47");
+            Assert.NotEqual(current, older);
+            Assert.DoesNotContain("fastBluetoothHeadsets\": {", older, StringComparison.Ordinal);
+            await File.WriteAllTextAsync(path, older);
+
+            var result = await new JsonSettingsStore(path).LoadAsync();
+
+            Assert.Equal(SettingsLoadStatus.Migrated, result.Status);
+            Assert.Equal(47, result.SourceSchemaVersion);
+            Assert.Equal("MouseBack", result.Settings.Preferences.Dictation.PushToTalkGesture);
+            Assert.Null(result.Settings.FastBluetoothHeadsets);
+            var saved = Path.Combine(directory, "saved-again.json");
+            await new JsonSettingsStore(saved).SaveAsync(result.Settings);
+            Assert.Equal(current, await File.ReadAllTextAsync(saved));
+        });
+    }
+
+    [Fact]
     public void TooManyHeadsetsOrAnOverlongNameAreRefused()
     {
         var tooMany = Enumerable.Range(0, AppSettings.MaximumFastBluetoothHeadsets + 1)

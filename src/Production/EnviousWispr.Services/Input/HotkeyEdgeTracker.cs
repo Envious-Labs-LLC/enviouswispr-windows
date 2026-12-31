@@ -139,6 +139,66 @@ internal sealed class HotkeyEdgeTracker
     /// </remarks>
     private const uint ModifierSetSentinel = 0;
 
+    /// <summary>The two side buttons of a mouse, which a recording shortcut may use. Ref: #835.</summary>
+    internal static bool IsSideButton(uint virtualKey) =>
+        virtualKey is WindowsSideButtonHook.BackButton or WindowsSideButtonHook.ForwardButton;
+
+    /// <summary>Whether a recording shortcut uses this side button.</summary>
+    public bool BindsSideButton(uint virtualKey) =>
+        IsSideButton(virtualKey) && _recordTracks.Any(track => track.Binding.VirtualKey == virtualKey);
+
+    /// <summary>One edge of a side button that a recording shortcut uses.</summary>
+    /// <remarks>
+    /// A BUTTON IS TAKEN, WHERE A SIDED MODIFIER IS NOT. The program under the pointer would act on it and go Back, so a
+    /// press the shortcut asks for is kept even when all it does is open a gesture, and so is one that stops a
+    /// recording. A press with other keys held that nothing asks for goes on to the program.
+    ///
+    /// A SECOND PRESS WITHOUT A RELEASE MEANS THE RELEASE WAS LOST, to a permission prompt or a locked screen, because
+    /// a mouse button does not repeat. It ends the recording the first press began and starts nothing.
+    /// </remarks>
+    public HotkeyEdgeDecision ProcessSideButton(
+        uint virtualKey,
+        bool isKeyDown,
+        HotkeyModifiers activeModifiers,
+        HotkeyModifiers? gestureModifiers = null)
+    {
+        lock (_sync)
+        {
+            if (!isKeyDown)
+            {
+                return Process(virtualKey, isKeyDown: false, activeModifiers, gestureModifiers) with { Consume = true };
+            }
+
+            if (!BindsSideButton(virtualKey) || (_capturingKeybind && !IsAnythingInFlight()))
+            {
+                return new HotkeyEdgeDecision(Consume: false);
+            }
+
+            var asks = _recordTracks.Any(track =>
+                track.Binding.VirtualKey == virtualKey &&
+                track.Binding.Modifiers == activeModifiers &&
+                IsTrackArmed(track));
+
+            if (_recordTracks.Any(track =>
+                    track.Binding.VirtualKey == virtualKey && (track.Gesture?.IsBoundKeyDown ?? track.KeyHeld)))
+            {
+                var released = Process(virtualKey, isKeyDown: false, activeModifiers, gestureModifiers);
+                if (released.Signal == PushToTalkSignal.Released && _recordingActive)
+                {
+                    return released with { Consume = true };
+                }
+            }
+
+            if (!asks && !IsAnythingInFlight())
+            {
+                return new HotkeyEdgeDecision(Consume: false);
+            }
+
+            var decision = Process(virtualKey, isKeyDown: true, activeModifiers, gestureModifiers);
+            return decision with { Consume = asks || decision.Consume || decision.Signal is not null };
+        }
+    }
+
     /// <summary>The virtual keys that are modifiers, either side.</summary>
     internal static bool IsModifierKey(uint virtualKey) => virtualKey is
         0xA0 or 0xA1 or   // left and right Shift
@@ -404,7 +464,8 @@ internal sealed class HotkeyEdgeTracker
                 return new HotkeyEdgeDecision(Consume: true);
             }
 
-            var isOrdinaryKey = virtualKey != MenuKeyMask.VirtualKeyUnassigned && !IsModifierKey(virtualKey);
+            var isOrdinaryKey = virtualKey != MenuKeyMask.VirtualKeyUnassigned && !IsModifierKey(virtualKey) &&
+                !IsSideButton(virtualKey);
             var wasOrdinaryKeyAlreadyHeld = isOrdinaryKey && isKeyDown && _heldOrdinaryKeys.ContainsKey(virtualKey);
 
             if (_capturingKeybind && !IsAnythingInFlight())
@@ -642,6 +703,7 @@ internal sealed class HotkeyEdgeTracker
     private bool IsTypingChord(uint virtualKey, HotkeyModifiers activeModifiers)
     {
         if (_typesCharacter is null ||
+            IsSideButton(virtualKey) ||
             (activeModifiers & CtrlAlt) != CtrlAlt ||
             activeModifiers.HasFlag(HotkeyModifiers.Windows))
         {
@@ -683,7 +745,7 @@ internal sealed class HotkeyEdgeTracker
 
     private void UpdateHeldOrdinaryKeys(uint virtualKey, bool isKeyDown)
     {
-        if (virtualKey == MenuKeyMask.VirtualKeyUnassigned || IsModifierKey(virtualKey))
+        if (virtualKey == MenuKeyMask.VirtualKeyUnassigned || IsModifierKey(virtualKey) || IsSideButton(virtualKey))
         {
             return;
         }
@@ -1322,10 +1384,11 @@ internal sealed class HotkeyEdgeTracker
                 }
             }
 
-            // Each gesture keeps its own list of other keys down, and it decides whether a press counts.
+            // Each gesture keeps its own list of other keys down, and it decides whether a press counts. Windows never
+            // records a button this app took, so its state says "up" for one that is held: never ask it about them.
             foreach (var track in _recordTracks)
             {
-                track.Gesture?.ForgetReleasedKeys(isKeyDown);
+                track.Gesture?.ForgetReleasedKeys(key => IsSideButton(key) || isKeyDown(key));
             }
         }
     }
@@ -1646,10 +1709,12 @@ internal sealed class HotkeyEdgeTracker
             Role = role;
             Binding = binding;
             var isModifierSet = binding.VirtualKey == ModifierSetSentinel && binding.Modifiers != HotkeyModifiers.None;
-            var isSingleModifier = IsModifierKey(binding.VirtualKey) && binding.Modifiers == HotkeyModifiers.None;
+            // A side button on its own learns the four gestures as a sided modifier does. With a modifier it is a chord.
+            var isSingleKeyGesture = (IsModifierKey(binding.VirtualKey) || IsSideButton(binding.VirtualKey)) &&
+                binding.Modifiers == HotkeyModifiers.None;
             ModifierSet = isModifierSet ? binding.Modifiers : HotkeyModifiers.None;
             SuppliedModifiers = binding.Modifiers | ModifierSuppliedBy(binding.VirtualKey);
-            Gesture = isModifierSet || isSingleModifier
+            Gesture = isModifierSet || isSingleKeyGesture
                 ? new HotkeyGesturePolicy(
                     isModifierSet ? ModifierSetSentinel : binding.VirtualKey,
                     needsHoldThreshold: true,

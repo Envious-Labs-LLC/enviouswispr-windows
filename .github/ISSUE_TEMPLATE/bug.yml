@@ -1,6 +1,6 @@
-name: Private beta bug or crash
-description: Report a founder/private-beta failure without sharing private content.
-title: "[Private beta] "
+name: Bug or crash
+description: Report a problem without sharing private content.
+title: "[Bug] "
 labels:
   - bug
 body:
@@ -11,10 +11,11 @@ body:
   - type: dropdown
     id: channel
     attributes:
-      label: Release channel
+      label: Where did you get the app?
       options:
-        - Founder
-        - Beta
+        - enviouswispr.com
+        - Microsoft Store
+        - Test build
     validations:
       required: true
   - type: input

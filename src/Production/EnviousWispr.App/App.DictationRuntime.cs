@@ -445,6 +445,9 @@ public partial class App
                 StringComparison.Ordinal);
         var globalHotkeyKey = $"{_releaseIdentity.SingleInstanceKey}.GlobalHotkey";
 
+        WindowsSideButtonHook.Shared.WentQuiet += () =>
+            _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.MouseButtonHookRenewed));
+
         var suppressGlobalHook = false;
         if (disableGlobalHotkey)
         {

@@ -813,7 +813,7 @@ public sealed partial class MainWindow
         CancelOnboardingKeyCapture();
         KeybindCaptureActiveChanged?.Invoke(true);
         OnboardingKeyRehearsalActiveChanged?.Invoke(false);
-        SetLiveText(OnboardingKeyStatusText, "Press your new dictation shortcut (press Esc to cancel)...");
+        SetLiveText(OnboardingKeyStatusText, "Press your new dictation shortcut or a mouse side button (press Esc to cancel)...");
         SetLiveVisibility(OnboardingKeyStatusText, Visibility.Visible);
 
         try
@@ -898,8 +898,8 @@ public sealed partial class MainWindow
         _onboardingLastTapUpUtc = null;
         _onboarding.ReportRecordingKey(canonical, mode);
         SetLiveText(OnboardingKeyStatusText, mode == DictationRecordingMode.Toggle
-            ? $"Shortcut set to {canonical}. Press it to try it below."
-            : $"Shortcut set to {canonical}. Test holding or double-pressing it below.");
+            ? $"Shortcut set to {HotkeyGestureText.Readable(canonical)}. Press it to try it below."
+            : $"Shortcut set to {HotkeyGestureText.Readable(canonical)}. Test holding or double-pressing it below.");
         SetLiveVisibility(OnboardingKeyStatusText, Visibility.Visible);
         QueueOnboardingCheckpointSave();
         RenderOnboarding();
