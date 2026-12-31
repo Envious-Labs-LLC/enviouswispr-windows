@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Feedback;
+using EnviousWispr.Presentation;
 using EnviousWispr.Services.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -24,6 +25,9 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
     private bool _isSubmitting;
     private bool _isRestoringDraft;
     private bool _disposed;
+    private readonly FeedbackHelpOffer _helpOffer = new();
+    private FeedbackSubmission? _waitingOnHelp;
+    private Uri? _helpArticle;
 
     public FeedbackPopoverView(
         FeedbackDraftStore? draftStore,
@@ -270,7 +274,65 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             return;
         }
 
+        SetLiveText(NotSentText, string.Empty);
+        if (_helpOffer.Next(submission.Message) is { } help)
+        {
+            ShowHelp(help, submission);
+            return;
+        }
+
         await SubmitCoreAsync(submission).ConfigureAwait(true);
+    }
+
+    /// <summary>Shows one help answer in place of the form. Nothing is sent until the person says so.</summary>
+    private void ShowHelp(FeedbackHelpArticle help, FeedbackSubmission submission)
+    {
+        _waitingOnHelp = submission;
+        _helpArticle = help.Link;
+        HelpTitleText.Text = help.Title;
+        HelpAnswerText.Text = help.Answer;
+        HelpArticleLink.Visibility = help.Link is null ? Visibility.Collapsed : Visibility.Visible;
+        SetHelpShown(true);
+        SetLiveText(HelpHeaderText, "We found an article that might help");
+        // Not "Send my message": a second press of Enter, meant for "Send feedback", would send the message unread.
+        EditMessageButton.Focus(FocusState.Programmatic);
+    }
+
+    private void SetHelpShown(bool shown)
+    {
+        FormPanel.Visibility = FormFooter.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+        HelpPanel.Visibility = HelpFooter.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        ContentScroller.ChangeView(null, 0, null, disableAnimation: true);
+        UpdateLayout();
+    }
+
+    private async void SendMyMessageButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_disposed || _waitingOnHelp is not { } submission)
+        {
+            return;
+        }
+
+        _waitingOnHelp = null;
+        SetHelpShown(false);
+        await SubmitCoreAsync(submission).ConfigureAwait(true);
+    }
+
+    private void EditMessageButton_Click(object sender, RoutedEventArgs e)
+    {
+        _waitingOnHelp = null;
+        SetHelpShown(false);
+        FocusInitialInput();
+        // Beside the buttons, not under the form: nothing has to scroll, so the message box stays in sight.
+        SetLiveText(NotSentText, "Not sent yet.");
+    }
+
+    private void HelpArticleLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (_helpArticle is { } article)
+        {
+            _ = DesktopWebLink.OpenAsync(article);
+        }
     }
 
     private async Task SubmitCoreAsync(FeedbackSubmission submission)
@@ -433,12 +495,18 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         SubmittingProgressRing.IsActive = isProgress;
         SubmittingProgressRing.Visibility = isProgress ? Visibility.Visible : Visibility.Collapsed;
         SetLiveText(FeedbackStatusText, message);
+        // The status and the link some messages point to sit under the form, out of sight until scrolled to. The link
+        // is the lower of the two, so bringing it into view shows both. Lay them out first, or there is nothing to scroll to.
+        UpdateLayout();
+        GitHubIssuesLink.StartBringIntoView();
     }
 
     private static void SetLiveText(TextBlock target, string text)
     {
         target.Text = text;
-        FrameworkElementAutomationPeer.FromElement(target)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        // A region that was hidden until now has no peer yet, and nothing is announced without one.
+        (FrameworkElementAutomationPeer.FromElement(target) ?? FrameworkElementAutomationPeer.CreatePeerForElement(target))
+            ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
