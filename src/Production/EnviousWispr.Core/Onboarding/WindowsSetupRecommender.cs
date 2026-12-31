@@ -149,7 +149,16 @@ public static class WindowsSetupRecommender
 
     public static WindowsSetupRecommendation Recommend(
         SetupHardwareSnapshot snapshot,
-        WindowsSetupRules? rules = null)
+        WindowsSetupRules? rules = null) => Recommend(snapshot, rules, words: null);
+
+    /// <param name="words">
+    /// Null in the app. A test names a language here for the rules file's sentences, because
+    /// <see cref="Loc"/> is shared by every test in the process.
+    /// </param>
+    internal static WindowsSetupRecommendation Recommend(
+        SetupHardwareSnapshot snapshot,
+        WindowsSetupRules? rules,
+        LocCatalog? words)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var activeRules = rules ?? WindowsSetupRules.Current;
@@ -166,8 +175,8 @@ public static class WindowsSetupRecommender
             LanguageCatalog.ParakeetSupportedCodes.Contains(effectiveEntry.LockCode);
         var recommendParakeet = isParakeetSupported && !isParakeetAdviceExcluded;
 
-        var speech = EvaluateSpeech(snapshot, activeRules, effectiveEntry, isParakeetSupported, recommendParakeet, isParakeetAdviceExcluded);
-        var polish = EvaluatePolish(snapshot, activeRules, isLockedNonEnglish);
+        var speech = EvaluateSpeech(snapshot, activeRules, effectiveEntry, isParakeetSupported, recommendParakeet, isParakeetAdviceExcluded, words);
+        var polish = EvaluatePolish(snapshot, activeRules, isLockedNonEnglish, words);
 
         return new WindowsSetupRecommendation(
             Speech: speech,
@@ -224,7 +233,8 @@ public static class WindowsSetupRecommender
         LanguageEntry? effectiveEntry,
         bool isParakeetSupported,
         bool recommendParakeet,
-        bool isParakeetAdviceExcluded)
+        bool isParakeetAdviceExcluded,
+        LocCatalog? words)
     {
         var rule = rules.SpeechRules.FirstOrDefault(candidate => candidate.EffectiveLanguageInParakeet == recommendParakeet)
             ?? rules.SpeechRules[0];
@@ -235,13 +245,11 @@ public static class WindowsSetupRecommender
             ? rules.SpeechCatalog[rule.SecondaryModelId]
             : null;
 
-        var primaryLabel = LocalizeSpeechRule(rule.PrimaryLabel, languageDisplay);
-        var secondaryLabel = rule.SecondaryLabel is null ? null : LocalizeSpeechRule(rule.SecondaryLabel, languageDisplay);
+        var primaryLabel = RuleSentence(rule.PrimaryLabel, languageDisplay, words);
+        var secondaryLabel = RuleSentence(rule.SecondaryLabel, languageDisplay, words);
         var parakeetUnavailableReason = isParakeetAdviceExcluded
             ? Loc.Format("Whisper is more accurate for {0}", languageDisplay)
-            : rule.ParakeetUnavailableReasonTemplate is null
-                ? null
-                : LocalizeSpeechRule(rule.ParakeetUnavailableReasonTemplate, languageDisplay);
+            : RuleSentence(rule.ParakeetUnavailableReasonTemplate, languageDisplay, words);
 
         var parakeetSpeedNote = snapshot.GpuKind == GpuAccelerationKind.NvidiaCuda
             ? Loc.T("Fast local transcription across 25 European languages on this PC.")
@@ -299,7 +307,8 @@ public static class WindowsSetupRecommender
     private static PolishRecommendation EvaluatePolish(
         SetupHardwareSnapshot snapshot,
         WindowsSetupRules rules,
-        bool isLockedNonEnglish)
+        bool isLockedNonEnglish,
+        LocCatalog? words)
     {
         var matchedRule = rules.PolishRules.FirstOrDefault(rule => MatchesPolishRule(rule, snapshot, isLockedNonEnglish))
             ?? rules.PolishRules[^1];
@@ -326,17 +335,17 @@ public static class WindowsSetupRecommender
             Tier: matchedRule.Tier,
             PrimaryModelId: matchedRule.PrimaryModelId,
             PrimaryDisplayName: primaryCatalog.DisplayName,
-            PrimaryTag: LocalizePolishRule(matchedRule.PrimaryTag),
+            PrimaryTag: RuleSentence(matchedRule.PrimaryTag, "", words),
             PrimarySizeLabel: WindowsSetupRules.FormatDownloadLabel(primaryCatalog.SizeLabel, primaryCatalog.SizeBytes),
             PrimarySizeBytes: primaryCatalog.SizeBytes,
             SecondaryModelId: secondaryId,
             SecondaryDisplayName: secondaryCatalog?.DisplayName,
-            SecondaryTag: LocalizePolishRule(secondaryTag),
+            SecondaryTag: RuleSentence(secondaryTag, "", words),
             SecondarySizeLabel: secondaryCatalog is null
                 ? null
                 : WindowsSetupRules.FormatDownloadLabel(secondaryCatalog.SizeLabel, secondaryCatalog.SizeBytes),
             SecondarySizeBytes: secondaryCatalog?.SizeBytes,
-            SecondaryAdvisory: LocalizePolishRule(matchedRule.SecondaryAdvisory),
+            SecondaryAdvisory: RuleSentence(matchedRule.SecondaryAdvisory, "", words),
             SecondaryPromoted: matchedRule.SecondaryPromoted,
             LowSpecPolishAdvisory: matchedRule.LowSpecPolishAdvisory,
             ParallelDownloads: matchedRule.ParallelDownloads);
@@ -406,29 +415,37 @@ public static class WindowsSetupRecommender
         return true;
     }
 
-    // THE RULES FILE IS DATA, WRITTEN IN ENGLISH: ITS SENTENCES ARE TRANSLATED ON THE WAY OUT. A sentence
-    // a later rules file adds is shown as written.
-    private static string LocalizeSpeechRule(string template, string languageDisplay) => template switch
-    {
-        "Recommended" => Loc.T("Recommended"),
-        "99+ languages" => Loc.T("99+ languages"),
-        "Recommended for {language}" => Loc.Format("Recommended for {0}", languageDisplay),
-        "Doesn't support {language}" => Loc.Format("Doesn't support {0}", languageDisplay),
-        _ => FormatTemplate(template, languageDisplay),
-    };
-
+    // THE RULES FILE IS DATA, WRITTEN IN ENGLISH: ITS SENTENCES ARE TRANSLATED ON THE WAY OUT. They are
+    // matched by their words, not by the rule's id, because a refreshed rules file can reword a rule: a
+    // reworded or new sentence is then shown as written, never with the translation of what it used to say.
     [return: NotNullIfNotNull(nameof(text))]
-    private static string? LocalizePolishRule(string? text) => text switch
+    private static string? RuleSentence(string? text, string languageDisplay, LocCatalog? words)
     {
-        "Recommended for your PC" => Loc.T("Recommended for your PC"),
-        "Lightest local option" => Loc.T("Lightest local option"),
-        "Smaller download" => Loc.T("Smaller download"),
-        "Even better results" => Loc.T("Even better results"),
-        "Consider Cloud API polish or skipping local AI polish on this PC." => Loc.T("Consider Cloud API polish or skipping local AI polish on this PC."),
-        "Strong secondary choice for non-English accuracy; uses extra memory on 10 to 12 GB PCs." => Loc.T("Strong secondary choice for non-English accuracy; uses extra memory on 10 to 12 GB PCs."),
-        "Uses extra memory on 8 to 12 GB PCs." => Loc.T("Uses extra memory on 8 to 12 GB PCs."),
-        _ => text,
-    };
+        if (text is null)
+        {
+            return null;
+        }
+
+        var sentence = text switch
+        {
+            "Recommended" => Loc.T("Recommended"),
+            "99+ languages" => Loc.T("99+ languages"),
+            "Recommended for {language}" => Loc.T("Recommended for {0}"),
+            "Doesn't support {language}" => Loc.T("Doesn't support {0}"),
+            "Recommended for your PC" => Loc.T("Recommended for your PC"),
+            "Lightest local option" => Loc.T("Lightest local option"),
+            "Smaller download" => Loc.T("Smaller download"),
+            "Even better results" => Loc.T("Even better results"),
+            "Consider Cloud API polish or skipping local AI polish on this PC." => Loc.T("Consider Cloud API polish or skipping local AI polish on this PC."),
+            "Strong secondary choice for non-English accuracy; uses extra memory on 10 to 12 GB PCs." => Loc.T("Strong secondary choice for non-English accuracy; uses extra memory on 10 to 12 GB PCs."),
+            "Uses extra memory on 8 to 12 GB PCs." => Loc.T("Uses extra memory on 8 to 12 GB PCs."),
+            _ => null,
+        };
+
+        return sentence is null
+            ? FormatTemplate(text, languageDisplay)
+            : (words?.T(sentence) ?? sentence).Replace("{0}", languageDisplay, StringComparison.Ordinal);
+    }
 
     private static string FormatTemplate(string template, string languageDisplay) =>
         template.Replace("{language}", languageDisplay, StringComparison.Ordinal);
