@@ -121,7 +121,7 @@ public sealed class GraphicsMemoryTests
     public void SetupSuggestsLargeOnlyOnACardThatCanHoldIt(double? videoMemoryGiB, FinalAsrEngine expected)
     {
         var pc = new SetupHardwareSnapshot(
-            TotalRamGb: 32,
+            InstalledRamGb: 32,
             GpuKind: GpuAccelerationKind.DiscreteVulkan,
             DedicatedVramGb: videoMemoryGiB,
             PhysicalCoreCount: 8,

@@ -1,6 +1,7 @@
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Services.Diagnostics;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -48,8 +49,12 @@ public sealed class CohereSetupSuggestionTests
     [InlineData(64, GpuAccelerationKind.IntegratedVulkan, FinalAsrEngine.CohereSmall)]
     [InlineData(64, GpuAccelerationKind.None, FinalAsrEngine.CohereSmall)]
     public void LargeNeedsItsOwnGraphicsCardAndSixteenGigabytes(
-        double ramGb, GpuAccelerationKind gpu, FinalAsrEngine expected) =>
-        Assert.Equal(expected, WindowsSetupRecommender.RecommendForSetup(Pc(ramGb, gpu, "ja")).Speech.PrimaryEngine);
+        double usableRamGb, GpuAccelerationKind gpu, FinalAsrEngine expected)
+    {
+        var installed = HardwareProfileSummary.ChooseInstalledRamGb(null, usableRamGb);
+
+        Assert.Equal(expected, WindowsSetupRecommender.RecommendForSetup(Pc(installed, gpu, "ja")).Speech.PrimaryEngine);
+    }
 
     [Fact]
     public void AnAutomaticLanguageFollowsWindowsAndSettingsKeepsItsSuggestion()
@@ -64,7 +69,7 @@ public sealed class CohereSetupSuggestionTests
 
     private static SetupHardwareSnapshot Pc(double ramGb, GpuAccelerationKind gpu, string language) =>
         new(
-            TotalRamGb: ramGb,
+            InstalledRamGb: ramGb,
             GpuKind: gpu,
             DedicatedVramGb: null,
             PhysicalCoreCount: 8,

@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Services.Diagnostics;
@@ -38,6 +39,7 @@ public sealed class HardwareProfileSummaryTests
             out var lowSpec));
         Assert.NotNull(lowSpec);
         Assert.Equal(8d, lowSpec.TotalRamGb);
+        Assert.Equal(8d, lowSpec.InstalledRamGb);
         Assert.False(lowSpec.HasNvidiaGpu);
         Assert.False(lowSpec.HasVulkanGpu);
         Assert.Equal(GpuAccelerationKind.None, lowSpec.GpuKind);
@@ -89,6 +91,61 @@ public sealed class HardwareProfileSummaryTests
             Environment.SetEnvironmentVariable(HardwareProfileSummary.UatHardwareProfileEnvVar, previous);
         }
     }
+
+    // Usable figure, installed figure Windows gave (null when the call failed), and what the rules pick
+    // for a PC with 8 cores, no graphics card and English.
+    [Theory]
+    [InlineData(7.8, 8d, 8d, "tier-5-8to12gb", "eg-1-micro", "eg-1-micro")]
+    [InlineData(15.7, 16d, 16d, "tier-3-16gb-quad-plus", "eg-1-mini", "eg-1-mini")]
+    [InlineData(13.9, 16d, 16d, "tier-3-16gb-quad-plus", "eg-1-mini", "eg-1-mini")]
+    [InlineData(31.6, 32d, 32d, "tier-2-discrete-vram4-or-heavy-cpu", "eg-1-mini", "eg-1-mini")]
+    [InlineData(7.8, null, 8d, "tier-5-8to12gb", "eg-1-micro", "eg-1-micro")]
+    [InlineData(15.7, null, 16d, "tier-3-16gb-quad-plus", "eg-1-mini", "eg-1-mini")]
+    [InlineData(15.7, 4d, 16d, "tier-3-16gb-quad-plus", "eg-1-mini", "eg-1-mini")]
+    [InlineData(13.9, 8d, 14d, "tier-4-12to16gb-english-or-auto", "eg-1-micro", "eg-1-micro")]
+    public void TheSetupRulesAreMatchedAgainstTheInstalledMemory(
+        double usableRamGb,
+        double? readInstalledRamGb,
+        double expectedInstalledRamGb,
+        string expectedRuleId,
+        string expectedSetupModelId,
+        string expectedProfileModelId)
+    {
+        var installed = HardwareProfileSummary.ChooseInstalledRamGb(readInstalledRamGb, usableRamGb);
+        Assert.Equal(expectedInstalledRamGb, installed);
+
+        var polish = WindowsSetupRecommender.Recommend(new SetupHardwareSnapshot(
+            InstalledRamGb: installed,
+            GpuKind: GpuAccelerationKind.None,
+            DedicatedVramGb: null,
+            PhysicalCoreCount: 8,
+            PerformanceCoreCount: 8,
+            Architecture: ProcessorArchitectureKind.X64,
+            AvailableDiskGb: 100,
+            SelectedLanguageCode: "en",
+            SystemLanguageCode: "en-US")).Polish;
+
+        Assert.Equal(expectedRuleId, polish.RuleId);
+        Assert.Equal(expectedSetupModelId, polish.PrimaryModelId);
+        Assert.Equal(
+            expectedProfileModelId,
+            HardwareProfileSummary.RecommendEgOneModelId(installed, GpuAccelerationKind.None, null, 8));
+    }
+
+    [Theory]
+    [InlineData(0d, null, 0d)]
+    [InlineData(double.NaN, null, 0d)]
+    [InlineData(double.PositiveInfinity, double.NaN, 0d)]
+    [InlineData(0.4, null, 0.4)]
+    [InlineData(0.6, null, 1d)]
+    [InlineData(7.8, double.PositiveInfinity, 8d)]
+    public void AFigureThatIsNoMemorySizeIsNeverCarriedOn(
+        double usableRamGb,
+        double? readInstalledRamGb,
+        double expectedInstalledRamGb) =>
+        Assert.Equal(
+            expectedInstalledRamGb,
+            HardwareProfileSummary.ChooseInstalledRamGb(readInstalledRamGb, usableRamGb));
 
     [Fact]
     public void HardwareProfileExposesOnlyContentFreeProperties()

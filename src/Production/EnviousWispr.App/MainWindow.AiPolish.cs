@@ -570,7 +570,7 @@ public sealed partial class MainWindow
             ?? _selectedWhisperLanguage
             ?? _settings?.Preferences.Dictation.WhisperLanguage;
         return new SetupHardwareSnapshot(
-            TotalRamGb: profile.TotalRamGb,
+            InstalledRamGb: profile.InstalledRamGb,
             GpuKind: profile.GpuKind,
             DedicatedVramGb: profile.DedicatedVramGb,
             PhysicalCoreCount: profile.PhysicalCoreCount,
