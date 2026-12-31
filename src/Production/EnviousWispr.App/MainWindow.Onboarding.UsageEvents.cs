@@ -19,6 +19,13 @@ public sealed partial class MainWindow
         }
     }
 
+    // A first run's service has counted nothing yet; Run setup again counts from the start.
+    private void BeginOnboardingUsageVisit(bool again)
+    {
+        _onboardingResumed = false;
+        App.CurrentUsage?.BeginOnboardingVisit(again);
+    }
+
     // What was laid out is what the person saw: a screen passed over within one turn never gets here.
     private void OnOnboardingScreenLaidOut(object? sender, object e)
     {

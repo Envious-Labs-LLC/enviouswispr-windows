@@ -79,8 +79,8 @@ person said or typed.
   carries `$geoip_disable`, which asks PostHog not to look up a place from the sender's address.
   The events about setup, model downloads and updates carry only numbers, true or false, a version number, or a
   member of a fixed list in code:
-  - `onboarding.started`, once per run when setup is first shown: `entry` (fresh, resume).
-  - `onboarding.screen_viewed`, the first time each setup screen is shown in a run: `step` (welcome, language,
+  - `onboarding.started`, each time setup is shown from its start: `entry` (fresh, resume, again).
+  - `onboarding.screen_viewed`, the first time each setup screen is shown in one visit to setup: `step` (welcome, language,
     speech_pick, speech_compare, polish_intro, polish_pick, polish_see_all, downloads, permissions, key,
     getting_ready, practice, closing, done), `entry` (forward, back, resume), `elapsed_seconds`.
   - `onboarding.completed`, when setup is saved as finished: `elapsed_seconds`, `practice` (succeeded, skipped),

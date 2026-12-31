@@ -32,7 +32,7 @@ public partial class App
         }
 
         _directUpdate = new DirectUpdateService(InstalledVersion(), DirectUpdatePolicy.UpdatesDirectory(_dataDirectory));
-        return new UsageReportingUpdateService(_directUpdate, ReportUpdateRefused);
+        return _directUpdate;
     }
 
     /// <summary>After a successful start: removes the files that brought this version, and looks for a new one once a day.</summary>
@@ -162,7 +162,11 @@ public partial class App
     }
 
     /// <summary>From here on the exit, clean or forced, ends by handing over to the updater.</summary>
-    private void PrepareUpdaterHandOver() => Volatile.Write(ref _updaterHandOver, _directUpdate is null ? 0 : 1);
+    private void PrepareUpdaterHandOver()
+    {
+        Volatile.Write(ref _updaterHandOver, _directUpdate is null ? 0 : 1);
+        _observabilityService?.LeaveUpdateOutcomeToNextStart();
+    }
 
     /// <summary>Starts the updater, or this app again when the updater would not start, so the person is not left without it.</summary>
     private void HandOverToUpdater()

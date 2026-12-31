@@ -542,6 +542,7 @@ public sealed partial class MainWindow
         _drawnStep = null;
         _drawnPractice = null;
         _drawnGate = null;
+        BeginOnboardingUsageVisit(again: startFrom is not null);
 
         if (startFrom is null)
         {

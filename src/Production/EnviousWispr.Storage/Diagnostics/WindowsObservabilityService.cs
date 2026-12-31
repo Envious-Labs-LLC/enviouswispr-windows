@@ -47,10 +47,15 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
     private bool _processHandlersAttached;
     private bool _disposed;
 
-    // One service per run, so these are "the first time in this run".
+    // One visit to setup: a first run, a resumed one, or Run setup again.
     private readonly HashSet<OnboardingStep> _setupScreensSeen = [];
     private Stopwatch? _setupClock;
     private OnboardingStep _setupScreen;
+    private bool _setupAgain;
+
+    // An update attempt that has started and not ended. Exactly one ending is counted for it.
+    private bool _updateAttemptOpen;
+    private string? _updateAttemptFrom;
 
     public WindowsObservabilityService(
         PostHogTelemetryClient postHog,
@@ -648,15 +653,28 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         }
     }
 
-    /// <summary>A setup screen is on the glass. Says nothing for a screen already reported in this run.</summary>
+    /// <summary>Setup is shown from its first screen, so the clock and the screens seen start over.</summary>
+    public void BeginOnboardingVisit(bool again)
+    {
+        lock (_lock)
+        {
+            _setupClock = null;
+            _setupScreensSeen.Clear();
+            _setupAgain = again;
+        }
+    }
+
+    /// <summary>A setup screen is on the glass. Says nothing for a screen already reported in this visit.</summary>
     /// <param name="step">The screen that was drawn.</param>
     /// <param name="resumed">Whether this run of setup was restored from where an earlier run stopped.</param>
     public void RecordOnboardingScreen(OnboardingStep step, bool resumed)
     {
         var entry = resumed ? "resume" : "forward";
         bool first;
+        bool again;
         lock (_lock)
         {
+            again = _setupAgain;
             first = _setupClock is null;
             if (first)
             {
@@ -679,7 +697,7 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         {
             _postHog.Capture("onboarding.started", new Dictionary<string, object?>(StringComparer.Ordinal)
             {
-                ["entry"] = resumed ? "resume" : "fresh",
+                ["entry"] = again ? "again" : resumed ? "resume" : "fresh",
             });
         }
 
@@ -739,13 +757,46 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
 
     public bool RecordUpdateInstallStarted(string? fromVersion, string? toVersion)
     {
+        lock (_lock)
+        {
+            _updateAttemptOpen = true;
+            _updateAttemptFrom = fromVersion;
+        }
+
         var props = new Dictionary<string, object?>(StringComparer.Ordinal);
         AddVersion(props, "from_version", fromVersion);
         AddVersion(props, "to_version", toVersion);
         return _postHog.Capture("update.install_started", props);
     }
 
-    public bool RecordUpdateInstallFailed(string? fromVersion, UsageUpdateFailure reason)
+    /// <summary>Ends the attempt that is open. Several places see one attempt end; the first one names it, and with none open nothing is sent.</summary>
+    public bool RecordUpdateInstallFailed(UsageUpdateFailure reason)
+    {
+        string? from;
+        lock (_lock)
+        {
+            if (!_updateAttemptOpen)
+            {
+                return false;
+            }
+
+            _updateAttemptOpen = false;
+            from = _updateAttemptFrom;
+        }
+
+        return CaptureUpdateFailure(from, reason);
+    }
+
+    /// <summary>The updater takes over: the next start says whether the new version is here.</summary>
+    public void LeaveUpdateOutcomeToNextStart()
+    {
+        lock (_lock)
+        {
+            _updateAttemptOpen = false;
+        }
+    }
+
+    private bool CaptureUpdateFailure(string? fromVersion, UsageUpdateFailure reason)
     {
         var props = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -771,7 +822,7 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(arguments);
         if (DirectUpdatePolicy.UpdateDidNotInstall(arguments, runningVersion))
         {
-            RecordUpdateInstallFailed(runningVersion, UsageUpdateFailure.NotInstalled);
+            CaptureUpdateFailure(runningVersion, UsageUpdateFailure.NotInstalled);
             return;
         }
 
