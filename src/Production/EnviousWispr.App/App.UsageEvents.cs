@@ -80,6 +80,15 @@ public partial class App
                 : status == UpdateOperationStatus.Cancelled ? UsageUpdateFailure.Cancelled
                 : UsageUpdateFailure.DownloadFailed);
 
+    /// <summary>A direct copy's download is here, and a dictation, a meeting or a file still runs.</summary>
+    private void ReportUpdateBusy()
+    {
+        if (_directUpdate is { } update)
+        {
+            _observabilityService?.RecordUpdateInstallFailed(update.InstalledVersion, UsageUpdateFailure.Busy);
+        }
+    }
+
     /// <summary>The verify and unpack step refused the downloaded Setup.</summary>
     private void ReportUpdateRefused(UpdateOperationStatus status)
     {

@@ -93,7 +93,7 @@ person said or typed.
     `to_version`.
   - `update.install_completed`, on the first start of the new version: `from_version`, `to_version`.
   - `update.install_failed`, when an update attempt ends without the new version: `from_version`, `reason`
-    (download_failed, unverified, not_unpacked, not_installed, cancelled, app_closed, failed).
+    (download_failed, unverified, not_unpacked, not_installed, busy, cancelled, app_closed, failed).
 - Crash reports (Sentry): the exception's type and numeric code, never its message; stack frames as function names,
   file names without folders, line numbers, and code offsets; system and engine facts; recent events; and the usage
   ID while usage counts are on, otherwise a fresh random one.

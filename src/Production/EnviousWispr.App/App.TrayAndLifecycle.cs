@@ -488,6 +488,7 @@ public partial class App
         {
             if (!isAutomatic)
             {
+                ReportUpdateBusy();
                 _window?.SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.BusyRecordingMeeting));
             }
 
@@ -507,6 +508,7 @@ public partial class App
         {
             if (!isAutomatic)
             {
+                ReportUpdateBusy();
                 _window?.SetUpdateStatus(new UpdateOperationResult(UpdateBusyStatus(attempt)));
             }
 
@@ -520,6 +522,7 @@ public partial class App
             hold.Dispose();
             if (!isAutomatic)
             {
+                ReportUpdateBusy();
                 _window?.SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.BusyRecordingMeeting));
             }
 

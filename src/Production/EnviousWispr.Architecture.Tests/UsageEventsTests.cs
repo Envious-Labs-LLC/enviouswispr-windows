@@ -122,6 +122,24 @@ public sealed class UsageEventsTests
     }
 
     [Fact]
+    public void EveryBusyAnswerToAPressedUpdateIsCounted()
+    {
+        var path = Path.Combine(
+            FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.TrayAndLifecycle.cs");
+        var install = Assert.Single(
+            CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>(),
+            method => method.Identifier.Text == "ExecuteStoreUpdateInstallAsync");
+        var answers = install.DescendantNodes().OfType<ExpressionStatementSyntax>()
+            .Where(line => line.ToString().Contains("SetUpdateStatus(", StringComparison.Ordinal) &&
+                line.ToString().Contains("Busy", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Equal(3, answers.Length);
+        Assert.All(answers, answer => Assert.Contains(
+            "ReportUpdateBusy();", answer.Parent!.ToString(), StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void AMissingModelIsAFailureOnlyAfterSetup()
     {
         var write = Assert.Single(
