@@ -45,6 +45,7 @@ public sealed class Wave4AppModularityTests
     private static readonly string[] ExpectedAllMainWindowFiles =
     [
         "MainWindow.AiPolish.cs",
+        "MainWindow.AppLanguage.cs",
         "MainWindow.AudioAndChimes.cs",
         "MainWindow.ChromeAndFeedback.cs",
         "MainWindow.CopyButtons.cs",

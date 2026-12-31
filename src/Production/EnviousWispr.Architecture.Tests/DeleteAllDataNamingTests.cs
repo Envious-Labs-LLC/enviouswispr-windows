@@ -27,6 +27,8 @@ public sealed class DeleteAllDataNamingTests
         ["Path.Combine RecoverySpoolConstants.DirectoryName"] = "saved dictation recordings",
         ["Path.Combine \"Meetings\""] = "saved meetings",
         ["Path.Combine \"settings.json\""] = "settings",
+        // InterfaceLanguageStartup asks for the folder to keep the app's language there, a one-word setting.
+        ["dataDirectory()"] = "settings",
         ["Path.Combine \"user-data.json\""] = "words, snippets",
         ["ProfileImportBackups.ReplaceKeepingACopy"] = "copies kept before an import",
         ["ProfileImportBackups.DirectoryIn"] = "copies kept before an import",

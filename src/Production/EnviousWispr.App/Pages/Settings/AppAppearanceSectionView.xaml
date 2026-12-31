@@ -36,6 +36,34 @@
                             </Border>
                         </controls:SettingRow>
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                        <StackPanel x:Name="AppLanguageBlock" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE774;" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock x:Name="AppLanguageLabel" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='App language'}" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About App language'}" ToolTipService.ToolTip="{l:T Text='What is this?'}"><FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" /><Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}"><TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='The language of EnviousWispr’s menus and windows, not the language you speak when dictating. It applies after relaunch. System default follows Windows.'}" TextWrapping="Wrap" /></Flyout></Button.Flyout></Button></Grid>
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='The language of menus and windows.'}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ComboBox Grid.Column="2" x:Name="AppLanguageComboBox" AutomationProperties.LabeledBy="{x:Bind AppLanguageLabel, Mode=OneTime}" MinWidth="170" VerticalAlignment="Center" SelectionChanged="AppLanguageComboBox_SelectionChanged" />
+                            </controls:SettingRow>
+                            <Grid x:Name="AppLanguageRelaunchRow" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Width="{StaticResource BrandRowIconColumnWidth}" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingS}">
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='EnviousWispr uses the new language after it relaunches.'}" TextWrapping="Wrap" />
+                                    <Button x:Name="AppLanguageRelaunchButton" Click="AppLanguageRelaunchButton_Click" Content="{l:T Text='Relaunch to apply'}" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" />
+                                    <TextBlock x:Name="AppLanguageNotice" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                                </StackPanel>
+                            </Grid>
+                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                        </StackPanel>
                         <controls:SettingRow controls:RowHover.IsEnabled="True" Background="{ThemeResource BrandHitTestBrush}" CornerRadius="8" Margin="-8,-4" Padding="8,4" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />

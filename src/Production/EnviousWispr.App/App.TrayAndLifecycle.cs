@@ -1184,6 +1184,7 @@ public partial class App
             Interlocked.Exchange(ref _updateInstallHold, null)?.Dispose();
             // The deletion's hold likewise: it was kept so no press could start a recording on the way out.
             Interlocked.Exchange(ref _dataDeletionHold, null)?.Dispose();
+            Interlocked.Exchange(ref _relaunchHold, null)?.Dispose();
         },
         DrainPresentation: () => _presentation?.DrainAsync() ?? Task.CompletedTask,
         ShellClosing: () =>

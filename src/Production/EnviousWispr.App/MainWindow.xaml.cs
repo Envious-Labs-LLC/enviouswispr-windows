@@ -1,3 +1,4 @@
+using EnviousWispr.App.Localization;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -96,6 +97,11 @@ public sealed partial class MainWindow : Window, IDisposable
         _dataDirectory = launch.DataDirectory;
 
         InitializeComponent();
+        if (Content is FrameworkElement root)
+        {
+            InterfaceLanguageStartup.Mark(root);
+        }
+
         if (RecordToolbarButton is not null)
         {
             RecordToolbarButton.Loaded += (_, _) => UpdateRecordToolbarButton(_currentOverlayState);
