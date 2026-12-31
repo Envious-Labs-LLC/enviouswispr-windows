@@ -1,12 +1,14 @@
 using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Runtime;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EnviousWispr.Architecture.Tests;
 
 /// <summary>Setup's labels and advice come from the rules file, which is written in English (#834).</summary>
 /// <remarks>When this fails, a German screen shows an English label on a speech or polish choice.</remarks>
-public sealed class SetupRulesLanguageTests
+public sealed class SetupRulesTranslationTests
 {
     private static readonly Dictionary<string, string> German = new(StringComparer.Ordinal)
     {
@@ -26,6 +28,25 @@ public sealed class SetupRulesLanguageTests
     };
 
     private static readonly LocCatalog Words = LocCatalog.Load("de");
+
+    [Fact]
+    public void EverySentenceTheShippedRulesFileShowsHasAnArmInTheRecommender()
+    {
+        var rules = WindowsSetupRules.LoadEmbeddedStrict();
+        var shown = rules.SpeechRules
+            .SelectMany(rule => new[] { rule.PrimaryLabel, rule.SecondaryLabel, rule.ParakeetUnavailableReasonTemplate })
+            .Concat(rules.PolishRules.SelectMany(rule => new[]
+            {
+                rule.PrimaryTag, rule.SecondaryTag, rule.UpgradedSecondaryTag, rule.SecondaryAdvisory,
+            }))
+            .OfType<string>();
+
+        var arms = TranslatedSentences();
+
+        Assert.All(shown, sentence => Assert.True(
+            arms.Contains(sentence),
+            $"WindowsSetupRecommender does not translate '{sentence}'."));
+    }
 
     [Fact]
     public void EverySpeechSentenceInTheShippedRulesFileIsShownInGerman()
@@ -75,6 +96,32 @@ public sealed class SetupRulesLanguageTests
             .Polish;
 
         Assert.Equal("A new label", polish.PrimaryTag);
+    }
+
+    /// <summary>The sentences the recommender's switch over the rules file's text has an arm for.</summary>
+    private static HashSet<string> TranslatedSentences()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "EnviousWispr.Windows.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        var source = File.ReadAllText(Path.Combine(
+            directory.FullName, "src", "Production", "EnviousWispr.Core", "Onboarding", "WindowsSetupRecommender.cs"));
+
+        var method = CSharpSyntaxTree.ParseText(source).GetRoot()
+            .DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Single(node => node.Identifier.Text == "RuleSentence");
+
+        return method.DescendantNodes().OfType<SwitchExpressionArmSyntax>()
+            .Select(arm => arm.Pattern)
+            .OfType<ConstantPatternSyntax>()
+            .Select(pattern => pattern.Expression)
+            .OfType<LiteralExpressionSyntax>()
+            .Select(literal => literal.Token.ValueText)
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     private static string? Expected(string? written) => written is null ? null : German[written];

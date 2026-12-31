@@ -80,7 +80,7 @@ public static class OnboardingCopy
 
     /// <summary>The engine is here and would not start: said without the mechanism, with the way on.</summary>
     public static string EngineUnavailable =>
-        Loc.T("Local transcription could not start on this PC. Try again, or check the Transcription page later.");
+        Loc.T("Local transcription could not start on this PC. Try again, or check Dictation Settings, Engine, later.");
 
     public static string StartingEngine => Loc.T("Starting local transcription\u2026");
 
@@ -93,7 +93,7 @@ public static class OnboardingCopy
     public static string WarmingFailedSubtitle => Loc.T("The speech engine did not finish waking up.");
 
     public static string WarmingFailedMessage =>
-        Loc.T("You can try again, or skip ahead and fix it later on the Transcription page.");
+        Loc.T("You can try again, or skip ahead and fix it later in Dictation Settings, Engine.");
 
     public static string WarmingCaption => Loc.T("This usually takes a moment. Nothing else is needed from you.");
 
@@ -325,7 +325,7 @@ public static class OnboardingCopy
     {
         OnboardingPolishChoiceKind.EgOne => Loc.T("Our local AI polish model, picked to match your PC memory and graphics."),
         OnboardingPolishChoiceKind.None => Loc.T("AI polish is off. Continue keeps it off, or pick EG-1 below."),
-        _ => $"You use {choice} now. Continue keeps it, or pick EG-1 below.",
+        _ => Loc.Format("You use {0} now. Continue keeps it, or pick EG-1 below.", choice),
     };
 
     public static string PracticeSkip => Loc.T("Skip practice");

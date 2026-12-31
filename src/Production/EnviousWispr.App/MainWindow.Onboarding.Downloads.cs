@@ -93,8 +93,8 @@ public sealed partial class MainWindow
                 return ModelDownloadWords.Checking;
             }
 
-            var doneLabel = WindowsSetupRules.FormatDownloadLabel(state.CompletedBytes);
-            var totalLabel = WindowsSetupRules.FormatDownloadLabel(state.TotalBytes);
+            var doneLabel = SizeText.Shown(WindowsSetupRules.FormatDownloadLabel(state.CompletedBytes), Loc.Language);
+            var totalLabel = SizeText.Shown(WindowsSetupRules.FormatDownloadLabel(state.TotalBytes), Loc.Language);
             return Loc.Format("{0} of {1} downloaded", doneLabel, totalLabel);
         }
 

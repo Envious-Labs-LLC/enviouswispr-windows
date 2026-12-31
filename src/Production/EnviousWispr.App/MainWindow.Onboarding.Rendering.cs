@@ -322,13 +322,9 @@ public sealed partial class MainWindow
         {
             OnboardingLanguageAdviceCard.Visibility = Visibility.Visible;
             // "Doesn't support Japanese" has no subject on this screen; "Parakeet is less accurate for Greek" has one.
-            // Lower-casing a first letter only joins an English sentence, so the known one is asked for whole.
-            var languageName = rec.EffectiveLanguageEntry?.EnglishName;
             var reason = rec.Speech.IsParakeetAvailable
                 ? rec.Speech.ParakeetUnavailableReason
-                : languageName is not null && rec.Speech.ParakeetUnavailableReason == Loc.Format("Doesn't support {0}", languageName)
-                    ? Loc.Format("{0} doesn't support {1}", SpeechModels.Parakeet.Name, languageName)
-                    : $"{SpeechModels.Parakeet.Name} {char.ToLowerInvariant(rec.Speech.ParakeetUnavailableReason[0])}{rec.Speech.ParakeetUnavailableReason[1..]}";
+                : Loc.Format("{0} doesn't support {1}", SpeechModels.Parakeet.Name, rec.EffectiveLanguageEntry?.EnglishName ?? Loc.T("your language"));
             OnboardingLanguageAdviceText.Text = Loc.Format(
                 "{0}. EnviousWispr will recommend {1} on the next step.",
                 reason,
@@ -590,7 +586,7 @@ public sealed partial class MainWindow
         ApplyOnboardingStyle(statusText, installed ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
 
         descText.Text = facts.Description;
-        specsText.Text = $"{facts.QualityText} \u00B7 {facts.SpeedText} \u00B7 {facts.MemoryText}";
+        specsText.Text = $"{facts.QualityText} \u00B7 {facts.SpeedText} \u00B7 {SizeText.Shown(facts.MemoryText, Loc.Language)}";
     }
 
     private void DrawOnboardingPolishSeeAll()
@@ -944,14 +940,14 @@ public sealed partial class MainWindow
             OnboardingPolishChoiceKind.Claude => "Claude",
             OnboardingPolishChoiceKind.Gemini => "Gemini",
             OnboardingPolishChoiceKind.Ollama => "Ollama",
-            _ => "Off for now",
+            _ => null,
         };
         var keyName = HotkeyGestureText.Readable(
             _onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? "Ctrl+Win");
 
         OnboardingClosingFilm.SpeechModelName = speechName;
-        // Line-up above says "Off for now" for no polish; the film has its own translated words for that.
-        OnboardingClosingFilm.PolishName = polishName == "Off for now" ? null : polishName;
+        // No name for no polish: the film has its own words for that.
+        OnboardingClosingFilm.PolishName = polishName;
         OnboardingClosingFilm.KeyLabel = keyName;
         OnboardingClosingFilm.KeyCap = keyName;
         OnboardingClosingFilm.PressToTalk = _onboarding.Choices.RecordingMode == DictationRecordingMode.Toggle;
@@ -1001,9 +997,11 @@ public sealed partial class MainWindow
         var modelId = SpeechModels.For(engine).ModelId;
         var fallbackBytes = rules.SpeechCatalog.TryGetValue(modelId, out var entry) ? entry.SizeBytes : 0L;
         var fallbackLabel = entry?.SizeLabel ?? EnginePolishPresentation.DefaultBundleSizeLabel(engine);
-        return WindowsSetupRules.FormatDownloadLabel(
-            string.IsNullOrWhiteSpace(probedLabel) ? fallbackLabel : probedLabel,
-            fallbackBytes);
+        return SizeText.Shown(
+            WindowsSetupRules.FormatDownloadLabel(
+                string.IsNullOrWhiteSpace(probedLabel) ? fallbackLabel : probedLabel,
+                fallbackBytes),
+            Loc.Language);
     }
 
     private static string FormatEgOneBundleSize(string modelId, string? probedLabel, string defaultLabel)
@@ -1013,7 +1011,7 @@ public sealed partial class MainWindow
         var raw = !string.IsNullOrWhiteSpace(probedLabel)
             ? probedLabel
             : entry?.SizeLabel ?? defaultLabel;
-        return WindowsSetupRules.FormatDownloadLabel(raw, fallbackBytes);
+        return SizeText.Shown(WindowsSetupRules.FormatDownloadLabel(raw, fallbackBytes), Loc.Language);
     }
 
     /// <summary>One row of Setup's language list.</summary>
