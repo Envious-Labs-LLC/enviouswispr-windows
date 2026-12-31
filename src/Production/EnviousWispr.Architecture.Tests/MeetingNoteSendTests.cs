@@ -192,6 +192,25 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
         Assert.Equal((NotePageStatus.ChangedSinceSent, true), await StateWith(setup));
     }
 
+    // The user sees the names they typed in the note, and a name typed after sending marks it as changed.
+    [Fact]
+    public async Task ATypedSpeakerNameIsSentAndARenameIsAChange()
+    {
+        var record = (await _store.TryGetAsync(_id))! with
+        {
+            Turns = [new(Guid.NewGuid(), MeetingTrackKind.System, 0, 1_000, "hello", Voice: 1)],
+            SpeakerNames = new Dictionary<int, string> { [1] = "Alex" },
+        };
+        await _store.SaveRecordAsync(record);
+        Assert.True(_service.SaveObsidian(_vault, new NoteParts(Summary: true, OwnNotes: true, Transcript: true)));
+        await Send();
+        Assert.Contains("00:00 Alex: hello", await File.ReadAllTextAsync(FirstNote), StringComparison.Ordinal);
+
+        await _store.SaveRecordAsync(record with { SpeakerNames = new Dictionary<int, string> { [1] = "Sam" } });
+
+        Assert.Equal(NotePageStatus.ChangedSinceSent, (await _service.GetStateAsync(_id)).Status);
+    }
+
     [Fact]
     public async Task ANoteThePersonEditedIsReplacedOnlyAfterASafeCopy()
     {

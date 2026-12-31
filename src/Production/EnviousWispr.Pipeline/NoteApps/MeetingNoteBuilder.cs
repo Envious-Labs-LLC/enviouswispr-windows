@@ -50,7 +50,7 @@ internal sealed record MeetingNoteSource(
         {
             if (record.Turns.Count > 0)
             {
-                transcript = [.. MeetingTextUtilities.ComposeTranscriptBlocks(record.Turns)
+                transcript = [.. MeetingTextUtilities.ComposeTranscriptBlocks(record.Turns, record.SpeakerNames)
                     .Select(block => $"{block.Clock} {block.Speaker}: {block.Text}")];
             }
             else if (!string.IsNullOrWhiteSpace(record.TranscriptText) &&
