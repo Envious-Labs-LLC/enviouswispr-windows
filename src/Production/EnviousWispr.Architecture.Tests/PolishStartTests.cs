@@ -172,6 +172,59 @@ public sealed class PolishStartTests
         }
     }
 
+    /// <summary>The same, one step earlier: the load is already through its gate and has not counted yet.</summary>
+    [Fact]
+    public async Task ATerminateBetweenTheGateAndTheLookupStartsNoServer()
+    {
+        var server = Path.GetTempFileName();
+        var model = Path.GetTempFileName();
+        var time = new HeldClock();
+        try
+        {
+            await using var manager = new EgOneServerManager(
+                new EgOneServerOptions(server, model, ResolveModelFile: _ => Task.FromResult(model)),
+                healthHandler: null,
+                time);
+
+            // Two failed starts, then long enough ago to be forgotten: the next load reads the clock between
+            // its gate and its own count, which is where the terminate lands.
+            Assert.Null(await manager.EnsureReadyAsync(CancellationToken.None));
+            Assert.Null(await manager.EnsureReadyAsync(CancellationToken.None));
+            time.Advance(TimeSpan.FromMinutes(6));
+            time.OnNextRead = manager.TerminateImmediately;
+
+            Assert.Null(await manager.EnsureReadyAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30))); // deadline-fallback: fail, never hang
+
+            Assert.Null(time.OnNextRead);
+            Assert.Equal(EgOneStartFailure.None, manager.LastStartFailure);
+            Assert.Null(manager.OwnedProcessId);
+        }
+        finally
+        {
+            File.Delete(server);
+            File.Delete(model);
+        }
+    }
+
+    private sealed class HeldClock : TimeProvider
+    {
+        private long _now;
+
+        public Action? OnNextRead { get; set; }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public void Advance(TimeSpan by) => _now += by.Ticks;
+
+        public override long GetTimestamp()
+        {
+            var hook = OnNextRead;
+            OnNextRead = null;
+            hook?.Invoke();
+            return _now;
+        }
+    }
+
     [Theory]
     [InlineData(true, TextDeliveryRoute.ClipboardPaste, "Pasted without AI polish.")]
     [InlineData(true, TextDeliveryRoute.UiAutomationValue, "Pasted without AI polish.")]

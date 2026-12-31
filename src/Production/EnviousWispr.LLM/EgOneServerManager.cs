@@ -451,8 +451,10 @@ public sealed class EgOneServerManager : IEgOneRuntime
             }
 
             // TERMINATED WHILE THE MODEL WAS BEING LOOKED UP: there was no process to kill then, so
-            // none may be started now.
-            if (_disposed || terminations != Volatile.Read(ref _terminations))
+            // none may be started now. The load's own token is asked too: a terminate that landed before
+            // the count above was read is in neither count, and it cancelled this load.
+            if (_disposed || cancellationToken.IsCancellationRequested ||
+                terminations != Volatile.Read(ref _terminations))
             {
                 return null;
             }
