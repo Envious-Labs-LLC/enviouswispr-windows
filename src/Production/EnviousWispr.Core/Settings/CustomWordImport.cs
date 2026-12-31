@@ -386,7 +386,7 @@ public static class CustomWordImport
             if (entry.Aliases.Count == 0)
             {
                 merged.Add(incoming.TryGetValue(entry.SpokenForm, out var direct)
-                    ? entry with { Replacement = direct.Replacement, Strictness = direct.Strictness, Category = direct.Category }
+                    ? entry with { Id = ContactWords.IdAfterEdit(entry.Id), Replacement = direct.Replacement, Strictness = direct.Strictness, Category = direct.Category }
                     : entry);
                 continue;
             }
@@ -418,7 +418,7 @@ public static class CustomWordImport
                     m.Taken.Category == matched[0].Taken.Category))
             {
                 var first = matched[0].Taken;
-                merged.Add(entry with { Replacement = first.Replacement, Strictness = first.Strictness, Category = first.Category });
+                merged.Add(entry with { Id = ContactWords.IdAfterEdit(entry.Id), Replacement = first.Replacement, Strictness = first.Strictness, Category = first.Category });
                 continue;
             }
 
@@ -432,6 +432,7 @@ public static class CustomWordImport
                     entry.Replacement,
                     entry.Strictness,
                     entry.Category,
+                    id: ContactWords.IsContactEntryId(entry.Id) ? entry.Id : null,
                     learnedAliases: preservedLearned,
                     learnedAt: preservedLearned.Count > 0 ? entry.LearnedAt : null));
             }

@@ -86,6 +86,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.UpdateSource.cs",
         "MainWindow.WordsAndSnippets.cs",
         "MainWindow.WordsFromApps.cs",
+        "MainWindow.Contacts.cs",
         "MainWindow.YourData.cs",
         "MainWindow.xaml.cs",
     ];
