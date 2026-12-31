@@ -23,7 +23,8 @@ public static class S1MiniPresentation
     public const string Description =
         "A small model that cleans up dictation on this PC. Tone, structure and context steer how the result reads.";
 
-    public const string DownloadSizeText = "484 MB";
+    // Windows counts 1 MB as 1024 x 1024 bytes, as the progress line does. The Mac says 484 MB because it counts in 1000s.
+    public const string DownloadSizeText = "462 MB";
 
     /// <summary>Measured on this PC with the app's own server settings; the larger of card and processor.</summary>
     public const string MemoryText = "~0.9 GB memory";

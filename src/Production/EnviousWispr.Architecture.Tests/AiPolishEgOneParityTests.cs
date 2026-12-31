@@ -170,6 +170,18 @@ public sealed class AiPolishEgOneParityTests
         Assert.Equal(0, displayed.SelectedIndex);
     }
 
+    // The card's size and the progress line's total must be one number: MB of 1024 x 1024, rounded up (#841).
+    [Fact]
+    public void S1MiniDownloadSizeIsTheManifestsSizeAsTheProgressLineCountsIt()
+    {
+        var manifest = BundledModelManifests.Load(
+            EgOneModelCatalog.S1MiniId,
+            new ModelManifestVerifier(new Dictionary<string, string>())).Manifest!;
+        var bytes = manifest.Payload.Files.Sum(file => file.SizeBytes);
+
+        Assert.Equal(S1MiniPresentation.DownloadSizeText, $"{(bytes + (1024 * 1024) - 1) / (1024 * 1024)} MB");
+    }
+
     [Fact]
     public void DescribeEgOneCardCapturesHardwareBadgeSpecsAndUnavailableState()
     {
