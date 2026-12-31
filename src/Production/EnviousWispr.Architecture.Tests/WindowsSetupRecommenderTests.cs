@@ -281,7 +281,7 @@ public sealed class WindowsSetupRecommenderTests
         int cores,
         string selectedLang = "en",
         string systemLang = "en-US") => new(
-            TotalRamGb: ramGb,
+            InstalledRamGb: ramGb,
             GpuKind: gpu,
             DedicatedVramGb: vramGb,
             PhysicalCoreCount: cores,

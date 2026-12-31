@@ -89,7 +89,7 @@ internal static class WisprFlowDatabase
             var copied = new string?[CopiedSuffixes.Length];
             try
             {
-                // INSIDE THE GUARD: a temp folder Windows will not create is an unreadable attempt, never an
+                // INSIDE THE GUARD: a folder Windows will not create is an unreadable attempt, never an
                 // exception escaping to the page.
                 Directory.CreateDirectory(directory);
                 long total = 0;

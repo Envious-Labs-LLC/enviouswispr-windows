@@ -365,6 +365,9 @@ public sealed class LiveMemoryBudgetTests
 
         Assert.Contains("WindowsSetupRecommender.Recommend(BuildSetupHardwareSnapshot())", aiPolishCode, StringComparison.Ordinal);
         Assert.Contains("WindowsSetupRecommender.Recommend(BuildSetupHardwareSnapshot())", speechCode, StringComparison.Ordinal);
+        // Setup rules read the installed memory; the memory bar keeps what Windows can use.
+        Assert.Contains("InstalledRamGb: profile.InstalledRamGb,", aiPolishCode, StringComparison.Ordinal);
+        Assert.Contains("profile.TotalRamGb * EgOneMemoryFacts.BytesPerGiB", aiPolishCode, StringComparison.Ordinal);
         Assert.Contains("StopEgOneMemoryTimer()", pagesCode, StringComparison.Ordinal);
         Assert.Contains("StopEgOneMemoryTimer()", windowCode, StringComparison.Ordinal);
         Assert.Contains("OverlappedPresenterState.Minimized", aiPolishCode, StringComparison.Ordinal);

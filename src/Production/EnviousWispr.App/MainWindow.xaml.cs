@@ -56,7 +56,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private readonly bool _launchedCrashReports;
 
-    // Where this copy came from. Only a Store copy can check for updates.
+    // Where this copy came from, which decides how it updates.
     private readonly InstallOrigin _installOrigin;
 
     private bool IsStoreCopy => _installOrigin == InstallOrigin.MicrosoftStore;

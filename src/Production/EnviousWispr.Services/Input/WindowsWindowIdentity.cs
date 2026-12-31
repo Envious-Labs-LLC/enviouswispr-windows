@@ -273,9 +273,19 @@ internal static class WindowsWindowIdentity
         _ = GetWindowThreadProcessId(gui.HwndFocus, out var focusProcessId);
         var requiredProcessId = expectedProcessId != 0 ? expectedProcessId : ownerProcessId;
         return focusProcessId == requiredProcessId
-            ? $"{Win32FocusPrefix}{gui.HwndFocus:X}"
+            ? Win32FocusId(gui.HwndFocus)
             : null;
     }
+
+    private static string Win32FocusId(nint window) => $"{Win32FocusPrefix}{window:X}";
+
+    /// <summary>
+    /// Whether an element has the keyboard: it says so, or Windows sends the keys to that element's own window.
+    /// PowerPoint's slide says no while its text cursor blinks (#823).
+    /// </summary>
+    internal static bool HasKeyboard(bool saysFocused, int elementWindow, string? win32ChildFocusId) =>
+        saysFocused ||
+        (elementWindow != 0 && string.Equals(win32ChildFocusId, Win32FocusId(elementWindow), StringComparison.Ordinal));
 
     internal static string CombineFocusIdentity(string? win32FocusId, string uiaFocusId) =>
         string.IsNullOrWhiteSpace(win32FocusId)

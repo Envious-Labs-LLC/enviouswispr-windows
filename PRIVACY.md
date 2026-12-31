@@ -86,7 +86,8 @@ off in the privacy settings: `Share usage metrics` stops at once, and `Send cras
 
 Usage counts carry a random ID made on first use and saved on your PC, the app and Windows versions, a broad
 hardware class, which speech engine and polish provider are in use, some setting choices, how long steps took,
-and which errors happened.
+and which errors happened. They also say which setup steps were reached, and which model downloads and updates
+ran and how they ended.
 
 Crash reports carry the kind of error and its numeric code, the places in the code it passed through (function
 names, file names without folders, and line numbers), app and system facts, and recent usage events. They do not

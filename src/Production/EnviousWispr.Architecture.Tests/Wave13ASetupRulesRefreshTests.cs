@@ -857,7 +857,7 @@ public sealed class Wave13ASetupRulesRefreshTests : IDisposable
         GpuAccelerationKind gpu,
         double? vramGb,
         int cores) => new(
-            TotalRamGb: ramGb,
+            InstalledRamGb: ramGb,
             GpuKind: gpu,
             DedicatedVramGb: vramGb,
             PhysicalCoreCount: cores,

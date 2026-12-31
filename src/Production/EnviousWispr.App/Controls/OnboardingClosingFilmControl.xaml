@@ -739,7 +739,7 @@
                             <TextBlock
                                 HorizontalTextAlignment="Center"
                                 Style="{StaticResource BrandHelperStyle}"
-                                Text="Wispr Flow · FluidVoice · Superwhisper · and more"
+                                Text="Wispr Flow · Handy"
                                 TextWrapping="Wrap" />
                             <Border
                                 x:Name="YoursImportPathChip"

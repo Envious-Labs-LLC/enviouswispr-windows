@@ -17,10 +17,10 @@ using Windows.Storage.Pickers;
 
 namespace EnviousWispr.App;
 
-/// <summary>Speed check, diagnostics export, Microsoft Store updates, startup registration, feedback dialog, and portable profile transfer.</summary>
+/// <summary>Speed check, diagnostics export, app updates, startup registration, feedback dialog, and portable profile transfer.</summary>
 public sealed partial class MainWindow
 {
-    // Whether the last Store answer offered an update. A busy refusal leaves it as it was, so the
+    // Whether the last check offered an update. A busy refusal leaves it as it was, so the
     // person can install once the dictation or the file has finished without checking again.
     private bool _updateOffered;
     private string? _latestOfferedUpdateVersion;
@@ -100,11 +100,12 @@ public sealed partial class MainWindow
 
         CheckForUpdatesButton.IsEnabled = false;
         ApplyUpdateButton.IsEnabled = false;
-        SetLiveText(UpdateStatusText, "Checking the Microsoft Store for updates…");
+        SetLiveText(UpdateStatusText, UpdateSourcePresentation.CheckingText(_installOrigin));
     }
 
     public void SetUpdateInstallInProgress()
     {
+        ShowDirectDownloadStarted();
         _updateInstallInProgress = true;
         _updateCheckInProgress = false;
         RefreshUpdateUrgencyBanner(UpdateOperationStatus.Installing);
@@ -115,7 +116,7 @@ public sealed partial class MainWindow
 
         CheckForUpdatesButton.IsEnabled = false;
         ApplyUpdateButton.IsEnabled = false;
-        SetLiveText(UpdateStatusText, "Asking the Microsoft Store to install the update…");
+        SetLiveText(UpdateStatusText, InstallInProgressText());
     }
 
     public void SetUpdateStatus(UpdateOperationResult result)
@@ -124,13 +125,14 @@ public sealed partial class MainWindow
         var effectiveResult = NormalizeUpdateResultWithUatOverride(result);
         _updateCheckInProgress = false;
         _updateInstallInProgress = false;
+        _directUpdateVerifying = false;
         _latestUpdateResult = effectiveResult;
 
         var isBusyRefusal = effectiveResult.Status is UpdateOperationStatus.BusyDictating
             or UpdateOperationStatus.BusyTranscribingFile
             or UpdateOperationStatus.BusyRecordingMeeting;
 
-        // A BUSY REFUSAL CHANGES NOTHING ABOUT WHAT THE STORE OFFERED. Every other answer is the Store's
+        // A BUSY REFUSAL CHANGES NOTHING ABOUT WHAT WAS OFFERED. Every other answer is the
         // latest word, and only an available update can be installed.
         if (!isBusyRefusal)
         {
@@ -156,27 +158,28 @@ public sealed partial class MainWindow
                     ShowMessage("Update deferred", busyMessage, InfoBarSeverity.Informational);
                 }
             }
-            else if (UpdateUrgencyPolicy.ResolveBannerOutcomeNotice(effectiveResult.Status, IsStoreCopy) is { } notice)
+            else if (UpdateSourcePresentation.OutcomeNotice(_installOrigin, effectiveResult.Status) is { } notice)
             {
                 ShowMessage(notice.Title, notice.Message, notice.IsWarning ? InfoBarSeverity.Warning : InfoBarSeverity.Informational);
             }
         }
 
+        ShowDirectHandOver(effectiveResult.Status);
         RefreshUpdateUrgencyBanner(effectiveResult.Status);
         if (!IsSettingsPageLoaded || CheckForUpdatesButton is null || ApplyUpdateButton is null || UpdateStatusText is null)
         {
             return;
         }
 
-        // WINDOWS IS ABOUT TO CLOSE THE APP ONCE THE STORE IS INSTALLING, so nothing is offered after it.
+        // THE APP IS ABOUT TO CLOSE ONCE AN UPDATE IS INSTALLING, so nothing is offered after it.
         var installing = effectiveResult.Status == UpdateOperationStatus.Installing;
-        CheckForUpdatesButton.IsEnabled = IsStoreCopy && !installing;
-        ApplyUpdateButton.IsEnabled = IsStoreCopy && _updateOffered && !installing;
+        CheckForUpdatesButton.IsEnabled = CanUpdate && !installing;
+        ApplyUpdateButton.IsEnabled = CanUpdate && _updateOffered && !installing;
         SetLiveText(
             UpdateStatusText,
             effectiveResult.Status == UpdateOperationStatus.NotPackaged
                 ? UpdateSourcePresentation.InstalledSentence(_installOrigin, _installedVersionDisplay)
-                : UpdateUrgencyPolicy.BuildSettingsUpdateStatusText(effectiveResult, CurrentVersionForUpdatePolicy(), ReadUatBehindOverride()));
+                : UpdateSourcePresentation.StatusText(_installOrigin, effectiveResult, CurrentVersionForUpdatePolicy(), ReadUatBehindOverride()));
     }
 
     private void ApplyUatUpdateBehindOverrideIfConfigured()
@@ -193,7 +196,7 @@ public sealed partial class MainWindow
             : result;
 
     private string CurrentVersionForUpdatePolicy() =>
-        !string.IsNullOrWhiteSpace(_installedVersionDisplay) ? _installedVersionDisplay : Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.19.0.0";
+        !string.IsNullOrWhiteSpace(_installedVersionDisplay) ? _installedVersionDisplay : Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.0.0";
 
     private static int? ReadUatBehindOverride() =>
         UpdateUrgencyPolicy.TryReadUatBehindCount(Environment.GetEnvironmentVariable(UpdateUrgencyPolicy.UatBehindEnvironmentVariable), out var behindCount) ? behindCount : null;
@@ -450,7 +453,7 @@ public sealed partial class MainWindow
 
     private FeedbackDiagnosticsSnapshot BuildFallbackFeedbackDiagnosticsSnapshot()
     {
-        var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.19.0";
+        var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
         var osVersion = $"Windows {Environment.OSVersion.Version}";
         return new FeedbackDiagnosticsSnapshot(
             appVersion: appVersion,

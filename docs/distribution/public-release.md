@@ -94,13 +94,13 @@ installers come from GitHub: `.github/workflows/release.yml` starts when a tag `
 must be on `main`, and the numbers in the tag must equal `<Version>` in
 `src/Production/EnviousWispr.App/EnviousWispr.App.csproj`.
 
-- **Signed test build:** a tag with a suffix, for example `v0.19.0-rc.1`. It is signed, carries no reporting
+- **Signed test build:** a tag with a suffix, for example `v1.0.0-rc.1`. It is signed, carries no reporting
   keys, and is named `...-Setup-INTERNAL.exe`. It stays with us.
 - **Public build:** a plain tag, for example `v1.0.0`. It is signed, carries both reporting keys, needs every
   licence approved, and is named `...-Setup.exe`.
 
-The GitHub environment `release` holds the signing run until a maintainer confirms that it is the intended tag. The
-founder decides only whether a tested release is published. The run signs the files, checks every
+The founder decides that a release is cut. The signing run then waits in the GitHub environment `release` until
+whoever carries that decision out approves it there, by API or on GitHub. The run signs the files, checks every
 signature, installs and removes the app once, and makes a **draft** release. Only people who can
 write to this repository can download a draft. A person publishes it, after the checklist below passes. A test
 build is marked as a prerelease and is not published.

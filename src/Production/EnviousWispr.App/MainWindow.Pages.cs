@@ -191,6 +191,7 @@ public sealed partial class MainWindow
             onShutdown: () =>
             {
                 StopOnboardingTimers();
+                StopWatchingOnboardingScreens();
                 if (_onboardingPageView is { } view)
                 {
                     view.Detach();

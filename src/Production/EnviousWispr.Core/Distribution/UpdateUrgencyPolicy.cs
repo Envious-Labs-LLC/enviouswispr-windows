@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace EnviousWispr.Core.Distribution;
 
-/// <summary>How strongly an available Store or package update should be surfaced in the window.</summary>
+/// <summary>How strongly an available update should be surfaced in the window.</summary>
 public enum UpdateUrgency
 {
     None = 0,
@@ -179,7 +179,8 @@ public sealed record UpdatePromptAssessment(
     string PrimaryActionLabel,
     string DismissActionLabel);
 
-/// <summary>Pure version-comparison, 2+ versions behind urgency, and session-snooze rules for Store updates.</summary>
+/// <summary>Pure version-comparison, 2+ versions behind urgency, and session-snooze rules for updates, and what a Store copy says about them.</summary>
+/// <remarks>What a copy installed from our website says instead is in UpdateSourcePresentation, which falls back to this where the words are the same.</remarks>
 public static class UpdateUrgencyPolicy
 {
     public const int RecommendedBehindThreshold = 2;
@@ -187,7 +188,7 @@ public static class UpdateUrgencyPolicy
     public const string UpdateNowActionLabel = "Update now";
     public const string LaterActionLabel = "Later";
     private const string PendingKey = "(pending)";
-    private const string DefaultFallbackVersion = "0.19.0.0";
+    private const string DefaultFallbackVersion = "1.0.0.0";
     private const int MaxUatBehindCount = 99;
 
     public static bool TryParseVersion(string? raw, out UpdateVersion version)
@@ -438,7 +439,10 @@ public static class UpdateUrgencyPolicy
                 or UpdateOperationStatus.NotPackaged
                 or UpdateOperationStatus.Installing
                 or UpdateOperationStatus.Cancelled
-                or UpdateOperationStatus.Failed)
+                or UpdateOperationStatus.Failed
+                or UpdateOperationStatus.DownloadFailed
+                or UpdateOperationStatus.Unverified
+                or UpdateOperationStatus.NotInstalled)
         {
             return HiddenAssessment(targetVersion);
         }

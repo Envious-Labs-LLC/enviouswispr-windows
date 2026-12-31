@@ -116,6 +116,38 @@ public sealed class SettingsFailedReadTests
             Assert.Equal(SettingsLoadStatus.Loaded, (await store.LoadAsync()).Status);
         });
 
+    [Theory]
+    [InlineData("settings.json")]
+    [InlineData("user-data.json")]
+    public async Task AFileHeldForAMomentIsSavedOnTheNextTry(string heldFile) =>
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            await SaveProfileAsync(directory);
+            var path = Path.Combine(directory, "settings.json");
+            FileStream? held = null;
+            var store = new JsonSettingsStore(path, Path.Combine(directory, "user-data.json"), (_, _) =>
+            {
+                held?.Dispose();
+                return Task.CompletedTask;
+            });
+            var loaded = (await store.LoadAsync()).Settings;
+            var changed = loaded with
+            {
+                Preferences = loaded.Preferences with
+                {
+                    History = loaded.Preferences.History with { IsEnabled = !loaded.Preferences.History.IsEnabled },
+                },
+                UserData = loaded.UserData.WithCustomWords([new CustomWordEntry("envious", "Envious")]),
+            };
+            held = new FileStream(Path.Combine(directory, heldFile), FileMode.Open, FileAccess.Read, FileShare.Read);
+
+            await store.SaveAsync(changed);
+
+            var saved = (await store.LoadAsync()).Settings;
+            Assert.Equal(changed.Preferences.History.IsEnabled, saved.Preferences.History.IsEnabled);
+            Assert.Equal(changed.UserData, saved.UserData);
+        });
+
     [Fact]
     public async Task OnlyAFewDamagedCopiesAreKept() =>
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
