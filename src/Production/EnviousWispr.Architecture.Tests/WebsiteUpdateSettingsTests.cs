@@ -27,17 +27,24 @@ public sealed class WebsiteUpdateSettingsTests
     }
 
     [Theory]
-    [InlineData("settings.json", SettingsLoadStatus.Missing)]
-    [InlineData("user-data.json", SettingsLoadStatus.Invalid)]
-    public async Task APersonWhoseFilesAreLostOrDamagedIsNotANewInstall(string lost, SettingsLoadStatus expected)
+    [InlineData("words kept", SettingsLoadStatus.Missing)]
+    [InlineData("words damaged", SettingsLoadStatus.Invalid)]
+    [InlineData("words lost too", SettingsLoadStatus.Missing)]
+    public async Task APersonWhoseSettingsAreLostIsNotANewInstall(string words, SettingsLoadStatus expected)
     {
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
         {
             await Store(directory).SaveAsync(AppSettings.FreshInstall with { InstallWebsiteUpdatesAutomatically = false });
             File.Delete(Path.Combine(directory, "settings.json"));
-            if (lost == "user-data.json")
+            var wordsPath = Path.Combine(directory, "user-data.json");
+            Assert.True(File.Exists(wordsPath));
+            if (words == "words damaged")
             {
-                await File.WriteAllTextAsync(Path.Combine(directory, lost), "{ damaged");
+                await File.WriteAllTextAsync(wordsPath, "{ damaged");
+            }
+            else if (words == "words lost too")
+            {
+                File.Delete(wordsPath);
             }
 
             var result = await Store(directory).LoadAsync();

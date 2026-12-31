@@ -111,7 +111,12 @@ public sealed class JsonSettingsStore : ISettingsStore
                 UpdateSavedSnapshots(null, null, needsSplitMigration: false);
                 // THE ONE PLACE A FRESH INSTALL IS KNOWN: no file has ever been written here. It gets the example
                 // snippets and automatic updates; every other status below starts from the plain defaults (SnippetStarters).
-                return new SettingsLoadResult(AppSettings.FreshInstall, SettingsLoadStatus.Missing);
+                // The marker is written with every save, so where it is left both files were here and are gone: what that
+                // person chose about updates is unknown, and an update must not start to install unasked.
+                var hadProfile = _splitMarkerPath is not null && File.Exists(_splitMarkerPath);
+                return new SettingsLoadResult(
+                    AppSettings.FreshInstall with { InstallWebsiteUpdatesAutomatically = !hadProfile },
+                    SettingsLoadStatus.Missing);
             }
 
             var json = await ReadSavedFileAsync(_settingsPath, cancellationToken).ConfigureAwait(false);
