@@ -274,6 +274,7 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
             return;
         }
 
+        NotSentText.Visibility = Visibility.Collapsed;
         if (_helpOffer.Next(submission.Message) is { } help)
         {
             ShowHelp(help, submission);
@@ -322,11 +323,9 @@ public sealed partial class FeedbackPopoverView : UserControl, IDisposable
         _waitingOnHelp = null;
         SetHelpShown(false);
         FocusInitialInput();
-        ShowStatusBanner(
-            "Not sent yet. Your message is still here.",
-            isProgress: false,
-            backgroundKey: "BrandAccentLightBrush",
-            borderKey: "BrandDividerBrush");
+        // Beside the buttons, not under the form: nothing has to scroll, so the message box stays in sight.
+        NotSentText.Visibility = Visibility.Visible;
+        SetLiveText(NotSentText, "Not sent yet.");
     }
 
     private void HelpArticleLink_Click(object sender, RoutedEventArgs e)
