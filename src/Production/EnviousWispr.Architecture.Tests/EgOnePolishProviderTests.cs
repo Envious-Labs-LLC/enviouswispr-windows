@@ -202,6 +202,7 @@ public sealed class EgOnePolishProviderTests
     [Theory]
     [InlineData("Um, uh.", PolishAttemptStatus.Unchanged)]
     [InlineData("um right", PolishAttemptStatus.Failed)]
+    [InlineData("M&M", PolishAttemptStatus.Failed)]
     public async Task S1MiniEmptyAnswerKeepsTheWordsSaid(string said, PolishAttemptStatus expected)
     {
         await using var provider = new EgOnePolishProvider(

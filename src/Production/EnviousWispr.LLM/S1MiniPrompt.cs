@@ -29,10 +29,20 @@ public static class S1MiniPrompt
     {
         ArgumentNullException.ThrowIfNull(transcript);
         var words = transcript.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .Select(word => new string(word.Where(char.IsLetterOrDigit).ToArray()))
+            .Select(TrimMarks)
             .Where(word => word.Length > 0)
             .ToList();
         return words.Count > 0 && words.TrueForAll(Hesitations.Contains);
+    }
+
+    // Marks at the ends only: inside a word they make it another word ("M&M" is not "mm").
+    private static string TrimMarks(string word)
+    {
+        var start = 0;
+        var end = word.Length;
+        while (start < end && !char.IsLetterOrDigit(word[start])) start++;
+        while (end > start && !char.IsLetterOrDigit(word[end - 1])) end--;
+        return word[start..end];
     }
 
     public static string BuildUserMessage(S1ControlSettings? control, string transcript)
