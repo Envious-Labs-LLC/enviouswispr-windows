@@ -1,3 +1,4 @@
+using System.Globalization;
 using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -67,6 +68,19 @@ public sealed class InterfaceLanguagesTests
 
         Assert.False(InterfaceLanguages.TrySaveChoice(folder.Path, @"..\de"));
         Assert.Empty(Directory.GetFileSystemEntries(folder.Path));
+    }
+
+    // The words are the app's, the order and the clock stay Windows'; a Spanish "de" never ends up in a German date.
+    [Theory]
+    [InlineData("en-US", "de", "Donnerstag, Dezember 31, 2026 2:05 PM")]
+    [InlineData("de-DE", "en", "Thursday, 31. December 2026 14:05")]
+    [InlineData("es-ES", "de", "Donnerstag, 31. Dezember 2026 14:05")]
+    [InlineData("de-AT", "de", "Donnerstag, 31. Dezember 2026 14:05")]
+    public void AScreenDateTakesItsWordsFromTheApp(string windows, string language, string expected)
+    {
+        var culture = ScreenDates.For(new CultureInfo(windows, useUserOverride: false), language);
+
+        Assert.Equal(expected, new DateTime(2026, 12, 31, 14, 5, 0).ToString("f", culture));
     }
 
     private sealed class TemporaryFolder : IDisposable

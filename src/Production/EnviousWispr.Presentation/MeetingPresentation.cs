@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Meetings;
@@ -81,7 +82,7 @@ public static class MeetingFormatters
     public static string FormatDetailMetadata(MeetingRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var createdText = record.CreatedAtUtc.ToLocalTime().ToString("f", CultureInfo.CurrentCulture);
+        var createdText = record.CreatedAtUtc.ToLocalTime().ToString("f", Loc.Dates);
         var durationText = FormatElapsed(TimeSpan.FromMilliseconds(record.EffectiveDurationMs));
         var showEngine = record.State == MeetingLifecycleState.Ready ||
             !string.IsNullOrWhiteSpace(record.TranscriptEngineId ?? record.EngineId);
