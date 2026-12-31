@@ -246,7 +246,7 @@
     </ItemGroup>
     <WriteLinesToFile File="$(_PublishedLibraryList)" Lines="@(_PublishedLibrary)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <PropertyGroup>
-      <MSBuildAllProjects>$(MSBuildAllProjects);$(MSBuildProjectDirectory)\$(_PublishedLibraryList)</MSBuildAllProjects>
+      <MSBuildAllProjects>$(MSBuildAllProjects);$(_PublishedLibraryList)</MSBuildAllProjects>
     </PropertyGroup>
   </Target>
 
