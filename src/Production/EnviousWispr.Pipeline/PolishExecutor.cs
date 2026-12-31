@@ -272,7 +272,7 @@ public sealed class PolishExecutor
         _effects.RecordPolishStarted(provider.ProviderId);
         var timer = Stopwatch.StartNew();
         var result = await provider.TryPolishAsync(
-            Request(envelope, detectedLanguage, null, recognitionLanguage, allowFastPolish: false, null) with
+            Request(envelope, detectedLanguage, null, recognitionLanguage, allowFastPolish: false, null, setup.S1Control) with
             {
                 SectionCount = sections.Count,
             },
