@@ -203,7 +203,7 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         var updatesSection = settingsDoc.Descendants().Single(e => NameOf(e) == "UpdatesSection");
         Assert.Contains(
             updatesSection.Descendants(),
-            e => e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "UPDATES");
+            e => e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "{l:T Text='UPDATES'}");
         Assert.NotNull(Assert.Single(updatesSection.Descendants(), e => NameOf(e) == "InstallUpdatesAutomaticallyToggle"));
         Assert.NotNull(Assert.Single(updatesSection.Descendants(), e => NameOf(e) == "ShowTrayUpdateAlertToggle"));
 

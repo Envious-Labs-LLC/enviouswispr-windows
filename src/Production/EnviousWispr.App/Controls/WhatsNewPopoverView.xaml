@@ -2,7 +2,8 @@
 <UserControl
     x:Class="EnviousWispr.App.Controls.WhatsNewPopoverView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:EnviousWispr.App.Localization">
     <Grid Width="{StaticResource BrandPopoverFlyoutWidth}" MaxHeight="{StaticResource BrandPopoverFlyoutMaxHeight}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -34,9 +35,11 @@
                 Height="28"
                 Padding="0"
                 VerticalAlignment="Top"
-                AutomationProperties.Name="Close What's New popover"
-                ToolTipService.ToolTip="Close"
+                ToolTipService.ToolTip="{l:T Text='Close'}"
                 Click="CloseButton_Click">
+                <AutomationProperties.Name>
+                    <l:T Text="Close What's New popover" />
+                </AutomationProperties.Name>
                 <FontIcon Glyph="&#xE711;" FontSize="12" />
             </Button>
         </Grid>
@@ -66,7 +69,7 @@
             <Button
                 x:Name="OpenUpdatesButton"
                 Grid.Column="1"
-                Content="Open Updates &amp; Licenses"
+                Content="{l:T Text='Open Updates &amp; Licenses'}"
                 Style="{StaticResource BrandQuietButtonStyle}"
                 Click="OpenUpdatesButton_Click" />
         </Grid>

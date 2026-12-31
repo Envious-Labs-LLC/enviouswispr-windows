@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Presentation;
@@ -6,9 +7,9 @@ namespace EnviousWispr.Core.Presentation;
 /// <summary>Live shortcut summary and mouse side button guidance for Settings &gt; Keybinds.</summary>
 public static class RecordingGuideCopy
 {
-    public const string DefaultShortcutPrompt = "Click the shortcut to choose the keys you use.";
+    public static string DefaultShortcutPrompt => Loc.T("Click the shortcut to choose the keys you use.");
 
-    public const string ConflictShortcutPrompt = "Click the shortcut to choose other keys.";
+    public static string ConflictShortcutPrompt => Loc.T("Click the shortcut to choose other keys.");
 
     public const string MouseButtonTipLabel = "Using a mouse side button?";
 
@@ -24,7 +25,7 @@ public static class RecordingGuideCopy
         }
 
         return mode == DictationRecordingMode.Toggle
-            ? $"Press {HotkeyGestureText.Spoken(trimmed)} to start recording. Press again to stop."
-            : $"Hold {HotkeyGestureText.Spoken(trimmed)} to record. Release to stop.";
+            ? Loc.Format("Press {0} to start recording. Press again to stop.", HotkeyGestureText.Spoken(trimmed))
+            : Loc.Format("Hold {0} to record. Release to stop.", HotkeyGestureText.Spoken(trimmed));
     }
 }

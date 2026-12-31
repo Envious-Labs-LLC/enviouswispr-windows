@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -97,15 +98,15 @@ public sealed class ShortcutField : Button
         }
     }
 
-    public string ListeningHint => AcceptsEscape ? "Tab to cancel" : "Esc to cancel";
+    public string ListeningHint => AcceptsEscape ? Loc.T("Tab to cancel") : Loc.T("Esc to cancel");
 
     /// <summary>The room a row keeps for this button, so that it does not move when it starts to listen.</summary>
     public static double ListeningWidth =>
         (double)Application.Current.Resources["BrandShortcutListeningWidth"] * SystemSettings.TextScaleFactor;
 
-    private string SpokenKeys => _isListening ? "Press keys..." : HasKeys ? HotkeyGestureText.Spoken(_shortcut) : "None";
+    private string SpokenKeys => _isListening ? Loc.T("Press keys...") : HasKeys ? HotkeyGestureText.Spoken(_shortcut) : Loc.T("None", "shortcut");
 
-    private string ActionWord => _offersClear ? "Clear" : HasKeys ? "Change" : "Set";
+    private string ActionWord => _offersClear ? Loc.T("Clear") : HasKeys ? Loc.T("Change") : Loc.T("Set", "shortcut action");
 
     private bool HasKeys => !string.IsNullOrWhiteSpace(_shortcut);
 
@@ -159,7 +160,7 @@ public sealed class ShortcutField : Button
     {
         if (_promptText is not null)
         {
-            _promptText.Text = _isListening ? SpokenKeys : "Set shortcut";
+            _promptText.Text = _isListening ? SpokenKeys : Loc.T("Set shortcut");
         }
 
         if (_escapeHintText is not null)
