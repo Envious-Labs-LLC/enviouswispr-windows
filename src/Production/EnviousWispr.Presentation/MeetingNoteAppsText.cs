@@ -141,7 +141,7 @@ public static class MeetingNoteAppsText
         {
             return new NoteLine(
                 NoteLineKind.Warning,
-                "The note in Obsidian has changes too. Replacing it removes those changes.",
+                "The note in Obsidian has changes too. If you replace it, the old note goes to the Recycle Bin.",
                 [new("Keep it", NoteLineAction.Keep), new("Replace it", NoteLineAction.Replace)]);
         }
 
