@@ -133,11 +133,11 @@ public static class WindowsSetupRecommender
                 PrimaryModelId = model.ModelId,
                 PrimaryEngine = model.Engine,
                 PrimaryDisplayName = model.Name,
-                PrimaryLabel = Loc.Format("Recommended for {0}", language.EnglishName),
+                PrimaryLabel = Loc.Format("Recommended for {0}", LanguageScreenNames.InSentence(language.Code, language.EnglishName)),
                 PrimarySizeLabel = large ? "1.4 GB" : "368 MB",
                 PrimarySizeBytes = sizeBytes,
                 ParakeetUnavailableReason = ParakeetAdviceExclusions.Contains(language.LockCode)
-                    ? Loc.Format("Parakeet is less accurate for {0}", language.EnglishName)
+                    ? Loc.Format("Parakeet is less accurate for {0}", LanguageScreenNames.InSentence(language.Code, language.EnglishName))
                     : recommendation.Speech.ParakeetUnavailableReason,
                 HeroTimeText = EstimateSpeechHeroTime(model.Engine, snapshot),
                 HardwareBadgeText = DescribeSpeechHardwareBadge(model.Engine, snapshot),
@@ -238,7 +238,9 @@ public static class WindowsSetupRecommender
     {
         var rule = rules.SpeechRules.FirstOrDefault(candidate => candidate.EffectiveLanguageInParakeet == recommendParakeet)
             ?? rules.SpeechRules[0];
-        var languageDisplay = effectiveEntry?.EnglishName ?? Loc.T("your language");
+        var languageDisplay = effectiveEntry is null
+            ? Loc.T("your language")
+            : LanguageScreenNames.InSentence(effectiveEntry.Code, effectiveEntry.EnglishName);
 
         var primaryCatalog = rules.SpeechCatalog[rule.PrimaryModelId];
         SpeechCatalogRuleEntry? secondaryCatalog = rule.SecondaryModelId is not null

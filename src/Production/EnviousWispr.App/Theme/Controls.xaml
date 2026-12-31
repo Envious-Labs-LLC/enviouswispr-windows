@@ -1335,6 +1335,10 @@
     <DataTemplate x:Key="BrandTrimmedDisplayNameTemplate">
         <TextBlock Text="{Binding DisplayName}" TextReadingOrder="UseFlowDirection" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
     </DataTemplate>
+    <!-- The same for items whose shown name follows the app's language (#834). -->
+    <DataTemplate x:Key="BrandTrimmedScreenNameTemplate">
+        <TextBlock Text="{Binding ScreenName}" TextReadingOrder="UseFlowDirection" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+    </DataTemplate>
     <!-- The same for a list whose items are plain strings naming a language. -->
     <DataTemplate x:Key="BrandLanguageNameItemTemplate">
         <TextBlock Text="{Binding}" TextReadingOrder="UseFlowDirection" />

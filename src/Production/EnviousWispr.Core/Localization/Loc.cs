@@ -16,6 +16,9 @@ public static class Loc
 
     public static string Language => s_current.Language;
 
+    /// <summary>For a lookup whose key is data, like a language name, which the literal rule cannot take.</summary>
+    internal static LocCatalog Current => s_current;
+
     public static void Use(string language) => s_current = LocCatalog.Load(language);
 
     /// <param name="english">The sentence as English shows it.</param>

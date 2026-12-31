@@ -46,7 +46,8 @@ public sealed partial class LocalizationTableTests
             }
         }
 
-        problems.AddRange(Problems(uses, LocCatalog.EmbeddedTables()));
+        // The language names are looked up by the list's own entries, so LanguageScreenNamesTests holds that table.
+        problems.AddRange(Problems(uses, LocCatalog.EmbeddedTables().Where(table => table.Name != "languagenames.json").ToArray()));
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems.Order(StringComparer.Ordinal)));
         // The scan must be finding sentences in both kinds of file, or the line above proves nothing.

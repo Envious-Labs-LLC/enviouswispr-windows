@@ -107,7 +107,7 @@
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Optional. Translates one dictation into the language you choose.'}" TextWrapping="Wrap" />
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" Margin="0,4,0,0">
                                     <TextBlock x:Name="RecordTranslateLanguageLabel" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Translate into'}" VerticalAlignment="Center" />
-                                    <ComboBox x:Name="RecordTranslateLanguageComboBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind RecordTranslateLanguageLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedDisplayNameTemplate}" MinWidth="180" HorizontalAlignment="Left" />
+                                    <ComboBox x:Name="RecordTranslateLanguageComboBox" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind RecordTranslateLanguageLabel, Mode=OneTime}" ItemTemplate="{StaticResource BrandTrimmedScreenNameTemplate}" MinWidth="180" HorizontalAlignment="Left" />
                                 </StackPanel>
                                 <StackPanel x:Name="RecordTranslateUnavailablePanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Margin="0,2,0,0" Visibility="Collapsed">
                                     <TextBlock x:Name="RecordTranslateUnavailableText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='To turn this on, choose a cloud model in AI Polish.'}" TextWrapping="Wrap" />

@@ -100,11 +100,12 @@ public sealed partial class LanguagePickerDialog : ContentDialog
         var onPc = knowing.FirstOrDefault(model => _isInstalled!(model.Engine));
         _needsModelChoice = onPc?.Engine;
         var inUse = SpeechModels.All.First(model => model.Engine == _engine).Name;
+        var asked = LanguageScreenNames.InSentence(entry.Code, entry.DisplayName);
         NeedsModelText.Text = onPc is not null
-            ? Loc.Format("{0} does not know {1}. {2} does, and it is on this PC.", inUse, entry.DisplayName, onPc.Name)
+            ? Loc.Format("{0} does not know {1}. {2} does, and it is on this PC.", inUse, asked, onPc.Name)
             : knowing.Length == 1
-                ? Loc.Format("{0} does not know {1}. {2} does.", inUse, entry.DisplayName, knowing[0].Name)
-                : Loc.Format("{0} does not know {1}. {2} do.", inUse, entry.DisplayName, string.Join(", ", knowing.Select(model => model.Name)));
+                ? Loc.Format("{0} does not know {1}. {2} does.", inUse, asked, knowing[0].Name)
+                : Loc.Format("{0} does not know {1}. {2} do.", inUse, asked, string.Join(", ", knowing.Select(model => model.Name)));
         NeedsModelButton.Content = onPc is null ? Loc.T("See models") : Loc.Format("Use {0}", onPc.Name);
     }
 
@@ -380,6 +381,7 @@ public sealed partial class LanguagePickerDialog : ContentDialog
 
         var showAutomatic = !isSearching ||
             LanguageCatalog.AutomaticTitle.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
+            LanguageScreenNames.MatchesAutomatic(trimmed) ||
             LanguageCatalog.AutomaticCode.Contains(trimmed, StringComparison.OrdinalIgnoreCase);
         AutomaticOptionButton.Visibility = showAutomatic ? Visibility.Visible : Visibility.Collapsed;
 
@@ -389,7 +391,7 @@ public sealed partial class LanguagePickerDialog : ContentDialog
             ? _recentEntries.Select(ToOption).ToArray()
             : Array.Empty<LanguagePickerOption>();
 
-        var matches = LanguageCatalog.FilterEntries(_engine, trimmed)
+        var matches = LanguageScreenNames.InScreenOrder(LanguageCatalog.FilterEntries(_engine, trimmed))
             .Select(ToOption)
             .ToArray();
         _visibleOptions = matches;
@@ -426,7 +428,7 @@ public sealed partial class LanguagePickerDialog : ContentDialog
 
     private LanguagePickerOption ToOption(LanguageEntry entry) => new(
         entry.Code,
-        entry.DisplayName,
+        LanguageScreenNames.InList(entry),
         entry.PickerSubtitle,
         !_isAutomaticSelected && string.Equals(entry.Code, _selectedEntryCode, StringComparison.Ordinal));
 }

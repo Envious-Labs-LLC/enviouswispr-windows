@@ -2,6 +2,7 @@ using EnviousWispr.App.Pages.Settings;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
@@ -141,17 +142,18 @@ public sealed partial class MainWindow
     {
         ArgumentNullException.ThrowIfNull(offer);
         _offeredLanguageCode = offer.LanguageCode;
+        var name = LanguageScreenNames.InSentence(offer.LanguageCode, offer.DisplayName);
         var (question, action) = offer.Kind == LanguageOfferKind.AskToLock
-            ? ($"Detected {offer.DisplayName}. Lock it?",
+            ? (Loc.Format("Detected {0}. Lock it?", name),
                 new PillAction(
-                    "Lock",
+                    Loc.T("Lock"),
                     PillActionKind.LockDetectedLanguage,
-                    $"Always use {offer.DisplayName} for speech recognition"))
-            : ($"Detected {offer.DisplayName}. This can be changed in Settings.",
+                    Loc.Format("Always use {0} for speech recognition", name)))
+            : (Loc.Format("Detected {0}. This can be changed in Settings.", name),
                 new PillAction(
-                    "Open settings",
+                    Loc.T("Open settings"),
                     PillActionKind.OpenTranscriptionSettings,
-                    "Open transcription settings"));
+                    Loc.T("Open transcription settings")));
 
         // THE OFFER TAKES THE PILL, SO IT HAS TO CARRY WHAT THE PILL WOULD HAVE SAID. Where the
         // words went is not always the same sentence: somebody using the clipboard setting was told
@@ -189,7 +191,7 @@ public sealed partial class MainWindow
 
     private async Task LockLanguageAsync(string languageCode)
     {
-        var displayName = LanguageLockSuggester.DisplayName(languageCode);
+        var displayName = LanguageScreenNames.InSentence(languageCode, LanguageLockSuggester.DisplayName(languageCode));
         if (await TrySaveAsync(
             current => current with
             {
@@ -199,8 +201,8 @@ public sealed partial class MainWindow
                     Dictation = current.Preferences.Dictation with { WhisperLanguage = languageCode },
                 },
             },
-            "Language pinned",
-            $"Recognition will use {displayName}.").ConfigureAwait(true))
+            Loc.T("Language pinned"),
+            Loc.Format("Recognition will use {0}.", displayName)).ConfigureAwait(true))
         {
             _offeredLanguageCode = null;
             _languageSuggestions.Accepted(languageCode);
@@ -212,8 +214,7 @@ public sealed partial class MainWindow
         // the right place for a save somebody started on the settings page; this one started on an
         // overlay over their work, and a button that appears to do nothing is worse than no button.
         SetSessionStatus(DictationStatus.Warning(
-            $"{displayName} could not be pinned. Open Dictation Settings "
-                + "to set it there."));
+            Loc.Format("{0} could not be pinned. Open Dictation Settings to set it there.", displayName)));
     }
 
     internal void LivePreviewToggle_Toggled(object sender, RoutedEventArgs e)
@@ -1175,7 +1176,7 @@ public sealed partial class MainWindow
     {
         var engine = engineOverride ?? LanguageEngine();
         var spelling = SelectedEnglishSpelling();
-        var displayName = LanguageCatalog.DisplayNameFor(_selectedWhisperLanguage, spelling);
+        var displayName = LanguageScreenNames.ForChoice(_selectedWhisperLanguage, spelling);
 
         if (WhisperLanguageValueText is not null)
         {
@@ -1186,9 +1187,9 @@ public sealed partial class MainWindow
         {
             WhisperLanguageHelperText.Text = engine switch
             {
-                FinalAsrEngine.Parakeet => "Choose Automatic detection, or pick one of Parakeet's 25 European languages to guide script recognition.",
-                FinalAsrEngine.Whisper => "Choose Automatic detection, or pick from 99+ languages to lock recognition to a single language.",
-                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "Choose Automatic detection, or pick one of Cohere's 14 languages.",
+                FinalAsrEngine.Parakeet => Loc.T("Choose Automatic detection, or pick one of Parakeet's 25 European languages to guide script recognition."),
+                FinalAsrEngine.Whisper => Loc.T("Choose Automatic detection, or pick from 99+ languages to lock recognition to a single language."),
+                FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => Loc.T("Choose Automatic detection, or pick one of Cohere's 14 languages."),
             };
         }
 
@@ -1198,11 +1199,13 @@ public sealed partial class MainWindow
             if (unsupported)
             {
                 ParakeetLanguageUnsupportedCard.Visibility = Visibility.Visible;
+                var saved = LanguageScreenNames.InSentence(
+                    _selectedWhisperLanguage, LanguageCatalog.DisplayNameFor(_selectedWhisperLanguage, spelling));
                 SetLiveText(
                     ParakeetLanguageUnsupportedText,
                     engine == FinalAsrEngine.Parakeet && SelectedFinalEngine() == engine
-                        ? $"{displayName} is saved for Whisper. Parakeet supports 25 European languages, so it is detecting automatically right now."
-                        : $"{displayName} is saved, but {SpeechModels.For(engine).Name} does not support it, so the language is not locked right now.");
+                        ? Loc.Format("{0} is saved for Whisper. Parakeet supports 25 European languages, so it is detecting automatically right now.", saved)
+                        : Loc.Format("{0} is saved, but {1} does not support it, so the language is not locked right now.", saved, SpeechModels.For(engine).Name));
             }
             else
             {
@@ -1248,7 +1251,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var appliedLabel = LanguageCatalog.DisplayNameFor(languageCode, spelling);
+        var appliedLabel = LanguageScreenNames.ForChoice(languageCode, spelling);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(WhisperLanguageButton, appliedLabel);
     }
 }
