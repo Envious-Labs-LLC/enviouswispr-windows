@@ -43,8 +43,9 @@ public sealed record NoteAsk(NoteSendRequest? Send, bool ReplaceEdits = false, b
     /// <param name="pathBefore">Where the sent note was when this was asked; null when there was none.</param>
     public bool IsAnswered(NoteSendResult result, string? pathBefore, NotePageState now)
     {
-        // An update settled as not arrived shows as changed, and Update is then the right offer. A send whose record
-        // could not be saved is answered only by a note that holds what was sent.
+        // Obsidian: an update settled as not arrived shows as changed, and Update is then the right offer. Notion never
+        // reports one as not arrived, so it stays unconfirmed. A send whose record could not be saved is answered
+        // only by a note that holds what was sent.
         var known = result.Reason switch
         {
             NoteSendReason.Unsure => now.Status is NotePageStatus.Sent or NotePageStatus.ChangedSinceSent,
