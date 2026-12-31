@@ -181,7 +181,7 @@ public static class FileTranscriptionPolishPresentation
             PolishProvider.Ollama when !isOllamaHosted =>
                 Loc.T("Choose a working Ollama endpoint and model in AI Polish settings before cleaning file transcripts."),
             _ when isCloud =>
-                Loc.Format("Finish {0} setup in AI Polish settings, then turn this on if you want to send files for cloud AI Polish.", destination),
+                Loc.Format("Finish {0} setup in AI Polish settings, then turn this on if you want to send file transcripts for cloud AI Polish.", destination),
             _ =>
                 Loc.Format("Finish AI Polish setup ({0}) in AI Polish settings before cleaning file transcripts.", readiness.StatusText),
         };
