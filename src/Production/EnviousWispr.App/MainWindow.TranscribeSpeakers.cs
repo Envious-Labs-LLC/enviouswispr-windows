@@ -40,7 +40,8 @@ public sealed partial class MainWindow
         TranscribeFileSpeakerNamesCheck.Visibility = turns;
         TranscribeFileResultTurns.ItemsSource = labels is null
             ? null
-            : SpeakerTranscriptPresentation.Rows(labels, result!.UnpolishedText ?? result.Text, asHeard);
+            : SpeakerTranscriptPresentation.Rows(labels, result!.UnpolishedText ?? result.Text, asHeard).ToList();
+        _transcribeFileShowsAsHeard = asHeard;
         ApplyTranscribeFileResultHeading();
         ShowTranscribeFilePeople(labels);
 
@@ -74,6 +75,7 @@ public sealed partial class MainWindow
     private string? _transcribeFilePeopleOf;
     private bool _showEveryTranscribeFilePerson;
     private Task _speakerNameWrites = Task.CompletedTask;
+    private bool _transcribeFileShowsAsHeard;
     // Voices whose name History did not take: entering the same name again sends it again.
     private readonly HashSet<int> _unsavedSpeakerVoices = [];
 
@@ -120,12 +122,11 @@ public sealed partial class MainWindow
     // Pressing a name opens a small box on it. Enter and a press elsewhere keep what was typed; Escape does not.
     internal void TranscribeFileSpeakerName_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: int voice } button || _lastTranscribeFileResult?.Speakers is not { } labels)
+        if (sender is not Button { Tag: int voice } button ||
+            _lastTranscribeFileResult is not { Speakers: { } labels } opened)
         {
             return;
         }
-
-        var of = labels.TextSha256;
         var box = new TextBox
         {
             Text = labels.Names.GetValueOrDefault(voice, string.Empty),
@@ -152,8 +153,8 @@ public sealed partial class MainWindow
         };
         flyout.Closed += (_, _) =>
         {
-            // A box left open while the page moved on to another file renames nothing.
-            if (keep && _lastTranscribeFileResult?.Speakers?.TextSha256 == of)
+            // A box left open while the page moved on to another result renames nothing.
+            if (keep && IsStillOnScreen(opened.SavedHistoryEntryId, labels))
             {
                 RenameTranscribeFileSpeaker(voice, box.Text);
             }
@@ -220,15 +221,39 @@ public sealed partial class MainWindow
 
         _lastTranscribeFileResult = result with { Speakers = renamed };
         SetLiveRegion(TranscribeFileSpeakerNameErrorText, string.Empty, Visibility.Collapsed);
-        var scrolled = TranscribeFileResultScrollViewer.VerticalOffset;
-        ApplyCurrentTranscribeFileView(showText: true);
-        TranscribeFileResultScrollViewer.UpdateLayout();
-        TranscribeFileResultScrollViewer.ChangeView(null, scrolled, null, disableAnimation: true);
+        RenameShownTurns(SpeakerTranscriptPresentation.Rows(renamed, result.UnpolishedText ?? result.Text, _transcribeFileShowsAsHeard));
+        ShowTranscribeFilePeople(renamed);
         if (result.SavedHistoryEntryId is { } id)
         {
             _speakerNameWrites = SaveSpeakerNameAsync(_speakerNameWrites, id, renamed, voice, typed);
         }
     }
+
+    // THE ROWS ARE CHANGED WHERE THEY STAND. A new list would draw every turn again, which moves the page and
+    // drops the keyboard's place.
+    private void RenameShownTurns(IReadOnlyList<SpeakerTurnRow> rows)
+    {
+        if (TranscribeFileResultTurns.ItemsSource is not List<SpeakerTurnRow> shown || shown.Count != rows.Count)
+        {
+            return;
+        }
+
+        for (var index = 0; index < rows.Count; index++)
+        {
+            // A turn drawn later reads the list, so it is changed for the rows off screen too.
+            shown[index] = rows[index];
+            if (TranscribeFileResultTurns.TryGetElement(index) is { } element)
+            {
+                Pages.Settings.TranscribeFileSectionView.NameTurn(element, rows[index]);
+            }
+        }
+    }
+
+    // The transcript on the page, not the page's presence-check counter, which moves while the same words stay.
+    private bool IsStillOnScreen(Guid? entryId, SpeakerLabels labels) =>
+        _lastTranscribeFileResult is { Speakers: { } now } current &&
+        current.SavedHistoryEntryId == entryId &&
+        now.SameVoicesAs(labels);
 
     private async Task SaveSpeakerNameAsync(Task earlier, Guid entryId, SpeakerLabels shown, int voice, string typed)
     {
@@ -248,11 +273,26 @@ public sealed partial class MainWindow
         {
         }
 
-        if (!saved && _lastTranscribeFileResult?.Speakers?.TextSha256 == shown.TextSha256)
+        if (!IsStillOnScreen(entryId, shown))
+        {
+            return;
+        }
+
+        // Writes run one after another, so the last one for a voice says how that voice stands.
+        if (saved)
+        {
+            _unsavedSpeakerVoices.Remove(voice);
+        }
+        else
         {
             _unsavedSpeakerVoices.Add(voice);
-            SetLiveRegion(TranscribeFileSpeakerNameErrorText, SpeakerTranscriptPresentation.NameNotSavedSentence, Visibility.Visible);
         }
+
+        var anyUnsaved = _unsavedSpeakerVoices.Count > 0;
+        SetLiveRegion(
+            TranscribeFileSpeakerNameErrorText,
+            anyUnsaved ? SpeakerTranscriptPresentation.NameNotSavedSentence : string.Empty,
+            anyUnsaved ? Visibility.Visible : Visibility.Collapsed);
     }
 
     private bool IncludeSpeakerNames => TranscribeFileSpeakerNamesCheck.IsChecked == true;

@@ -31,6 +31,16 @@ public sealed partial class TranscribeFileSectionView : UserControl
             rename.IsTabStop = row.Colour is not null;
             rename.Tag = row.Voice;
             ToolTipService.SetToolTip(rename, row.Colour is null ? null : SpeakerTranscriptPresentation.RenameName);
+            NameTurn(args.Element, row);
+        }
+    }
+
+    /// <summary>Writes a turn's speaker on a row that is already drawn.</summary>
+    internal static void NameTurn(UIElement element, SpeakerTurnRow row)
+    {
+        if (element is Grid { Children: [_, StackPanel { Children: [StackPanel { Children: [Button { Content: TextBlock name } rename, ..] }, ..] }] })
+        {
+            name.Text = row.Name;
             AutomationProperties.SetName(rename, row.Colour is null ? row.Name : $"{SpeakerTranscriptPresentation.RenameName}, {row.Name}");
         }
     }
