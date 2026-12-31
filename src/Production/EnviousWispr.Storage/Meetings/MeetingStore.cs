@@ -182,21 +182,30 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
     }
 
-    public Task<bool> CanReadSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default)
+    public async Task<string?> TryLoadSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
+        if (meetingId == Guid.Empty)
+        {
+            return string.Empty;
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using var summary = File.OpenRead(Path.Combine(GetMeetingDirectory(meetingId), SummaryFileName));
-            return Task.FromResult(true);
+            return File.ReadAllText(Path.Combine(GetMeetingDirectory(meetingId), SummaryFileName), Encoding.UTF8);
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
-            return Task.FromResult(true);
+            return string.Empty;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
         {
-            return Task.FromResult(false);
+            return null;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 

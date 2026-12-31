@@ -474,8 +474,8 @@ public interface IMeetingStore
 
     Task<string> LoadSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
-    /// <summary>False when a summary is there and cannot be opened now; LoadSummaryAsync reads that as empty.</summary>
-    Task<bool> CanReadSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default);
+    /// <summary>Null when a summary is there and cannot be opened now; LoadSummaryAsync reads that as empty.</summary>
+    Task<string?> TryLoadSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
     Task SaveSummaryAsync(Guid meetingId, string summary, CancellationToken cancellationToken = default);
 

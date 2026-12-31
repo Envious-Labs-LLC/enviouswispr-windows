@@ -345,12 +345,7 @@ public sealed class NoteSendService
                 return null;
             }
 
-            string? summary = await store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
-            if (summary.Length == 0 && !await store.CanReadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false))
-            {
-                summary = null;
-            }
-
+            var summary = await store.TryLoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
             string? notes = null;
             try
             {
