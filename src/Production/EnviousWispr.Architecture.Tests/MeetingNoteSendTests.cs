@@ -204,7 +204,7 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
             SpeakerNames = new Dictionary<int, string> { [1] = "Alex" },
         };
         await _store.SaveRecordAsync(record);
-        Assert.True(_service.SaveObsidian(_vault, new NoteParts(Summary: true, OwnNotes: true, Transcript: true)));
+        Assert.True(_obsidian.SaveObsidian(_vault, new NoteParts(Summary: true, OwnNotes: true, Transcript: true)));
         await Send();
         Assert.Contains("00:00 Alex: hello", await File.ReadAllTextAsync(FirstNote), StringComparison.Ordinal);
 
