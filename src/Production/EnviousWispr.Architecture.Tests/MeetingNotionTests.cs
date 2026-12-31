@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -662,6 +663,70 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
         {
             secret.Delete();
         }
+    }
+
+    // The person closes the page list on a bad network: the refresh they left fails later, which is no crash report.
+    [Fact]
+    public async Task ARefreshThatFailsAfterItsCallerLeftIsNotAnUnobservedError()
+    {
+        await SignIn();
+        var reported = 0;
+        void Seen(object? sender, UnobservedTaskExceptionEventArgs error)
+        {
+            if (error.Exception.InnerExceptions.Any(inner => inner is NotionFailure))
+            {
+                Interlocked.Increment(ref reported);
+            }
+        }
+
+        TaskScheduler.UnobservedTaskException += Seen;
+        try
+        {
+            var held = _notion.Hold("refresh_token");
+            _notion.RefreshError = "invalid_grant";
+            var ended = await LeaveWhileItRefreshes(Destination(), held);
+            held.Release();
+            await ended.WaitAsync(TimeSpan.FromSeconds(30));
+            for (var pass = 0; pass < 3; pass++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+
+            Assert.Equal(0, Volatile.Read(ref reported));
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= Seen;
+        }
+    }
+
+    // In its own method, so nothing here keeps the refresh alive past the collection.
+    private static async Task<Task> LeaveWhileItRefreshes(NotionDestination destination, Held held)
+    {
+        using var leaving = new CancellationTokenSource();
+        var listing = destination.ListPagesAsync(null, leaving.Token);
+        await held.Entered;
+        var ended = WhenTheRefreshEnds(destination);
+        await leaving.CancelAsync();
+        try
+        {
+            _ = await listing;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        return ended;
+    }
+
+    // A continuation does not read the refresh's failure, so watching it does not hide what is tested.
+    private static Task WhenTheRefreshEnds(NotionDestination destination)
+    {
+        static object Field(object of, string name) =>
+            of.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(of)!;
+        return ((Task)Field(Field(destination, "_session"), "_refreshing"))
+            .ContinueWith(_ => { }, TaskScheduler.Default);
     }
 
     private NotionDestination Destination() => new(_root, _secrets, "1.0", _notion, _clock);
