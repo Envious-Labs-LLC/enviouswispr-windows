@@ -184,6 +184,7 @@ public sealed partial class MainWindow
             Finishing,
             Denied,
             NotFinished,
+            NotAllowed,
             Unreadable,
             Ready,
         }
@@ -493,7 +494,12 @@ public sealed partial class MainWindow
 
             if (outcome != NotionSignInOutcome.Done)
             {
-                _account = outcome == NotionSignInOutcome.Denied ? AccountRow.Denied : AccountRow.NotFinished;
+                _account = outcome switch
+                {
+                    NotionSignInOutcome.Denied => AccountRow.Denied,
+                    NotionSignInOutcome.NotAllowed => AccountRow.NotAllowed,
+                    _ => AccountRow.NotFinished,
+                };
                 Draw();
                 return;
             }
@@ -760,6 +766,7 @@ public sealed partial class MainWindow
                 AccountRow.Finishing => Words.Finishing,
                 AccountRow.Denied => Words.Denied,
                 AccountRow.NotFinished => Words.NotFinished,
+                AccountRow.NotAllowed => Words.AdminMustAllow,
                 AccountRow.Unreadable => Words.SignInUnreadable,
                 AccountRow.Ready => Words.YourWorkspace,
                 _ => Words.SignedOut,
@@ -770,8 +777,8 @@ public sealed partial class MainWindow
             }
 
             _signInButton.Visibility = Shown(_account == AccountRow.SignedOut);
-            _tryAgain.Visibility =
-                Shown(_account is AccountRow.Denied or AccountRow.NotFinished or AccountRow.Unreadable);
+            _tryAgain.Visibility = Shown(
+                _account is AccountRow.Denied or AccountRow.NotFinished or AccountRow.NotAllowed or AccountRow.Unreadable);
             _openAgain.Visibility = _cancelSignIn.Visibility = Shown(_account == AccountRow.Waiting);
             _anotherWorkspace.Visibility = _signOut.Visibility = Shown(_account == AccountRow.Ready);
             _anotherWorkspace.IsEnabled = _signOut.IsEnabled = !_signingOut;

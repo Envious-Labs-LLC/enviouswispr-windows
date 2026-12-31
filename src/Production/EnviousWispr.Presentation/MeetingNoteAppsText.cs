@@ -227,7 +227,11 @@ public static class MeetingNoteAppsText
         // The note may have been written, so no first line saying it was not.
         if (reason is NoteSendReason.Unsure or NoteSendReason.RecordNotSaved)
         {
-            return new NoteLine(NoteLineKind.Warning, unconfirmed, [sendAgain]);
+            // After an update in Notion, sending again writes to that page, so it cannot make a second one.
+            var again = app == NoteApp.Notion && isUpdate
+                ? sendAgain with { Action = NoteLineAction.UpdateNote }
+                : sendAgain;
+            return new NoteLine(NoteLineKind.Warning, unconfirmed, [again]);
         }
 
         var first = isUpdate ? $"Not updated in {Name(app)}." : NotSent(app);
@@ -242,7 +246,7 @@ public static class MeetingNoteAppsText
                 NoteSendReason.TimedOut => ("Notion could not be reached.", [tryAgain]),
                 NoteSendReason.SignedOut => (Notion.SignInToSend, [new("Sign in", NoteLineAction.SignIn)]),
                 NoteSendReason.SignInUnreadable => (Notion.SignInUnreadable, [tryAgain]),
-                NoteSendReason.NotAllowed => ("Your Notion admin must allow EnviousWispr.", []),
+                NoteSendReason.NotAllowed => (Notion.AdminMustAllow, []),
                 NoteSendReason.PlaceReadOnly => ("You cannot add notes to this Notion page.", [choosePage, tryAgain]),
                 NoteSendReason.FolderMissing => ($"The page {Notion.PageTitle(folder)} is gone.", [choosePage]),
                 // The folder of this reason is the workspace's name.
@@ -344,6 +348,7 @@ public static class MeetingNoteAppsText
         public const string Finishing = "Finishing the sign-in…";
         public const string Denied = "You did not allow EnviousWispr in Notion.";
         public const string NotFinished = "The sign-in did not finish.";
+        public const string AdminMustAllow = "Your Notion admin must allow EnviousWispr.";
         public const string TryAgain = "Try again";
         public const string YourWorkspace = "Your Notion workspace";
         public const string Ready = "Ready";
@@ -375,7 +380,7 @@ public static class MeetingNoteAppsText
             NoteSendReason.WriteFailed => "We could not make this page.",
             NoteSendReason.FolderMissing => $"The page {PageTitle(page)} is gone.",
             NoteSendReason.TimedOut => "Notion could not be reached.",
-            NoteSendReason.NotAllowed => "Your Notion admin must allow EnviousWispr.",
+            NoteSendReason.NotAllowed => AdminMustAllow,
             NoteSendReason.SignedOut => SignInToSend,
             NoteSendReason.SignInUnreadable => SignInUnreadable,
             _ => Unconfirmed,

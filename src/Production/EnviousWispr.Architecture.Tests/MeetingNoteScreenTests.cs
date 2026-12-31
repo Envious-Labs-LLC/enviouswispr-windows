@@ -324,6 +324,21 @@ public sealed class MeetingNoteScreenTests
         Assert.Empty(MeetingNoteAppsText.MenuEntries((NoteApp.Obsidian, null, false), (NoteApp.Notion, null, false)));
     }
 
+    // The user who presses "Send again" after a lost Notion update does not get a second page.
+    [Fact]
+    public void SendAgainAfterAnUnconfirmedNotionUpdateWritesToTheSamePage()
+    {
+        var lost = new NotePageState(
+            NotePageStatus.Failed, IsOn: true, CanSend: true, HasNote: true, Reason: NoteSendReason.Unsure);
+        static NoteLineAction Action(NotePageState state, NoteApp app) =>
+            MeetingNoteAppsText.Line(state, null, false, false, null, app)!.Buttons.Single().Action;
+
+        Assert.Equal(NoteLineAction.UpdateNote, Action(lost, NoteApp.Notion));
+        Assert.Equal(NoteLineAction.SendAgain, Action(lost with { HasNote = false }, NoteApp.Notion));
+        Assert.Equal(NoteLineAction.SendAgain, Action(lost with { FailedSecondCopy = true }, NoteApp.Notion));
+        Assert.Equal(NoteLineAction.SendAgain, Action(lost, NoteApp.Obsidian));
+    }
+
     // "Send without transcript" repeats what failed, leaving the transcript out.
     [Fact]
     public void SendingWithoutTheTranscriptRepeatsWhatFailed()
