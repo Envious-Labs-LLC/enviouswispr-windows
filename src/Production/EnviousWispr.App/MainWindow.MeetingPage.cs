@@ -140,7 +140,8 @@ public sealed partial class MainWindow
                 _meetingSpeakerNamesOnTheWay.TryGetValue((record.Id, assignment, voice), out var entered)
                     ? entered
                     : record.SpeakerNames?.GetValueOrDefault(voice) ?? string.Empty,
-                voice == MeetingSpeakerLabel.You ? MeetingTrackKind.Microphone.SpeakerLabel() : null)).ToArray());
+                // The card names a voice as the meeting's words do, which stay English until meetings are translated.
+                voice == MeetingSpeakerLabel.You ? MeetingTrackKind.Microphone.SpeakerLabel() : MeetingSpeakerLabel.Of(MeetingTrackKind.System, voice, names: null))).ToArray());
 
         var notice = record.SpeakerState switch
         {
