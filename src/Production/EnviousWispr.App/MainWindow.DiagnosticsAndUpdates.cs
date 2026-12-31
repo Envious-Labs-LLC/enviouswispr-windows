@@ -913,8 +913,8 @@ public sealed partial class MainWindow
 
     private static string ImportFailureMessage(PortableProfileImportStatus status) => status switch
     {
-        PortableProfileImportStatus.NewerVersion => "This profile was created by a newer EnviousWispr version. The file was left untouched.",
-        PortableProfileImportStatus.Invalid => "This is not a valid EnviousWispr portable profile. The file and current settings were left untouched.",
-        _ => "Windows could not read this profile. The file and current settings were left untouched.",
+        PortableProfileImportStatus.NewerVersion => Loc.T("This profile was created by a newer EnviousWispr version. The file was left untouched."),
+        PortableProfileImportStatus.Invalid => Loc.T("This is not a valid EnviousWispr portable profile. The file and current settings were left untouched."),
+        _ => Loc.T("Windows could not read this profile. The file and current settings were left untouched."),
     };
 }

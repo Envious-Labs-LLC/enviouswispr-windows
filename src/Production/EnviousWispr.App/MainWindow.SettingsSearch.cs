@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using EnviousWispr.App.Pages;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
@@ -176,7 +177,7 @@ public sealed partial class MainWindow
                     match.Entry.SectionTitle,
                     match.Entry))
                 .ToArray()
-            : [new SearchSuggestionRow("No matching settings found", string.Empty, Entry: null)];
+            : [new SearchSuggestionRow(Loc.T("No matching settings found"), string.Empty, Entry: null)];
     }
 
     private void SidebarSearchBox_QuerySubmitted(
