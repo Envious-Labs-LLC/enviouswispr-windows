@@ -83,7 +83,7 @@ public sealed partial class LocalizationTableTests
     [GeneratedRegex("[,;:.!?][,;:.!?]", RegexOptions.None, 1000)]
     private static partial Regex TwoMarks();
 
-    [GeneratedRegex("\\b(ej|ex|etc)\\.(?=,)", RegexOptions.None, 1000)]
+    [GeneratedRegex("\\b(ej|ex|etc|usw|bzw)\\.(?=,)", RegexOptions.None, 1000)]
     private static partial Regex Abbreviation();
 
     private const string Row =
