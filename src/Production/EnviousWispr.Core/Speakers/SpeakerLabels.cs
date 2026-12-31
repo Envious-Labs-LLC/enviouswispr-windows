@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.History;
 
 namespace EnviousWispr.Core.Speakers;
@@ -36,6 +37,15 @@ public sealed record SpeakerLabels(
         voice == SpeakerTurn.Both ? "Both"
         : Names.TryGetValue(voice, out var typed) && !string.IsNullOrWhiteSpace(typed) ? typed
         : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Speaker {voice}");
+
+    /// <summary>
+    /// <see cref="NameOf"/> in the app's language: the screen, Copy, the text file and subtitles. The data export
+    /// keeps <see cref="NameOf"/>, which is English whatever language the app shows.
+    /// </summary>
+    public string ShownNameOf(int voice) =>
+        voice == SpeakerTurn.Both ? Loc.T("Both")
+        : Names.TryGetValue(voice, out var typed) && !string.IsNullOrWhiteSpace(typed) ? typed
+        : Loc.Format("Speaker {0}", voice);
 
     /// <summary>
     /// These labels with a voice called what was typed; nothing typed puts "Speaker N" back. Words no one voice

@@ -1,4 +1,5 @@
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Speakers;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
@@ -26,7 +27,7 @@ public sealed partial class MainWindow
             : 0;
         TranscribeFileProgress.IsIndeterminate = heard <= 0;
         TranscribeFileProgress.Value = heard;
-        ShowTranscribeFileStatus("Finding who said what");
+        ShowTranscribeFileStatus(Loc.T("Finding who said what"));
         return true;
     }
 

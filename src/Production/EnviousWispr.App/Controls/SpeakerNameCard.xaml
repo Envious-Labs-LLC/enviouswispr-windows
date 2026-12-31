@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:presentation="using:EnviousWispr.Presentation"
+    xmlns:l="using:EnviousWispr.App.Localization"
     Visibility="Collapsed">
     <!-- Who is talking: one box per voice for its name. -->
     <Border Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="16">
@@ -13,8 +14,8 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Who is talking" />
-                <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Type a name" VerticalAlignment="Center" />
+                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Who is talking'}" />
+                <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Type a name'}" VerticalAlignment="Center" />
             </Grid>
             <ItemsRepeater x:Name="PeopleList">
                 <ItemsRepeater.Layout>
@@ -31,7 +32,7 @@
                             <Border Width="10" Height="10" CornerRadius="5" VerticalAlignment="Center" />
                             <!-- The number in words: colour alone does not tell the boxes apart. -->
                             <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="{x:Bind DefaultName}" MinWidth="72" VerticalAlignment="Center" />
-                            <TextBox Grid.Column="2" Text="{x:Bind Typed}" PlaceholderText="Speaker name" MaxLength="60" KeyDown="NameBox_KeyDown" LostFocus="NameBox_LostFocus" />
+                            <TextBox Grid.Column="2" Text="{x:Bind Typed}" PlaceholderText="{l:T Text='Speaker name'}" MaxLength="60" KeyDown="NameBox_KeyDown" LostFocus="NameBox_LostFocus" />
                         </Grid>
                     </DataTemplate>
                 </ItemsRepeater.ItemTemplate>

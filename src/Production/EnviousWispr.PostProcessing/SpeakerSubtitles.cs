@@ -19,7 +19,7 @@ public static class SpeakerSubtitles
                 from,
                 to,
                 turn.Voice.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                labels.NameOf(turn.Voice));
+                labels.ShownNameOf(turn.Voice));
             start += turn.Text.Length + SpeakerLabels.TurnSeparator.Length;
         }
 
