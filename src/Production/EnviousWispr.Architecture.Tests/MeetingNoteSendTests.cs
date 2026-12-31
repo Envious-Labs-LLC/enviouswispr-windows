@@ -531,6 +531,114 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>A clock whose limits run out only when the test says so.</summary>
+    [Theory]
+    [InlineData(false, NoteSendReason.WriteFailed)]
+    [InlineData(true, NoteSendReason.Unsure)]
+    public async Task AWriteThatThrowsStaysPendingOnlyOnceItWasAllowed(bool allowed, NoteSendReason reason)
+    {
+        var service = Changed(draft => draft with
+        {
+            Write = mayWrite =>
+            {
+                Assert.True(!allowed || mayWrite());
+                throw new InvalidOperationException();
+            },
+        });
+
+        Assert.Equal(reason, (await service.SendAsync(new(_id))).Reason);
+
+        Assert.Equal(allowed, Record().Pending is not null);
+        Assert.Equal(reason, Assert.Single(_events).Reason);
+    }
+
+    [Fact]
+    public async Task TheRecordKeepsTheTitleAndTheNamesToShow()
+    {
+        var fail = false;
+        var service = Changed(draft => draft with
+        {
+            Title = "Pricing review",
+            ShownFolder = "Team notes",
+            ShownHome = "Acme",
+            Write = fail
+                ? _ => Task.FromResult(new NoteWritten(new(NoteSendOutcome.Failed, NoteSendReason.WriteFailed)))
+                : draft.Write,
+        });
+
+        Assert.True((await service.SendAsync(new(_id))).Succeeded);
+        var sent = Record();
+        Assert.Equal(("Pricing review", "Team notes", "Acme"), (sent.Title, sent.ShownFolder, sent.ShownHome));
+        fail = true;
+        Assert.Equal("Team notes", (await service.SendAsync(new(_id, Again: true))).Folder);
+        Assert.Equal("Meetings", (await _service.SendAsync(new(_id))).Folder);
+    }
+
+    [Fact]
+    public async Task AFolderTheDestinationNamesIsKept()
+    {
+        var service = Changed(draft => draft with
+        {
+            Write = _ => Task.FromResult(new NoteWritten(
+                new(NoteSendOutcome.Failed, NoteSendReason.WriteFailed, Folder: "Elsewhere"))),
+        });
+
+        Assert.Equal("Elsewhere", (await service.SendAsync(new(_id))).Folder);
+    }
+
+    [Fact]
+    public async Task ASendWithoutTheTranscriptRecordsThePartsItSent()
+    {
+        var record = await _store.TryGetAsync(_id);
+        await _store.SaveRecordAsync(record! with { TranscriptText = "spoken words" });
+        Assert.True(_obsidian.SaveSetup(new(new ObsidianSetup(
+            true, NoteParts.Default with { Transcript = true }, _vault, "Meetings"))));
+
+        Assert.True((await _service.SendAsync(new(_id, WithoutTranscript: true))).Succeeded);
+
+        Assert.DoesNotContain("spoken words", File.ReadAllText(FirstNote), StringComparison.Ordinal);
+        Assert.Equal(NotePageStatus.Sent, (await _service.GetStateAsync(_id)).Status);
+        Assert.DoesNotContain("\"title\"", File.ReadAllText(RecordPath), StringComparison.Ordinal);
+        Assert.True((await _service.UpdateAsync(_id, replaceEdits: false, withoutTranscript: true)).Succeeded);
+        Assert.DoesNotContain("spoken words", File.ReadAllText(FirstNote), StringComparison.Ordinal);
+    }
+
+    private SentNote Record()
+    {
+        var records = new SentNoteStore(((INoteDestination)_obsidian).RecordFile);
+        Assert.True(records.TryRead(_store.GetMeetingDirectory(_id), out var sent));
+        return sent;
+    }
+
+    private NoteSendService Changed(Func<NoteDraft, NoteDraft> change) =>
+        new(Options(), new ChangedDrafts(_obsidian, change), _clock);
+
+    // Obsidian, with each write made ready handed to the test first.
+    private sealed class ChangedDrafts(INoteDestination inner, Func<NoteDraft, NoteDraft> change) : INoteDestination
+    {
+        public NoteRecordFile RecordFile => inner.RecordFile;
+
+        public NoteTarget? Target() => inner.Target();
+
+        public string FolderName(SentNote sent) => sent.ShownFolder ?? inner.FolderName(sent);
+
+        public (NotePlace? Place, NoteSendResult? Refused) PlaceNew(NoteSendRequest request)
+        {
+            var (place, refused) = inner.PlaceNew(request);
+            return (place is null ? null : place with
+            {
+                DraftAsync = async (note, id) => change(await place.DraftAsync(note, id)),
+            }, refused);
+        }
+
+        public (NotePlace? Place, NoteSendResult? Refused) PlaceUpdate(SentNote sent, bool replaceEdits) =>
+            inner.PlaceUpdate(sent, replaceEdits);
+
+        public Task<NoteLook?> LookForAsync(PendingNote pending, SentNote sent, bool updating) =>
+            inner.LookForAsync(pending, sent, updating);
+
+        public Task<string?> FollowAsync(SentNote sent) => inner.FollowAsync(sent);
+    }
+
     private sealed class HandClock : TimeProvider
     {
         private readonly List<Alarm> _alarms = [];
