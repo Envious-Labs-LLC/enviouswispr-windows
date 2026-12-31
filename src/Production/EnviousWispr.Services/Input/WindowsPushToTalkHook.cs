@@ -57,6 +57,9 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     private TargetWindowId? _pasteLastPressedWindow;
     private volatile bool _recordTranslateEligible;
 
+    /// <summary>Set only while a recording shortcut uses a mouse side button.</summary>
+    private IDisposable? _sideButtons;
+
     /// <summary>How often a pending gesture or held-key reconciliation check runs.</summary>
     /// <remarks>
     /// Comfortably finer than the shortest deadline it has to catch, so the worst case adds a few
@@ -284,12 +287,12 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     /// <summary>Record without AI Polish shortcut, when configured and listening.</summary>
     public HotkeyGesture? RecordUnpolishedGesture { get; }
 
-    public LastDictationShortcutState RecordUnpolishedState { get; }
+    public LastDictationShortcutState RecordUnpolishedState { get; private set; }
 
     /// <summary>Record and translate shortcut, when configured and listening when eligible.</summary>
     public HotkeyGesture? RecordTranslateGesture { get; }
 
-    public LastDictationShortcutState RecordTranslateState { get; }
+    public LastDictationShortcutState RecordTranslateState { get; private set; }
 
     public bool IsRecordTranslateEligible => _recordTranslateEligible;
 
@@ -379,6 +382,8 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         if (!parsed.Succeeded || parsed.Gesture is null ||
             !parsedCancel.Succeeded || parsedCancel.Gesture is null ||
             !parsedQuickAdd.Succeeded || parsedQuickAdd.Gesture is null ||
+            HotkeyGestureParser.IsMouseButton(parsedCancel.Gesture.Value.Key) ||
+            HotkeyGestureParser.IsMouseButton(parsedQuickAdd.Gesture.Value.Key) ||
             !Enum.IsDefined(recordingMode) ||
             parsed.Gesture.Value == parsedCancel.Gesture.Value ||
             parsed.Gesture.Value == parsedQuickAdd.Gesture.Value ||
@@ -402,8 +407,7 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
             return false;
         }
 
-        // A MODIFIER SET CANNOT BE PROBED: RegisterHotKey needs a key, and there is none for another app to hold.
-        var conflict = virtualKey == 0 ? null : ProbeConflict(gesture, virtualKey);
+        var conflict = ProbeRecordKey(gesture, virtualKey, ProbeConflict);
         if (conflict is not null)
         {
             error = conflict;
@@ -446,6 +450,17 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
                 recordUnpolished,
                 recordTranslate,
                 recordTranslateEligible);
+            if (!hook.TryListenForSideButtons(virtualKey, recordUnpolished, recordTranslate))
+            {
+                hook.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                hook = null;
+                error = new AppError(
+                    AppErrorCode.HotkeyUnavailable,
+                    AppErrorStage.HotkeyHook,
+                    CanRetry: true);
+                return false;
+            }
+
             error = null;
             return true;
         }
@@ -460,6 +475,66 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     }
 
     /// <summary>
+    /// Asks for the mouse's side buttons when a recording shortcut uses one. False only when the main shortcut needs
+    /// them and Windows refuses the mouse hook; an optional one is switched off and says so in its state.
+    /// </summary>
+    private bool TryListenForSideButtons(uint virtualKey, OptionalShortcut recordUnpolished, OptionalShortcut recordTranslate)
+    {
+        var unpolished = recordUnpolished.Binding?.VirtualKey ?? 0;
+        var translate = recordTranslate.Binding?.VirtualKey ?? 0;
+        var (needed, listener) = ListenForSideButtons(
+            static () => WindowsSideButtonHook.Shared,
+            OnSideButton,
+            [virtualKey, unpolished, translate]);
+        _sideButtons = listener;
+        if (!needed || listener is not null)
+        {
+            return true;
+        }
+
+        if (HotkeyEdgeTracker.IsSideButton(unpolished))
+        {
+            RecordUnpolishedState = LastDictationShortcutState.Unavailable;
+        }
+
+        if (HotkeyEdgeTracker.IsSideButton(translate))
+        {
+            RecordTranslateState = LastDictationShortcutState.Unavailable;
+        }
+
+        return !HotkeyEdgeTracker.IsSideButton(virtualKey);
+    }
+
+    /// <summary>
+    /// Listens to the mouse only when a recording shortcut uses a side button: <paramref name="owner"/> is not even
+    /// asked for otherwise, so a shortcut made of keys never puts a hook on the pointer.
+    /// </summary>
+    internal static (bool Needed, IDisposable? Listener) ListenForSideButtons(
+        Func<WindowsSideButtonHook> owner,
+        Func<uint, bool, bool> onSideButton,
+        IReadOnlyList<uint> recordKeys) =>
+        recordKeys.Any(HotkeyEdgeTracker.IsSideButton)
+            ? (true, owner().Listen(SideButtonPriority.Recording, onSideButton))
+            : (false, null);
+
+    private bool OnSideButton(uint button, bool isDown)
+    {
+        if (_disposed)
+        {
+            return false;
+        }
+
+        var decision = _edgeTracker.ProcessSideButton(
+            button,
+            isDown,
+            ReadActiveModifiers(),
+            _heldModifiers.Current(IsPressed));
+        EmitDecision(decision);
+        UpdateGestureTimer();
+        return decision.Consume;
+    }
+
+    /// <summary>
     /// Ensures the low-level keyboard hook is alive on its dedicated Win32 pump thread, reinstalling it
     /// if missing or stale (for example after Windows resume, session unlock, or hook eviction).
     /// </summary>
@@ -468,6 +543,12 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
         if (_disposed)
         {
             return false;
+        }
+
+        // A forced call follows a resume or an unlock. The keyboard's own watchdog asks without force.
+        if (force && _sideButtons is not null)
+        {
+            WindowsSideButtonHook.Shared.Reinstall();
         }
 
         lock (_hookLifecycleGate)
@@ -513,6 +594,10 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
             _disposed = true;
             _timerRunning = false;
         }
+
+        // A button still down stays taken: the side-button owner keeps its release after this shortcut is gone.
+        _sideButtons?.Dispose();
+        _sideButtons = null;
 
         await _watchdogTimer.DisposeAsync().ConfigureAwait(false);
         await _gestureTimer.DisposeAsync().ConfigureAwait(false);
@@ -659,7 +744,8 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
             return;
         }
 
-        ReinstallIfNeeded(force: true);
+        // Without force: a keyboard recovery leaves the mouse hook alone. Both conditions above still reinstall.
+        ReinstallIfNeeded(force: false);
     }
 
     public void SetRecordingActive(bool active) => _edgeTracker.SetRecordingActive(active);
@@ -677,7 +763,7 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
     public static bool IsStillTaken(string configuredGesture) =>
         HotkeyGestureParser.Parse(configuredGesture).Gesture is { } gesture &&
         WindowsVirtualKeyMap.TryMap(gesture.Key, out var virtualKey) &&
-        ProbeConflict(gesture, virtualKey) is not null;
+        ProbeRecordKey(gesture, virtualKey, ProbeConflict) is not null;
 
     public void SetCancelArmed(bool armed) => _edgeTracker.SetCancelArmed(armed);
 
@@ -886,7 +972,7 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
             return new OptionalShortcut(LastDictationShortcutState.Clashes);
         }
 
-        if (virtualKey != 0 && ProbeConflict(gesture, virtualKey) is not null)
+        if (ProbeRecordKey(gesture, virtualKey, ProbeConflict) is not null)
         {
             return new OptionalShortcut(LastDictationShortcutState.Unavailable);
         }
@@ -913,6 +999,14 @@ public sealed class WindowsPushToTalkHook : IGlobalPushToTalk
 
         return WindowsVirtualKeyMap.TryMap(gesture.Key ?? string.Empty, out virtualKey);
     }
+
+    /// <summary>Whether another program holds a recording shortcut; asked only for one RegisterHotKey can name.</summary>
+    /// <remarks>A MODIFIER SET HAS NO KEY, and a mouse button is not a key: RegisterHotKey answers for neither.</remarks>
+    internal static AppError? ProbeRecordKey(
+        HotkeyGesture gesture,
+        uint virtualKey,
+        Func<HotkeyGesture, uint, AppError?> probe) =>
+        virtualKey == 0 || HotkeyEdgeTracker.IsSideButton(virtualKey) ? null : probe(gesture, virtualKey);
 
     private static AppError? ProbeConflict(HotkeyGesture gesture, uint virtualKey)
     {
@@ -1112,6 +1206,10 @@ internal static class WindowsVirtualKeyMap
             "Delete" => 0x2E,
             "ScrollLock" => 0x91,
             "Escape" => 0x1B,
+
+            // The mouse's side buttons, watched by the mouse hook rather than the keyboard one.
+            "MouseBack" => 0x05,
+            "MouseForward" => 0x06,
 
             // The sided modifiers, each naming one physical key. HotkeyEdgeTracker recognises these
             // codes and routes them through the tap gesture rather than hold-to-talk.

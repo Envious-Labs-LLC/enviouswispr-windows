@@ -322,7 +322,7 @@ public sealed class WindowsTrayIcon : IDisposable
     public void SetRecordingShortcut(string? shortcut)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _recordItem.ShortcutKeyDisplayString = shortcut ?? string.Empty;
+        _recordItem.ShortcutKeyDisplayString = EnviousWispr.Core.Input.HotkeyGestureText.Readable(shortcut);
         _recordItem.ShowShortcutKeys = !string.IsNullOrEmpty(shortcut);
     }
 

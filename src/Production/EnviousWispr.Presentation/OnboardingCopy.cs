@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
@@ -422,7 +423,7 @@ public static class OnboardingCopy
     {
         ArgumentNullException.ThrowIfNull(flow);
         return flow.RecordingKey is { } key
-            ? $"Your key: {key}"
+            ? $"Your key: {HotkeyGestureText.Readable(key)}"
             : flow.RecordingKeyProblem ?? "Getting your keybind ready\u2026";
     }
 

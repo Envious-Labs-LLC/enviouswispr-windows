@@ -11,6 +11,12 @@ public static partial class HotkeyGestureText
             .Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(key => WordStart().Replace(key, " "))];
 
+    /// <summary>A saved shortcut inside a sentence: keys keep their saved names, a mouse button reads as words.</summary>
+    public static string Readable(string? gesture) =>
+        (gesture ?? string.Empty)
+            .Replace("MouseBack", "Mouse Back", StringComparison.Ordinal)
+            .Replace("MouseForward", "Mouse Forward", StringComparison.Ordinal);
+
     /// <summary>The same keys as one phrase.</summary>
     public static string Spoken(string? gesture) => string.Join('+', Keys(gesture));
 
