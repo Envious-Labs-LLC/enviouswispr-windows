@@ -51,8 +51,9 @@ public static partial class ScreenDates
         return kept == pattern ? pattern : Spaces().Replace(kept, " ").Trim();
     }
 
-    // A quoted word of a date pattern, with the period that abbreviates it.
-    [GeneratedRegex(@"'[^']*'\.?", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    // A quoted word of a date pattern, or one escaped letter, with the period that abbreviates it. The escaped
+    // letter goes with its backslash: a backslash left alone is not a pattern.
+    [GeneratedRegex(@"'[^']*'\.?|\\\p{L}\.?", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex QuotedWords();
 
     [GeneratedRegex(" {2,}", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]

@@ -85,6 +85,17 @@ public sealed class InterfaceLanguagesTests
         Assert.Equal(expected, new DateTime(2026, 12, 31, 14, 5, 0).ToString("f", culture));
     }
 
+    [Fact]
+    public void AnEscapedLetterInAWindowsDateFormatLeavesNoLoneBackslash()
+    {
+        var windows = (CultureInfo)new CultureInfo("en-GB", useUserOverride: false).Clone();
+        windows.DateTimeFormat.LongDatePattern = @"dddd d MMMM yyyy \T";
+
+        var culture = ScreenDates.For(windows, "de");
+
+        Assert.Equal("Donnerstag 31 Dezember 2026", new DateTime(2026, 12, 31).ToString("D", culture));
+    }
+
     private sealed class TemporaryFolder : IDisposable
     {
         public TemporaryFolder() => Path = Directory.CreateTempSubdirectory("ew-language-").FullName;
