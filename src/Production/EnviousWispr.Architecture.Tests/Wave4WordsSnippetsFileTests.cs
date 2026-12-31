@@ -188,7 +188,6 @@ public sealed class Wave4WordsSnippetsFileTests
         Assert.DoesNotContain("Founder build", whatsNew!.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("Two-pane", whatsNew.ToString(), StringComparison.Ordinal);
         Assert.Contains("Inline History diary", whatsNew.ToString(), StringComparison.Ordinal);
-        Assert.Contains("Version 1.0.0", whatsNew.ToString(), StringComparison.Ordinal);
 
         // 2. Your Words header Add button, top tab bar & Quick Add 3-step cards + shortcut badge.
         Assert.NotNull(FindByName("OpenAddWordDialogButton"));

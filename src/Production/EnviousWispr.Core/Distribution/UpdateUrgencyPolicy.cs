@@ -188,7 +188,7 @@ public static class UpdateUrgencyPolicy
     public const string UpdateNowActionLabel = "Update now";
     public const string LaterActionLabel = "Later";
     private const string PendingKey = "(pending)";
-    private const string DefaultFallbackVersion = "1.0.0.0";
+    private const string DefaultFallbackVersion = "1.0.1.0";
     private const int MaxUatBehindCount = 99;
 
     public static bool TryParseVersion(string? raw, out UpdateVersion version)
