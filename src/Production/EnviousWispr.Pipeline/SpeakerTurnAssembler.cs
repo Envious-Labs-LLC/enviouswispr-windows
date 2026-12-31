@@ -35,8 +35,9 @@ public static class SpeakerTurnAssembler
 
     /// <summary>A voice heard for less than this in the whole recording is a cough or an echo, not a speaker.</summary>
     /// <remarks>
-    /// WINDOWS ONLY: the model used here sometimes reports an extra voice of under a second. Measured on 34 public
-    /// recordings (issue 836): the count was right far more often with it, and no words moved to a wrong voice.
+    /// WINDOWS ONLY: the model used here sometimes reports an extra voice of under a second. Chosen on 35 public
+    /// recordings, then checked unchanged on 15 four-person meetings (issue 836): the voice count was right in 14
+    /// of them and 0.5% of words were on a wrong voice (5.9% in the worst meeting).
     /// </remarks>
     public const long ShortestVoiceMs = 2_000;
 

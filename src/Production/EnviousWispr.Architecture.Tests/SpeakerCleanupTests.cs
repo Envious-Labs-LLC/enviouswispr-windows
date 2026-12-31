@@ -200,10 +200,63 @@ public sealed class SpeakerCleanupTests
         });
     }
 
+    // THE WAY THE APP SAVES A FILE, read back by a store opened afresh: labels that no longer match the saved
+    // words are dropped without a word, so a wrong text here would lose them all.
+    [Theory]
+    [InlineData("off")]
+    [InlineData("on")]
+    [InlineData("stopped")]
+    public async Task TheLabelsOfASavedRunAreStillThereWhenReadAgain(string polish)
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            using var stop = new CancellationTokenSource();
+            var result = await Run(
+                Heard(new SpeakerSegment(1, 0, 4_000), new SpeakerSegment(2, 4_000, 8_000)),
+                token: stop.Token,
+                polishTurns: polish switch
+                {
+                    "off" => null,
+                    "on" => (turns, _, _) =>
+                    {
+                        string[] cleaned = [.. turns.Select(turn => turn + ".")];
+                        var shown = string.Join(SpeakerLabels.TurnSeparator, cleaned);
+                        return Task.FromResult(new FileTranscriptionPolishOutcome(shown, shown, WasPolished: true, Turns: cleaned));
+                    },
+                    _ => (_, _, token) =>
+                    {
+                        stop.Cancel();
+                        token.ThrowIfCancellationRequested();
+                        throw new InvalidOperationException("unreachable");
+                    },
+                });
+            var path = Path.Combine(directory, "history.db");
+            Guid id;
+            using (var store = new SqliteHistoryStore(path))
+            {
+                var entry = DictationHistoryEntry.Create(
+                    DateTimeOffset.UtcNow, result.Text, "parakeet", result.WasPolished, false,
+                    originalText: result.UnpolishedText ?? result.Text, languageCode: "en")
+                    with { Speakers = result.Speakers };
+                Assert.True((await store.AddAsync(entry, 30, DateTimeOffset.UtcNow)).Succeeded);
+                id = entry.Id;
+            }
+
+            using var again = new SqliteHistoryStore(path);
+            var read = (await again.GetAsync(id))!;
+
+            Assert.Equal(polish == "on", read.WasPolished);
+            var labels = Assert.IsType<SpeakerLabels>(read.Speakers);
+            Assert.Equal(result.Text, SpeakerLabels.Join(labels.Turns));
+            Assert.Equal(["ONE TWO THREE FOUR", "FIVE SIX SEVEN EIGHT"], labels.Turns.Select(turn => read.OriginalText![turn.Start..turn.End]));
+        });
+    }
+
     // Eight words, a second each: the engine's answer for a recording of eight seconds.
     private static async Task<FileTranscriptionResult> Run(
         Func<IProgress<TimeSpan>, CancellationToken, Task<SpeakerDetectionResult>>? speakers,
         bool wordTimes = true,
+        Func<IReadOnlyList<string>, string?, CancellationToken, Task<FileTranscriptionPolishOutcome>>? polishTurns = null,
         CancellationToken token = default)
     {
         const string said = "one two three four five six seven eight";
@@ -217,7 +270,8 @@ public sealed class SpeakerCleanupTests
                 cancellation.ThrowIfCancellationRequested();
                 return Task.FromResult(transcript.Text.ToUpperInvariant());
             },
-            Speakers: speakers);
+            Speakers: speakers,
+            PolishTurns: polishTurns);
         return await FileTranscriptionJob.RunAsync(new EightSeconds(), environment, progress: null, token);
     }
 

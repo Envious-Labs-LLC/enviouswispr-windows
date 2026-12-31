@@ -36,9 +36,7 @@ public sealed partial class MainWindow
         TranscribeFileResultTurns.ItemsSource = labels is null
             ? null
             : SpeakerTranscriptPresentation.Rows(labels, result!.UnpolishedText ?? result.Text, asHeard);
-        TranscribeFileResultHeadingText.Text = labels is null
-            ? "Transcript"
-            : $"Transcript \u00b7 {SpeakerTranscriptPresentation.Count(labels)}";
+        ApplyTranscribeFileResultHeading();
 
         var notice = result?.SpeakerNotice switch
         {
@@ -51,6 +49,17 @@ public sealed partial class MainWindow
             TranscribeFileSpeakerNoticeText,
             notice ?? string.Empty,
             notice is null ? Visibility.Collapsed : Visibility.Visible);
+    }
+
+    // THE ONE PLACE the heading is written: what happened to the save, and how many speakers were heard.
+    private void ApplyTranscribeFileResultHeading()
+    {
+        if (TranscribeFileResultHeadingText is not null)
+        {
+            TranscribeFileResultHeadingText.Text = SpeakerTranscriptPresentation.Heading(
+                _transcribeFileSaveGuard.DoneHeading,
+                _lastTranscribeFileResult?.Speakers);
+        }
     }
 
     private bool IncludeSpeakerNames => TranscribeFileSpeakerNamesCheck.IsChecked == true;

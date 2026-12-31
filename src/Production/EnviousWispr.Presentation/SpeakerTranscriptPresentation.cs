@@ -29,6 +29,10 @@ public static class SpeakerTranscriptPresentation
         return string.Create(CultureInfo.InvariantCulture, $"{voices} speakers");
     }
 
+    /// <summary>The result's heading, with the number of speakers after it when there are any.</summary>
+    public static string Heading(string? saved, SpeakerLabels? labels) =>
+        labels is null ? saved ?? "Transcript" : $"{saved ?? "Transcript"} \u00b7 {Count(labels)}";
+
     /// <summary>The turns, as cleaned up or, with <paramref name="asHeard"/>, as they were before AI polish.</summary>
     public static IReadOnlyList<SpeakerTurnRow> Rows(SpeakerLabels labels, string unpolished, bool asHeard = false)
     {
