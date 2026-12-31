@@ -191,38 +191,30 @@ public sealed record DictationOutputLanguagePresentation(
 /// <summary>Pure presentation helpers for the transcription engine, EG-1 sizing, and output language cards.</summary>
 public static class EnginePolishPresentation
 {
-    public const string UnloadPolishModelTitle = "Unload polish model after";
-    public const string UnloadPolishModelHelp =
-        "Frees the polish model's memory after the time you choose. Your next dictation wakes it while you speak; the first one after sleeping may take a moment longer.";
-    public const string UnloadPolishModelImmediatelyWarning =
-        "The polish model is freed after about 10 seconds without a request. Expect a short wait if you finish speaking before it wakes.";
+    public static string UnloadPolishModelTitle => Loc.T("Unload polish model after");
+    public static string UnloadPolishModelHelp => Loc.T("Frees the polish model's memory after the time you choose. Your next dictation wakes it while you speak; the first one after sleeping may take a moment longer.");
+    public static string UnloadPolishModelImmediatelyWarning => Loc.T("The polish model is freed after about 10 seconds without a request. Expect a short wait if you finish speaking before it wakes.");
 
     public static IReadOnlyList<PolishUnloadPolicyChoice> PolishUnloadPolicyChoices { get; } =
     [
-        new(PolishUnloadPolicy.Never, "Never"),
-        new(PolishUnloadPolicy.Immediately, "Immediately"),
-        new(PolishUnloadPolicy.TwoMinutes, "After 2 minutes"),
-        new(PolishUnloadPolicy.FiveMinutes, "After 5 minutes"),
-        new(PolishUnloadPolicy.TenMinutes, "After 10 minutes"),
-        new(PolishUnloadPolicy.FifteenMinutes, "After 15 minutes"),
-        new(PolishUnloadPolicy.SixtyMinutes, "After 1 hour"),
+        new(PolishUnloadPolicy.Never, Loc.T("Never")),
+        new(PolishUnloadPolicy.Immediately, Loc.T("Immediately")),
+        new(PolishUnloadPolicy.TwoMinutes, Loc.T("After 2 minutes")),
+        new(PolishUnloadPolicy.FiveMinutes, Loc.T("After 5 minutes")),
+        new(PolishUnloadPolicy.TenMinutes, Loc.T("After 10 minutes")),
+        new(PolishUnloadPolicy.FifteenMinutes, Loc.T("After 15 minutes")),
+        new(PolishUnloadPolicy.SixtyMinutes, Loc.T("After 1 hour")),
     ];
     public const string ParakeetBundleSizeLabel = "638 MB";
     public const string WhisperBundleSizeLabel = "548 MB";
     public const string CohereLargeBundleSizeLabel = "1.4 GB";
     public const string CohereSmallBundleSizeLabel = "368 MB";
-    public const string RemovalBlockedBusyNotice =
-        "Finish the current dictation or file transcription before removing a speech model.";
-    public const string SpeechRetryBlockedBusyNotice =
-        "Finish the current dictation or file transcription, then try again.";
-    public const string SpeechDownloadBlockedBusyNotice =
-        "Finish the current dictation or file transcription, then download.";
-    public const string EgOneRemovalBlockedBusyNotice =
-        "Finish the current dictation or file transcription before removing this model.";
-    public const string EgOneDownloadBlockedBusyNotice =
-        "Finish the current dictation or file transcription, then download.";
-    public const string ModelDeliveryBusyNotice =
-        "Finish the active model download or removal, then try again.";
+    public static string RemovalBlockedBusyNotice => Loc.T("Finish the current dictation or file transcription before removing a speech model.");
+    public static string SpeechRetryBlockedBusyNotice => Loc.T("Finish the current dictation or file transcription, then try again.");
+    public static string SpeechDownloadBlockedBusyNotice => Loc.T("Finish the current dictation or file transcription, then download.");
+    public static string EgOneRemovalBlockedBusyNotice => Loc.T("Finish the current dictation or file transcription before removing this model.");
+    public static string EgOneDownloadBlockedBusyNotice => Loc.T("Finish the current dictation or file transcription, then download.");
+    public static string ModelDeliveryBusyNotice => Loc.T("Finish the active model download or removal, then try again.");
 
     /// <summary>
     /// The one sentence about a card that is short on memory, or null when there is nothing to say
@@ -235,11 +227,11 @@ public static class EnginePolishPresentation
     {
         GraphicsMemoryPlacement.Card => null,
         GraphicsMemoryPlacement.CardButShort => cardTooSmall
-            ? $"Your graphics card has too little memory for {modelName}, so dictation may be slower."
-            : "Your graphics card is full, so dictation may be slower until you close games or video apps.",
+            ? Loc.Format("Your graphics card has too little memory for {0}, so dictation may be slower.", modelName)
+            : Loc.T("Your graphics card is full, so dictation may be slower until you close games or video apps."),
         GraphicsMemoryPlacement.Processor => cardTooSmall
-            ? $"Your graphics card has too little memory for {modelName}, so it is running on your processor."
-            : $"Your graphics card is full, so {modelName} is running on your processor until you close games or video apps.",
+            ? Loc.Format("Your graphics card has too little memory for {0}, so it is running on your processor.", modelName)
+            : Loc.Format("Your graphics card is full, so {0} is running on your processor until you close games or video apps.", modelName),
     };
 
     /// <summary>
@@ -251,7 +243,7 @@ public static class EnginePolishPresentation
         ArgumentNullException.ThrowIfNull(policy);
         return GraphicsMemoryNotice(
             policy.Shown,
-            policy.OnlyPolishShort ? "AI polish" : speechModelName,
+            policy.OnlyPolishShort ? Loc.T("AI polish", "the model short of memory") : speechModelName,
             policy.ShownCardTooSmall);
     }
 
@@ -263,28 +255,28 @@ public static class EnginePolishPresentation
     {
         FinalAsrEngine.Whisper => new EngineSummaryPresentation(
             Name: "Whisper",
-            BadgeText: "99+ languages",
-            Description: "Multilingual speech recognition for 99+ languages (548 MB). Best with a graphics card; slower on processor-only PCs.",
+            BadgeText: Loc.T("99+ languages"),
+            Description: Loc.T("Multilingual speech recognition for 99+ languages (548 MB). Best with a graphics card; slower on processor-only PCs."),
             IconGlyph: "\uE774",
             ShowWhisperLanguage: true,
             IsRecommended: false),
         FinalAsrEngine.Parakeet => new EngineSummaryPresentation(
             Name: "Parakeet",
-            BadgeText: "Recommended",
-            Description: "Fast local speech recognition for 25 languages (638 MB) that runs smoothly on most PCs.",
+            BadgeText: Loc.T("Recommended"),
+            Description: Loc.T("Fast local speech recognition for 25 languages (638 MB) that runs smoothly on most PCs."),
             IconGlyph: "\uE945",
             ShowWhisperLanguage: true,
             IsRecommended: true),
         FinalAsrEngine.CohereLarge => new EngineSummaryPresentation(
             Name: "Cohere Large",
-            BadgeText: "14 languages",
+            BadgeText: Loc.T("14 languages"),
             Description: Loc.T("Very accurate local speech recognition for 14 languages (1.4 GB)."),
             IconGlyph: "\uF272",
             ShowWhisperLanguage: true,
             IsRecommended: false),
         FinalAsrEngine.CohereSmall => new EngineSummaryPresentation(
             Name: "Cohere Small",
-            BadgeText: "14 languages",
+            BadgeText: Loc.T("14 languages"),
             Description: Loc.T("Small local speech recognition for 14 languages (368 MB) that is quick even without a graphics card."),
             IconGlyph: "\uEC0A",
             ShowWhisperLanguage: true,
@@ -304,7 +296,7 @@ public static class EnginePolishPresentation
 
         var isRecommended = engine == recommended;
         var badgeText = isRecommended
-            ? (string.IsNullOrWhiteSpace(recommendedBadgeText) ? "Recommended" : recommendedBadgeText.Trim())
+            ? (string.IsNullOrWhiteSpace(recommendedBadgeText) ? Loc.T("Recommended") : recommendedBadgeText.Trim())
             : LanguagesLabel(engine);
         return baseSummary with
         {
@@ -323,18 +315,18 @@ public static class EnginePolishPresentation
 
     private static string LanguagesLabel(FinalAsrEngine engine) => engine switch
     {
-        FinalAsrEngine.Whisper => "99+ languages",
-        FinalAsrEngine.Parakeet => "25 languages",
-        FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "14 languages",
+        FinalAsrEngine.Whisper => Loc.T("99+ languages"),
+        FinalAsrEngine.Parakeet => Loc.T("25 languages"),
+        FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => Loc.T("14 languages"),
     };
 
     /// <summary>The two words the chooser says about a model, and how many languages it knows.</summary>
     public static (string Tagline, string Languages) DescribeModelChoice(FinalAsrEngine engine) => engine switch
     {
-        FinalAsrEngine.Parakeet => ("Good all-rounder", "25"),
-        FinalAsrEngine.CohereLarge => ("Most accurate", "14"),
-        FinalAsrEngine.CohereSmall => ("Smallest", "14"),
-        FinalAsrEngine.Whisper => ("Most languages", "99+"),
+        FinalAsrEngine.Parakeet => (Loc.T("Good all-rounder"), "25"),
+        FinalAsrEngine.CohereLarge => (Loc.T("Most accurate"), "14"),
+        FinalAsrEngine.CohereSmall => (Loc.T("Smallest"), "14"),
+        FinalAsrEngine.Whisper => (Loc.T("Most languages"), "99+"),
     };
 
     /// <summary>The size shown beside each model, as bytes, for the space the installed ones take.</summary>
@@ -357,27 +349,31 @@ public static class EnginePolishPresentation
     /// </remarks>
     public static string WaitTimeText(FinalAsrEngine engine, bool onGraphics) => (engine, onGraphics) switch
     {
-        (FinalAsrEngine.Whisper, true) => "0.4 s",
-        (FinalAsrEngine.Whisper, false) => "4.5 s",
+        (FinalAsrEngine.Whisper, true) => Loc.T("0.4 s"),
+        (FinalAsrEngine.Whisper, false) => Loc.T("4.5 s"),
         // Parakeet stays on the processor, whatever the card. Measured in the app itself, where parts are read while
         // the person speaks: release to words for three 30 second dictations at normal priority, the middle one of
         // 0.22, 0.29 and 0.37 s (#633).
-        (FinalAsrEngine.Parakeet, _) => "0.3 s",
-        (FinalAsrEngine.CohereLarge, true) => "0.6 s",
+        (FinalAsrEngine.Parakeet, _) => Loc.T("0.3 s"),
+        (FinalAsrEngine.CohereLarge, true) => Loc.T("0.6 s"),
         // Cohere Large on the processor, measured the same way as Parakeet: 0.58, 0.64 and 1.10 s (#633).
-        (FinalAsrEngine.CohereLarge, false) => "0.6 s",
-        (FinalAsrEngine.CohereSmall, true) => "0.6 s",
-        (FinalAsrEngine.CohereSmall, false) => "0.6 s",
+        (FinalAsrEngine.CohereLarge, false) => Loc.T("0.6 s"),
+        (FinalAsrEngine.CohereSmall, true) => Loc.T("0.6 s"),
+        (FinalAsrEngine.CohereSmall, false) => Loc.T("0.6 s"),
     };
 
     public static string SpeechModelFootnote(long installedBytes)
     {
-        const string wait = "Wait time: after 30 seconds of speech on a fast desktop PC. Yours may take longer.";
+        var wait = Loc.T("Wait time: after 30 seconds of speech on a fast desktop PC. Yours may take longer.");
         return installedBytes <= 0
             ? wait
-            : string.Create(
-                CultureInfo.CurrentCulture,
-                $"{wait} {installedBytes / (1024d * 1024 * 1024):0.0} GB used on this PC.");
+            : wait + " " + Loc.Format("{0} used on this PC.", GigabytesUsed(installedBytes));
+    }
+
+    // English keeps the number as Windows writes it; another language writes a size its own way.
+    private static string GigabytesUsed(long bytes)
+    {
+        return SizeText.Measured(bytes / (1024d * 1024 * 1024), "0.0", "GB", Loc.Language);
     }
 
     public static SpeechEngineCardPresentation DescribeEngineCard(
@@ -403,15 +399,15 @@ public static class EnginePolishPresentation
     {
         ArgumentNullException.ThrowIfNull(state);
         var summary = DescribeEngine(engine, recommendedEngine, recommendedBadgeText);
-        var bundleSize = string.IsNullOrWhiteSpace(state.BundleSizeText)
-            ? DefaultBundleSizeLabel(engine)
-            : state.BundleSizeText;
+        var bundleSize = SizeText.Shown(
+            string.IsNullOrWhiteSpace(state.BundleSizeText) ? DefaultBundleSizeLabel(engine) : state.BundleSizeText,
+            Loc.Language);
         var hardwareNote = engine switch
         {
-            FinalAsrEngine.Whisper => "Best with a graphics card",
-            FinalAsrEngine.Parakeet => "Runs fast on CPU",
-            FinalAsrEngine.CohereLarge => "Uses your graphics card",
-            FinalAsrEngine.CohereSmall => "Runs fast on CPU",
+            FinalAsrEngine.Whisper => Loc.T("Best with a graphics card"),
+            FinalAsrEngine.Parakeet => Loc.T("Runs fast on CPU"),
+            FinalAsrEngine.CohereLarge => Loc.T("Uses your graphics card"),
+            FinalAsrEngine.CohereSmall => Loc.T("Runs fast on CPU"),
         };
         // The row's words and its spoken name come from one place.
         var tagline = DescribeModelChoice(engine).Tagline;
@@ -421,22 +417,22 @@ public static class EnginePolishPresentation
             state.CanDownload &&
             state.DeliveryStage is not (SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating or SpeechModelDelivery.CannotDownload);
         var downloadLabel = state.DeliveryStage is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled
-            ? $"Retry ({bundleSize})"
-            : $"Download ({bundleSize})";
+            ? Loc.Format("Retry ({0})", bundleSize)
+            : Loc.Format("Download ({0})", bundleSize);
         var statusText = state.DeliveryStage switch
         {
-            SpeechModelDelivery.Downloading => "Downloading...",
-            SpeechModelDelivery.Activating => "Starting...",
-            SpeechModelDelivery.Failed => "Download failed",
-            SpeechModelDelivery.Cancelled => "Download cancelled",
-            SpeechModelDelivery.CannotDownload => "Unavailable",
-            _ => state.IsInstalled ? "Installed" : "Not installed",
+            SpeechModelDelivery.Downloading => Loc.T("Downloading..."),
+            SpeechModelDelivery.Activating => Loc.T("Starting..."),
+            SpeechModelDelivery.Failed => Loc.T("Download failed"),
+            SpeechModelDelivery.Cancelled => Loc.T("Download cancelled"),
+            SpeechModelDelivery.CannotDownload => Loc.T("Unavailable"),
+            _ => state.IsInstalled ? Loc.T("Installed") : Loc.T("Not installed"),
         };
         var detail = state.DeliveryStage switch
         {
             SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating or SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled or SpeechModelDelivery.CannotDownload
                 => state.StatusDetail,
-            _ => state.IsInstalled ? "Verified on this PC for offline dictation." : $"Ready to download ({bundleSize}).",
+            _ => state.IsInstalled ? Loc.T("Verified on this PC for offline dictation.") : Loc.Format("Ready to download ({0}).", bundleSize),
         };
 
         return new SpeechEngineCardPresentation(
@@ -487,10 +483,10 @@ public static class EnginePolishPresentation
         return engine switch
         {
             FinalAsrEngine.Whisper => new SpeechEngineRemovalConfirmation(
-                Title: "Remove Whisper model?",
-                Message: "Whisper is currently selected for dictation. Removing it pauses final Whisper transcription until you download it again or switch to Parakeet.",
-                ConfirmButtonText: "Remove model",
-                CancelButtonText: "Keep model"),
+                Title: Loc.T("Remove Whisper model?"),
+                Message: Loc.T("Whisper is currently selected for dictation. Removing it pauses final Whisper transcription until you download it again or switch to Parakeet."),
+                ConfirmButtonText: Loc.T("Remove model"),
+                CancelButtonText: Loc.T("Keep model")),
             FinalAsrEngine.Parakeet => DescribeParakeetRemovalDialog(livePreviewUsesParakeet, isSelectedFinalEngine),
             FinalAsrEngine.CohereLarge => DescribeCohereRemovalDialog(SpeechModels.CohereLarge.Name),
             FinalAsrEngine.CohereSmall => DescribeCohereRemovalDialog(SpeechModels.CohereSmall.Name),
@@ -502,17 +498,17 @@ public static class EnginePolishPresentation
     {
         var name = SpeechModels.For(engine).Name;
         return new(
-            Title: $"Remove {name} model?",
-            Message: $"{name} is taking dictation right now. After you remove it, EnviousWispr uses another model on this PC if there is one.",
-            ConfirmButtonText: "Remove model",
-            CancelButtonText: "Keep model");
+            Title: Loc.Format("Remove {0} model?", name),
+            Message: Loc.Format("{0} is taking dictation right now. After you remove it, EnviousWispr uses another model on this PC if there is one.", name),
+            ConfirmButtonText: Loc.T("Remove model"),
+            CancelButtonText: Loc.T("Keep model"));
     }
 
     private static SpeechEngineRemovalConfirmation DescribeCohereRemovalDialog(string name) => new(
-        Title: $"Remove {name} model?",
-        Message: $"{name} is currently selected for dictation. Removing it pauses dictation until you download it again or switch to another speech model.",
-        ConfirmButtonText: "Remove model",
-        CancelButtonText: "Keep model");
+        Title: Loc.Format("Remove {0} model?", name),
+        Message: Loc.Format("{0} is currently selected for dictation. Removing it pauses dictation until you download it again or switch to another speech model.", name),
+        ConfirmButtonText: Loc.T("Remove model"),
+        CancelButtonText: Loc.T("Keep model"));
 
     private static SpeechEngineRemovalConfirmation DescribeParakeetRemovalDialog(
         bool livePreviewUsesParakeet,
@@ -521,21 +517,21 @@ public static class EnginePolishPresentation
         if (!isSelectedFinalEngine)
         {
             return new SpeechEngineRemovalConfirmation(
-                Title: "Remove Parakeet model?",
-                Message: "Parakeet is currently powering Live Preview. Removing it keeps Whisper active for dictation, while Parakeet Live Preview will be unavailable until you download Parakeet again.",
-                ConfirmButtonText: "Remove model",
-                CancelButtonText: "Keep model");
+                Title: Loc.T("Remove Parakeet model?"),
+                Message: Loc.T("Parakeet is currently powering Live Preview. Removing it keeps Whisper active for dictation, while Parakeet Live Preview will be unavailable until you download Parakeet again."),
+                ConfirmButtonText: Loc.T("Remove model"),
+                CancelButtonText: Loc.T("Keep model"));
         }
 
         var previewSentence = livePreviewUsesParakeet
-            ? " Parakeet Live Preview will also become unavailable until Parakeet is downloaded again."
-            : " Parakeet Live Preview will remain unavailable while Parakeet is removed.";
+            ? Loc.T("Parakeet Live Preview will also become unavailable until Parakeet is downloaded again.")
+            : Loc.T("Parakeet Live Preview will remain unavailable while Parakeet is removed.");
         return new SpeechEngineRemovalConfirmation(
-            Title: "Remove Parakeet model?",
-            Message: "Parakeet is currently selected for dictation. Removing it pauses final Parakeet transcription until you download it again or switch to Whisper." +
-                previewSentence,
-            ConfirmButtonText: "Remove model",
-            CancelButtonText: "Keep model");
+            Title: Loc.T("Remove Parakeet model?"),
+            Message: Loc.T("Parakeet is currently selected for dictation. Removing it pauses final Parakeet transcription until you download it again or switch to Whisper.") +
+                " " + previewSentence,
+            ConfirmButtonText: Loc.T("Remove model"),
+            CancelButtonText: Loc.T("Keep model"));
     }
 
     // EG-1 SIZES ONLY. S1-mini is its own choice and is never a size, so here it reads as not one (#841).
@@ -548,8 +544,7 @@ public static class EnginePolishPresentation
     public static bool IsKnownEgOneModelId(string? modelId) =>
         EgOneModelCatalog.IsSize(modelId);
 
-    public const string EgOneMeasuredOnFootnote =
-        "Scores measured on the Mac versions of these models.";
+    public static string EgOneMeasuredOnFootnote => Loc.T("Scores measured on the Mac versions of these models.");
 
     public static EgOneTierFacts DescribeEgOneTier(string? modelId) =>
         NormalizeEgOneModelId(modelId) switch
@@ -601,7 +596,7 @@ public static class EnginePolishPresentation
 
     public static string DescribeEgOneUnavailableNotice(string? modelId)
     {
-        return $"{LocalModelTitle(modelId)} is not available to download in this version yet. Choose another AI Polish provider, such as OpenAI, Claude, Gemini, or Ollama.";
+        return Loc.Format("{0} is not available to download in this version yet. Choose another AI Polish provider, such as OpenAI, Claude, Gemini, or Ollama.", LocalModelTitle(modelId));
     }
 
     public static ActivePolishProviderBadgePresentation DescribeActivePolishProvider(
@@ -633,8 +628,8 @@ public static class EnginePolishPresentation
                 if (selectedEgOneState?.DeliveryStage == SpeechModelDelivery.Downloading)
                 {
                     return new ActivePolishProviderBadgePresentation(
-                        BadgeText: "Downloading...",
-                        StatusText: "Preparing EG-1 on this PC.",
+                        BadgeText: Loc.T("Downloading..."),
+                        StatusText: Loc.T("Preparing EG-1 on this PC."),
                         ChipStyleKey: "BrandAccentChipStyle",
                         ChipTextStyleKey: "BrandAccentChipTextStyle");
                 }
@@ -642,8 +637,8 @@ public static class EnginePolishPresentation
                 if (selectedEgOneState?.DeliveryStage == SpeechModelDelivery.Activating)
                 {
                     return new ActivePolishProviderBadgePresentation(
-                        BadgeText: "Activating...",
-                        StatusText: "Activating EG-1 on this PC.",
+                        BadgeText: Loc.T("Activating..."),
+                        StatusText: Loc.T("Activating EG-1 on this PC."),
                         ChipStyleKey: "BrandAccentChipStyle",
                         ChipTextStyleKey: "BrandAccentChipTextStyle");
                 }
@@ -651,8 +646,8 @@ public static class EnginePolishPresentation
                 if (selectedEgOneState?.IsInstalled == true && egOneServerExists)
                 {
                     return new ActivePolishProviderBadgePresentation(
-                        BadgeText: "On this PC",
-                        StatusText: "Our model for cleaning up dictation on this PC.",
+                        BadgeText: Loc.T("On this PC"),
+                        StatusText: Loc.T("Our model for cleaning up dictation on this PC."),
                         ChipStyleKey: "BrandSuccessChipStyle",
                         ChipTextStyleKey: "BrandSuccessChipTextStyle");
                 }
@@ -660,17 +655,17 @@ public static class EnginePolishPresentation
                 if (selectedEgOneState?.IsInstalled == true)
                 {
                     return new ActivePolishProviderBadgePresentation(
-                        BadgeText: "Needs setup",
-                        StatusText: "EG-1 model files are present, but the local EG-1 runtime was not found.",
+                        BadgeText: Loc.T("Needs setup"),
+                        StatusText: Loc.T("EG-1 model files are present, but the local EG-1 runtime was not found."),
                         ChipStyleKey: "BrandNeutralChipStyle",
                         ChipTextStyleKey: "BrandNeutralChipTextStyle");
                 }
 
                 return new ActivePolishProviderBadgePresentation(
-                    BadgeText: "Not installed",
+                    BadgeText: Loc.T("Not installed"),
                     StatusText: selectedEgOneState?.HasBundledManifest == true
-                        ? "Download an EG-1 model size below to run offline dictation polish on this PC."
-                        : "EG-1 is not installed on this PC. Choose another AI Polish provider below.",
+                        ? Loc.T("Download an EG-1 model size below to run offline dictation polish on this PC.")
+                        : Loc.T("EG-1 is not installed on this PC. Choose another AI Polish provider below."),
                     ChipStyleKey: "BrandNeutralChipStyle",
                     ChipTextStyleKey: "BrandNeutralChipTextStyle");
 
@@ -679,8 +674,8 @@ public static class EnginePolishPresentation
 
             case PolishProvider.Ollama:
                 return new ActivePolishProviderBadgePresentation(
-                    BadgeText: isOllamaHosted ? "Runs on Ollama's servers" : "On this PC",
-                    StatusText: "Local models on this PC or hosted models on Ollama's servers.",
+                    BadgeText: isOllamaHosted ? Loc.T("Runs on Ollama's servers") : Loc.T("On this PC"),
+                    StatusText: Loc.T("Local models on this PC or hosted models on Ollama's servers."),
                     ChipStyleKey: "BrandAccentChipStyle",
                     ChipTextStyleKey: "BrandAccentChipTextStyle");
 
@@ -694,29 +689,29 @@ public static class EnginePolishPresentation
                 }
 
                 return new ActivePolishProviderBadgePresentation(
-                    BadgeText: "Cloud",
-                    StatusText: "OpenAI GPT models (requires your API key).",
+                    BadgeText: Loc.T("Cloud"),
+                    StatusText: Loc.T("OpenAI GPT models (requires your API key)."),
                     ChipStyleKey: "BrandAccentChipStyle",
                     ChipTextStyleKey: "BrandAccentChipTextStyle");
 
             case PolishProvider.Anthropic:
                 return new ActivePolishProviderBadgePresentation(
-                    BadgeText: "Cloud",
-                    StatusText: "Anthropic Claude models (requires your API key).",
+                    BadgeText: Loc.T("Cloud"),
+                    StatusText: Loc.T("Anthropic Claude models (requires your API key)."),
                     ChipStyleKey: "BrandAccentChipStyle",
                     ChipTextStyleKey: "BrandAccentChipTextStyle");
 
             case PolishProvider.Gemini:
                 return new ActivePolishProviderBadgePresentation(
-                    BadgeText: "Cloud",
-                    StatusText: "Google Gemini models (requires your API key).",
+                    BadgeText: Loc.T("Cloud"),
+                    StatusText: Loc.T("Google Gemini models (requires your API key)."),
                     ChipStyleKey: "BrandAccentChipStyle",
                     ChipTextStyleKey: "BrandAccentChipTextStyle");
 
             default:
                 return new ActivePolishProviderBadgePresentation(
-                    BadgeText: "Off",
-                    StatusText: "AI Polish is disabled.",
+                    BadgeText: Loc.T("Off"),
+                    StatusText: Loc.T("AI Polish is disabled."),
                     ChipStyleKey: "BrandNeutralChipStyle",
                     ChipTextStyleKey: "BrandNeutralChipTextStyle");
         }
@@ -729,16 +724,16 @@ public static class EnginePolishPresentation
         var (badge, status, chip) = state switch
         {
             { DeliveryStage: SpeechModelDelivery.Downloading } =>
-                ("Downloading...", "Preparing S1-mini on this PC.", "Accent"),
+                (Loc.T("Downloading..."), Loc.T("Preparing S1-mini on this PC."), "Accent"),
             { DeliveryStage: SpeechModelDelivery.Activating } =>
-                ("Activating...", "Activating S1-mini on this PC.", "Accent"),
+                (Loc.T("Activating..."), Loc.T("Activating S1-mini on this PC."), "Accent"),
             { IsInstalled: true } when serverExists =>
-                ("On this PC", "Small model by Superwhisper, on this PC and happiest in English.", "Success"),
+                (Loc.T("On this PC"), Loc.T("Small model by Superwhisper, on this PC and happiest in English."), "Success"),
             { IsInstalled: true } =>
-                ("Needs setup", "S1-mini model files are present, but the local runtime was not found.", "Neutral"),
+                (Loc.T("Needs setup"), Loc.T("S1-mini model files are present, but the local runtime was not found."), "Neutral"),
             { HasBundledManifest: true } =>
-                ("Not installed", "Download S1-mini below to run offline dictation polish on this PC.", "Neutral"),
-            _ => ("Not installed", "S1-mini is not installed on this PC. Choose another AI Polish provider below.", "Neutral"),
+                (Loc.T("Not installed"), Loc.T("Download S1-mini below to run offline dictation polish on this PC."), "Neutral"),
+            _ => (Loc.T("Not installed"), Loc.T("S1-mini is not installed on this PC. Choose another AI Polish provider below."), "Neutral"),
         };
         return new ActivePolishProviderBadgePresentation(
             BadgeText: badge,
@@ -764,9 +759,13 @@ public static class EnginePolishPresentation
 
         var normalizedId = NormalizeEgOneModelId(modelId);
         var facts = DescribeEgOneTier(normalizedId);
-        var diskSizeText = string.IsNullOrWhiteSpace(state.BundleSizeText)
+        var sizeLabel = string.IsNullOrWhiteSpace(state.BundleSizeText)
             ? facts.DefaultDiskSizeText
             : state.BundleSizeText;
+        var compactDiskSize = SizeText.Shown(StripDiskSuffix(sizeLabel), Loc.Language);
+        var diskSizeText = sizeLabel.EndsWith(" disk", StringComparison.OrdinalIgnoreCase)
+            ? Loc.Format("{0} disk", compactDiskSize)
+            : compactDiskSize;
         var isSelected = string.Equals(normalizedId, NormalizeEgOneModelId(selectedModelId), StringComparison.Ordinal);
         var isRecommended = string.Equals(normalizedId, recommendedModelId, StringComparison.Ordinal);
         var isDownloading = state.DeliveryStage == SpeechModelDelivery.Downloading;
@@ -776,13 +775,13 @@ public static class EnginePolishPresentation
 
         var statusText = state.DeliveryStage switch
         {
-            SpeechModelDelivery.Downloading => "Downloading...",
-            SpeechModelDelivery.Activating => "Activating...",
-            SpeechModelDelivery.Failed => "Download failed",
-            SpeechModelDelivery.Cancelled => "Download cancelled",
-            _ when state.IsInstalled => isSelected && serverExecutableExists ? "Installed · Ready" : "Installed",
-            _ when isUnavailable => "Not available yet",
-            _ => "Not installed",
+            SpeechModelDelivery.Downloading => Loc.T("Downloading..."),
+            SpeechModelDelivery.Activating => Loc.T("Activating..."),
+            SpeechModelDelivery.Failed => Loc.T("Download failed"),
+            SpeechModelDelivery.Cancelled => Loc.T("Download cancelled"),
+            _ when state.IsInstalled => isSelected && serverExecutableExists ? Loc.T("Installed · Ready") : Loc.T("Installed"),
+            _ when isUnavailable => Loc.T("Not available yet"),
+            _ => Loc.T("Not installed"),
         };
 
         var statusDetail = state.DeliveryStage switch
@@ -791,9 +790,9 @@ public static class EnginePolishPresentation
                 when !string.IsNullOrWhiteSpace(state.StatusDetail) => state.StatusDetail!,
             _ when isUnavailable => DescribeEgOneUnavailableNotice(normalizedId),
             _ when state.IsInstalled => serverExecutableExists
-                ? "Verified on this PC for offline dictation polish."
-                : "Local model files found on this PC. EG-1 runtime executable was not found.",
-            _ => $"Not downloaded yet ({diskSizeText}).",
+                ? Loc.T("Verified on this PC for offline dictation polish.")
+                : Loc.T("Local model files found on this PC. EG-1 runtime executable was not found."),
+            _ => Loc.Format("Not downloaded yet ({0}).", diskSizeText),
         };
 
         var showDownloadButton = !state.IsInstalled &&
@@ -802,10 +801,10 @@ public static class EnginePolishPresentation
             isDownloadAvailable;
 
         var downloadButtonText = state.DeliveryStage is SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled
-            ? "Retry download"
+            ? Loc.T("Retry download")
             : state.HasBundledManifest && !string.IsNullOrWhiteSpace(state.BundleSizeText)
-                ? $"Download ({state.BundleSizeText})"
-                : "Download";
+                ? Loc.Format("Download ({0})", compactDiskSize)
+                : Loc.T("Download");
 
         var canSelect = state.IsInstalled || isDownloadAvailable || isDownloading || isActivating || isSelected;
         var showChooseProviderButton = isSelected && isUnavailable;
@@ -821,12 +820,11 @@ public static class EnginePolishPresentation
             isLightest,
             loadedModelId: loadedModelId);
         var automationName = isRecommended
-            ? $"{facts.Title}. Best for this PC. {facts.Tagline}. {facts.Description} {memory.AccessibilityValue}"
+            ? $"{facts.Title}. {Loc.T("Best for this PC")}. {facts.Tagline}. {facts.Description} {memory.AccessibilityValue}"
             : $"{facts.Title}. {facts.Tagline}. {facts.Description} {memory.AccessibilityValue}";
 
         var showInUsePill = isSelected && state.IsInstalled && serverExecutableExists;
         var showRecommendedPill = !showInUsePill && isRecommended;
-        var compactDiskSize = StripDiskSuffix(diskSizeText);
         var versionTag = string.IsNullOrWhiteSpace(state.InstalledVersion)
             ? null
             : state.InstalledVersion.StartsWith("v", StringComparison.OrdinalIgnoreCase)
@@ -834,17 +832,17 @@ public static class EnginePolishPresentation
                 : $"v{state.InstalledVersion}";
         var compactFooterText = state.DeliveryStage switch
         {
-            SpeechModelDelivery.Downloading => "Downloading...",
-            SpeechModelDelivery.Activating => "Activating...",
-            SpeechModelDelivery.Failed => "Download failed",
-            SpeechModelDelivery.Cancelled => "Download cancelled",
-            _ when state.IsInstalled && !serverExecutableExists => $"Installed \u00B7 {compactDiskSize} (runtime needed)",
-            _ when state.IsInstalled && versionTag is not null => $"Installed \u00B7 {versionTag} \u00B7 {compactDiskSize}",
-            _ when state.IsInstalled => $"Installed \u00B7 {compactDiskSize}",
-            _ when isUnavailable => "Not available yet",
+            SpeechModelDelivery.Downloading => Loc.T("Downloading..."),
+            SpeechModelDelivery.Activating => Loc.T("Activating..."),
+            SpeechModelDelivery.Failed => Loc.T("Download failed"),
+            SpeechModelDelivery.Cancelled => Loc.T("Download cancelled"),
+            _ when state.IsInstalled && !serverExecutableExists => Loc.Format("Installed \u00B7 {0} (runtime needed)", compactDiskSize),
+            _ when state.IsInstalled && versionTag is not null => Loc.Format("Installed \u00B7 {0} \u00B7 {1}", versionTag, compactDiskSize),
+            _ when state.IsInstalled => Loc.Format("Installed \u00B7 {0}", compactDiskSize),
+            _ when isUnavailable => Loc.T("Not available yet"),
             // The Download button beside it already names the size.
-            _ when showDownloadButton => "Not installed",
-            _ => $"Not installed \u00B7 {compactDiskSize}",
+            _ when showDownloadButton => Loc.T("Not installed"),
+            _ => Loc.Format("Not installed \u00B7 {0}", compactDiskSize),
         };
         var canRefreshLive = showInUsePill && !isDownloading && !isActivating;
         var canRemoveMenu = state.IsInstalled && state.CanRemove && !isDownloading && !isActivating;
@@ -879,7 +877,7 @@ public static class EnginePolishPresentation
             Memory: memory,
             EnglishScoreText: facts.EnglishScoreText,
             InternationalScoreText: facts.InternationalScoreText,
-            CompactMemoryText: facts.CompactMemoryText,
+            CompactMemoryText: SizeText.Shown(facts.CompactMemoryText, Loc.Language),
             ShowInUsePill: showInUsePill,
             ShowRecommendedPill: showRecommendedPill,
             CompactFooterText: compactFooterText,
@@ -901,28 +899,28 @@ public static class EnginePolishPresentation
         if (IsS1Mini(modelId))
         {
             return new EgOneRemovalConfirmation(
-                Title: "Remove S1-mini?",
-                Message: "S1-mini is currently selected for AI Polish. Removing it deletes the local model file from this PC and stops S1-mini polish until you download it again or switch providers.",
-                ConfirmButtonText: "Remove model",
-                CancelButtonText: "Keep model");
+                Title: Loc.T("Remove S1-mini?"),
+                Message: Loc.T("S1-mini is currently selected for AI Polish. Removing it deletes the local model file from this PC and stops S1-mini polish until you download it again or switch providers."),
+                ConfirmButtonText: Loc.T("Remove model"),
+                CancelButtonText: Loc.T("Keep model"));
         }
 
         var tier = DescribeEgOneTier(modelId);
         var message = isCurrentlySelected && egOneActiveProvider
-            ? $"{tier.Title} is currently selected for AI Polish. Removing it deletes the local model files from this PC and stops offline EG-1 polish until you download a size again or switch providers."
-            : $"{tier.Title} is currently selected as your EG-1 size. Removing it deletes its local model files from this PC until you download it again.";
+            ? Loc.Format("{0} is currently selected for AI Polish. Removing it deletes the local model files from this PC and stops offline EG-1 polish until you download a size again or switch providers.", tier.Title)
+            : Loc.Format("{0} is currently selected as your EG-1 size. Removing it deletes its local model files from this PC until you download it again.", tier.Title);
 
         return new EgOneRemovalConfirmation(
-            Title: $"Remove {tier.Title}?",
+            Title: Loc.Format("Remove {0}?", tier.Title),
             Message: message,
-            ConfirmButtonText: "Remove model",
-            CancelButtonText: "Keep model");
+            ConfirmButtonText: Loc.T("Remove model"),
+            CancelButtonText: Loc.T("Keep model"));
     }
 
     public static string FormatEgOneInstallStatus(bool serverExecutableExists, bool modelFileExists) =>
         serverExecutableExists && modelFileExists
-            ? "Ready on this PC"
-            : "Not installed yet (local model files required)";
+            ? Loc.T("Ready on this PC")
+            : Loc.T("Not installed yet (local model files required)");
 
     /// <param name="canTranslate">Whether the saved polish model is one Record and translate can use.</param>
     /// <param name="isReady">Whether that model can be used now: it has its key or sign-in.</param>
@@ -935,8 +933,8 @@ public static class EnginePolishPresentation
             : new DictationOutputLanguagePresentation(
                 IsVisible: true,
                 StatusText: !canTranslate
-                    ? "To turn this on, choose a cloud model here, then set a shortcut for Record and translate on the Keybinds page."
+                    ? Loc.T("To turn this on, choose a cloud model here, then set a shortcut for Record and translate on the Keybinds page.")
                     : !isReady
-                        ? "Finish setting up this model above, then set a shortcut for Record and translate on the Keybinds page."
-                        : "To translate a dictation, set a shortcut for Record and translate on the Keybinds page.");
+                        ? Loc.T("Finish setting up this model above, then set a shortcut for Record and translate on the Keybinds page.")
+                        : Loc.T("To translate a dictation, set a shortcut for Record and translate on the Keybinds page."));
 }

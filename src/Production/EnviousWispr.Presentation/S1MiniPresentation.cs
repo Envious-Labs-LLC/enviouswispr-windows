@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 
 namespace EnviousWispr.Presentation;
@@ -20,14 +21,13 @@ public static class S1MiniPresentation
     // THE NAME AND THE MAKER ARE THE LICENCE'S OWN SPELLING: "S1-mini" by "Superwhisper". Ref: #841.
     public const string Name = "S1-mini";
     public const string MakerLine = "by Superwhisper";
-    public const string Description =
-        "A small model that cleans up dictation on this PC. Tone, structure and context steer how the result reads.";
+    public static string Description => Loc.T("A small model that cleans up dictation on this PC. Tone, structure and context steer how the result reads.");
 
     // Windows counts 1 MB as 1024 x 1024 bytes, as the progress line does. The Mac says 484 MB because it counts in 1000s.
     public const string DownloadSizeText = "462 MB";
 
     /// <summary>Measured on this PC with the app's own server settings; the larger of card and processor.</summary>
-    public const string MemoryText = "~0.9 GB memory";
+    public static string MemoryText => Loc.T("~0.9 GB memory");
 
     public static S1MiniCardPresentation Describe(
         EgOneModelState state,
@@ -45,17 +45,17 @@ public static class S1MiniPresentation
                 SpeechModelDelivery.Failed or SpeechModelDelivery.Cancelled
                 when !string.IsNullOrWhiteSpace(state.StatusDetail) => state.StatusDetail!,
             _ when state.IsInstalled => serverExecutableExists
-                ? "Installed. The downloaded file was checked on this PC."
-                : "Installed, but the local runtime was not found.",
+                ? Loc.T("Installed. The downloaded file was checked on this PC.")
+                : Loc.T("Installed, but the local runtime was not found."),
             _ when !canDownload => EnginePolishPresentation.DescribeEgOneUnavailableNotice(EgOneModelCatalog.S1MiniId),
-            _ => "Not installed",
+            _ => Loc.T("Not installed"),
         };
 
         return new S1MiniCardPresentation(
-            SpecsText: $"{DownloadSizeText} download · {MemoryText}",
+            SpecsText: Loc.Format("{0} download", SizeText.Shown(DownloadSizeText, Loc.Language)) + " · " + MemoryText,
             StatusText: status,
             ShowDownloadButton: !state.IsInstalled && !downloading && !activating && canDownload,
-            DownloadButtonText: stopped ? "Retry download" : $"Download ({DownloadSizeText})",
+            DownloadButtonText: stopped ? Loc.T("Retry download") : Loc.Format("Download ({0})", SizeText.Shown(DownloadSizeText, Loc.Language)),
             DownloadButtonEnabled: !otherDownloadInFlight,
             ShowProgress: downloading && state.DownloadPercent is not null,
             DownloadPercent: state.DownloadPercent ?? 0,

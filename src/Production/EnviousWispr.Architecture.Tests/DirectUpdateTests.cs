@@ -1,8 +1,10 @@
 using System.IO.Compression;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.History;
+using EnviousWispr.ModelDelivery;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Distribution;
 
@@ -175,6 +177,11 @@ public sealed class DirectUpdateTests : IDisposable
     [InlineData("EnviousWispr-1.2.0-beta.1-Setup.exe", true)]
     [InlineData("EnviousWispr-1.3.0-Setup.exe", false)]
     [InlineData("EnviousWispr-1.3.0-Setup.exe.part", true)]
+    [InlineData("EnviousWispr-1.3.0-Setup.exe.partial", false)]
+    [InlineData("EnviousWispr-1.3.0-Setup.exe.resume.json", false)]
+    [InlineData("EnviousWispr-1.2.0-Setup.exe.partial", true)]
+    [InlineData("EnviousWispr-1.1.0-Setup.exe.resume.json", true)]
+    [InlineData("notes.txt.partial", false)]
     [InlineData("notes.txt.part", false)]
     [InlineData("notes.txt", false)]
     [InlineData("EnviousWispr-Setup.exe", false)]
@@ -234,6 +241,9 @@ public sealed class DirectUpdateTests : IDisposable
         Assert.Equal(
             ["--rootDir", @"C:\a b\installed", "apply", "--waitPid", "4120", "--package", @"C:\c\u.nupkg", "--", "--updating-from=1.2.2"],
             DirectUpdatePolicy.ApplyArguments(@"C:\a b\installed", @"C:\c\u.nupkg", 4120, "1.2.2"));
+        Assert.Equal(
+            ["--rootDir", @"C:\a b\installed", "apply", "--silent", "--waitPid", "4120", "--package", @"C:\c\u.nupkg", "--", "--updating-from=1.2.2", "--in-background"],
+            DirectUpdatePolicy.ApplyArguments(@"C:\a b\installed", @"C:\c\u.nupkg", 4120, "1.2.2", inBackground: true));
     }
 
     [Theory]
@@ -405,29 +415,42 @@ public sealed class DirectUpdateTests : IDisposable
     [InlineData(1, false)]
     [InlineData(-1, true)]
     [InlineData(1, true)]
-    public async Task ADownloadOfAnotherLengthLeavesNoFile(int difference, bool lengthAnnounced)
+    public async Task ADownloadOfAnotherLengthNeverGetsTheFinalName(int difference, bool lengthAnnounced)
     {
         var network = new FakeNetwork(_ => lengthAnnounced ? Ok(SetupBytes) : OkWithoutLength(SetupBytes));
 
         Assert.Null(await Downloader(network).DownloadAsync(Offer("1.2.3", SetupBytes.Length + difference)));
-        Assert.Empty(Directory.GetFiles(_folder));
+
+        // One byte more than offered is refused before anything is written; a body that ends early stays to go on from.
+        Assert.Equal(difference < 0 ? [] : Unfinished(), Sorted(Directory.GetFiles(_folder)));
     }
 
     [Fact]
-    public async Task ADownloadThatFailsStallsOrIsCancelledLeavesNoFile()
+    public async Task ADownloadThatFailsStallsOrIsCancelledNeverGetsTheFinalName()
     {
         Assert.Null(await Downloader(new SilentNetwork(), limit: ShortLimit).DownloadAsync(Offer("1.2.3")));
-        Assert.Null(await Downloader(new FakeNetwork(_ => Stalling(SetupBytes)), limit: ShortLimit)
-            .DownloadAsync(Offer("1.2.3", SetupBytes.Length + 1)));
         Assert.Null(await Downloader(new FakeNetwork(_ => throw new HttpRequestException("no network"))).DownloadAsync(Offer("1.2.3")));
         Assert.Empty(Directory.GetFiles(_folder));
 
+        Assert.Null(await Downloader(new FakeNetwork(_ => Stalling(SetupBytes)), limit: ShortLimit)
+            .DownloadAsync(Offer("1.2.3", SetupBytes.Length + 1)));
+        Assert.Equal(Unfinished(), Sorted(Directory.GetFiles(_folder)));
+
+        foreach (var path in Directory.GetFiles(_folder))
+        {
+            File.Delete(path);
+        }
+
+        // Cancelled once the bytes are written and the line has gone quiet, so what stays is known.
         using var leaving = new CancellationTokenSource();
-        var download = Downloader(new FakeNetwork(_ => Stalling(SetupBytes)))
+        var quiet = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var download = Downloader(new FakeNetwork(_ => Stalling(SetupBytes, () => quiet.TrySetResult())))
             .DownloadAsync(Offer("1.2.3", SetupBytes.Length + 1), leaving.Token);
+        await quiet.Task.WaitAsync(TimeSpan.FromSeconds(30));
         await leaving.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
-        Assert.Empty(Directory.GetFiles(_folder));
+        Assert.Equal(Unfinished(), Sorted(Directory.GetFiles(_folder)));
+        Assert.Equal(SetupBytes, await File.ReadAllBytesAsync(Unfinished()[0]));
     }
 
     [Fact]
@@ -495,36 +518,6 @@ public sealed class DirectUpdateTests : IDisposable
 
         File.Delete(path);
         Assert.False(File.Exists(path));
-    }
-
-    [Fact]
-    public void ADirectCopySaysExactlyThis()
-    {
-        const InstallOrigin Direct = InstallOrigin.DirectDownload;
-        Assert.Equal("You have version 1.2.2.", UpdateSourcePresentation.InstalledSentence(Direct, "1.2.2"));
-        Assert.Equal(
-            "EnviousWispr looks for a new version once a day. It installs one only when you choose Install update. Your settings, history, and models stay on this PC.",
-            UpdateSourcePresentation.DirectDownloadSourceText);
-        Assert.Equal("Checking for updates\u2026", UpdateSourcePresentation.CheckingText(Direct));
-        Assert.Equal(
-            "Downloading version 1.2.3. You can keep dictating. EnviousWispr closes when the download is ready.",
-            UpdateSourcePresentation.InstallingText(Direct, "1.2.3"));
-        Assert.Equal("Checking the download. Dictation is paused for a moment.", UpdateSourcePresentation.DirectVerifyingText);
-        Assert.Equal(
-            "EnviousWispr closes now, updates, and opens again. If it does not, open it from the Start menu or run the installer from enviouswispr.com/windows. Your settings and history stay on this PC.",
-            Status(Direct, UpdateOperationStatus.Installing));
-        Assert.Equal(
-            "EnviousWispr could not check for updates. Your current version is unchanged. Try again later.",
-            Status(Direct, UpdateOperationStatus.Failed));
-        Assert.Equal(
-            "The download did not finish. Your current version is unchanged. Try again later.",
-            Status(Direct, UpdateOperationStatus.DownloadFailed));
-        Assert.Equal(
-            "EnviousWispr did not install the update, because the file could not be confirmed as ours. Your current version is unchanged. Get the installer from enviouswispr.com/windows.",
-            Status(Direct, UpdateOperationStatus.Unverified));
-        Assert.Equal(
-            "The update did not finish. Your current version is unchanged. Check that this PC has free disk space and try again, or get the installer from enviouswispr.com/windows.",
-            Status(Direct, UpdateOperationStatus.NotInstalled));
     }
 
     [Fact]
@@ -644,8 +637,9 @@ public sealed class DirectUpdateTests : IDisposable
     }
 
     [Fact]
-    public void ADirectCopyNeverInstallsByItself()
+    public void TheStoresIdleInstallNeverRunsInADirectCopy()
     {
+        // A direct copy installs by itself only when its own switch is on, by QuietUpdatePolicy and never by the Store's rule.
         var service = AppSource("DirectUpdateService.cs");
         Assert.Contains("public bool IsStoreInstalled => false;", service, StringComparison.Ordinal);
         Assert.Contains("public bool CanSilentlyInstallUpdates() => false;", service, StringComparison.Ordinal);
@@ -673,6 +667,14 @@ public sealed class DirectUpdateTests : IDisposable
             service.IndexOf("Task<UpdateOperationResult> CheckAsync(", StringComparison.Ordinal)..
             service.IndexOf("public void AcceptCheck()", StringComparison.Ordinal)];
         Assert.DoesNotContain("_offer = ", check, StringComparison.Ordinal);
+
+        // A finished download belongs to one offer: another one, or none, drops it.
+        AssertInOrder(
+            service,
+            "public void AcceptCheck()",
+            "_offer = _found;",
+            "if (_downloaded?.Offer != _offer)",
+            "_downloaded = null;");
         AssertInOrder(
             AppSource("App.TrayAndLifecycle.cs"),
             "Task<UpdateOperationResult> ExecuteStoreUpdateCheckAsync()",
@@ -685,7 +687,16 @@ public sealed class DirectUpdateTests : IDisposable
     [Fact]
     public void TheDownloadHoldsNoSessionAndTheUpdaterStartsAfterTheExit()
     {
+        // Neither the pressed download nor the quiet one takes the session, and a quiet install takes it only to leave.
         Assert.DoesNotContain("TryHold", AppSource("App.DirectUpdate.cs"), StringComparison.Ordinal);
+        Assert.DoesNotContain("TryHold", AppSource("DirectUpdateService.cs"), StringComparison.Ordinal);
+        AssertInOrder(
+            AppSource("App.QuietUpdate.cs"),
+            "Task DownloadQuietlyAsync(",
+            "PrepareQuietInstallAsync(stop)",
+            "TryHoldForQuietInstall() is not { } hold",
+            "FinishStoreUpdateInstallAndExitAsync(",
+            "TryHold(SessionHolder.UpdateApply)");
         var lifecycle = AppSource("App.TrayAndLifecycle.cs");
         AssertInOrder(
             lifecycle,
@@ -716,7 +727,7 @@ public sealed class DirectUpdateTests : IDisposable
     }
 
     private static DirectUpdateOffer Offer(string version, long? size = null) =>
-        new(Version(version), new Uri(SetupAddress), size ?? SetupBytes.Length);
+        new(Version(version), new Uri(SetupAddress), size ?? SetupBytes.Length, Convert.ToHexString(SHA256.HashData(SetupBytes)));
 
     /// <summary>A good manifest, with one field replaced by other JSON text or, for null, left out.</summary>
     private static byte[] Manifest(string? changed = null, string? value = null)
@@ -741,7 +752,22 @@ public sealed class DirectUpdateTests : IDisposable
     /// <param name="testAddress">The address of update.json, for a test address.</param>
     /// <param name="limit">Given only where the answer never comes or never ends; the real limits otherwise, so a slow machine fails nothing.</param>
     private DirectUpdateDownloader Downloader(HttpMessageHandler network, string? testAddress = null, TimeSpan? limit = null) =>
-        new(_folder, testAddress, network, limit, limit);
+        new(
+            _folder,
+            new ModelDeliveryOptions(
+                RequestTimeout: limit ?? DirectUpdatePolicy.StallLimit,
+                RetryDelay: _ => TimeSpan.Zero,
+                LostLinePatience: TimeSpan.Zero),
+            testAddress,
+            network,
+            limit);
+
+    /// <summary>What stays of a download that did not finish: the bytes, and the note that lets them go on.</summary>
+    private string[] Unfinished()
+    {
+        var setup = Path.Combine(_folder, "EnviousWispr-1.2.3-Setup.exe");
+        return [setup + DirectUpdatePolicy.PartialSuffix, setup + DirectUpdatePolicy.ResumeSuffix];
+    }
 
     private static HttpResponseMessage Ok(byte[] body) =>
         new(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
@@ -749,8 +775,8 @@ public sealed class DirectUpdateTests : IDisposable
     private static HttpResponseMessage OkWithoutLength(byte[] body) =>
         new(HttpStatusCode.OK) { Content = new StreamContent(new OneWayStream(body, stalls: false)) };
 
-    private static HttpResponseMessage Stalling(byte[] body) =>
-        new(HttpStatusCode.OK) { Content = new StreamContent(new OneWayStream(body, stalls: true)) };
+    private static HttpResponseMessage Stalling(byte[] body, Action? wentQuiet = null) =>
+        new(HttpStatusCode.OK) { Content = new StreamContent(new OneWayStream(body, stalls: true, wentQuiet)) };
 
     private static HttpResponseMessage Redirect(string location) =>
         new(HttpStatusCode.Found) { Headers = { Location = new Uri(location, UriKind.RelativeOrAbsolute) } };
@@ -831,7 +857,7 @@ public sealed class DirectUpdateTests : IDisposable
     }
 
     /// <summary>A body whose length nobody announces; it ends, or brings nothing more and never ends.</summary>
-    private sealed class OneWayStream(byte[] bytes, bool stalls) : MemoryStream(bytes)
+    private sealed class OneWayStream(byte[] bytes, bool stalls, Action? wentQuiet = null) : MemoryStream(bytes)
     {
         public override bool CanSeek => false;
 
@@ -840,6 +866,7 @@ public sealed class DirectUpdateTests : IDisposable
             var read = await base.ReadAsync(buffer, cancellationToken);
             if (read == 0 && stalls)
             {
+                wentQuiet?.Invoke();
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             }
 

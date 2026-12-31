@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.ASR;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;

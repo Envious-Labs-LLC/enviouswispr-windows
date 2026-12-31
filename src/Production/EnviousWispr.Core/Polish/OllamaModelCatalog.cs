@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 namespace EnviousWispr.Core.Polish;
 
 /// <summary>How a local model did in the macOS cleanup benchmark, the only evidence either app has about one.</summary>
@@ -204,13 +205,27 @@ public static class OllamaModelCatalog
             ? (entry.Verdict, entry.Note)
             : (OllamaModelVerdict.NotTested, string.Empty);
 
+    /// <summary>A measured note in the app's language. The catalogue itself stays English: it is data.</summary>
+    public static string NoteShown(string note) => note switch
+    {
+        Mixed => Loc.T("mixed results, often mishandles other languages"),
+        Unreliable => Loc.T("rarely cleans dictation correctly"),
+        FailedEverything => Loc.T("failed every test we ran"),
+        "best in our tests, may follow dictated instructions" => Loc.T("best in our tests, may follow dictated instructions"),
+        "resists dictated instructions, sometimes drops or invents words" => Loc.T("resists dictated instructions, sometimes drops or invents words"),
+        "scored well in our tests, very small download" => Loc.T("scored well in our tests, very small download"),
+        "smaller Gemma 4 option for 8 GB PCs" => Loc.T("smaller Gemma 4 option for 8 GB PCs"),
+        "small, fast Qwen 3.5 option useful for 8 GB PCs" => Loc.T("small, fast Qwen 3.5 option useful for 8 GB PCs"),
+        _ => note,
+    };
+
     public static string Label(OllamaModelVerdict verdict) => verdict switch
     {
-        OllamaModelVerdict.Recommended => "Recommended",
-        OllamaModelVerdict.Mixed => "Mixed results",
-        OllamaModelVerdict.NotTested => "Not tested by us",
-        OllamaModelVerdict.Unreliable => "Unreliable",
-        OllamaModelVerdict.NotRecommended => "Not recommended",
+        OllamaModelVerdict.Recommended => Loc.T("Recommended"),
+        OllamaModelVerdict.Mixed => Loc.T("Mixed results"),
+        OllamaModelVerdict.NotTested => Loc.T("Not tested by us"),
+        OllamaModelVerdict.Unreliable => Loc.T("Unreliable"),
+        OllamaModelVerdict.NotRecommended => Loc.T("Not recommended"),
         _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, null),
     };
 

@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -18,11 +19,11 @@ public sealed record PolishModelRowState(
 /// <summary>Pure state projection for the AI Polish model row and raw-ID monospace rendering.</summary>
 public static class PolishModelRowPresentation
 {
-    public const string KeyRequiredApiKeyMessage = "Save your API key to load available models";
-    public const string KeyRequiredChatGptPlanMessage = "Sign in with ChatGPT to load available models";
-    public const string KeySavedNoModelsLoadedMessage = "Key saved. No models loaded.";
-    public const string RefreshModelsButtonText = "Refresh models";
-    public const string SecondaryRefreshButtonText = "Refresh";
+    public static string KeyRequiredApiKeyMessage => Loc.T("Save your API key to load available models");
+    public static string KeyRequiredChatGptPlanMessage => Loc.T("Sign in with ChatGPT to load available models");
+    public static string KeySavedNoModelsLoadedMessage => Loc.T("Key saved. No models loaded.");
+    public static string RefreshModelsButtonText => Loc.T("Refresh models");
+    public static string SecondaryRefreshButtonText => Loc.T("Refresh");
 
     /// <summary>
     /// Computes which row controls are visible and how the refresh button is styled.

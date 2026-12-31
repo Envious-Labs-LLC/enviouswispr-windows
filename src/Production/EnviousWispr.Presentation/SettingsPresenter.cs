@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -54,10 +55,10 @@ public static class SettingsSaveRefusalCopy
     public static string Describe(SettingsSaveRefusal? refusal) => refusal switch
     {
         SettingsSaveRefusal.InvalidValues =>
-            "Settings were not saved. One or more values are invalid or the limit was reached. Your previous settings remain active.",
+            Loc.T("Settings were not saved. One or more values are invalid or the limit was reached. Your previous settings remain active."),
         SettingsSaveRefusal.StorageBlocked =>
-            "Windows blocked settings storage. Your previous settings remain active.",
-        _ => "Settings storage is unavailable. Your previous settings remain active.",
+            Loc.T("Windows blocked settings storage. Your previous settings remain active."),
+        _ => Loc.T("Settings storage is unavailable. Your previous settings remain active."),
     };
 }
 
@@ -216,11 +217,11 @@ public sealed record GeneralSaveOutcome(
         "Theme, Live Preview, pill design, pill position, recording sounds, and local data choices apply now. "
         + "Engine, microphone, shortcut, and polish changes apply safely on the next launch.";
 
-    public const string InvalidShortcutTitle = "Shortcut needs attention";
+    public static string InvalidShortcutTitle => Loc.T("Shortcut needs attention");
 
-    public const string InvalidShortcutMessage = "Use supported keys such as F8, Escape, or Ctrl+Alt+W.";
+    public static string InvalidShortcutMessage => Loc.T("Use supported keys such as F8, Escape, or Ctrl+Alt+W.");
 
-    public const string OverlappingShortcutsTitle = "Shortcuts overlap";
+    public static string OverlappingShortcutsTitle => Loc.T("Shortcuts overlap");
 }
 
 /// <summary>The decisions the settings window makes about writing, without the window.</summary>

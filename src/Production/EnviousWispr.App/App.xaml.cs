@@ -11,6 +11,7 @@ using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Feedback;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Preview;
 using EnviousWispr.Core.Reliability;
@@ -96,6 +97,7 @@ public partial class App : Application, IAsyncDisposable
         DeterministicTextOptions.From(DictationPreferences.Default);
     private bool _disposed;
     private bool _exitRequested;
+    private bool _startsHidden;
     private OllamaModelHost? _ollamaModelHost;
     private WindowPresentationSession? _presentation;
     private Guid? _runId;
@@ -125,16 +127,7 @@ public partial class App : Application, IAsyncDisposable
             ? new WindowsCredentialApiKeyStore()
             : WindowsCredentialApiKeyStore.CreateForIsolatedUat(uatCredentialSuffix);
 
-        var dataDirectory = Environment.GetEnvironmentVariable("ENVIOUSWISPR_DATA_DIRECTORY");
-        if (string.IsNullOrWhiteSpace(dataDirectory))
-        {
-            dataDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Envious Labs",
-                _releaseIdentity.DataDirectoryName);
-        }
-
-        _dataDirectory = Path.GetFullPath(dataDirectory);
+        _dataDirectory = DataDirectoryOf(_releaseIdentity);
         AppImportScratch.UseDataDirectory(_dataDirectory);
         var diagnosticPath = Path.Combine(_dataDirectory, "diagnostics", "app.jsonl");
         IPrivacySafeTelemetryTransport? telemetryTransport = null;
@@ -468,8 +461,20 @@ public partial class App : Application, IAsyncDisposable
         ReportDataDeletionLeftover(_window);
         _window.AppWindow.Closing += OnAppWindowClosing;
         _window.Closed += OnWindowClosed;
-        _window.ActivateWhenDrawn(
-            () => _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.WindowShown)));
+        _startsHidden = _directUpdate is not null &&
+            settings.HasCompletedOnboarding &&
+            DirectUpdatePolicy.StartedInBackground(Environment.GetCommandLineArgs());
+        if (_startsHidden)
+        {
+            // An update installed itself while nobody was there: the app comes back to the notification area.
+            _window.StartHidden();
+        }
+        else
+        {
+            _window.ActivateWhenDrawn(
+                () => _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.WindowShown)));
+        }
+
         if (Interlocked.Exchange(ref _activationPending, 0) == 1)
         {
             ShowMainWindow(openSettings: false);
@@ -571,10 +576,15 @@ public partial class App : Application, IAsyncDisposable
     {
         // Set initial UI state and start concurrent startup tasks off the UI thread while settling
         // crash recovery BEFORE admitting global hotkeys (never lose unrecovered text to a fast press).
-        window.FocusInitialControl();
+        if (!_startsHidden)
+        {
+            // A hidden start takes no focus. The window sets it when somebody opens it.
+            window.FocusInitialControl();
+        }
+
         window.SetCloudPolishNotice(_cloudPolishConsent?.Notice);
         window.SetOllamaPolishNotice(_localPolishNotice);
-        window.SetSessionStatus(DictationStatus.Quiet("Preparing local transcription..."));
+        window.SetSessionStatus(DictationStatus.Quiet(Loc.T("Preparing local transcription...")));
 
         RequestPolishWarmup();
         StartMeetingStartupInitialization();
@@ -755,6 +765,7 @@ public partial class App : Application, IAsyncDisposable
                 LoadStartupRegistration: () => _startupRegistration.GetStatusAsync(_startupCancellation.Token),
                 ExportUserData: ExportUserDataAsync,
                 DeleteAllData: DeleteAllData,
+                RelaunchForLanguage: RelaunchForLanguageAsync,
                 SpeedCheckRequested: OnSpeedCheckRequested,
                 FeedbackDataDirectory: _dataDirectory,
                 FeedbackDraftStore: _feedbackCoordinator!.DraftStore,
@@ -810,6 +821,7 @@ public partial class App : Application, IAsyncDisposable
         var previousRemoteDesktopPasteMode = _settings.Preferences.RemoteDesktopPasteMode;
         var previousCopyInsteadOfPaste = _settings.Preferences.CopyInsteadOfPaste;
         var previousAutoInstall = _settings.Preferences.InstallUpdatesAutomatically;
+        var previousQuietUpdates = _settings.InstallWebsiteUpdatesAutomatically;
         _settings = settings;
         _customWords = settings.UserData.EffectiveCustomWords();
         _enabledVocabularyPackIds = settings.UserData.EnabledVocabularyPackIds;
@@ -832,6 +844,11 @@ public partial class App : Application, IAsyncDisposable
         {
             _suppressedAutoUpdateVersionKey = null;
             TryAutoApplyIdleStoreUpdate();
+        }
+
+        if (previousQuietUpdates != settings.InstallWebsiteUpdatesAutomatically)
+        {
+            OnQuietUpdatesSwitched(settings.InstallWebsiteUpdatesAutomatically);
         }
 
         if ((previousRemoteDesktopPasteMode != settings.Preferences.RemoteDesktopPasteMode &&
@@ -1096,6 +1113,23 @@ public partial class App : Application, IAsyncDisposable
             .GetCustomAttributes<AssemblyMetadataAttribute>()
             .SingleOrDefault(attribute => string.Equals(attribute.Key, key, StringComparison.Ordinal))
             ?.Value;
+
+    /// <summary>The folder this copy keeps its data in.</summary>
+    internal static string ResolveDataDirectory() => DataDirectoryOf(ResolveReleaseIdentity());
+
+    private static string DataDirectoryOf(ReleaseIdentity releaseIdentity)
+    {
+        var dataDirectory = Environment.GetEnvironmentVariable("ENVIOUSWISPR_DATA_DIRECTORY");
+        if (string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            dataDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Envious Labs",
+                releaseIdentity.DataDirectoryName);
+        }
+
+        return Path.GetFullPath(dataDirectory);
+    }
 
     private static ReleaseIdentity ResolveReleaseIdentity()
     {
