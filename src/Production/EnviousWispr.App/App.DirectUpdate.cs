@@ -32,7 +32,7 @@ public partial class App
         }
 
         _directUpdate = new DirectUpdateService(InstalledVersion(), DirectUpdatePolicy.UpdatesDirectory(_dataDirectory));
-        return _directUpdate;
+        return new UsageReportingUpdateService(_directUpdate, ReportUpdateRefused);
     }
 
     /// <summary>After a successful start: removes the files that brought this version, and looks for a new one once a day.</summary>
@@ -49,6 +49,7 @@ public partial class App
             _window?.ShowUpdateNotInstalled();
         }
 
+        _observabilityService?.RecordUpdateOutcomeOfStart(Environment.GetCommandLineArgs(), update.InstalledVersion);
         _ = Task.Run(update.RemoveLeftovers);
         _ = CheckForDirectUpdateDailyAsync(_startupCancellation.Token);
     }
@@ -93,6 +94,7 @@ public partial class App
         }
 
         _window?.SetUpdateInstallInProgress();
+        _observabilityService?.RecordUpdateInstallStarted(update.InstalledVersion, _storeUpdateVersion);
         var ready = false;
         try
         {
@@ -129,7 +131,13 @@ public partial class App
     /// <summary>Tells the window how a direct copy's install ended before the updater was started. A Store copy has nothing to undo.</summary>
     private void ReportDirectUpdate(UpdateOperationStatus status)
     {
-        if (_directUpdate is null || Leaving)
+        if (_directUpdate is null)
+        {
+            return;
+        }
+
+        ReportUpdateEnded(status);
+        if (Leaving)
         {
             return;
         }
