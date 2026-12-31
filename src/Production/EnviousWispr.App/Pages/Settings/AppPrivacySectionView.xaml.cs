@@ -18,7 +18,7 @@ public sealed partial class AppPrivacySectionView : UserControl
     internal MainWindow Host { get; }
 
     private void PrivacyDetailsLink_Click(object sender, RoutedEventArgs e) =>
-        _ = DesktopWebLink.OpenAsync(new Uri("https://github.com/Envious-Labs-LLC/enviouswispr-windows/blob/main/PRIVACY.md"));
+        _ = DesktopWebLink.OpenAsync(new Uri("https://enviouswispr.com/privacy-policy/#windowsapp"));
 
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) => Host.SettingRow_Tapped(sender, e);
 }

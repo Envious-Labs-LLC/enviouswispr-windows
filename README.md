@@ -177,7 +177,7 @@ EnviousWispr is built on one rule: **your voice is yours.**
 - **Usage counts and crash reports:** both are on by default and never contain what you said or typed. Usage counts carry a random ID, the app and Windows versions, a broad hardware class, your model choices, some settings, timings and errors. Turn off either one in **App Settings** under **Privacy**; crash reports stop after a restart.
 - **Your data:** it stays on your PC after an uninstall. To remove it, choose **Delete all EnviousWispr data** in **App Settings**, under **Backup**, before you uninstall. Files you exported and models kept by Ollama stay.
 
-Details: [PRIVACY.md](PRIVACY.md) and the [privacy policy](https://enviouswispr.com/privacy-policy/#windowsapp). Security reports: [SECURITY.md](SECURITY.md). Help: [help pages](https://enviouswispr.com/help/windows/) and [SUPPORT.md](SUPPORT.md).
+Details: the [privacy policy](https://enviouswispr.com/privacy-policy/#windowsapp). Security reports: [SECURITY.md](SECURITY.md). Help: [help pages](https://enviouswispr.com/help/windows/) and [SUPPORT.md](SUPPORT.md).
 
 ## License
 
