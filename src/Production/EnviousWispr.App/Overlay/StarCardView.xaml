@@ -65,6 +65,31 @@
                 FontWeight="SemiBold"
                 Padding="26,9"
                 Style="{StaticResource PillCardPrimaryButtonStyle}">
+                <!-- Filled under the pointer too, as on the Mac: the thanks is read with the pointer still on it. -->
+                <Button.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Light">
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AccentButtonBackgroundPointerOver" />
+                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PillCardPrimaryTextBrush" />
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AccentButtonBackgroundPointerOver" />
+                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PillCardPrimaryTextBrush" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Default">
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AccentButtonBackgroundPointerOver" />
+                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PillCardPrimaryTextBrush" />
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AccentButtonBackgroundPointerOver" />
+                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PillCardPrimaryTextBrush" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="HighContrast">
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AccentButtonBackgroundPointerOver" />
+                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PillCardPrimaryTextBrush" />
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AccentButtonBackgroundPointerOver" />
+                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PillCardPrimaryTextBrush" />
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                    </ResourceDictionary>
+                </Button.Resources>
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                     <FontIcon
                         x:Name="StarCardStarIcon"

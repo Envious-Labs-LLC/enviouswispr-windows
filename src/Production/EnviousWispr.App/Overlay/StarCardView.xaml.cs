@@ -57,7 +57,7 @@ public sealed partial class StarCardView : UserControl
         StarCardAsk.Text = StarCardCopy.AskLine;
         StarCardStarText.Text = StarCardCopy.StarLabel;
         StarCardNoThanksButton.Content = StarCardCopy.NoThanksLabel;
-        StarCardNoThanksButton.IsEnabled = true;
+        StarCardNoThanksButton.IsHitTestVisible = true;
         StarCardBurst.Children.Clear();
         AutomationProperties.SetName(StarCardNumber, StarCardCopy.Number(words));
         AutomationProperties.SetName(StarCardStarButton, StarCardCopy.StarLabel);
@@ -245,7 +245,8 @@ public sealed partial class StarCardView : UserControl
         _thanked = true;
         StarCardStarText.Text = StarCardCopy.ThanksLabel;
         AutomationProperties.SetName(StarCardStarButton, StarCardCopy.ThanksLabel);
-        StarCardNoThanksButton.IsEnabled = false;
+        // Not disabled: a disabled link draws a grey box.
+        StarCardNoThanksButton.IsHitTestVisible = false;
         if (_animates)
         {
             Twist(0.5).Begin();
