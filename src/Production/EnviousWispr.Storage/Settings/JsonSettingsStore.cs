@@ -482,7 +482,10 @@ public sealed class JsonSettingsStore : ISettingsStore
         var userDataExistedBefore = File.Exists(_userDataPath);
         if (trackRollback && userDataExistedBefore)
         {
-            previousUserDataBytes = await File.ReadAllBytesAsync(_userDataPath, cancellationToken).ConfigureAwait(false);
+            await AgainWhileHeldAsync(
+                async () => previousUserDataBytes =
+                    await File.ReadAllBytesAsync(_userDataPath, cancellationToken).ConfigureAwait(false),
+                cancellationToken).ConfigureAwait(false);
         }
 
         if (writeUserData)
@@ -752,7 +755,7 @@ public sealed class JsonSettingsStore : ISettingsStore
         File.WriteAllText(_splitMarkerPath, "v1");
     }
 
-    private static async Task RestoreOrDeleteUserDataAsync(string userDataPath, byte[]? previousBytes)
+    private async Task RestoreOrDeleteUserDataAsync(string userDataPath, byte[]? previousBytes)
     {
         try
         {
@@ -766,10 +769,13 @@ public sealed class JsonSettingsStore : ISettingsStore
                 return;
             }
 
-            await AtomicFileWriter.WriteBytesAsync(
-                userDataPath,
-                previousBytes,
-                cancellationToken: CancellationToken.None).ConfigureAwait(false);
+            await AgainWhileHeldAsync(
+                () => AtomicFileWriter.WriteBytesAsync(
+                    userDataPath,
+                    previousBytes,
+                    flushToDisk: true,
+                    cancellationToken: CancellationToken.None),
+                CancellationToken.None).ConfigureAwait(false);
         }
         catch (IOException)
         {
@@ -783,24 +789,29 @@ public sealed class JsonSettingsStore : ISettingsStore
     }
 
     // The person's own files reach the disk before they replace the old ones, so a power cut cannot leave one empty.
-    // Windows answers "access denied" when another program holds the file being replaced, so a save is tried again
-    // like a read is.
-    private async Task WriteSavedFileAsync<T>(
+    private Task WriteSavedFileAsync<T>(
         T value,
         string destinationPath,
         CancellationToken cancellationToken,
-        JsonSerializerOptions? serializerOptions = null)
+        JsonSerializerOptions? serializerOptions = null) =>
+        AgainWhileHeldAsync(
+            () => AtomicFileWriter.WriteJsonAsync(
+                destinationPath,
+                value,
+                serializerOptions ?? SerializerOptions,
+                flushToDisk: true,
+                cancellationToken: cancellationToken),
+            cancellationToken);
+
+    // Windows answers "access denied" when another program holds the file being replaced, so a save is tried again
+    // like a read is.
+    private async Task AgainWhileHeldAsync(Func<Task> step, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                await AtomicFileWriter.WriteJsonAsync(
-                    destinationPath,
-                    value,
-                    serializerOptions ?? SerializerOptions,
-                    flushToDisk: true,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                await step().ConfigureAwait(false);
                 return;
             }
             catch (Exception exception) when (

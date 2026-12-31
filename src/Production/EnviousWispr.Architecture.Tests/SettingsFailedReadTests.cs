@@ -130,13 +130,22 @@ public sealed class SettingsFailedReadTests
                 held?.Dispose();
                 return Task.CompletedTask;
             });
-            var changed = (await store.LoadAsync()).Settings with { HasCompletedOnboarding = true };
-            changed = changed with { UserData = changed.UserData.WithHasSeededStarterSnippets(!changed.UserData.HasSeededStarterSnippets) };
+            var loaded = (await store.LoadAsync()).Settings;
+            var changed = loaded with
+            {
+                Preferences = loaded.Preferences with
+                {
+                    History = loaded.Preferences.History with { IsEnabled = !loaded.Preferences.History.IsEnabled },
+                },
+                UserData = loaded.UserData.WithCustomWords([new CustomWordEntry("envious", "Envious")]),
+            };
             held = new FileStream(Path.Combine(directory, heldFile), FileMode.Open, FileAccess.Read, FileShare.Read);
 
             await store.SaveAsync(changed);
 
-            Assert.True((await store.LoadAsync()).Settings.HasCompletedOnboarding);
+            var saved = (await store.LoadAsync()).Settings;
+            Assert.Equal(changed.Preferences.History.IsEnabled, saved.Preferences.History.IsEnabled);
+            Assert.Equal(changed.UserData, saved.UserData);
         });
 
     [Fact]
