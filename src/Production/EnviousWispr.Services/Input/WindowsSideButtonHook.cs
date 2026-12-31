@@ -2,7 +2,11 @@ using System.Runtime.InteropServices;
 
 namespace EnviousWispr.Services.Input;
 
-/// <summary>Who is offered a side button first: a shortcut being recorded outranks the recording shortcuts.</summary>
+/// <summary>Who is listening. The values are the order in which a press is offered.</summary>
+/// <remarks>
+/// THE RECORDING SHORTCUTS ARE ASKED FIRST. While a shortcut is being recorded they take a press only if a take is
+/// going on, so a button can always end the take it started; otherwise they pass it and the shortcut field gets it.
+/// </remarks>
 internal enum SideButtonPriority
 {
     Recording,
@@ -214,11 +218,11 @@ public sealed class WindowsSideButtonHook : IDisposable
                 break;
 
             case WmRightButtonDown:
-                Newest()?.OnOtherButton?.Invoke(RightButton);
+                Other(RightButton);
                 break;
 
             case WmMiddleButtonDown:
-                Newest()?.OnOtherButton?.Invoke(MiddleButton);
+                Other(MiddleButton);
                 break;
         }
 
@@ -292,13 +296,21 @@ public sealed class WindowsSideButtonHook : IDisposable
 
     private bool Down(uint button)
     {
-        var listener = Newest();
-        var take = listener?.OnSideButton(button, true) ?? false;
+        Listener? taker = null;
+        foreach (var listener in InOrder())
+        {
+            if (listener.OnSideButton(button, true))
+            {
+                taker = listener;
+                break;
+            }
+        }
+
         lock (_gate)
         {
-            if (take)
+            if (taker is not null)
             {
-                _taken[button] = listener!;
+                _taken[button] = taker;
             }
             else
             {
@@ -307,12 +319,12 @@ public sealed class WindowsSideButtonHook : IDisposable
             }
         }
 
-        if (!take)
+        if (taker is null)
         {
             _later(RemoveIfIdle);
         }
 
-        return take;
+        return taker is not null;
     }
 
     private bool Up(uint button)
@@ -338,20 +350,19 @@ public sealed class WindowsSideButtonHook : IDisposable
         return true;
     }
 
-    private Listener? Newest()
+    private void Other(uint button)
+    {
+        foreach (var listener in InOrder())
+        {
+            listener.OnOtherButton?.Invoke(button);
+        }
+    }
+
+    private Listener[] InOrder()
     {
         lock (_gate)
         {
-            Listener? found = null;
-            foreach (var listener in _listeners)
-            {
-                if (found is null || listener.Priority >= found.Priority)
-                {
-                    found = listener;
-                }
-            }
-
-            return found;
+            return [.. _listeners.OrderBy(static listener => listener.Priority)];
         }
     }
 

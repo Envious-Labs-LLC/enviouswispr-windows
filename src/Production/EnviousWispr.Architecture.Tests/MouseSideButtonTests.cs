@@ -274,24 +274,54 @@ public sealed class MouseSideButtonTests
         Assert.False(driver.Release(Forward));
     }
 
-    [Fact]
-    public void AShortcutBeingRecordedIsOfferedTheButtonFirst()
+    [Theory]
+    [InlineData(true, new[] { "recording" })]
+    [InlineData(false, new[] { "recording", "capture" })]
+    public void TheRecordingShortcutIsAskedBeforeAShortcutBeingRecorded(bool takeGoingOn, string[] asked)
     {
         var driver = new FakeDriver();
         var owner = Owner(driver);
         var offered = new List<string>();
-        using var capture = owner.Listen(SideButtonPriority.Capture, (_, _) => Offer("capture"));
-        using var recording = owner.Listen(SideButtonPriority.Recording, (_, _) => Offer("recording"));
+        using var capture = owner.Listen(SideButtonPriority.Capture, (_, _) => Offer("capture", true));
+        using var recording = owner.Listen(SideButtonPriority.Recording, (_, _) => Offer("recording", takeGoingOn));
 
-        driver.Press(Back);
+        Assert.True(driver.Press(Back));
 
-        Assert.Equal(["capture"], offered);
+        Assert.Equal(asked, offered);
 
-        bool Offer(string name)
+        bool Offer(string name, bool take)
         {
             offered.Add(name);
-            return true;
+            return take;
         }
+    }
+
+    /// <summary>A hands-free take started with the button ends with it, even while a shortcut field is waiting.</summary>
+    [Fact]
+    public void WhileAShortcutIsBeingRecordedTheButtonStillEndsTheTakeItStarted()
+    {
+        var clock = new Clock();
+        var tracker = Bound(new HotkeyBinding(Back, HotkeyModifiers.None), clock);
+        Tap(tracker, clock);
+        tracker.SetRecordingActive(true);
+        Tap(tracker, clock);
+        clock.Advance(400);
+        tracker.TickDecision();
+
+        tracker.SetCapturingKeybind(true);
+        clock.Advance(1000);
+        var during = tracker.ProcessSideButton(Back, isKeyDown: true, HotkeyModifiers.None);
+        tracker.ProcessSideButton(Back, isKeyDown: false, HotkeyModifiers.None);
+        clock.Advance(400);
+        var stop = tracker.TickDecision();
+        tracker.SetRecordingActive(false);
+        clock.Advance(1000);
+        tracker.TickDecision();
+        var after = tracker.ProcessSideButton(Back, isKeyDown: true, HotkeyModifiers.None);
+
+        Assert.True(during.Consume);
+        Assert.Equal(PushToTalkSignal.Released, stop?.Signal);
+        Assert.False(after.Consume);
     }
 
     [Fact]
