@@ -38,7 +38,7 @@
                             AutomationProperties.Name="{l:T Text='Show AI polished writing'}"
                             Click="PolishedToggleButton_Click"
                             Content="{l:T Text='Polished'}"
-                            AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
+                            AutomationProperties.ItemStatus="{l:T Text='Selected'}" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
                     </StackPanel>
                 </Border>
                 <Border
