@@ -16,9 +16,6 @@ Credential Manager. Import/export excludes credentials and machine-local observa
 While history is on, the app keeps your dictation text and a recording of your dictations on your PC, so you can
 play them back (at most 100 recordings and 512 MB). Meetings keep their audio, transcript, and notes on your PC.
 
-Speaker labels in a file transcript are worked out on your PC. Names you type stay in your History on this PC. A
-cloud polish provider gets the words of each turn, never the names you type.
-
 If a dictation is interrupted or fails before its words are saved, its recording stays encrypted on your PC
 until the words are recovered, you discard it, or you delete all data.
 
