@@ -67,10 +67,10 @@
       "observedLicense": "Apache-2.0 AND LicenseRef-S1-mini-naming-term",
       "sourceUrl": "https://huggingface.co/superwhisper/s1-mini-GGUF/blob/34add00a48a2e5d24e5a4ee5405a99620a3a240c/LICENSE",
       "sourceRevision": "superwhisper/s1-mini-GGUF 34add00a48a2e5d24e5a4ee5405a99620a3a240c (pinned by size and SHA-256 in models/manifests/s1-mini.json)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": ["Approval by Saurabh Vaish"]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-31",
+      "openRequirements": []
     },
     {
       "id": "llama-server-windows",

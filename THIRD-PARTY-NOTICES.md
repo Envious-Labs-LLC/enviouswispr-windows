@@ -85,6 +85,11 @@ keep identifying the model by its original name, "S1-mini" by "Superwhisper". It
 Alibaba Cloud (Apache License 2.0). The license and notice ship in `licenses`, as `S1-MINI-LICENSE.txt` and
 `S1-MINI-NOTICE.txt`.
 
+The file is version 1.0 (Hugging Face revision 34add00a of superwhisper/s1-mini-GGUF), served from
+models.enviouslabs.co unchanged from the publisher's build, with that Hugging Face revision as the second
+source. The Superwhisper name and marks belong to Superwhisper and are not covered by the Apache License
+(section 6); the app uses the name only to say whose model this is.
+
 ## Speech check model
 
 With Whisper, the app decides whether anyone is speaking with Silero VAD v6.0 (MIT, Copyright (c) 2020-present
