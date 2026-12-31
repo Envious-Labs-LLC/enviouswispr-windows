@@ -1,4 +1,15 @@
 [
   {"en": "What is this?", "de": "Was ist das?", "es": "¿Qué es esto?", "fr": "Qu’est-ce que c’est ?"},
-  {"en": "Selected", "de": "Ausgewählt", "es": "Seleccionado", "fr": "Sélectionné"}
+  {"en": "Selected", "de": "Ausgewählt", "es": "Seleccionado", "fr": "Sélectionné"},
+  {"en": "Cancel", "de": "Abbrechen", "es": "Cancelar", "fr": "Annuler"},
+  {"en": "History", "de": "Verlauf", "es": "Historial", "fr": "Historique"},
+  {"en": "Microphone", "de": "Mikrofon", "es": "Micrófono", "fr": "Micro"},
+  {"en": "Open settings", "de": "Einstellungen öffnen", "es": "Abrir Ajustes", "fr": "Ouvrir les réglages"},
+  {"en": "Ready", "de": "Bereit", "es": "Listo", "fr": "Prêt"},
+  {"en": "Set up AI polish", "de": "KI-Nachbearbeitung einrichten", "es": "Configurar el Pulido con IA", "fr": "Configurer la retouche IA"},
+  {"en": "Snippets", "de": "Textbausteine", "es": "Fragmentos de texto", "fr": "Extraits de texte"},
+  {"en": "Transcribe a File", "de": "Datei transkribieren", "es": "Transcribir un archivo", "fr": "Transcrire un fichier"},
+  {"en": "Undo", "de": "Rückgängig", "es": "Deshacer", "fr": "Annuler"},
+  {"en": "Warming up", "de": "Wird vorbereitet", "es": "Preparando", "fr": "Préparation"},
+  {"en": "{0} and {1}", "de": "{0} und {1}", "es": "{0} y {1}", "fr": "{0} et {1}"}
 ]

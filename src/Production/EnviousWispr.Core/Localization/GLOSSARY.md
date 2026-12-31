@@ -20,6 +20,12 @@ For everyone who adds or changes a sentence in these tables. The tables are the 
 | French | vous | infinitive |
 | Spanish (one neutral Spanish) | tú | infinitive |
 
+Spanish says one thing one way for an error: "No se pudo ..." and the simple past ("rechazó", "no se guardó"),
+not "No se ha podido". Congratulations are "¡Felicidades!".
+
+French writes "Retouche IA" with a capital only where it is the page's name or the first word; inside a sentence
+it is "retouche IA".
+
 French puts a non-breaking space (U+00A0) before `: ; ? !` and inside `« »`, and writes the apostrophe `’`.
 Quote another control by its exact label in the same language: „…“ in German, « … » in French, «…» in Spanish.
 
@@ -92,6 +98,11 @@ says "Paramètres" and "Configuración" for its own.
 | Recording keybind | Tastenkürzel für Aufnahme | Raccourci d’enregistrement | Atajo de grabación |
 | App language | App-Sprache | Langue de l’app | Idioma de la app |
 | Polish (the language) | Polnisch | Polonais | Polaco |
+| Privacy | Datenschutz | Confidentialité | Privacidad |
+| Backup | Sicherung | Sauvegarde | Copia de seguridad |
+| Delete all EnviousWispr data | Alle EnviousWispr-Daten löschen | Supprimer toutes les données EnviousWispr | Eliminar todos los datos de EnviousWispr |
+| Import | Importieren | Importer | Importar |
+| Engine | Engine | Moteur | Motor |
 
 Where a sentence is the same as one on macOS, copy that translation word for word, then check it against this
 page: names of Apple things, "Mac", and the few French lines there that say "tu" are not copied.
