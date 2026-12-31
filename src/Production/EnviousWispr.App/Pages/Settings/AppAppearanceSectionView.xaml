@@ -50,15 +50,17 @@
                                 </StackPanel>
                                 <ComboBox Grid.Column="2" x:Name="AppLanguageComboBox" AutomationProperties.LabeledBy="{x:Bind AppLanguageLabel, Mode=OneTime}" MinWidth="170" VerticalAlignment="Center" SelectionChanged="AppLanguageComboBox_SelectionChanged" />
                             </controls:SettingRow>
-                            <Grid x:Name="AppLanguageRelaunchRow" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                            <Grid x:Name="AppLanguageExtrasRow" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Border Width="{StaticResource BrandRowIconColumnWidth}" />
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingS}">
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='EnviousWispr uses the new language after it relaunches.'}" TextWrapping="Wrap" />
-                                    <Button x:Name="AppLanguageRelaunchButton" Click="AppLanguageRelaunchButton_Click" Content="{l:T Text='Relaunch to apply'}" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" />
+                                    <StackPanel x:Name="AppLanguagePending" Spacing="{StaticResource BrandSpacingS}">
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='EnviousWispr uses the new language after it relaunches.'}" TextWrapping="Wrap" />
+                                        <Button x:Name="AppLanguageRelaunchButton" Click="AppLanguageRelaunchButton_Click" Content="{l:T Text='Relaunch to apply'}" HorizontalAlignment="Left" Style="{StaticResource BrandQuietButtonStyle}" />
+                                    </StackPanel>
                                     <TextBlock x:Name="AppLanguageNotice" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
                                 </StackPanel>
                             </Grid>

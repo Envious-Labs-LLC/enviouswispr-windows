@@ -746,7 +746,7 @@ public partial class App : Application, IAsyncDisposable
                 LoadStartupRegistration: () => _startupRegistration.GetStatusAsync(_startupCancellation.Token),
                 ExportUserData: ExportUserDataAsync,
                 DeleteAllData: DeleteAllData,
-                RelaunchForLanguage: RelaunchForLanguage,
+                RelaunchForLanguage: RelaunchForLanguageAsync,
                 SpeedCheckRequested: OnSpeedCheckRequested,
                 FeedbackDataDirectory: _dataDirectory,
                 FeedbackDraftStore: _feedbackCoordinator!.DraftStore,

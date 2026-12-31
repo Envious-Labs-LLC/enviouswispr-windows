@@ -105,7 +105,7 @@ internal sealed record WindowSystemHost(
     Func<Task<StartupRegistrationResult>>? LoadStartupRegistration = null,
     Func<PortableProfile, int, string, Task<UserDataExportResult>>? ExportUserData = null,
     Func<SessionHoldAttempt?>? DeleteAllData = null,
-    Func<string?>? RelaunchForLanguage = null,
+    Func<Task<string?>>? RelaunchForLanguage = null,
     Action? SpeedCheckRequested = null,
     string? FeedbackDataDirectory = null,
     FeedbackDraftStore? FeedbackDraftStore = null,

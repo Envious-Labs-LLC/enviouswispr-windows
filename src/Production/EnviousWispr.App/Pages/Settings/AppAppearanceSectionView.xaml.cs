@@ -74,14 +74,13 @@ public sealed partial class AppAppearanceSectionView : UserControl
 
         // Back to what is saved, so the list never shows a choice that will not be there next time.
         SelectSavedChoice();
-        AppLanguageRelaunchRow.Visibility = Visibility.Visible;
         Say(Loc.T("EnviousWispr could not save that choice. Try again."));
     }
 
-    private void AppLanguageRelaunchButton_Click(object sender, RoutedEventArgs e)
+    private async void AppLanguageRelaunchButton_Click(object sender, RoutedEventArgs e)
     {
         Hush();
-        if (Host.RelaunchToApplyLanguage() is { } refusal)
+        if (await Host.RelaunchToApplyLanguageAsync().ConfigureAwait(true) is { } refusal)
         {
             Say(refusal);
         }
@@ -90,14 +89,23 @@ public sealed partial class AppAppearanceSectionView : UserControl
     // Offered only when a restart would change the language on screen.
     private void ShowRelaunchOffer()
     {
-        Hush();
-        AppLanguageRelaunchRow.Visibility =
+        AppLanguagePending.Visibility =
             InterfaceLanguageStartup.LanguageFor(InterfaceLanguageStartup.Choice) == Loc.Language
                 ? Visibility.Collapsed
                 : Visibility.Visible;
+        Hush();
     }
 
-    private void Hush() => MainWindow.SetLiveRegion(AppLanguageNotice, string.Empty, Visibility.Collapsed);
+    // The row under the list takes room only when it holds the offer or a sentence.
+    private void Hush()
+    {
+        MainWindow.SetLiveRegion(AppLanguageNotice, string.Empty, Visibility.Collapsed);
+        AppLanguageExtrasRow.Visibility = AppLanguagePending.Visibility;
+    }
 
-    private void Say(string sentence) => MainWindow.SetLiveRegion(AppLanguageNotice, sentence, Visibility.Visible);
+    private void Say(string sentence)
+    {
+        AppLanguageExtrasRow.Visibility = Visibility.Visible;
+        MainWindow.SetLiveRegion(AppLanguageNotice, sentence, Visibility.Visible);
+    }
 }
