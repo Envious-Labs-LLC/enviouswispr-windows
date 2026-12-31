@@ -43,7 +43,6 @@
   {"en": "Finish or stop the current file transcription before opening another file.", "de": "Bevor du eine andere Datei öffnest, warte auf das Ende der laufenden Transkription oder stoppe sie.", "es": "Termina o detén la transcripción actual antes de abrir otro archivo.", "fr": "Terminez ou arrêtez la transcription en cours avant d’ouvrir un autre fichier."},
   {"en": "Could not open file", "de": "Datei konnte nicht geöffnet werden", "es": "No se pudo abrir el archivo", "fr": "Impossible d’ouvrir le fichier"},
   {"en": "That file could not be opened.", "de": "Diese Datei konnte nicht geöffnet werden.", "es": "No se pudo abrir ese archivo.", "fr": "Impossible d’ouvrir ce fichier."},
-  {"en": "Not ready yet", "de": "Noch nicht bereit", "es": "Todavía no está listo", "fr": "Pas encore prêt"},
   {"en": "A file transcription is already running. Try again when it finishes.", "de": "Es läuft bereits eine Transkription. Versuche es erneut, wenn sie fertig ist.", "es": "Ya hay una transcripción en curso. Inténtalo de nuevo cuando termine.", "fr": "Une transcription est déjà en cours. Réessayez quand elle sera terminée."},
   {"en": "File unavailable", "de": "Datei nicht verfügbar", "es": "Archivo no disponible", "fr": "Fichier indisponible"},
   {"en": "That file is no longer available on disk.", "de": "Diese Datei ist auf dem Datenträger nicht mehr vorhanden.", "es": "Ese archivo ya no está disponible en el disco.", "fr": "Ce fichier n’est plus disponible sur le disque."},
