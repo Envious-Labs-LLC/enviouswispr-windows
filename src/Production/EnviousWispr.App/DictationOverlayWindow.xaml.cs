@@ -59,6 +59,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private BluetoothAwarenessCardView? _bluetoothCardView;
     private PolishSetupCardView? _polishSetupCardView;
     private RemoteDesktopDiscoveryCardView? _remoteDesktopCardView;
+    private StarCardView? _starCardView;
     private MeetingCallPromptCardView? _meetingCallCardView;
 
     private LearnedCorrectionPillModel? _learnedModel;
@@ -147,6 +148,10 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
     public bool IsShowingRemoteDesktopDiscovery =>
         _state == DictationOverlayState.RemoteDesktopDiscovery && !_isPreviewSession;
+
+    public bool IsShowingStarCard => _state == DictationOverlayState.StarCard && !_isPreviewSession;
+
+    public bool AnimationsEnabled => _win32Host.AnimationsEnabled;
 
     public bool IsShowingAdvisory => _state == DictationOverlayState.Advisory && !_isPreviewSession;
 
@@ -292,7 +297,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 or DictationOverlayState.RemoteDesktopDiscovery
                 or DictationOverlayState.MeetingCallAsk
                 or DictationOverlayState.MeetingCallEndCountdown
-                or DictationOverlayState.MeetingCallNote))
+                or DictationOverlayState.MeetingCallNote
+                or DictationOverlayState.StarCard))
         {
             return false;
         }
@@ -554,7 +560,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                  or OverlayPillSurfaceKind.PolishSetupCard
                  or OverlayPillSurfaceKind.RemoteDesktopDiscovery
                  or OverlayPillSurfaceKind.MeetingCallAsk
-                 or OverlayPillSurfaceKind.MeetingCallEndCountdown)
+                 or OverlayPillSurfaceKind.MeetingCallEndCountdown
+                 or OverlayPillSurfaceKind.StarCard)
         {
             _elapsedTimer.Stop();
             _levelTimer.Stop();
@@ -590,6 +597,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _win32Host.ShowUnactivated(
             hiddenFromCapture: !isPreview && OverlayPillCatalog.IsHiddenFromCapture(state));
 
+        if (state == DictationOverlayState.StarCard)
+        {
+            _starCardView?.Play();
+        }
+
         if (state == DictationOverlayState.Recording)
         {
             AnnounceRecording(spokenName);
@@ -602,7 +614,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                  or OverlayPillSurfaceKind.PolishSetupCard
                  or OverlayPillSurfaceKind.RemoteDesktopDiscovery
                  or OverlayPillSurfaceKind.MeetingCallAsk
-                 or OverlayPillSurfaceKind.MeetingCallEndCountdown)
+                 or OverlayPillSurfaceKind.MeetingCallEndCountdown
+                 or OverlayPillSurfaceKind.StarCard)
         {
             LiveAnnouncementText.Text = spokenName;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(LiveAnnouncementText, spokenName);
@@ -637,7 +650,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private bool ShowLearnedCorrectionInternal(LearnedCorrectionPillModel model, bool isPreview)
     {
         ArgumentNullException.ThrowIfNull(model);
-        if (_cleanedUp || (!isPreview && (_underNote.IsCovering || _state is DictationOverlayState.Recording or DictationOverlayState.Processing)))
+        // It waits for the star card too: that card shows once, and a learned word must not take it away.
+        if (_cleanedUp || (!isPreview && (_underNote.IsCovering || IsShowingStarCard || _state is DictationOverlayState.Recording or DictationOverlayState.Processing)))
         {
             return false;
         }
@@ -754,6 +768,12 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         if (_meetingCallCardView is not null)
         {
             _meetingCallCardView.Visibility = Visibility.Collapsed;
+        }
+
+        if (_starCardView is not null)
+        {
+            _starCardView.Stop();
+            _starCardView.Visibility = Visibility.Collapsed;
         }
 
         CapsuleHandsFreeLock.Visibility = Visibility.Collapsed;
@@ -939,7 +959,14 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         DeferredSurfaceHost.Visibility = Visibility.Visible;
         double measuredH;
-        if (isBluetooth)
+        if (status.State == DictationOverlayState.StarCard)
+        {
+            var card = EnsureStarCardView();
+            card.Visibility = Visibility.Visible;
+            card.Configure(status.Words, _win32Host.AnimationsEnabled);
+            measuredH = card.MeasureDesiredHeight(FloatingCardWidth);
+        }
+        else if (isBluetooth)
         {
             var card = EnsureBluetoothCardView();
             card.Visibility = Visibility.Visible;
@@ -1679,6 +1706,21 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         return view;
     }
 
+    private StarCardView EnsureStarCardView()
+    {
+        if (_starCardView is not null)
+        {
+            return _starCardView;
+        }
+
+        var view = new StarCardView();
+        view.StarClicked += OnStarCardStarClicked;
+        view.NoThanksClicked += OnCardSecondaryActionClicked;
+        DeferredSurfaceHost.Children.Add(view);
+        _starCardView = view;
+        return view;
+    }
+
     private MeetingCallPromptCardView EnsureMeetingCallCardView()
     {
         if (_meetingCallCardView is not null)
@@ -2001,6 +2043,25 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         ActionInvoked?.Invoke(action.Kind);
     }
 
+    // The card stays up to say "Thank you!"; the app closes it before the browser comes forward.
+    private void OnStarCardStarClicked()
+    {
+        if (_action is not { } action)
+        {
+            return;
+        }
+
+        if (_isPreviewSession)
+        {
+            PreviewActionPressed?.Invoke($"Action pressed: {action.Label} (preview only)");
+            return;
+        }
+
+        _action = null;
+        _secondaryAction = null;
+        ActionInvoked?.Invoke(action.Kind);
+    }
+
     private void OnCardSecondaryActionClicked()
     {
         if (_secondaryAction is not { } action)
@@ -2162,6 +2223,13 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             _meetingCallCardView.PrimaryClicked -= OnCardActionClicked;
             _meetingCallCardView.SecondaryClicked -= OnCardSecondaryActionClicked;
             _meetingCallCardView.Detach();
+        }
+
+        if (_starCardView is not null)
+        {
+            _starCardView.StarClicked -= OnStarCardStarClicked;
+            _starCardView.NoThanksClicked -= OnCardSecondaryActionClicked;
+            _starCardView.Detach();
         }
 
         ActiveStatusChanged = null;

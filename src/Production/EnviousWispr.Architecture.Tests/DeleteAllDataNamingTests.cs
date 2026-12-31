@@ -48,6 +48,7 @@ public sealed class DeleteAllDataNamingTests
     {
         ["Path.Combine \"run-state.json\""] = "whether the last run closed cleanly",
         ["Path.Combine \"speech-warmup.json\""] = "which speech model has been warmed up",
+        ["Path.Combine JsonStarCardStore.FileName"] = "whether the GitHub star card was shown",
         ["Path.Combine JsonOtherAudioHoldJournalStore.DefaultDirectoryName"] = "other apps' volume to put back",
         ["new SetupRulesRefreshService"] = "downloaded first-run setup rules",
         ["OnboardingCheckpointStore.ForDataDirectory"] = "where first-run setup stopped",

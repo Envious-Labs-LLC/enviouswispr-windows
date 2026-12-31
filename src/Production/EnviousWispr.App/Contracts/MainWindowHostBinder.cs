@@ -54,6 +54,8 @@ internal static class MainWindowHostBinder
             _window.TranscribeFile = _dictation.TranscribeFile;
             Subscribe(h => _window.OverlayStatusChanged += h, _dictation.OverlayStatusChanged);
             _window.DismissRemoteDesktopDiscoveryPermanently = _dictation.DismissRemoteDesktopDiscoveryPermanently;
+            _window.StarCardStarChosen = _dictation.StarCardStarChosen;
+            _window.StarCardDeclined = _dictation.StarCardDeclined;
         }
 
         private void AttachHistory()
@@ -172,6 +174,8 @@ internal static class MainWindowHostBinder
             _window.TranscribeFile = null;
             Unsubscribe(h => _window.OverlayStatusChanged -= h, _dictation.OverlayStatusChanged);
             _window.DismissRemoteDesktopDiscoveryPermanently = null;
+            _window.StarCardStarChosen = null;
+            _window.StarCardDeclined = null;
         }
 
         private void DetachHistory()
