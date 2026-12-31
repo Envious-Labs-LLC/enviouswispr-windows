@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Networking;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
@@ -118,7 +119,7 @@ public sealed class Wave4ASignInWithChatGptTests
         // RFC 7636 Appendix B test vector.
         const string rfcVerifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
         const string rfcChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
-        Assert.Equal(rfcChallenge, ChatGptOAuthClient.CreateCodeChallenge(rfcVerifier));
+        Assert.Equal(rfcChallenge, Pkce.CreateCodeChallenge(rfcVerifier));
 
         var request = new ChatGptPendingSignInRequest(
             CodeVerifier: rfcVerifier,
@@ -195,8 +196,8 @@ public sealed class Wave4ASignInWithChatGptTests
                     alg = "RS256",
                     use = "sig",
                     kid = "key-1",
-                    n = ChatGptOAuthClient.Base64UrlEncode(rsaParams.Modulus!),
-                    e = ChatGptOAuthClient.Base64UrlEncode(rsaParams.Exponent!),
+                    n = Pkce.Base64UrlEncode(rsaParams.Modulus!),
+                    e = Pkce.Base64UrlEncode(rsaParams.Exponent!),
                 },
                 new
                 {
@@ -204,8 +205,8 @@ public sealed class Wave4ASignInWithChatGptTests
                     alg = "RS256",
                     use = "sig",
                     kid = "key-weak",
-                    n = ChatGptOAuthClient.Base64UrlEncode(weakParams.Modulus!),
-                    e = ChatGptOAuthClient.Base64UrlEncode(weakParams.Exponent!),
+                    n = Pkce.Base64UrlEncode(weakParams.Modulus!),
+                    e = Pkce.Base64UrlEncode(weakParams.Exponent!),
                 },
             },
         });
@@ -241,7 +242,7 @@ public sealed class Wave4ASignInWithChatGptTests
         Assert.Equal("plus", identity.PlanType);
 
         // Reject HS256 / weak alg.
-        var hsJwt = $"{ChatGptOAuthClient.Base64UrlEncode(Encoding.UTF8.GetBytes("{\"alg\":\"HS256\",\"kid\":\"key-1\"}"))}.{validJwt.Split('.')[1]}.{validJwt.Split('.')[2]}";
+        var hsJwt = $"{Pkce.Base64UrlEncode(Encoding.UTF8.GetBytes("{\"alg\":\"HS256\",\"kid\":\"key-1\"}"))}.{validJwt.Split('.')[1]}.{validJwt.Split('.')[2]}";
         await Assert.ThrowsAsync<ChatGptIdTokenVerificationException>(() =>
             verifier.VerifyAsync(hsJwt, "nonce_ok", "client_1"));
 
@@ -279,7 +280,7 @@ public sealed class Wave4ASignInWithChatGptTests
             verifier.VerifyAsync(expiredJwt, "nonce_ok", "client_1"));
 
         var parts = validJwt.Split('.');
-        var tamperedPayload = ChatGptOAuthClient.Base64UrlEncode(Encoding.UTF8.GetBytes(
+        var tamperedPayload = Pkce.Base64UrlEncode(Encoding.UTF8.GetBytes(
             $"{{\"iss\":\"https://auth.openai.com\",\"aud\":\"client_1\",\"sub\":\"attacker\",\"nonce\":\"nonce_ok\",\"exp\":{now.AddMinutes(10).ToUnixTimeSeconds()}}}"));
         await Assert.ThrowsAsync<ChatGptIdTokenVerificationException>(() =>
             verifier.VerifyAsync($"{parts[0]}.{tamperedPayload}.{parts[2]}", "nonce_ok", "client_1"));
@@ -288,7 +289,7 @@ public sealed class Wave4ASignInWithChatGptTests
     [Fact]
     public async Task LoopbackListenerIgnoresForeignRequestsAndAnswersValidCallbackBeforeCompleting()
     {
-        using var listener = new ChatGptLoopbackListener(uri =>
+        using var listener = new LoopbackSignInListener(uri =>
             uri.AbsolutePath == "/auth/callback" && uri.Query.Contains("state=expected", StringComparison.Ordinal));
         using var http = new HttpClient();
 
@@ -868,10 +869,10 @@ public sealed class Wave4ASignInWithChatGptTests
         IReadOnlyDictionary<string, object> header,
         IReadOnlyDictionary<string, object> payload)
     {
-        var h = ChatGptOAuthClient.Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(header));
-        var p = ChatGptOAuthClient.Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(payload));
+        var h = Pkce.Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(header));
+        var p = Pkce.Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(payload));
         var signingInput = Encoding.ASCII.GetBytes($"{h}.{p}");
-        var sig = ChatGptOAuthClient.Base64UrlEncode(rsa.SignData(signingInput, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+        var sig = Pkce.Base64UrlEncode(rsa.SignData(signingInput, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
         return $"{h}.{p}.{sig}";
     }
 
