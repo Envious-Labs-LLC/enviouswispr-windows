@@ -240,6 +240,19 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Equal(words.T("Microphone · Dictation Settings"), match.Entry.SectionTitle);
     }
 
+    [Theory]
+    [InlineData("de")]
+    [InlineData("es")]
+    [InlineData("fr")]
+    public void SearchForAButtonsOwnNameOpensItsSetting(string language)
+    {
+        var words = LocCatalog.Load(language);
+
+        var match = SettingsSearchCatalog.SearchIn(words, words.T("Push to Talk"))[0];
+
+        Assert.Equal(words.T("Recording mode"), match.Entry.DisplayName);
+    }
+
     [Fact]
     public void SearchShowsTheRevealHintInTheAppsLanguage()
     {
