@@ -35,6 +35,9 @@ public enum MeetingPress
 /// <summary>Headless bridge connecting MainWindow EnviousMeet views with App-owned coordinators and stores.</summary>
 public interface IMeetingUiHost
 {
+    /// <summary>The one note sending service; null where there is none.</summary>
+    NoteApps.NoteSendService? NoteSend { get; }
+
     event Action? StateChanged;
 
     /// <summary>"12 of 60 minutes" of this meeting's transcription or speaker step, while it is the one running.</summary>

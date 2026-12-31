@@ -18,10 +18,12 @@ public sealed record NoteSendOptions(
 
 /// <summary>The one way a meeting note leaves the app for a notes app. Ref: #842.</summary>
 /// <remarks>
+/// Every call may be made from the screen's thread: it reads and writes off it, comes back within its own time
+/// limit, and reports a failure as a result instead of throwing.
 /// The record says a write is pending before anything is written outside, so after a crash or a lost answer the
 /// note is looked for before a second one is made. Everything asked for one meeting runs in order.
 /// </remarks>
-public sealed class NoteSendService : INoteSendService
+public sealed class NoteSendService
 {
     private static readonly TimeSpan DiskLimit = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan LookLimit = TimeSpan.FromSeconds(3);
@@ -67,14 +69,37 @@ public sealed class NoteSendService : INoteSendService
 
     public NoteAppsSetupRead ReadSetup() => _setup.Read();
 
-    public bool SaveSetup(NoteAppsSetup setup)
+    /// <summary>False when it was not saved.</summary>
+    internal bool SaveSetup(NoteAppsSetup setup)
     {
         ArgumentNullException.ThrowIfNull(setup);
         return _setup.Save(setup);
     }
 
-    public Task<IReadOnlyList<string>> FindVaultsAsync(CancellationToken cancellationToken = default) =>
-        Task.Run<IReadOnlyList<string>>(
+    /// <summary>
+    /// Turns Obsidian on with this vault and these parts. The folder chosen before is kept only in the vault it was
+    /// chosen in. False when it was not saved.
+    /// </summary>
+    public bool SaveObsidian(string vaultPath, NoteParts parts)
+    {
+        var setup = _setup.Read().Setup;
+        var folder = setup.Obsidian is { } current &&
+            string.Equals(current.VaultPath, vaultPath, StringComparison.OrdinalIgnoreCase)
+                ? current.Folder
+                : ObsidianSetup.DefaultFolder;
+        return SaveSetup(setup with { Obsidian = new(true, parts, vaultPath, folder) });
+    }
+
+    /// <summary>False when it was not saved.</summary>
+    public bool TurnOffObsidian()
+    {
+        var setup = _setup.Read().Setup;
+        return setup.Obsidian is not { } current || SaveSetup(setup with { Obsidian = current with { IsOn = false } });
+    }
+
+    /// <summary>The vaults Obsidian knows, the open or newest one first, and the one to put forward.</summary>
+    public Task<VaultChoices> FindVaultsAsync(string? savedVault = null, CancellationToken cancellationToken = default) =>
+        Task.Run(
             async () =>
             {
                 var (_, listed) = await WithinAsync(
@@ -84,13 +109,18 @@ public sealed class NoteSendService : INoteSendService
                 var looks = await Task.WhenAll((listed ?? []).Select(async path =>
                     (Path: path, Is: await LookAsync(path, LookLimit, cancellationToken).ConfigureAwait(false))))
                     .ConfigureAwait(false);
-                return [.. looks.Where(look => look.Is).Select(look => look.Path)];
+                string[] vaults = [.. looks.Where(look => look.Is).Select(look => look.Path)];
+                var keep = savedVault is not null &&
+                    (vaults.Contains(savedVault, StringComparer.OrdinalIgnoreCase) ||
+                        await LookAsync(savedVault, DiskLimit, cancellationToken).ConfigureAwait(false));
+                return new VaultChoices(vaults, keep ? savedVault : vaults.FirstOrDefault());
             },
             cancellationToken);
 
     public Task<bool> IsVaultAsync(string folder, CancellationToken cancellationToken = default) =>
         Task.Run(() => LookAsync(folder, DiskLimit, cancellationToken), cancellationToken);
 
+    /// <summary>The vault's folders, with "/" between levels. Null when they could not be read.</summary>
     public Task<IReadOnlyList<string>?> ListFoldersAsync(string vaultPath, CancellationToken cancellationToken = default) =>
         Task.Run(
             async () => (await WithinAsync(
@@ -107,10 +137,18 @@ public sealed class NoteSendService : INoteSendService
             request.MeetingId, isUpdate: false, () => SendNowAsync(request, cancellationToken), cancellationToken);
     }
 
+    /// <summary>
+    /// Writes the meeting's new text into the note that was sent. A note edited in the app is left alone and reported
+    /// as a conflict unless <paramref name="replaceEdits"/>; then its old text is kept in the Recycle Bin first.
+    /// </summary>
     public Task<NoteSendResult> UpdateAsync(Guid meetingId, bool replaceEdits, CancellationToken cancellationToken = default) =>
         AttemptAsync(
             meetingId, isUpdate: true, () => UpdateNowAsync(meetingId, replaceEdits, cancellationToken), cancellationToken);
 
+    /// <summary>
+    /// Waits for a running send of this meeting and refuses new ones until disposed, so it can be deleted.
+    /// Null stops every meeting, for "Delete all data".
+    /// </summary>
     public Task<IDisposable> HoldAsync(Guid? meetingId, CancellationToken cancellationToken = default)
     {
         var hold = new Hold(this, meetingId);
@@ -268,7 +306,7 @@ public sealed class NoteSendService : INoteSendService
     {
         try
         {
-            _options.Report(new(NoteApp.Obsidian, isUpdate, result.Outcome, result.Reason));
+            _options.Report(new(isUpdate, result.Outcome, result.Reason));
         }
         catch (Exception)
         {
