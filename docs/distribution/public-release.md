@@ -92,7 +92,7 @@ installers come from GitHub: `.github/workflows/release.yml` starts when a tag `
 must be on `main`, and the numbers in the tag must equal `<Version>` in
 `src/Production/EnviousWispr.App/EnviousWispr.App.csproj`.
 
-- **Signed test build:** a tag with a suffix, for example `v0.19.0-rc.1`. It is signed, carries no reporting
+- **Signed test build:** a tag with a suffix, for example `v1.0.0-rc.1`. It is signed, carries no reporting
   keys, and is named `...-Setup-INTERNAL.exe`. It stays with us.
 - **Public build:** a plain tag, for example `v1.0.0`. It is signed, carries both reporting keys, needs every
   licence approved, and is named `...-Setup.exe`.

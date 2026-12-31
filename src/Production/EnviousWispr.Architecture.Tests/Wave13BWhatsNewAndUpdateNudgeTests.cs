@@ -54,7 +54,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
         "Hold + Space",
         "Blocked words",
         "look-alike",
-        "idle Store auto-updates",
+        "updates you choose",
     ];
 
     [Fact]
@@ -267,7 +267,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
     public void WhatsNewPresentationShowcases2026ParityCapabilitiesInPlainEnglish()
     {
         var showcase = WhatsNewPresentation.BuildShowcase();
-        Assert.Equal("Version 0.19.0", showcase.ReleaseVersionTitle);
+        Assert.Equal("Version 1.0.0", showcase.ReleaseVersionTitle);
         Assert.Equal(WhatsNewPresentation.GetHighlightSections(), showcase.Sections);
 
         Assert.Equal(ExpectedSectionIds, showcase.Sections.Select(section => section.Id).ToArray());
@@ -294,6 +294,23 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
 
         Assert.DoesNotContain(EmDash, combinedText);
         Assert.DoesNotContain(EnDash, combinedText);
+    }
+
+    [Fact]
+    public void WhatsNewShowsTheVersionTheAppIsBuiltAs()
+    {
+        var app = Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App");
+        var built = XDocument.Load(Path.Combine(app, "EnviousWispr.App.csproj")).Descendants("Version").Single().Value;
+
+        Assert.Equal($"Version {built}", WhatsNewPresentation.CurrentVersionTitle);
+        foreach (var page in new[]
+        {
+            Path.Combine(app, "Pages", "WhatsNewPageView.xaml"),
+            Path.Combine(app, "Controls", "WhatsNewPopoverView.xaml"),
+        })
+        {
+            Assert.Contains($"Text=\"Version {built}\"", File.ReadAllText(page), StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -331,7 +348,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
         Assert.Contains("WhatsNewBuildInfoText", namedElements);
         Assert.Contains("WhatsNewOpenUpdatesButton", namedElements);
         Assert.Contains("Inline History diary", whatsNewXaml, StringComparison.Ordinal);
-        Assert.Contains("Version 0.19.0", whatsNewXaml, StringComparison.Ordinal);
+        Assert.Contains("Version 1.0.0", whatsNewXaml, StringComparison.Ordinal);
 
         var whatsNewCodeBehind = File.ReadAllText(touchedFiles[3]);
         Assert.Contains("WhatsNewPresentation.BuildShowcase()", whatsNewCodeBehind, StringComparison.Ordinal);
