@@ -352,6 +352,11 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.StackPanel MicrophoneTestBars => _settingsPageView?.MicrophoneSectionView?.MicrophoneTestBars;
     private global::Microsoft.UI.Xaml.Controls.TextBlock MicrophoneTestResultText => _settingsPageView?.MicrophoneSectionView?.MicrophoneTestResultText;
     private global::Microsoft.UI.Xaml.Controls.Button MicrophoneTestButton => _settingsPageView?.MicrophoneSectionView?.MicrophoneTestButton;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel FastBluetoothBlock => _settingsPageView?.MicrophoneSectionView?.FastBluetoothBlock;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock FastBluetoothNameText => _settingsPageView?.MicrophoneSectionView?.FastBluetoothNameText;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock FastBluetoothStatusText => _settingsPageView?.MicrophoneSectionView?.FastBluetoothStatusText;
+    private global::Microsoft.UI.Xaml.Controls.ToggleSwitch FastBluetoothToggle => _settingsPageView?.MicrophoneSectionView?.FastBluetoothToggle;
+    private global::Microsoft.UI.Xaml.Controls.StackPanel FastBluetoothOtherList => _settingsPageView?.MicrophoneSectionView?.FastBluetoothOtherList;
     private global::Microsoft.UI.Xaml.Controls.ToggleSwitch ShowBluetoothTipsToggle => _settingsPageView?.MicrophoneSectionView?.ShowBluetoothTipsToggle;
 
     // DictationEngineSectionView

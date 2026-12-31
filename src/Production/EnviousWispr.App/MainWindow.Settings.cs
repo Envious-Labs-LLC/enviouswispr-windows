@@ -448,6 +448,7 @@ public sealed partial class MainWindow
         if (_latestMicrophoneReadiness is { } readiness) ApplyMicrophoneReadinessToControls(readiness, _latestMicrophoneConsent);
         RefreshMicrophoneInputChannelUi();
         RefreshMicrophonePassedOverNote();
+        RefreshFastBluetoothRows();
     }
 
     private void ReplayStartupRegistrationSnapshot()
@@ -1195,6 +1196,7 @@ public sealed partial class MainWindow
         UpdateClipboardPasteRowsAvailability();
         // A changed microphone pick does not re-read the device list, so the line is redrawn here.
         RefreshMicrophonePassedOverNote();
+        RefreshFastBluetoothRows();
         SyncAppliedWhisperLanguageStatus(
             _settings.Preferences.Dictation.WhisperLanguage,
             _settings.Preferences.Dictation.EnglishSpelling);
@@ -1268,6 +1270,7 @@ public sealed partial class MainWindow
         }
 
         RefreshMicrophonePassedOverNote();
+        RefreshFastBluetoothRows();
         ApplyUserDataRefresh(UserDataRefreshScope.Dictionary | UserDataRefreshScope.VocabularyPacks);
         RefreshLearnMemoryUi();
     }
@@ -1601,6 +1604,7 @@ public sealed partial class MainWindow
         RefreshMicrophoneInputChannelUi();
         if (SilentMicWarningsToggle is not null) SilentMicWarningsToggle.IsOn = preferences.Dictation.SilentMicWarningsEnabled;
         if (ShowBluetoothTipsToggle is not null) ShowBluetoothTipsToggle.IsOn = preferences.ShowBluetoothTips;
+        RefreshFastBluetoothRows();
     }
 
     private void ApplySettingsToAiPolishSectionCore()

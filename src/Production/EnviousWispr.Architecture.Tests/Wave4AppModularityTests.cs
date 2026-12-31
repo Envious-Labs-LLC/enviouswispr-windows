@@ -50,6 +50,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.CopyButtons.cs",
         "MainWindow.DiagnosticsAndUpdates.cs",
         "MainWindow.Dictionary.cs",
+        "MainWindow.FastBluetooth.cs",
         "MainWindow.History.Cards.cs",
         "MainWindow.History.Recovery.cs", "MainWindow.History.Repolish.cs", "MainWindow.History.Retranscribe.cs",
         "MainWindow.History.ViewModels.cs",

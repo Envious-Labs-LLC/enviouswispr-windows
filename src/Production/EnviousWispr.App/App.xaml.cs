@@ -796,6 +796,7 @@ public partial class App : Application, IAsyncDisposable
         var previousSharing = _settings.Observability?.ShareAnonymousTelemetry == true;
         var previousPreferredMicrophoneId = _settings.PreferredMicrophoneId;
         var previousInputChannels = _settings.Preferences.InputChannelByDeviceId;
+        var previousHeadsets = _settings.FastBluetoothHeadsets;
         var previousWarmMicrophonePolicy = _settings.Preferences.Dictation.WarmMicrophonePolicy;
         var previousDictation = _settings.Preferences.Dictation;
         var previousFinalEngine = _settings.Preferences.Dictation.FinalEngine;
@@ -892,6 +893,12 @@ public partial class App : Application, IAsyncDisposable
         {
             AudioInputChannelRegistry.Configure(settings.Preferences.InputChannelByDeviceId);
             _ = TearDownWarmAudioCaptureAsync();
+        }
+
+        if (!new HashSet<string>(previousHeadsets?.Keys ?? [], StringComparer.Ordinal)
+                .SetEquals(settings.FastBluetoothHeadsets?.Keys ?? []))
+        {
+            _ = ApplyHeldHeadsetsAsync(settings.FastBluetoothHeadsets);
         }
 
         if (previousWarmMicrophonePolicy != settings.Preferences.Dictation.WarmMicrophonePolicy)
@@ -1038,6 +1045,11 @@ public partial class App : Application, IAsyncDisposable
         if (_audioCapture is { } capture)
         {
             capture.LevelChanged -= OnAudioLevelChanged;
+            if (capture is IWarmAudioCapture warm)
+            {
+                warm.HeldHeadsetChanged -= OnHeldHeadsetChanged;
+            }
+
             if (capture is WasapiAudioCapture wasapiCapture)
             {
                 wasapiCapture.MaxDurationBackstopReached -= OnCaptureMaxDurationBackstopReached;

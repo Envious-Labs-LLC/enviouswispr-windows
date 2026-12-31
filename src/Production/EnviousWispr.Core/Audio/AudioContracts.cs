@@ -236,4 +236,35 @@ public interface IWarmAudioCapture
 
     Task RefreshWarmAsync(AudioDeviceId? deviceId, bool isBluetooth = false, CancellationToken cancellationToken = default) =>
         TearDownWarmAsync(cancellationToken);
+
+    /// <summary>
+    /// The headsets with Fast Bluetooth Mode on. After a dictation on one of them its microphone stays open
+    /// for <see cref="HeadsetHold.Duration"/>, whatever Microphone readiness says, until another program
+    /// plays through that headset. Taking a headset off the list closes it at once. Ref: #840.
+    /// </summary>
+    Task SetHeldHeadsetsAsync(IReadOnlyCollection<AudioDeviceId> headsets, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    /// <summary>The Fast Bluetooth Mode headset kept ready right now, between dictations.</summary>
+    AudioDeviceId? HeldHeadset => null;
+
+    /// <summary><see cref="HeldHeadset"/> may have changed. Raised on a background thread.</summary>
+    event EventHandler? HeldHeadsetChanged
+    {
+        add { }
+        remove { }
+    }
+}
+
+/// <summary>The times of Fast Bluetooth Mode. Ref: #840.</summary>
+public static class HeadsetHold
+{
+    /// <summary>How long the headset stays ready after a dictation (macOS: the idle release on an ordinary headset).</summary>
+    public static readonly TimeSpan Duration = TimeSpan.FromSeconds(120);
+
+    /// <summary>How often, while it is held, the app asks whether something else plays through it.</summary>
+    public static readonly TimeSpan PlaybackCheckInterval = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>How long one such question may take before the headset is let go without an answer. The slowest seen took 136 ms, on a busy PC.</summary>
+    public static readonly TimeSpan PlaybackCheckDeadline = TimeSpan.FromSeconds(2);
 }

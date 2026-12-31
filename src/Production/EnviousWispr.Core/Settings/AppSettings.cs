@@ -38,9 +38,20 @@ public sealed record AppSettings(
     bool ChatGptPlanNoticeAcknowledged = false,
 
     /// <summary>Whether the person permanently muted the remote desktop discovery card on this PC.</summary>
-    bool RemoteDesktopDiscoveryDismissed = false)
+    bool RemoteDesktopDiscoveryDismissed = false,
+
+    /// <summary>The Bluetooth headsets with Fast Bluetooth Mode on: microphone id to the name it was switched on under.</summary>
+    /// <remarks>
+    /// BESIDE THE PREFERENCES, NOT IN THEM. The ids belong to this PC and the names are personal ("Anna's AirPods"),
+    /// so they never travel in a portable profile, and the settings-changed report reads only Preferences. Ref: #840.
+    /// </remarks>
+    IReadOnlyDictionary<string, string>? FastBluetoothHeadsets = null)
 {
-    public const int CurrentSchemaVersion = 47;
+    public const int CurrentSchemaVersion = 48;
+
+    /// <summary>The most headsets Fast Bluetooth Mode remembers, and the longest name it keeps.</summary>
+    public const int MaximumFastBluetoothHeadsets = 16;
+    public const int MaximumHeadsetNameLength = 256;
 
     public static AppSettings Default { get; } = new(
         CurrentSchemaVersion,

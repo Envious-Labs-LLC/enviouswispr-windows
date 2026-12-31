@@ -24,4 +24,21 @@ public static class BluetoothTipsCopy
     public const string ShowTipsToggle = "Show Bluetooth tips";
 
     public const string LearnMore = "Learn more";
+
+    // Fast Bluetooth Mode (#840). The Mac's words, except where the Mac's are untrue on Windows.
+    public const string FastMode = "Fast Bluetooth Mode";
+
+    public const string FastModeHold = "EnviousWispr keeps this headset's microphone open for up to 2 minutes after a dictation. Windows shows the microphone icon while it is open.";
+
+    public const string FastModeTradeoff = "When you play something, normal sound comes back. The battery may drain faster.";
+
+    public const string FastModeMedia = "Your choice for Media during dictation still applies.";
+
+    public const string FastModeReady = "The Bluetooth connection is ready.";
+
+    public const string FastModeWaiting = "The connection gets ready after each dictation, while nothing plays.";
+
+    public const string FastModeNotConnected = "Not connected.";
+
+    public static string FastModeNameNotConnected(string name) => $"{name} (not connected)";
 }
