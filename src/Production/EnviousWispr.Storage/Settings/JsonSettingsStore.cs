@@ -115,7 +115,9 @@ public sealed class JsonSettingsStore : ISettingsStore
                 // person chose about updates is unknown, and an update must not start to install unasked.
                 var hadProfile = _splitMarkerPath is not null && File.Exists(_splitMarkerPath);
                 return new SettingsLoadResult(
-                    AppSettings.FreshInstall with { InstallWebsiteUpdatesAutomatically = !hadProfile },
+                    hadProfile
+                        ? AppSettings.FreshInstall with { InstallWebsiteUpdatesAutomatically = false }
+                        : AppSettings.FreshInstall,
                     SettingsLoadStatus.Missing);
             }
 
