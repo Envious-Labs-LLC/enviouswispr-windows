@@ -77,9 +77,16 @@ public sealed class NoteSendService
     /// Writes the meeting's new text into the note that was sent. A note edited in the app is left alone and reported
     /// as a conflict unless <paramref name="replaceEdits"/>; then its old text is kept in the Recycle Bin first.
     /// </summary>
-    public Task<NoteSendResult> UpdateAsync(Guid meetingId, bool replaceEdits, CancellationToken cancellationToken = default) =>
+    public Task<NoteSendResult> UpdateAsync(
+        Guid meetingId,
+        bool replaceEdits,
+        bool withoutTranscript = false,
+        CancellationToken cancellationToken = default) =>
         AttemptAsync(
-            meetingId, isUpdate: true, () => UpdateNowAsync(meetingId, replaceEdits, cancellationToken), cancellationToken);
+            meetingId,
+            isUpdate: true,
+            () => UpdateNowAsync(meetingId, replaceEdits, withoutTranscript, cancellationToken),
+            cancellationToken);
 
     /// <summary>
     /// Waits for a running send of this meeting and refuses new ones until disposed, so it can be deleted.
@@ -328,7 +335,7 @@ public sealed class NoteSendService
         }
 
         var parts = sent.Parts ?? setup?.Parts ?? NoteParts.Default;
-        var folder = sent.HasNote ? _destination.FolderName(sent.VaultPath!, sent.FilePath!) : null;
+        var folder = sent.HasNote ? _destination.FolderName(sent) : null;
         var canSend = isOn && meeting.Source(setup!.Parts).HasContent;
         // A change is offered only when an update could make a note; it is measured on the parts that were sent.
         (NotePageStatus Status, NoteSendReason? Reason) shown = sending ? (NotePageStatus.Sending, null)
@@ -428,13 +435,13 @@ public sealed class NoteSendService
                 var done = new NoteSendResult(
                     NoteSendOutcome.Done,
                     FilePath: sent.FilePath,
-                    Folder: _destination.FolderName(sent.VaultPath!, sent.FilePath!));
+                    Folder: _destination.FolderName(sent));
                 return new(done, Counted: !hadNote);
             }
 
             if (sent.Pending is { Absent: false })
             {
-                return Attempt.Failed(NoteSendReason.Unsure, sent.Pending.Folder);
+                return Attempt.Failed(NoteSendReason.Unsure, sent.Pending.ShownFolder ?? sent.Pending.Folder);
             }
         }
 
@@ -444,12 +451,13 @@ public sealed class NoteSendService
             return new(refused!);
         }
 
-        if (meeting.Lacks(place.Parts))
+        var parts = request.WithoutTranscript ? place.Parts with { Transcript = false } : place.Parts;
+        if (meeting.Lacks(parts))
         {
             return Attempt.Failed(NoteSendReason.WriteFailed, place.Folder);
         }
 
-        var source = meeting.Source(place.Parts);
+        var source = meeting.Source(parts);
         if (source.Note() is not { } note)
         {
             return Attempt.Failed(NoteSendReason.NothingToSend, place.Folder);
@@ -463,17 +471,18 @@ public sealed class NoteSendService
             return Attempt.Failed(NoteSendReason.TimedOut, place.Folder);
         }
 
-        var pending = new PendingNote(noteId, draft!.Home, draft.Folder, draft.Hash, source.Hash(), place.Parts);
+        var pending = Pending(noteId, draft!, source, parts);
         sent = sent with { Pending = pending, Problem = null };
         if (!_records.TryWrite(meeting.Directory, sent))
         {
             return Attempt.Failed(NoteSendReason.WriteFailed, place.Folder);
         }
 
-        return await WriteAsync(id, meeting.Directory, sent, draft.Write).ConfigureAwait(false);
+        return await WriteAsync(id, meeting.Directory, sent, draft!.Write).ConfigureAwait(false);
     }
 
-    private async Task<Attempt> UpdateNowAsync(Guid meetingId, bool replaceEdits, CancellationToken cancellationToken)
+    private async Task<Attempt> UpdateNowAsync(
+        Guid meetingId, bool replaceEdits, bool withoutTranscript, CancellationToken cancellationToken)
     {
         if (HasLateWrite(meetingId))
         {
@@ -506,12 +515,13 @@ public sealed class NoteSendService
             return new(refused!);
         }
 
-        if (meeting.Lacks(place.Parts))
+        var parts = withoutTranscript ? place.Parts with { Transcript = false } : place.Parts;
+        if (meeting.Lacks(parts))
         {
             return Attempt.Failed(NoteSendReason.WriteFailed, place.Folder);
         }
 
-        var source = meeting.Source(place.Parts);
+        var source = meeting.Source(parts);
         if (source.Note() is not { } note)
         {
             return Attempt.Failed(NoteSendReason.NothingToSend, place.Folder);
@@ -524,15 +534,26 @@ public sealed class NoteSendService
             return Attempt.Failed(NoteSendReason.TimedOut, place.Folder);
         }
 
-        var pending = new PendingNote(sent.NoteId, draft!.Home, draft.Folder, draft.Hash, source.Hash(), place.Parts);
+        var pending = Pending(sent.NoteId, draft!, source, parts);
         sent = sent with { Pending = pending, Problem = null };
         if (!_records.TryWrite(meeting.Directory, sent))
         {
             return Attempt.Failed(NoteSendReason.WriteFailed, place.Folder);
         }
 
-        return await WriteAsync(meetingId, meeting.Directory, sent, draft.Write).ConfigureAwait(false);
+        return await WriteAsync(meetingId, meeting.Directory, sent, draft!.Write).ConfigureAwait(false);
     }
+
+    private static PendingNote Pending(Guid noteId, NoteDraft draft, MeetingNoteSource source, NoteParts parts) => new(
+        noteId,
+        draft.Home,
+        draft.Folder,
+        draft.Hash,
+        source.Hash(),
+        parts,
+        Title: draft.Title,
+        ShownFolder: draft.ShownFolder,
+        ShownHome: draft.ShownHome);
 
     // Runs a write that the record already calls pending, then writes down how it ended. Past the limit it is
     // TimedOut when nothing was written yet (and now nothing will be), else Unsure.
@@ -541,7 +562,22 @@ public sealed class NoteSendService
     {
         const int Looking = 0, Writing = 1, GivenUp = 2;
         var stage = Looking;
-        var work = Task.Run(() => write(() => Interlocked.CompareExchange(ref stage, Writing, Looking) == Looking));
+        var work = Task.Run(async () =>
+        {
+            try
+            {
+                return await write(() => Interlocked.CompareExchange(ref stage, Writing, Looking) == Looking)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Thrown after the write was allowed, the note may be there all the same.
+                var mayBeThere = Volatile.Read(ref stage) == Writing;
+                return new NoteWritten(
+                    NoteResults.Failure(mayBeThere ? NoteSendReason.Unsure : NoteSendReason.WriteFailed),
+                    Unanswered: mayBeThere);
+            }
+        });
         var (finished, written) = await WithinAsync(work, DiskLimit, CancellationToken.None).ConfigureAwait(false);
         var mayStillArrive = written?.Unanswered == true;
         var result = written?.Result;
@@ -559,9 +595,10 @@ public sealed class NoteSendService
         }
 
         var pending = sent.Pending!;
-        var folder = result!.FilePath is { } address
-            ? _destination.FolderName(pending.VaultPath, address)
-            : pending.Folder;
+        // The destination's own name stands: it may name something else than the folder, such as a workspace.
+        var folder = result!.Folder ?? (result.FilePath is { } address
+            ? _destination.FolderName(SentNote.Arrived(pending, address, _time.GetUtcNow()))
+            : pending.ShownFolder ?? pending.Folder);
         result = result with { Folder = folder };
         if (result.Succeeded)
         {

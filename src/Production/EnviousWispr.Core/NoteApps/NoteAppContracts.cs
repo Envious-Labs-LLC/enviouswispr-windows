@@ -84,11 +84,13 @@ public sealed record NoteSendResult(
 /// <param name="Folder">The folder the person chose just now; null keeps the saved one. A chosen folder is saved for next time.</param>
 /// <param name="CreateFolder">Make a chosen folder that is gone. The default folder is always made.</param>
 /// <param name="Again">Send a new note although one was sent or may have been: the person asked for it.</param>
+/// <param name="WithoutTranscript">Leave the transcript out this once: the person asked after it was too long.</param>
 public sealed record NoteSendRequest(
     Guid MeetingId,
     string? Folder = null,
     bool CreateFolder = false,
-    bool Again = false);
+    bool Again = false,
+    bool WithoutTranscript = false);
 
 public enum NotePageStatus
 {

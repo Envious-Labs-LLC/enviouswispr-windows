@@ -9,7 +9,7 @@ internal sealed record NoteRecordFile(string FileName, string Key);
 internal sealed record NoteTarget(bool IsOn, NoteParts Parts);
 
 /// <summary>Where one note is to go.</summary>
-/// <param name="Folder">The folder or page, as a failure names it.</param>
+/// <param name="Folder">The folder or page as a person reads it; a failure names it.</param>
 /// <param name="DraftAsync">Makes the note's text ready under this id. Nothing is written yet.</param>
 internal sealed record NotePlace(NoteParts Parts, string Folder, Func<MeetingNote, Guid, Task<NoteDraft>> DraftAsync);
 
@@ -17,8 +17,19 @@ internal sealed record NotePlace(NoteParts Parts, string Folder, Func<MeetingNot
 /// <param name="Home">The vault or workspace the note goes into; recorded before the write.</param>
 /// <param name="Folder">The folder or page in it; recorded before the write.</param>
 /// <param name="Hash">The text as it will be sent.</param>
-/// <param name="Write">Asks <c>mayWrite</c> before the first write: false means the engine stopped waiting.</param>
-internal sealed record NoteDraft(string Home, string Folder, string Hash, Func<Func<bool>, Task<NoteWritten>> Write);
+/// <param name="Write">
+/// Asks <c>mayWrite</c> before the first write: false means the engine stopped waiting. A throw after it said true
+/// counts as unanswered, a throw before it as a failed write.
+/// </param>
+/// <param name="Title">Recorded with the note, as are the two names to show; all three may stay null.</param>
+internal sealed record NoteDraft(
+    string Home,
+    string Folder,
+    string Hash,
+    Func<Func<bool>, Task<NoteWritten>> Write,
+    string? Title = null,
+    string? ShownFolder = null,
+    string? ShownHome = null);
 
 /// <summary>How a write ended.</summary>
 /// <param name="Hash">What is there now, when the app changes text on the way in. Null: what was sent.</param>
@@ -44,8 +55,8 @@ internal interface INoteDestination
     /// <summary>Null: never set up.</summary>
     NoteTarget? Target();
 
-    /// <summary>The folder or page a note at <paramref name="address"/> is in, as the page names it.</summary>
-    string FolderName(string home, string address);
+    /// <summary>The folder or page the sent note is in, as the page names it.</summary>
+    string FolderName(SentNote sent);
 
     /// <summary>Where a new note goes, or why none can.</summary>
     (NotePlace? Place, NoteSendResult? Refused) PlaceNew(NoteSendRequest request);

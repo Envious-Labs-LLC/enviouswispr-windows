@@ -8,6 +8,9 @@ namespace EnviousWispr.Pipeline.NoteApps;
 
 /// <summary>A write that was begun outside and has no known answer. Saved before the write.</summary>
 /// <param name="Absent">The vault was read and the note is not in it, so this id can be used again.</param>
+/// <param name="Title">The title the note was sent under, where an app has to find or compare it.</param>
+/// <param name="ShownFolder">The name to show for <paramref name="Folder"/>, where that is not a name.</param>
+/// <param name="ShownHome">The name to show for <paramref name="VaultPath"/>, such as a workspace's.</param>
 internal sealed record PendingNote(
     Guid NoteId,
     string VaultPath,
@@ -15,7 +18,10 @@ internal sealed record PendingNote(
     string FileHash,
     string SourceHash,
     NoteParts Parts,
-    bool Absent = false);
+    bool Absent = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownFolder = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownHome = null);
 
 internal sealed record NoteProblem(NoteSendReason Reason, string Folder, bool SecondCopy = false);
 
@@ -30,13 +36,17 @@ internal sealed record SentNote(
     NoteParts? Parts = null,
     DateTimeOffset? SentAtUtc = null,
     PendingNote? Pending = null,
-    NoteProblem? Problem = null)
+    NoteProblem? Problem = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownFolder = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownHome = null)
 {
     [JsonIgnore]
     public bool HasNote => NoteId != Guid.Empty && VaultPath is not null && FilePath is not null && FileHash is not null;
 
     public static SentNote Arrived(PendingNote write, string path, DateTimeOffset now) =>
-        new(write.NoteId, write.VaultPath, path, write.FileHash, write.SourceHash, write.Parts, now);
+        new(write.NoteId, write.VaultPath, path, write.FileHash, write.SourceHash, write.Parts, now,
+            Title: write.Title, ShownFolder: write.ShownFolder, ShownHome: write.ShownHome);
 }
 
 internal static class NoteAppJson

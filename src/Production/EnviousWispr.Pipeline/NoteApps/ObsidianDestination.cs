@@ -100,7 +100,7 @@ public sealed class ObsidianDestination : INoteDestination
     NoteTarget? INoteDestination.Target() =>
         _setup.Read().Setup.Obsidian is { } setup ? new(setup.IsOn, setup.Parts) : null;
 
-    string INoteDestination.FolderName(string home, string address) => FolderOf(home, address);
+    string INoteDestination.FolderName(SentNote sent) => FolderOf(sent.VaultPath!, sent.FilePath!);
 
     (NotePlace? Place, NoteSendResult? Refused) INoteDestination.PlaceNew(NoteSendRequest request)
     {
