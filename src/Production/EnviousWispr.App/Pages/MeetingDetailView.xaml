@@ -35,7 +35,7 @@
                         <TextBox x:Name="MeetingDetailTitleBox" x:FieldModifier="internal" AutomationProperties.Name="Meeting title" PlaceholderText="Untitled meeting" LostFocus="MeetingDetailTitleBox_LostFocus" KeyDown="MeetingDetailTitleBox_KeyDown" />
                         <Button x:Name="MeetingDetailSaveTitleButton" x:FieldModifier="internal" Grid.Column="1" Click="MeetingDetailSaveTitleButton_Click" Content="Rename" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                     </Grid>
-                    <!-- The meeting's note in a notes app. -->
+                    <!-- The meeting's note in each notes app: Obsidian, then Notion. -->
                     <Grid x:Name="MeetingNoteLine" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -49,6 +49,21 @@
                         <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                             <TextBlock x:Name="MeetingNoteLineText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                             <pages:WrapRow x:Name="MeetingNoteLineButtons" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="MeetingNotionLine" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid VerticalAlignment="Top">
+                            <ProgressRing x:Name="MeetingNotionLineRing" x:FieldModifier="internal" Width="16" Height="16" IsActive="False" Visibility="Collapsed" />
+                            <FontIcon x:Name="MeetingNotionLineSavedGlyph" x:FieldModifier="internal" FontSize="14" Glyph="&#xE73E;" Foreground="{ThemeResource BrandSuccessBrush}" AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed" />
+                            <FontIcon x:Name="MeetingNotionLineWarningGlyph" x:FieldModifier="internal" FontSize="14" Glyph="&#xE7BA;" Foreground="{ThemeResource BrandWarningBrush}" AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed" />
+                        </Grid>
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                            <TextBlock x:Name="MeetingNotionLineText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            <pages:WrapRow x:Name="MeetingNotionLineButtons" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" />
                         </StackPanel>
                     </Grid>
                     <TextBlock x:Name="MeetingDetailMetadataText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />

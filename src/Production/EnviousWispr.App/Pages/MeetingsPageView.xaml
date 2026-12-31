@@ -644,6 +644,24 @@
                                 </StackPanel>
                                 <Button x:Name="NoteAppsObsidianButton" x:FieldModifier="internal" Grid.Column="2" Click="NoteAppsObsidianButton_Click" Content="Set up" AutomationProperties.Name="Set up Obsidian" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </controls:SettingRow>
+                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7C3;" AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Notion" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="NoteAppsNotionOnText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="&#x2713; On" VerticalAlignment="Center" Visibility="Collapsed" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="NoteAppsNotionStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="NoteAppsNotionHelpText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="NoteAppsNotionEndingText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandWarningBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                                </StackPanel>
+                                <Button x:Name="NoteAppsNotionButton" x:FieldModifier="internal" Grid.Column="2" Click="NoteAppsNotionButton_Click" Content="Set up" AutomationProperties.Name="Set up Notion" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                            </controls:SettingRow>
                         </StackPanel>
                     </Border>
                     <TextBlock x:Name="NoteAppsProblemText" x:FieldModifier="internal" Style="{StaticResource BrandErrorHelperStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />

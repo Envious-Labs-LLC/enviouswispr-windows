@@ -1,3 +1,4 @@
+using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Input;
 using Microsoft.UI.Xaml;
@@ -18,6 +19,7 @@ public sealed partial class MeetingDetailView : UserControl
     private int _summaryCopyVersion;
 
     private NoteLine? _noteLine;
+    private NoteLine? _notionLine;
 
     /// <summary>What the busy message covered on the status line, such as a failed new summary.</summary>
     private (string Text, Visibility Visibility)? _coveredSummaryStatus;
@@ -159,35 +161,52 @@ public sealed partial class MeetingDetailView : UserControl
     private void MeetingSendNotesFlyout_Opening(object sender, object e) =>
         Host.MeetingSendNotesFlyout_Opening(sender, e);
 
-    /// <summary>Draws the line about the meeting's note; null hides it. True when its words changed.</summary>
-    internal bool ShowNoteLine(NoteLine? line)
+    /// <summary>Draws the line about the meeting's note in one app; null hides it. True when its words changed.</summary>
+    internal bool ShowNoteLine(NoteApp app, NoteLine? line) => app == NoteApp.Notion
+        ? Draw(app, ref _notionLine, line, MeetingNotionLine, MeetingNotionLineRing, MeetingNotionLineSavedGlyph,
+            MeetingNotionLineWarningGlyph, MeetingNotionLineText, MeetingNotionLineButtons)
+        : Draw(app, ref _noteLine, line, MeetingNoteLine, MeetingNoteLineRing, MeetingNoteLineSavedGlyph,
+            MeetingNoteLineWarningGlyph, MeetingNoteLineText, MeetingNoteLineButtons);
+
+    internal TextBlock NoteLineText(NoteApp app) => app == NoteApp.Notion ? MeetingNotionLineText : MeetingNoteLineText;
+
+    private bool Draw(
+        NoteApp app,
+        ref NoteLine? drawn,
+        NoteLine? line,
+        Grid row,
+        ProgressRing ring,
+        FontIcon savedGlyph,
+        FontIcon warningGlyph,
+        TextBlock text,
+        WrapRow buttons)
     {
-        if (line is null ? _noteLine is null : _noteLine is { } shown && shown.Kind == line.Kind
+        if (line is null ? drawn is null : drawn is { } shown && shown.Kind == line.Kind
             && shown.Text == line.Text && shown.Buttons.SequenceEqual(line.Buttons))
         {
             // Redrawing the same buttons would take the keyboard's place from them.
             return false;
         }
 
-        var wordsChanged = line?.Text != _noteLine?.Text;
-        _noteLine = line;
-        MeetingNoteLine.Visibility = line is null ? Visibility.Collapsed : Visibility.Visible;
-        MeetingNoteLineRing.IsActive = line?.Kind == NoteLineKind.Sending;
-        MeetingNoteLineRing.Visibility = MeetingNoteLineRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
-        MeetingNoteLineSavedGlyph.Visibility = line?.Kind == NoteLineKind.Saved ? Visibility.Visible : Visibility.Collapsed;
-        MeetingNoteLineWarningGlyph.Visibility = line?.Kind == NoteLineKind.Warning ? Visibility.Visible : Visibility.Collapsed;
-        MeetingNoteLineText.Text = line?.Text ?? string.Empty;
-        MeetingNoteLineButtons.Children.Clear();
+        var wordsChanged = line?.Text != drawn?.Text;
+        drawn = line;
+        row.Visibility = line is null ? Visibility.Collapsed : Visibility.Visible;
+        ring.IsActive = line?.Kind == NoteLineKind.Sending;
+        ring.Visibility = ring.IsActive ? Visibility.Visible : Visibility.Collapsed;
+        savedGlyph.Visibility = line?.Kind == NoteLineKind.Saved ? Visibility.Visible : Visibility.Collapsed;
+        warningGlyph.Visibility = line?.Kind == NoteLineKind.Warning ? Visibility.Visible : Visibility.Collapsed;
+        text.Text = line?.Text ?? string.Empty;
+        buttons.Children.Clear();
         foreach (var choice in line?.Buttons ?? [])
         {
             var button = new Button
             {
                 Content = choice.Label,
-                Tag = choice.Action,
+                Tag = (app, choice.Action),
                 Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
             };
             button.Click += MeetingNoteLineButton_Click;
-            MeetingNoteLineButtons.Children.Add(button);
+            buttons.Children.Add(button);
         }
 
         return wordsChanged;
@@ -195,9 +214,9 @@ public sealed partial class MeetingDetailView : UserControl
 
     private void MeetingNoteLineButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: NoteLineAction action })
+        if (sender is Button { Tag: ValueTuple<NoteApp, NoteLineAction> (var app, var action) })
         {
-            Host.MeetingNoteLineButton_Click(action);
+            Host.MeetingNoteLineButton_Click(app, action);
         }
     }
 

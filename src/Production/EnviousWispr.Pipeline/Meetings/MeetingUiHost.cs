@@ -35,11 +35,17 @@ public enum MeetingPress
 /// <summary>Headless bridge connecting MainWindow EnviousMeet views with App-owned coordinators and stores.</summary>
 public interface IMeetingUiHost
 {
-    /// <summary>The one note sending service; null where there is none.</summary>
+    /// <summary>Sends to Obsidian; null where there is none.</summary>
     NoteApps.NoteSendService? NoteSend { get; }
 
     /// <summary>Obsidian's setup and vaults; its notes are sent through <see cref="NoteSend"/>.</summary>
     NoteApps.ObsidianDestination? Obsidian { get; }
+
+    /// <summary>Sends to Notion; null where there is none.</summary>
+    NoteApps.NoteSendService? NotionSend { get; }
+
+    /// <summary>Notion's sign-in, pages and setup; its notes are sent through <see cref="NotionSend"/>.</summary>
+    NoteApps.NotionDestination? Notion { get; }
 
     event Action? StateChanged;
 
