@@ -3,10 +3,10 @@ namespace EnviousWispr.Services.AppImport;
 /// <summary>Where a private copy of another app's store lives while it is read, and how it is taken away again.</summary>
 /// <remarks>
 /// A COPY OF SOMEBODY'S WORDS MUST NOT OUTLIVE THE READ. Every copy goes into its own folder named
-/// <c>import-&lt;guid&gt;</c> under ONE app-owned parent in the temp folder (<see cref="DefaultParent"/>), and is
+/// <c>import-&lt;guid&gt;</c> under ONE parent in the app's data folder (<see cref="DefaultParent"/>), and is
 /// removed as soon as the read ends. A virus scanner or the search indexer can hold a just-written file open for a
 /// moment, so each deletion is retried briefly; if a file still cannot go, the folder stays behind, and the next
-/// launch's <see cref="SweepLeftovers()"/> removes it.
+/// launch's <see cref="SweepLeftovers()"/> removes it, as does "Delete all", which empties the data folder.
 ///
 /// NAME FIRST, THEN ACT, AT EVERY LEVEL. Nothing is deleted or unlinked unless its NAME is one this reader makes:
 /// <c>import-</c> plus a 32-digit GUID in the parent, a numbered attempt folder inside that, and the copied database
@@ -21,6 +21,8 @@ public static class AppImportScratch
 {
     internal const string FolderPrefix = "import-";
 
+    private const string ParentName = "import-scratch";
+
     private const int DeleteAttempts = 5;
     private static readonly TimeSpan DeletePause = TimeSpan.FromMilliseconds(100);
 
@@ -28,8 +30,23 @@ public static class AppImportScratch
     private static readonly HashSet<string> CopyFileNames =
         new(["flow.sqlite", "flow.sqlite-wal", "flow.sqlite-shm", "flow.sqlite-journal"], StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The one parent every scratch copy lives under: <c>%TEMP%\EnviousWispr-app-import</c>.</summary>
-    public static string DefaultParent { get; } = Path.Combine(Path.GetTempPath(), "EnviousWispr-app-import");
+    /// <summary>Where earlier builds put copies, <c>%TEMP%\EnviousWispr-app-import</c>; still swept at every start.</summary>
+    internal static string LegacyParent { get; } = Path.Combine(Path.GetTempPath(), "EnviousWispr-app-import");
+
+    /// <summary>The parent in the app's data folder, once start-up has named that folder.</summary>
+    internal static string? DataParent { get; set; }
+
+    /// <summary>The one parent every new scratch copy lives under. A process that never named a data folder (a test) uses the temp one.</summary>
+    public static string DefaultParent => DataParent ?? LegacyParent;
+
+    /// <summary>Set once at start-up, before anything can be imported: the import lists are built without the folder.</summary>
+    public static void UseDataDirectory(string dataDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
+        DataParent = ParentIn(dataDirectory);
+    }
+
+    internal static string ParentIn(string dataDirectory) => Path.Combine(dataDirectory, ParentName);
 
     /// <summary>A new, not yet created, scratch folder path for one read.</summary>
     internal static string NewFolder(string parent) =>
@@ -96,8 +113,8 @@ public static class AppImportScratch
         return !Exists(scratch);
     }
 
-    /// <summary>Removes every leftover scratch folder under <see cref="DefaultParent"/>; false when one may be left.</summary>
-    public static bool SweepLeftovers() => SweepLeftovers(DefaultParent);
+    /// <summary>Removes every leftover scratch folder, in the data folder and in temp; false when one may be left.</summary>
+    public static bool SweepLeftovers() => SweepLeftovers(DefaultParent) & SweepLeftovers(LegacyParent);
 
     internal static bool SweepLeftovers(string parent)
     {

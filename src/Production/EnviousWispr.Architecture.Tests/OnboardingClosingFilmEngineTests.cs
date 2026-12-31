@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Presentation;
+using EnviousWispr.Services.Words;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -9,6 +10,25 @@ public sealed class OnboardingClosingFilmEngineTests
         Polish: "EG-1 Mini",
         KeyLabel: "Ctrl+Win",
         KeyCap: "Ctrl+Win");
+
+    [Fact]
+    public void TheFilmNamesExactlyTheAppsWordImportReads()
+    {
+        Assert.Equal(
+            WordImportApps.All.Select(app => app.DisplayName),
+            OnboardingClosingFilmEngine.BringWordsAppsLine.Split(" \u00B7 "));
+
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "EnviousWispr.Windows.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        var film = File.ReadAllText(Path.Combine(
+            AppXamlSources.AppDirectory(directory.FullName), "Controls", "OnboardingClosingFilmControl.xaml"));
+        Assert.Contains($"Text=\"{OnboardingClosingFilmEngine.BringWordsAppsLine}\"", film, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void ScriptDefinesSevenScenesTotalling35Point5Seconds()
