@@ -347,7 +347,7 @@ public sealed partial class MainWindow
             peer?.RaiseNotificationEvent(
                 AutomationNotificationKind.Other,
                 AutomationNotificationProcessing.CurrentThenMostRecent,
-                Loc.Format("{0} selected", name),
+                Loc.T("{0} selected", "chosen sound").Replace("{0}", name, StringComparison.Ordinal),
                 "EnviousWisprChimeSelection");
         }
         if (triggerSave && !_isApplyingSettings && _settings is not null)

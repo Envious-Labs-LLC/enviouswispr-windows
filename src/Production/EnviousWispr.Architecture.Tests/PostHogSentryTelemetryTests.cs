@@ -867,8 +867,8 @@ public sealed class PostHogSentryTelemetryTests
         var crashToggle = FindNamed(privacySection, "SendCrashReportsToggle");
         var crashLabel = FindNamed(privacySection, "SendCrashReportsToggleLabel");
 
-        Assert.Equal("Share usage metrics", (string?)usageLabel.Attribute("Text"));
-        Assert.Equal("Send crash reports", (string?)crashLabel.Attribute("Text"));
+        Assert.Equal("{l:T Text='Share usage metrics'}", (string?)usageLabel.Attribute("Text"));
+        Assert.Equal("{l:T Text='Send crash reports'}", (string?)crashLabel.Attribute("Text"));
         Assert.Contains(
             privacySection.Descendants().Where(e => e.Name.LocalName == "TextBlock"),
             textBlock => ((string?)textBlock.Attribute("Text"))?.Contains("Takes effect when EnviousWispr restarts", StringComparison.Ordinal) == true);

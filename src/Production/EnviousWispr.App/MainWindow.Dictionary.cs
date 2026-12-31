@@ -606,7 +606,7 @@ public sealed partial class MainWindow
                 ? Loc.T("Off")
                 : !dictOn
                     ? Loc.T("Paused (Enable Dictionary is off)")
-                    : Loc.T("Active");
+                    : Loc.T("Active", "feature state");
         }
     }
 
