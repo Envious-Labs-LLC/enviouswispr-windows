@@ -1763,7 +1763,7 @@ public partial class App
         try
         {
             await warm.SetHeldHeadsetsAsync(
-                    [.. (headsets?.Keys ?? []).Select(id => new AudioDeviceId(id))])
+                    (AudioDeviceId[])[.. (headsets?.Keys ?? []).Select(id => new AudioDeviceId(id))])
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))

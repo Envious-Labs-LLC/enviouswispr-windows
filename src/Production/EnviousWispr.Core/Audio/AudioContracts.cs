@@ -265,6 +265,6 @@ public static class HeadsetHold
     /// <summary>How often, while it is held, the app asks whether something else plays through it.</summary>
     public static readonly TimeSpan PlaybackCheckInterval = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>How long one such question may take before the headset is let go without an answer. The slowest of 100 took 22 ms.</summary>
+    /// <summary>How long one such question may take before the headset is let go without an answer. The slowest seen took 136 ms, on a busy PC.</summary>
     public static readonly TimeSpan PlaybackCheckDeadline = TimeSpan.FromSeconds(2);
 }

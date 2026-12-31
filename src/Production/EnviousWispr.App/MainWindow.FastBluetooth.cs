@@ -43,7 +43,7 @@ public sealed partial class MainWindow
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(FastBluetoothToggle, main.Name);
         FastBluetoothToggle.Tag = main;
         FastBluetoothToggle.IsOn = _session.Settings.IsFastBluetoothHeadsetOn(main.Id);
-        RefreshOtherHeadsetRows([.. _fastBluetoothHeadsets.Skip(1)]);
+        RefreshOtherHeadsetRows((FastBluetoothHeadset[])[.. _fastBluetoothHeadsets.Skip(1)]);
         RefreshFastBluetoothStatus();
     }
 
