@@ -218,9 +218,9 @@ public sealed class Wave4WordsSnippetsFileTests
         Assert.Null(FindByName("HelpPage"));
 
         // 4. Transcribe a File 3-step strip + AAC format pill.
-        Assert.Equal("Choose file", (string?)FindByName("TranscribeStep1Label")?.Attribute("Text"));
-        Assert.Equal("Transcribing", (string?)FindByName("TranscribeStep2Label")?.Attribute("Text"));
-        Assert.Equal("Done", (string?)FindByName("TranscribeStep3Label")?.Attribute("Text"));
+        Assert.Equal("{l:T Text='Choose file'}", (string?)FindByName("TranscribeStep1Label")?.Attribute("Text"));
+        Assert.Equal("{l:T Text='Transcribing'}", (string?)FindByName("TranscribeStep2Label")?.Attribute("Text"));
+        Assert.Equal("{l:T Text='Done'}", (string?)FindByName("TranscribeStep3Label")?.Attribute("Text"));
         Assert.Null(FindByName("TranscribeStep4"));
         Assert.Null(FindByName("TranscribeStep5"));
         Assert.Null(FindByName("TranscribeStep6"));

@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Services.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -152,7 +153,7 @@ public sealed partial class MainWindow
         if (TranscribeFileCopyIcon is not null && TranscribeFileCopyText is not null)
         {
             TranscribeFileCopyIcon.Glyph = "\uE8C8";
-            TranscribeFileCopyText.Text = "Copy";
+            TranscribeFileCopyText.Text = Loc.T("Copy");
         }
     }
 }

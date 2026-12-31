@@ -71,7 +71,7 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
         Assert.Contains(transcribeSection.Descendants(), e => NameOf(e) == "TranscribeFileUnsavedNoticeBar");
         Assert.Contains(transcribeSection.Descendants(), e => NameOf(e) == "TranscribeFileUnsavedNoticeText");
         var reviewButton = Assert.Single(transcribeSection.Descendants(), e => NameOf(e) == "TranscribeFileGoToReviewButton");
-        Assert.Equal("Go to Review", (string?)reviewButton.Attribute("Content"));
+        Assert.Equal("{l:T Text='Go to Review'}", (string?)reviewButton.Attribute("Content"));
         Assert.Contains(transcribeSection.Descendants(), e => NameOf(e) == "TranscribeFileResultScrollViewer");
 
         var updatesSection = doc.Descendants().Single(e => NameOf(e) == "UpdatesSection");
