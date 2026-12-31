@@ -325,6 +325,8 @@ public sealed partial class MainWindow
                 if (_picking && !_making && words != _query)
                 {
                     _query = words;
+                    // What was said about the last pick is not about this search.
+                    _pageProblem.Visibility = Visibility.Collapsed;
                     Run(() => ReadPagesAsync(afterTyping: true));
                 }
             };
