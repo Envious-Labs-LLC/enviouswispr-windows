@@ -101,7 +101,7 @@ public sealed class UsageEventsTests
         var exit = AppMethod("PrepareForExitAsync").ToString();
         var ending = exit.IndexOf("RecordUpdateInstallFailed(UsageUpdateFailure.AppClosed)", StringComparison.Ordinal);
 
-        Assert.True(ending >= 0 && ending < exit.IndexOf("ExitAsync()", StringComparison.Ordinal));
+        Assert.True(ending >= 0 && ending < exit.IndexOf("Lifetime().ExitAsync()", StringComparison.Ordinal));
     }
 
     [Fact]
