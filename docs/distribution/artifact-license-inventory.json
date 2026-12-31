@@ -99,6 +99,19 @@
       "openRequirements": []
     },
     {
+      "id": "speaker-model",
+      "artifactClass": "model",
+      "plannedPayload": "Nemotron 3 Diarization Q8_0 GGUF shipped in both packages under speaker-model/ with its LICENSE and NOTICE; works out who speaks when in a transcribed file",
+      "upstreamIdentity": "nvidia/Nemotron-3-Diarization, converted to GGUF by handy-computer",
+      "observedLicense": "OpenMDW-1.1",
+      "sourceUrl": "https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf/blob/dfb4385f5adcd8a108821404b787dbf3835b4590/LICENSE",
+      "sourceRevision": "handy-computer/Nemotron-3-Diarization-gguf dfb4385f5adcd8a108821404b787dbf3835b4590, Nemotron-3-Diarization-Q8_0.gguf, 108664384 bytes, SHA-256 8bb6dbb3de10c94f2b413e83e0219f6a7c4a86e3a9be3074e2b46e17b9770028 (pinned in scripts/speaker-model.json)",
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-31",
+      "openRequirements": []
+    },
+    {
       "id": "silero-vad-speech-check",
       "artifactClass": "model",
       "plannedPayload": "Silero VAD v6.0 ONNX (silero_vad.onnx) shipped in both packages under speech-check/ with its MIT license text; answers only whether anyone is speaking",
