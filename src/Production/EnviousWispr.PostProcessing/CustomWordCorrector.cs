@@ -135,16 +135,15 @@ public static partial class CustomWordCorrector
         Match[]? tokens = null;
         var proposals = new List<Proposal>();
 
-        if (index.HasLearnedCandidates)
+        SettleWords(text, index, claimed, proposals, ref tokens, languageCode);
+
+        // IMPORTED NAMES COME LAST, over text no other word changed or recognises (#843). Sharing one matching
+        // pool, hundreds of names made a typed word's near match look ambiguous or took over its spelling.
+        if (index.ImportedNames is { } names)
         {
-            // Dec 6 precedence: settle every non-learned Hard swap (compound, phrase, exact, fuzzy) before
-            // any Self-Learning entry can claim overlapping text in either direction.
-            RunCorrectionPasses(text, index, claimed, proposals, ref tokens, allowLearned: false, languageCode);
-            RunCorrectionPasses(text, index, claimed, proposals, ref tokens, allowLearned: true, languageCode);
-        }
-        else
-        {
-            RunCorrectionPasses(text, index, claimed, proposals, ref tokens, allowLearned: true, languageCode);
+            tokens ??= WordTokenRegex().Matches(text).ToArray();
+            ClaimKnownSurfaces(text, tokens, index, claimed);
+            SettleWords(text, names, claimed, proposals, ref tokens, languageCode);
         }
 
         if (proposals.Count == 0)
@@ -193,6 +192,45 @@ public static partial class CustomWordCorrector
         {
             HardSwapSpans = hardSwapSpans,
         };
+    }
+
+    private static void SettleWords(
+        string text,
+        CompiledWordIndex index,
+        List<Span> claimed,
+        List<Proposal> proposals,
+        ref Match[]? tokens,
+        string? languageCode)
+    {
+        if (index.HasLearnedCandidates)
+        {
+            // Dec 6 precedence: settle every non-learned Hard swap (compound, phrase, exact, fuzzy) before
+            // any Self-Learning entry can claim overlapping text in either direction.
+            RunCorrectionPasses(text, index, claimed, proposals, ref tokens, allowLearned: false, languageCode);
+        }
+
+        RunCorrectionPasses(text, index, claimed, proposals, ref tokens, allowLearned: true, languageCode);
+    }
+
+    /// <summary>What the other words recognise is theirs, even where it was already written right.</summary>
+    private static void ClaimKnownSurfaces(string text, Match[] tokens, CompiledWordIndex index, List<Span> claimed)
+    {
+        for (var first = 0; first < tokens.Length; first++)
+        {
+            var maxRun = Math.Min(index.KnownSurfaceWordCount, tokens.Length - first);
+            for (var run = 1; run <= maxRun; run++)
+            {
+                var last = tokens[first + run - 1];
+                var start = tokens[first].Index;
+                var length = last.Index + last.Length - start;
+                var surface = CollapseSpaces(text.Substring(start, length));
+                if (index.KnownSurfaces.Contains(surface) ||
+                    (EditAlignment.PossessiveStem(surface) is { } stem && index.KnownSurfaces.Contains(stem)))
+                {
+                    claimed.Add(new Span(start, length));
+                }
+            }
+        }
     }
 
     private static void RunCorrectionPasses(
@@ -1822,7 +1860,16 @@ public static partial class CustomWordCorrector
 
         public bool HasFuzzyCandidates => FuzzyPoolSize > 0 || HasPackFuzzyCandidates;
 
-        public bool IsEmpty => !HasNoSpaceCanonicals && !HasPhrases && !HasSingleWords && !HasFuzzyCandidates;
+        public bool IsEmpty =>
+            !HasNoSpaceCanonicals && !HasPhrases && !HasSingleWords && !HasFuzzyCandidates && ImportedNames is null;
+
+        /// <summary>The imported contact names, matched apart from every other word. Null when there are none.</summary>
+        public CompiledWordIndex? ImportedNames { get; private set; }
+
+        /// <summary>Every spelling the other words know. Filled only when there are imported names.</summary>
+        public HashSet<string> KnownSurfaces { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public int KnownSurfaceWordCount { get; private set; }
 
         private CompiledWordIndex(
             Dictionary<string, NoSpaceEntry> noSpaceCanonicals,
@@ -1867,6 +1914,38 @@ public static partial class CustomWordCorrector
         }
 
         public static CompiledWordIndex Build(
+            IReadOnlyList<CustomWordEntry> customWords,
+            IReadOnlyList<CustomWordEntry>? packWords,
+            bool excludeLearnedAliases,
+            bool reserveExcludedLearnedAliases)
+        {
+            var names = customWords.Where(word => word is not null && ContactWords.IsContactEntryId(word.Id)).ToArray();
+            if (names.Length == 0)
+            {
+                return BuildOne(customWords, packWords, excludeLearnedAliases, reserveExcludedLearnedAliases);
+            }
+
+            var others = customWords.Where(word => word is not null && !ContactWords.IsContactEntryId(word.Id)).ToArray();
+            var index = BuildOne(others, packWords, excludeLearnedAliases, reserveExcludedLearnedAliases);
+            index.ImportedNames = BuildOne(names, null, excludeLearnedAliases, reserveExcludedLearnedAliases);
+            foreach (var entry in others.Concat(packWords ?? []))
+            {
+                if (entry is null || !IsUsable(entry))
+                {
+                    continue;
+                }
+
+                foreach (var surface in entry.Aliases.Append(entry.Replacement).Select(CollapseSpaces))
+                {
+                    index.KnownSurfaces.Add(surface);
+                    index.KnownSurfaceWordCount = Math.Max(index.KnownSurfaceWordCount, WordCount(surface));
+                }
+            }
+
+            return index;
+        }
+
+        private static CompiledWordIndex BuildOne(
             IReadOnlyList<CustomWordEntry> customWords,
             IReadOnlyList<CustomWordEntry>? packWords,
             bool excludeLearnedAliases,

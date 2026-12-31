@@ -49,14 +49,18 @@ public static class ContactWords
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var word in words)
         {
-            listed.Add(word.Replacement);
-            listed.UnionWith(word.Aliases);
+            listed.Add(SingleSpaced(word.Replacement));
+            listed.UnionWith(word.Aliases.Select(SingleSpaced));
         }
 
         return names
-            .Where(name => !listed.Contains(name) && BuiltinWords.FindByCanonical(name) is null)
+            .Where(name => !listed.Contains(SingleSpaced(name)) && BuiltinWords.FindByCanonical(name) is null)
             .ToArray();
     }
+
+    // Correction reads "van  der Berg" and "van der Berg" as one spelling, so the check for one does too.
+    private static string SingleSpaced(string value) =>
+        string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }
 
 /// <summary>What an import of ticked names did.</summary>

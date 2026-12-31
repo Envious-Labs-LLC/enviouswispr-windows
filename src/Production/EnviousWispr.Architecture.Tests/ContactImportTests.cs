@@ -120,6 +120,31 @@ public sealed class ContactImportTests
             Corrected(said, ContactWords.Entry(name)));
     }
 
+    /// <summary>Hundreds of names arrive at once; none may change what a word the person already had does.</summary>
+    [Fact]
+    public void ImportedNamesLeaveTheOtherWordsCorrectionsAsTheyWere()
+    {
+        CustomWordEntry[] typed =
+        [
+            new("Qorvix", "Qorvix"),
+            new("Stephenn", "Stephenn"),
+            new(["van  der Berg"], "Van Der Bergh", MatchStrictness.Default, WordCategory.Person),
+            new("Ramachandram", "Ramachandram"),
+        ];
+        const string said = "Qorviy met Stephen and Ramachandram, then van der Berg left with oluwaseun.";
+        var names = Enumerable.Range(0, 650).Select(i => $"Zimmerling{i}")
+            .Concat(["Stephan", "Ramachandran", "Van der Berg", "Oluwaseun"])
+            .Select(ContactWords.Entry);
+
+        Assert.Equal(
+            "Qorvix met Stephenn and Ramachandram, then Van Der Bergh left with oluwaseun.",
+            CustomWordCorrector.Correct(said, typed, null, true, true, "en").Text);
+        Assert.Equal(
+            "Qorvix met Stephenn and Ramachandram, then Van Der Bergh left with Oluwaseun.",
+            CustomWordCorrector.Correct(said, [.. typed, .. names], null, true, true, "en").Text);
+        Assert.Empty(ContactWords.Unlisted(["van der Berg"], typed));
+    }
+
     [Fact]
     public async Task ImportAddsWhatIsNewUpToTheLimitAndTheMarkSurvivesSaveAndProfileExport()
     {
