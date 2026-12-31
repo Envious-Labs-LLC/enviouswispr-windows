@@ -29,6 +29,11 @@ public sealed class UsageEventsTests
     private static readonly string[] UpdateEvents =
         ["update.install_started", "update.install_completed", "update.install_failed"];
 
+    private static readonly string[] TwoVisits = ["fresh", "again"];
+
+    private static readonly string[] TwoStartsOneEnding =
+        ["update.install_started", "update.install_failed", "update.install_started"];
+
     [Fact]
     public async Task SetupScreensAreReportedOnceWithTheirDirection()
     {
@@ -51,6 +56,52 @@ public sealed class UsageEventsTests
         Assert.Equal(WhisperModelIds.Final, completed.Text("speech_model"));
         Assert.Equal("openai", completed.Text("polish_choice"));
         Assert.True(completed.Properties.GetProperty("elapsed_seconds").GetInt64() >= 0);
+    }
+
+    [Fact]
+    public async Task RunningSetupAgainCountsFromTheStart()
+    {
+        var events = await CaptureAsync(service =>
+        {
+            service.BeginOnboardingVisit(again: false);
+            service.RecordOnboardingScreen(OnboardingStep.Welcome, resumed: false);
+            service.RecordOnboardingCompleted(true, ParakeetModelIds.Final, OnboardingPolishChoiceKind.None);
+            service.BeginOnboardingVisit(again: true);
+            service.RecordOnboardingScreen(OnboardingStep.Welcome, resumed: false);
+            service.RecordOnboardingCompleted(true, ParakeetModelIds.Final, OnboardingPolishChoiceKind.None);
+        });
+
+        Assert.Equal(TwoVisits, events.Where(e => e.Name == "onboarding.started").Select(e => e.Text("entry")));
+        Assert.Equal(2, events.Count(e => e.Name == "onboarding.screen_viewed"));
+        Assert.Equal(2, events.Count(e => e.Name == "onboarding.completed"));
+    }
+
+    [Fact]
+    public async Task AnUpdateAttemptEndsOnce()
+    {
+        var events = await CaptureAsync(service =>
+        {
+            service.RecordUpdateInstallFailed(UsageUpdateFailure.AppClosed);
+            service.RecordUpdateInstallStarted("1.0.0", "1.0.1");
+            service.RecordUpdateInstallFailed(UsageUpdateFailure.AppClosed);
+            service.RecordUpdateInstallFailed(UsageUpdateFailure.DownloadFailed);
+            service.RecordUpdateInstallStarted("1.0.0", "1.0.1");
+            service.LeaveUpdateOutcomeToNextStart();
+            service.RecordUpdateInstallFailed(UsageUpdateFailure.AppClosed);
+        });
+
+        Assert.Equal(TwoStartsOneEnding, events.Select(e => e.Name));
+        Assert.Equal("app_closed", events[1].Text("reason"));
+        Assert.Equal("1.0.0", events[1].Text("from_version"));
+    }
+
+    [Fact]
+    public void TheExitEndsAnOpenUpdateBeforeTelemetryCloses()
+    {
+        var exit = AppMethod("PrepareForExitAsync").ToString();
+        var ending = exit.IndexOf("RecordUpdateInstallFailed(UsageUpdateFailure.AppClosed)", StringComparison.Ordinal);
+
+        Assert.True(ending >= 0 && ending < exit.IndexOf("ExitAsync()", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -105,7 +156,7 @@ public sealed class UsageEventsTests
                 service.RecordOnboardingCompleted(true, ParakeetModelIds.Final, OnboardingPolishChoiceKind.None);
                 service.RecordModelDeliveryAttempt(ParakeetModelIds.Final, UsageModelResult.Ok, null, TimeSpan.Zero, true);
                 service.RecordUpdateInstallStarted("1.0.0", "1.0.1");
-                service.RecordUpdateInstallFailed("1.0.0", UsageUpdateFailure.Cancelled);
+                service.RecordUpdateInstallFailed(UsageUpdateFailure.Cancelled);
                 service.RecordUpdateOutcomeOfStart([DirectUpdatePolicy.UpdatingFromArgument("1.0.0")], "1.0.1");
             },
             usageEnabled,
@@ -124,19 +175,14 @@ public sealed class UsageEventsTests
     [Fact]
     public void EveryBusyAnswerToAPressedUpdateIsCounted()
     {
-        var path = Path.Combine(
-            FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.TrayAndLifecycle.cs");
-        var install = Assert.Single(
-            CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>(),
-            method => method.Identifier.Text == "ExecuteStoreUpdateInstallAsync");
-        var answers = install.DescendantNodes().OfType<ExpressionStatementSyntax>()
+        var answers = AppMethod("ExecuteStoreUpdateInstallAsync").DescendantNodes().OfType<ExpressionStatementSyntax>()
             .Where(line => line.ToString().Contains("SetUpdateStatus(", StringComparison.Ordinal) &&
                 line.ToString().Contains("Busy", StringComparison.Ordinal))
             .ToArray();
 
         Assert.Equal(3, answers.Length);
         Assert.All(answers, answer => Assert.Contains(
-            "ReportUpdateBusy();", answer.Parent!.ToString(), StringComparison.Ordinal));
+            "RecordUpdateInstallFailed(UsageUpdateFailure.Busy)", answer.Parent!.ToString(), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -158,6 +204,15 @@ public sealed class UsageEventsTests
 
         Assert.Contains("RecordAppLaunchedWithHardwareAsync(", branch, StringComparison.Ordinal);
         Assert.DoesNotContain("hardware: null", branch, StringComparison.Ordinal);
+    }
+
+    private static MethodDeclarationSyntax AppMethod(string name)
+    {
+        var path = Path.Combine(
+            FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.TrayAndLifecycle.cs");
+        return Assert.Single(
+            CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>(),
+            method => method.Identifier.Text == name);
     }
 
     private static IfStatementSyntax MissingModelBranch()
