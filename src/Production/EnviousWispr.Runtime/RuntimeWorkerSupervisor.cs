@@ -210,6 +210,53 @@ public sealed partial class RuntimeWorkerSupervisor : IRuntimeWorkerSupervisor, 
         }
     }
 
+    /// <summary>One request to a speaker worker (#836). Null when it did not answer in time or is gone.</summary>
+    /// <remarks>
+    /// NEVER RESTARTED: a new worker would hold none of the recording already heard. A worker that does not answer
+    /// is stopped here, so the caller only has to give up.
+    /// </remarks>
+    internal async Task<RuntimeWorkerResponse?> SendSpeakersAsync(
+        string command,
+        RuntimeWorkerSpeakerAudio? audio,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        ValidateTimeout(timeout);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (Volatile.Read(ref _aborted) || LiveProcess() is null || State is not RuntimeWorkerState.Ready)
+            {
+                return null;
+            }
+
+            var response = await SendRawRequestAsync(command, transcription: null, timeout, cancellationToken, audio)
+                .ConfigureAwait(false);
+            if (response is null)
+            {
+                var failedGeneration = Volatile.Read(ref _generation);
+                await StopCoreAsync().ConfigureAwait(false);
+                State = RuntimeWorkerState.Faulted;
+                NotifyUnexpectedWorkerExit(failedGeneration, exitCode: null, "ipc-pipe-broken");
+            }
+
+            return response;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            Volatile.Read(ref _generation)?.MarkExpectedShutdown();
+            State = await StopCoreAsync().ConfigureAwait(false)
+                ? RuntimeWorkerState.Stopped
+                : RuntimeWorkerState.Faulted;
+            throw;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     internal Task<RuntimeWorkerResponse?> TranscribeAsync(
         RuntimeWorkerTranscriptionRequest request,
         TimeSpan timeout,

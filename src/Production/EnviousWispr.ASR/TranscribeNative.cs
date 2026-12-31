@@ -31,6 +31,7 @@ internal static class TranscribeNative
     private const int RunParamsAbi = 2;
     private const int SegmentAbi = 6;
     private const int WordAbi = 7;
+    private const int SpeakerSegmentAbi = 14;
 
     private static readonly string[] WhisperExports =
     [
@@ -127,6 +128,16 @@ internal static class TranscribeNative
         public int Fallbacks;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SpeakerSegmentRow
+    {
+        public ulong StructSize;
+        public long StartMs;
+        public long EndMs;
+        public int SpeakerId;
+        public float Confidence;
+    }
+
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.I1)]
     public delegate bool AbortCallback(nint userData);
@@ -208,6 +219,17 @@ internal static class TranscribeNative
 
         CheckSize<SegmentRow>(SegmentAbi);
         CheckSize<WordRow>(WordAbi);
+    }
+
+    /// <summary>Refuses a library without speaker detection. Call after <see cref="Initialize"/>.</summary>
+    public static void RequireSpeakerDetection()
+    {
+        if (!NativeLibrary.TryGetExport(_library, "transcribe_diarize_stream_begin", out _))
+        {
+            throw new TranscribeLibraryException("transcribe.dll has no speaker detection.");
+        }
+
+        CheckSize<SpeakerSegmentRow>(SpeakerSegmentAbi);
     }
 
     /// <summary>A path as the library reads it: UTF-8 ending in a zero byte.</summary>
@@ -301,4 +323,27 @@ internal static class TranscribeNative
 
     [DllImport(Library, EntryPoint = "transcribe_get_whisper_chunk_segment_count", CallingConvention = CallingConvention.Cdecl)]
     public static extern int WhisperWindowSegmentCount(nint session, int index);
+
+    // Speaker detection (transcribe/diarize.h). A null parameter pointer takes the library's defaults, which are
+    // the offline ones the models were measured with.
+    [DllImport(Library, EntryPoint = "transcribe_diarize_session_init", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int DiarizeSessionInit(nint model, nint parameters, out nint session);
+
+    [DllImport(Library, EntryPoint = "transcribe_diarize_session_free", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void DiarizeSessionFree(nint session);
+
+    [DllImport(Library, EntryPoint = "transcribe_diarize_stream_begin", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int DiarizeStreamBegin(nint session, nint parameters);
+
+    [DllImport(Library, EntryPoint = "transcribe_diarize_stream_feed", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int DiarizeStreamFeed(nint session, float[] samples, int sampleCount);
+
+    [DllImport(Library, EntryPoint = "transcribe_diarize_stream_flush", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int DiarizeStreamFlush(nint session);
+
+    [DllImport(Library, EntryPoint = "transcribe_diarize_n_segments", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int DiarizeSegmentCount(nint session);
+
+    [DllImport(Library, EntryPoint = "transcribe_diarize_get_segment", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int DiarizeGetSegment(nint session, int index, ref SpeakerSegmentRow row);
 }

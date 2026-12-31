@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Core.Runtime;
 
@@ -108,7 +109,8 @@ public sealed record RuntimeWorkerRequest(
     int ProtocolVersion,
     Guid RequestId,
     string Command,
-    RuntimeWorkerTranscriptionRequest? Transcription = null);
+    RuntimeWorkerTranscriptionRequest? Transcription = null,
+    RuntimeWorkerSpeakerAudio? SpeakerAudio = null);
 
 public sealed record RuntimeWorkerResponse(
     int ProtocolVersion,
@@ -117,7 +119,11 @@ public sealed record RuntimeWorkerResponse(
     RuntimeWorkerTranscript? Transcript = null,
     AppError? Error = null,
     string? Stage = null,
-    double? Progress = null);
+    double? Progress = null,
+    IReadOnlyList<SpeakerSegment>? SpeakerSegments = null);
+
+/// <summary>One stretch of a recording for the speaker worker, in shared memory like a take. Ref: #836.</summary>
+public sealed record RuntimeWorkerSpeakerAudio(string MemoryMapName, int SampleCount);
 
 public sealed record RuntimeWorkerTranscriptionRequest(
     Guid SessionId,
