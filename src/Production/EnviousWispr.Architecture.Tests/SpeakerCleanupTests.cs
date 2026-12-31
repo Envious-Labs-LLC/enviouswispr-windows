@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Polish;
@@ -176,11 +177,13 @@ public sealed class SpeakerCleanupTests
             Assert.True((await store.AddAsync(entry, 30, DateTimeOffset.UtcNow)).Succeeded);
             var provider = new Upper("openai");
             var setup = Cloud("gpt-5") with { Provider = provider };
+            var log = new Kept();
             var service = new HistoryRepolishService(
                 store,
                 new PolishExecutor(new Admits(), new Silent(), () => []),
                 PatientPipeline.Create(),
-                () => setup);
+                () => setup,
+                logger: log);
 
             var written = await service.PrepareAsync(entry.Id);
             var kept = await service.KeepAsync(written.Proposal!);
@@ -197,6 +200,13 @@ public sealed class SpeakerCleanupTests
                 Assert.Empty(request.Vocabulary ?? []);
             });
             Assert.NotEmpty(provider.Requests);
+            // Nor does a log line, which is what diagnostics and usage counts are made from.
+            Assert.NotEmpty(log.Entries);
+            Assert.All(log.Entries, line =>
+            {
+                Assert.DoesNotContain("Quillhaven", line.ToString(), StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Marrowby", line.ToString(), StringComparison.OrdinalIgnoreCase);
+            });
         });
     }
 
@@ -326,6 +336,13 @@ public sealed class SpeakerCleanupTests
         {
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
+    }
+
+    private sealed class Kept : IAppLogger
+    {
+        public List<AppLogEntry> Entries { get; } = [];
+
+        public void Write(AppLogEntry entry) => Entries.Add(entry);
     }
 
     private sealed class Silent : IPolishAttemptEffects

@@ -148,7 +148,10 @@
                     </Grid>
                 </Border>
                 <!-- Result panel -->
-                <Border x:Name="TranscribeFileResultPanel" x:FieldModifier="internal" Visibility="Collapsed" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="16">
+                <!-- One holder, so the list of names is shown and hidden with the result. -->
+                <Border x:Name="TranscribeFileResultPanel" x:FieldModifier="internal" Visibility="Collapsed">
+                <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                <Border Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="16">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
                         <TextBlock x:Name="TranscribeFileResultHeadingText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Transcript" />
                         <Border x:Name="TranscribeFileUnsavedNoticeBar" x:FieldModifier="internal" Background="{ThemeResource BrandWarningSoftBrush}" BorderBrush="{ThemeResource BrandWarningBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Visibility="Collapsed">
@@ -204,7 +207,10 @@
                                                 <Border Width="3" />
                                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                                        <TextBlock Text="{x:Bind Name}" />
+                                                        <!-- The name is a button: pressing it gives the voice a name. -->
+                                                        <Button Click="TranscribeFileSpeakerName_Click" Background="{ThemeResource SubtleFillColorTransparentBrush}" BorderThickness="0" Padding="2,0" Margin="-2,0,0,0" MinWidth="0" MinHeight="0" ToolTipService.ToolTip="Rename speaker">
+                                                            <TextBlock Text="{x:Bind Name}" MaxWidth="{StaticResource BrandSpeakerNameMaxWidth}" TextTrimming="CharacterEllipsis" />
+                                                        </Button>
                                                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{x:Bind Time}" VerticalAlignment="Center" />
                                                     </StackPanel>
                                                     <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BrandBodyStyle}" Text="{x:Bind Text}" TextWrapping="Wrap" />
@@ -235,6 +241,43 @@
                         </controls:WrapPanel>
                         <CheckBox x:Name="TranscribeFileSpeakerNamesCheck" x:FieldModifier="internal" Visibility="Collapsed" IsChecked="True" Content="Include speaker names" />
                     </StackPanel>
+                </Border>
+                <!-- Who is talking: one box per voice for its name. -->
+                <Border x:Name="TranscribeFileSpeakersCard" x:FieldModifier="internal" Visibility="Collapsed" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="16">
+                    <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Who is talking" />
+                            <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="Type a name" VerticalAlignment="Center" />
+                        </Grid>
+                        <ItemsRepeater x:Name="TranscribeFileSpeakerPeople" x:FieldModifier="internal" ElementPrepared="TranscribeFileSpeakerPeople_ElementPrepared">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Spacing="{StaticResource BrandSpacingS}" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="presentation:SpeakerPersonRow">
+                                    <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" MaxWidth="{StaticResource BrandSpeakerNameMaxWidth}" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="10" Height="10" CornerRadius="5" VerticalAlignment="Center" />
+                                        <!-- The number in words: colour alone does not tell the boxes apart. -->
+                                        <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="{x:Bind DefaultName}" MinWidth="72" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="2" Text="{x:Bind Typed}" PlaceholderText="Speaker name" MaxLength="60" KeyDown="TranscribeFileSpeakerBox_KeyDown" LostFocus="TranscribeFileSpeakerBox_LostFocus" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                        <Button x:Name="TranscribeFileSpeakersMoreButton" x:FieldModifier="internal" Visibility="Collapsed" Click="TranscribeFileSpeakersMoreButton_Click" Style="{StaticResource BrandQuietButtonStyle}" />
+                        <TextBlock x:Name="TranscribeFileSpeakerNameErrorText" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandErrorBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                </StackPanel>
                 </Border>
             </StackPanel>
         </Border>

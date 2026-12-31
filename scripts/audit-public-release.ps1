@@ -27,6 +27,17 @@ foreach ($relative in $requiredFiles) {
     }
 }
 
+# PRIVACY.md makes no promise of its own: it has to lead to the one policy and to the field list.
+$privacy = (Get-Content -LiteralPath (Join-Path $repoRoot 'PRIVACY.md') -Raw) -replace '(?s)<!--.*?-->', ''
+foreach ($link in @(
+    '](https://enviouswispr.com/privacy-policy/#windowsapp)',
+    '](docs/privacy/observability.md)',
+    '](SECURITY.md)')) {
+    if (-not $privacy.Contains($link)) {
+        throw "PRIVACY.md is missing its link: $link"
+    }
+}
+
 $license = Get-Content -LiteralPath (Join-Path $repoRoot 'LICENSE') -Raw
 if (-not $license.Contains('GNU GENERAL PUBLIC LICENSE') -or
     -not $license.Contains('Version 3, 29 June 2007') -or
