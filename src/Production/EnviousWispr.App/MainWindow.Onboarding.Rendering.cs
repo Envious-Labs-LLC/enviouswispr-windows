@@ -5,6 +5,7 @@ using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
@@ -174,10 +175,8 @@ public sealed partial class MainWindow
 
         if (showDownloadPill && pillSummary is not null)
         {
-            OnboardingDownloadPillText.Text = pillSummary.Replace(
-                "Downloading models",
-                "Models",
-                StringComparison.Ordinal);
+            OnboardingDownloadPillText.Text =
+                OnboardingDownloadCoordinator.FormatBackgroundPillShortSummary(_onboardingDownloadSnapshot!) ?? pillSummary;
             ToolTipService.SetToolTip(OnboardingDownloadPillButton, pillSummary);
             var isDone = _onboardingDownloadSnapshot is { IsSpeechReady: true, IsPolishReady: true } snap &&
                 string.IsNullOrWhiteSpace(snap.FailureMessage);
@@ -203,30 +202,30 @@ public sealed partial class MainWindow
         var (title, subtitle) = step switch
         {
             OnboardingStep.Language => (
-                "Which language do you dictate in?",
-                "Pick automatic detection or lock a language for higher recognition accuracy."),
+                Loc.T("Which language do you dictate in?"),
+                Loc.T("Pick automatic detection or lock a language for higher recognition accuracy.")),
             OnboardingStep.SpeechPick => (
-                "Meet your speech model",
-                "Tuned to your language and PC hardware, running privately offline."),
+                Loc.T("Meet your speech model"),
+                Loc.T("Tuned to your language and PC hardware, running privately offline.")),
             OnboardingStep.SpeechCompare => (
-                "Compare speech models",
-                "Every model runs privately on your PC with zero audio leaving this device."),
+                Loc.T("Compare speech models"),
+                Loc.T("Every model runs privately on your PC with zero audio leaving this device.")),
             OnboardingStep.PolishIntro => (
-                "Cleaner writing that still sounds like you",
-                "Optional AI polish strips filler words, fixes grammar, and formats cleanly."),
+                Loc.T("Cleaner writing that still sounds like you"),
+                Loc.T("Optional AI polish strips filler words, fixes grammar, and formats cleanly.")),
             OnboardingStep.PolishPick => (
-                "Meet EG-1",
+                Loc.T("Meet EG-1"),
                 OnboardingCopy.PolishPickSubtitle(_onboarding.Choices.PolishChoice)),
             OnboardingStep.PolishSeeAll => (
-                "Choose your AI polish option",
-                "Pick any local EG-1 size or connect your own OpenAI, Gemini, or Claude key."),
+                Loc.T("Choose your AI polish option"),
+                Loc.T("Pick any local EG-1 size or connect your own OpenAI, Gemini, or Claude key.")),
             OnboardingStep.Downloads => DescribeDownloadsHeader(),
             OnboardingStep.Permissions => (
                 OnboardingCopy.PermissionsHeadline(micVerified),
                 OnboardingCopy.PermissionsSubtitle),
             OnboardingStep.Key => (
-                "Meet your dictation key",
-                "Pick the shortcut you will use anywhere on Windows and try it below."),
+                Loc.T("Meet your dictation key"),
+                Loc.T("Pick the shortcut you will use anywhere on Windows and try it below.")),
             OnboardingStep.GettingReady => OnboardingCopy.GateHeader(
                 GateCards(),
                 SpeechWouldNotStart(),
@@ -244,7 +243,7 @@ public sealed partial class MainWindow
                         _onboarding.Choices.LanguageCode,
                         CultureInfo.CurrentUICulture),
                     _onboarding.PracticeFailure)),
-            _ => ("Setup", string.Empty),
+            _ => (Loc.T("Setup"), string.Empty),
         };
         // The title over the downloads changes under the person's eyes; say so once to a screen reader.
         var turned = _drawnStep == step &&
@@ -309,10 +308,10 @@ public sealed partial class MainWindow
         var parakeetRecommended = badgeEngine == FinalAsrEngine.Parakeet;
         OnboardingLanguageEngineBadgeText.Text = badgeEngine switch
         {
-            FinalAsrEngine.Parakeet => "Parakeet \u00B7 25 languages",
-            FinalAsrEngine.Whisper => "Whisper \u00B7 99+ languages",
-            FinalAsrEngine.CohereLarge => "Cohere Large \u00B7 14 languages",
-            FinalAsrEngine.CohereSmall => "Cohere Small \u00B7 14 languages",
+            FinalAsrEngine.Parakeet => Loc.T("Parakeet \u00B7 25 languages"),
+            FinalAsrEngine.Whisper => Loc.T("Whisper \u00B7 99+ languages"),
+            FinalAsrEngine.CohereLarge => Loc.T("Cohere Large \u00B7 14 languages"),
+            FinalAsrEngine.CohereSmall => Loc.T("Cohere Small \u00B7 14 languages"),
         };
         ApplyOnboardingStyle(OnboardingLanguageEngineBadge, parakeetRecommended ? "BrandAccentChipStyle" : "BrandNeutralChipStyle");
         ApplyOnboardingStyle(OnboardingLanguageEngineBadgeText, parakeetRecommended ? "BrandAccentChipTextStyle" : "BrandNeutralChipTextStyle");
@@ -323,10 +322,17 @@ public sealed partial class MainWindow
         {
             OnboardingLanguageAdviceCard.Visibility = Visibility.Visible;
             // "Doesn't support Japanese" has no subject on this screen; "Parakeet is less accurate for Greek" has one.
+            // Lower-casing a first letter only joins an English sentence, so the known one is asked for whole.
+            var languageName = rec.EffectiveLanguageEntry?.EnglishName;
             var reason = rec.Speech.IsParakeetAvailable
                 ? rec.Speech.ParakeetUnavailableReason
-                : $"{SpeechModels.Parakeet.Name} {char.ToLowerInvariant(rec.Speech.ParakeetUnavailableReason[0])}{rec.Speech.ParakeetUnavailableReason[1..]}";
-            OnboardingLanguageAdviceText.Text = $"{reason}. EnviousWispr will recommend {SpeechModels.For(rec.Speech.PrimaryEngine).Name} on the next step.";
+                : languageName is not null && rec.Speech.ParakeetUnavailableReason == Loc.Format("Doesn't support {0}", languageName)
+                    ? Loc.Format("{0} doesn't support {1}", SpeechModels.Parakeet.Name, languageName)
+                    : $"{SpeechModels.Parakeet.Name} {char.ToLowerInvariant(rec.Speech.ParakeetUnavailableReason[0])}{rec.Speech.ParakeetUnavailableReason[1..]}";
+            OnboardingLanguageAdviceText.Text = Loc.Format(
+                "{0}. EnviousWispr will recommend {1} on the next step.",
+                reason,
+                SpeechModels.For(rec.Speech.PrimaryEngine).Name);
         }
         else
         {
@@ -338,7 +344,7 @@ public sealed partial class MainWindow
             !string.Equals(code, suggestedEntry.Code, StringComparison.OrdinalIgnoreCase))
         {
             OnboardingSuggestedLanguageButton.Visibility = Visibility.Visible;
-            OnboardingSuggestedLanguageText.Text = $"Suggested from Windows: {suggestedEntry.DisplayName}";
+            OnboardingSuggestedLanguageText.Text = Loc.Format("Suggested from Windows: {0}", suggestedEntry.DisplayName);
             AutomationProperties.SetName(OnboardingSuggestedLanguageButton, OnboardingSuggestedLanguageText.Text);
         }
         else
@@ -360,8 +366,8 @@ public sealed partial class MainWindow
     private static string CohereSetupPitch(FinalAsrEngine engine, WindowsSetupRecommendation rec) =>
         engine == rec.Speech.PrimaryEngine && rec.EffectiveLanguageEntry is { } language
             ? engine == FinalAsrEngine.CohereLarge
-                ? $"The most accurate way to dictate in {language.EnglishName}."
-                : $"Small and quick, in {language.EnglishName} and 13 more languages."
+                ? Loc.Format("The most accurate way to dictate in {0}.", language.EnglishName)
+                : Loc.Format("Small and quick, in {0} and 13 more languages.", language.EnglishName)
             : EnginePolishPresentation.DescribeEngine(engine).Description;
 
     private void RefreshOnboardingLanguageList()
@@ -426,7 +432,7 @@ public sealed partial class MainWindow
     private static void DescribeOnboardingLanguageRow(DependencyObject container, OnboardingLanguageRow row)
     {
         AutomationProperties.SetName(container, row.AccessibilityLabel);
-        AutomationProperties.SetItemStatus(container, row.IsSelected ? "Selected" : string.Empty);
+        AutomationProperties.SetItemStatus(container, row.IsSelected ? Loc.T("Selected") : string.Empty);
     }
 
     private void DrawOnboardingSpeechPick()
@@ -442,19 +448,19 @@ public sealed partial class MainWindow
                 rec.Speech.WhisperHeroTimeText,
                 rec.Speech.WhisperHardwareBadgeText,
                 rec.Speech.WhisperSpeedNote,
-                "Meet Whisper",
-                "Multilingual accuracy covering 99+ languages and mixed-script dictation."),
+                Loc.T("Meet Whisper"),
+                Loc.T("Multilingual accuracy covering 99+ languages and mixed-script dictation.")),
             FinalAsrEngine.Parakeet => (
                 rec.Speech.ParakeetHeroTimeText,
                 rec.Speech.ParakeetHardwareBadgeText,
                 rec.Speech.ParakeetSpeedNote,
-                "Meet Parakeet",
-                "Fast local speech recognition tuned for 25 European languages."),
+                Loc.T("Meet Parakeet"),
+                Loc.T("Fast local speech recognition tuned for 25 European languages.")),
             FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => (
                 WindowsSetupRecommender.EstimateSpeechHeroTime(selectedEngine, BuildSetupHardwareSnapshot()),
-                "Runs on your PC",
-                "Private local transcription in 14 languages.",
-                $"Meet {SpeechModels.For(selectedEngine).Name}",
+                Loc.T("Runs on your PC"),
+                Loc.T("Private local transcription in 14 languages."),
+                Loc.Format("Meet {0}", SpeechModels.For(selectedEngine).Name),
                 CohereSetupPitch(selectedEngine, rec)),
         };
 
@@ -466,17 +472,17 @@ public sealed partial class MainWindow
         OnboardingSpeechPickDescription.Text = description;
 
         var sizeLabel = FormatSpeechBundleSize(selectedEngine, modelState.BundleSizeText);
-        OnboardingSpeechInstallBadgeText.Text = isInstalled ? "Already installed" : $"{sizeLabel} download";
+        OnboardingSpeechInstallBadgeText.Text = isInstalled ? Loc.T("Already installed") : Loc.Format("{0} download", sizeLabel);
         ApplyOnboardingStyle(OnboardingSpeechInstallBadge, isInstalled ? "BrandSuccessChipStyle" : "BrandNeutralChipStyle");
         ApplyOnboardingStyle(OnboardingSpeechInstallBadgeText, isInstalled ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
 
         OnboardingSpeechPickSizeText.Text = isInstalled
-            ? "Ready on this PC (0 MB extra needed)."
-            : $"One-time download: {sizeLabel}.";
+            ? Loc.T("Ready on this PC (0 MB extra needed).")
+            : Loc.Format("One-time download: {0}.", sizeLabel);
         OnboardingSpeechPickSpeedText.Text = speedNote;
         OnboardingSpeechPickLanguageNoteText.Text = rec.EffectiveLanguageEntry is { } entry
-            ? $"Tailored for {entry.DisplayName}."
-            : "Automatic language detection.";
+            ? Loc.Format("Tailored for {0}.", entry.DisplayName)
+            : Loc.T("Automatic language detection.");
     }
 
     private void DrawOnboardingPolishIntro()
@@ -544,8 +550,8 @@ public sealed partial class MainWindow
 
         ApplyOnboardingEgOneSummary(
             secondaryId,
-            isOwnSize ? "Your choice"
-                : string.IsNullOrWhiteSpace(rec.Polish.SecondaryTag) ? "Smaller download"
+            isOwnSize ? Loc.T("Your choice")
+                : string.IsNullOrWhiteSpace(rec.Polish.SecondaryTag) ? Loc.T("Smaller download")
                 : rec.Polish.SecondaryTag,
             isAccentTag: !isOwnSize && rec.Polish.SecondaryPromoted,
             OnboardingPolishSecondaryTitleText,
@@ -579,7 +585,7 @@ public sealed partial class MainWindow
         ApplyOnboardingStyle(tagBadge, isAccentTag ? "BrandAccentChipStyle" : "BrandNeutralChipStyle");
         ApplyOnboardingStyle(tagText, isAccentTag ? "BrandAccentChipTextStyle" : "BrandNeutralChipTextStyle");
 
-        statusText.Text = installed ? "Installed" : $"{diskLabel} download";
+        statusText.Text = installed ? Loc.T("Installed") : Loc.Format("{0} download", diskLabel);
         ApplyOnboardingStyle(statusBadge, installed ? "BrandSuccessChipStyle" : "BrandNeutralChipStyle");
         ApplyOnboardingStyle(statusText, installed ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
 
@@ -667,7 +673,7 @@ public sealed partial class MainWindow
         recBadge.Visibility = string.Equals(modelId, recommendedId, StringComparison.Ordinal)
             ? Visibility.Visible
             : Visibility.Collapsed;
-        statusText.Text = state.IsInstalled ? "Installed" : diskLabel;
+        statusText.Text = state.IsInstalled ? Loc.T("Installed") : diskLabel;
         ApplyOnboardingStyle(statusBadge, state.IsInstalled ? "BrandSuccessChipStyle" : "BrandNeutralChipStyle");
         ApplyOnboardingStyle(statusText, state.IsInstalled ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
     }
@@ -692,10 +698,10 @@ public sealed partial class MainWindow
     {
         var savedKey = _onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? DictationPreferences.Default.PushToTalkGesture;
         var isCapturing = _onboardingKeyCaptureSession is not null;
-        OnboardingKeycapText.Text = isCapturing ? "Press key..." : HotkeyGestureText.Readable(savedKey);
+        OnboardingKeycapText.Text = isCapturing ? Loc.T("Press key...") : HotkeyGestureText.Readable(savedKey);
         OnboardingKeycapHintText.Text = isCapturing
-            ? "Listening for your shortcut. Press Escape to cancel."
-            : "Click the keycap to choose your own key or mouse side button, or pick a preset below.";
+            ? Loc.T("Listening for your shortcut. Press Escape to cancel.")
+            : Loc.T("Click the keycap to choose your own key or mouse side button, or pick a preset below.");
 
         OnboardingKeycapButton.BorderBrush = ResolveWindowThemeBrush(
             isCapturing || _onboardingRehearsalKeyDown
@@ -723,10 +729,10 @@ public sealed partial class MainWindow
         ApplyOnboardingStyle(OnboardingRehearsalHoldBadge, _onboardingHoldRehearsed ? "BrandSuccessChipStyle" : "BrandNeutralChipStyle");
         ApplyOnboardingStyle(OnboardingRehearsalHoldBadgeText, _onboardingHoldRehearsed ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
         var pressToTalk = _onboarding.RecordingMode == DictationRecordingMode.Toggle;
-        OnboardingRehearsalHoldBadgeText.Text = _onboardingHoldRehearsed ? "Tried"
-            : pressToTalk ? "Try pressing" : "Try holding";
-        OnboardingRehearsalHoldTitleText.Text = pressToTalk ? "Press to dictate" : "Hold to dictate";
-        OnboardingRehearsalHoldDescText.Text = pressToTalk ? "Press again to stop." : "Hold while you speak, then let go.";
+        OnboardingRehearsalHoldBadgeText.Text = _onboardingHoldRehearsed ? Loc.T("Tried")
+            : pressToTalk ? Loc.T("Try pressing") : Loc.T("Try holding");
+        OnboardingRehearsalHoldTitleText.Text = pressToTalk ? Loc.T("Press to dictate") : Loc.T("Hold to dictate");
+        OnboardingRehearsalHoldDescText.Text = pressToTalk ? Loc.T("Press again to stop.") : Loc.T("Hold while you speak, then let go.");
         // A press-to-start key has no hold and no double press, so one card says it all.
         OnboardingRehearsalDoubleTapCard.Visibility = pressToTalk ? Visibility.Collapsed : Visibility.Visible;
         Grid.SetColumnSpan(OnboardingRehearsalHoldCard, pressToTalk ? 2 : 1);
@@ -736,7 +742,7 @@ public sealed partial class MainWindow
             : dividerBrush;
         ApplyOnboardingStyle(OnboardingRehearsalDoubleTapBadge, _onboardingDoubleTapRehearsed ? "BrandSuccessChipStyle" : "BrandNeutralChipStyle");
         ApplyOnboardingStyle(OnboardingRehearsalDoubleTapBadgeText, _onboardingDoubleTapRehearsed ? "BrandSuccessChipTextStyle" : "BrandNeutralChipTextStyle");
-        OnboardingRehearsalDoubleTapBadgeText.Text = _onboardingDoubleTapRehearsed ? "Tried" : "Tap twice";
+        OnboardingRehearsalDoubleTapBadgeText.Text = _onboardingDoubleTapRehearsed ? Loc.T("Tried") : Loc.T("Tap twice");
     }
 
     private void ApplyPresetButtonStyle(Button button, string activeKey)
@@ -745,7 +751,7 @@ public sealed partial class MainWindow
         ApplyOnboardingStyle(
             button,
             isMatch ? "BrandOnboardingPresetKeyActiveStyle" : "BrandOnboardingPresetKeyStyle");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, isMatch ? "Selected" : string.Empty);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, isMatch ? Loc.T("Selected") : string.Empty);
     }
 
     private void DrawOnboardingGettingReady()
@@ -762,8 +768,8 @@ public sealed partial class MainWindow
         var speechHeld = !speechReady && !speechFailed
             ? speechStage switch
             {
-                OnboardingDownloadStage.Cancelled => "Paused",
-                OnboardingDownloadStage.CannotDownload => "Unavailable",
+                OnboardingDownloadStage.Cancelled => Loc.T("Paused"),
+                OnboardingDownloadStage.CannotDownload => Loc.T("Unavailable"),
                 _ => null,
             }
             : null;
@@ -772,16 +778,16 @@ public sealed partial class MainWindow
         ApplyGateRowStyle(
             OnboardingGateSpeechBadge,
             OnboardingGateSpeechBadgeText,
-            speechReady ? "Ready" : speechFailed ? "Failed" : speechHeld ?? GateWorkingWord(cards[0]),
+            speechReady ? Loc.T("Ready") : speechFailed ? Loc.T("Failed") : speechHeld ?? GateWorkingWord(cards[0]),
             speechReady ? "BrandSuccessChipStyle" : speechFailed ? "BrandErrorChipStyle" : speechHeld is null ? "BrandAccentChipStyle" : "BrandWarningChipStyle",
             speechReady ? "BrandSuccessChipTextStyle" : speechFailed ? "BrandErrorChipTextStyle" : speechHeld is null ? "BrandAccentChipTextStyle" : "BrandWarningChipTextStyle");
         OnboardingGateSpeechDetailText.Text = speechReady
-            ? $"{SpeechModels.For(_onboarding.Choices.SpeechEngine).Name} is ready for dictation."
+            ? Loc.Format("{0} is ready for dictation.", SpeechModels.For(_onboarding.Choices.SpeechEngine).Name)
             : couldNotStart
-                ? "The speech model is downloaded but could not start."
+                ? Loc.T("The speech model is downloaded but could not start.")
                 : _onboardingDownloadSnapshot?.Speech.WaitingForLine == true
                     ? ModelDownloadWords.ConnectionLost
-                    : (_onboardingDownloadSnapshot?.Speech.StatusDetail ?? "Preparing speech model...");
+                    : (_onboardingDownloadSnapshot?.Speech.StatusDetail ?? Loc.T("Preparing speech model..."));
         OnboardingGateSpeechProgress.Visibility = !speechReady && speechStage == OnboardingDownloadStage.Downloading
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -796,19 +802,19 @@ public sealed partial class MainWindow
             // The same word for a paused download as on the speech row.
             var polishHeld = polishStage switch
             {
-                OnboardingDownloadStage.Failed => "Needs attention",
-                OnboardingDownloadStage.Cancelled => "Paused",
-                OnboardingDownloadStage.CannotDownload => "Unavailable",
+                OnboardingDownloadStage.Failed => Loc.T("Needs attention"),
+                OnboardingDownloadStage.Cancelled => Loc.T("Paused"),
+                OnboardingDownloadStage.CannotDownload => Loc.T("Unavailable"),
                 _ => null,
             };
             ApplyGateRowStyle(
                 OnboardingGatePolishBadge,
                 OnboardingGatePolishBadgeText,
-                polishReady ? "Ready" : polishHeld ?? GateWorkingWord(cards[1]),
+                polishReady ? Loc.T("Ready") : polishHeld ?? GateWorkingWord(cards[1]),
                 polishReady ? "BrandSuccessChipStyle" : polishHeld is null ? "BrandAccentChipStyle" : "BrandWarningChipStyle",
                 polishReady ? "BrandSuccessChipTextStyle" : polishHeld is null ? "BrandAccentChipTextStyle" : "BrandWarningChipTextStyle");
             OnboardingGatePolishDetailText.Text = polishReady
-                ? "Local AI polish is ready."
+                ? Loc.T("Local AI polish is ready.")
                 : _onboardingDownloadSnapshot?.Polish?.WaitingForLine == true
                     ? ModelDownloadWords.ConnectionLost
                     : (_onboardingDownloadSnapshot?.Polish?.StatusDetail ?? OnboardingCopy.GatePolishDownloadingNotice);
@@ -823,14 +829,14 @@ public sealed partial class MainWindow
         ApplyGateRowStyle(
             OnboardingGateMicBadge,
             OnboardingGateMicBadgeText,
-            micVerified ? "Ready" : consent == MicrophoneConsent.Unknown ? "Unverified" : "Needs attention",
+            micVerified ? Loc.T("Ready") : consent == MicrophoneConsent.Unknown ? Loc.T("Unverified") : Loc.T("Needs attention"),
             micVerified ? "BrandSuccessChipStyle" : "BrandWarningChipStyle",
             micVerified ? "BrandSuccessChipTextStyle" : "BrandWarningChipTextStyle");
         OnboardingGateMicDetailText.Text = consent switch
         {
-            MicrophoneConsent.Allowed => "Microphone access verified.",
-            MicrophoneConsent.Unknown => "Windows microphone access could not be verified.",
-            _ => "Turn on desktop microphone access in Windows Privacy Settings.",
+            MicrophoneConsent.Allowed => Loc.T("Microphone access verified."),
+            MicrophoneConsent.Unknown => Loc.T("Windows microphone access could not be verified."),
+            _ => Loc.T("Turn on desktop microphone access in Windows Privacy Settings."),
         };
         OnboardingGateMicSettingsButton.Visibility = micVerified ? Visibility.Collapsed : Visibility.Visible;
 
@@ -853,7 +859,7 @@ public sealed partial class MainWindow
     }
 
     private static string GateWorkingWord(SpeechModelDelivery card) =>
-        card == SpeechModelDelivery.Downloading ? "Downloading" : "Setting up";
+        card == SpeechModelDelivery.Downloading ? Loc.T("Downloading") : Loc.T("Setting up");
 
     private void ApplyGateRowStyle(
         Border badge,
@@ -872,8 +878,8 @@ public sealed partial class MainWindow
         var activeKey = HotkeyGestureText.Readable(
             _onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? "Ctrl+Win");
         OnboardingPracticeKeyChipText.Text = _onboarding.Choices.RecordingMode == DictationRecordingMode.Toggle
-            ? $"Press: {activeKey}"
-            : $"Hold: {activeKey}";
+            ? Loc.Format("Press: {0}", activeKey)
+            : Loc.Format("Hold: {0}", activeKey);
         OnboardingPracticeBox.PlaceholderText = OnboardingCopy.PracticePlaceholderFor(_onboarding.Choices.RecordingMode);
         OnboardingPracticePromptText.Text = SetupLanguageMetadata.GetPracticeLine(
             _onboarding.Choices.LanguageCode,
@@ -944,7 +950,8 @@ public sealed partial class MainWindow
             _onboarding.Choices.HotkeyGestureText ?? _onboarding.RecordingKey ?? "Ctrl+Win");
 
         OnboardingClosingFilm.SpeechModelName = speechName;
-        OnboardingClosingFilm.PolishName = polishName;
+        // Line-up above says "Off for now" for no polish; the film has its own translated words for that.
+        OnboardingClosingFilm.PolishName = polishName == "Off for now" ? null : polishName;
         OnboardingClosingFilm.KeyLabel = keyName;
         OnboardingClosingFilm.KeyCap = keyName;
         OnboardingClosingFilm.PressToTalk = _onboarding.Choices.RecordingMode == DictationRecordingMode.Toggle;
@@ -952,7 +959,7 @@ public sealed partial class MainWindow
         // The third dot is the key's scene, and a screen reader reads its name.
         if (_onboardingClosingDotButtons.Length > 2)
         {
-            AutomationProperties.SetName(_onboardingClosingDotButtons[2], $"Scene 3 of {_onboardingClosingDotButtons.Length}: {OnboardingClosingFilmEngine.KeyAndTalk(OnboardingClosingFilm.PressToTalk)}");
+            AutomationProperties.SetName(_onboardingClosingDotButtons[2], Loc.Format("Scene 3 of {0}: {1}", _onboardingClosingDotButtons.Length, OnboardingClosingFilmEngine.KeyAndTalk(OnboardingClosingFilm.PressToTalk)));
         }
 
         if (restartFilm)
@@ -968,14 +975,14 @@ public sealed partial class MainWindow
         var (ctaText, ctaEnabled, skipText, showSkip) = step switch
         {
             OnboardingStep.Welcome => (OnboardingCopy.WelcomePrimaryCta, true, string.Empty, false),
-            OnboardingStep.PolishIntro => ("Set up AI polish", true, "Skip AI polish", true),
-            OnboardingStep.Permissions => ("Continue", _onboarding.MicrophoneAllowed, string.Empty, false),
+            OnboardingStep.PolishIntro => (Loc.T("Set up AI polish"), true, Loc.T("Skip AI polish"), true),
+            OnboardingStep.Permissions => (Loc.T("Continue"), _onboarding.MicrophoneAllowed, string.Empty, false),
             OnboardingStep.GettingReady when _onboarding.CanSkipAheadDuringGate => (OnboardingCopy.GateSkipAhead, true, OnboardingCopy.GateContinueWithoutPolish, true),
             OnboardingStep.GettingReady when _onboarding.CanContinueWithoutAiPolishOnGate => (OnboardingCopy.GateContinueWithoutPolish, true, string.Empty, false),
-            OnboardingStep.GettingReady => ("Continue", _onboarding.EvaluateGate() == OnboardingGateDecision.ReadyAutoSkip, string.Empty, false),
-            OnboardingStep.Practice => ("Continue", _onboarding.CanFinishPractice, OnboardingCopy.PracticeSkip, _onboarding.CanSkipPractice),
-            OnboardingStep.Closing => ("Start using EnviousWispr", true, string.Empty, false),
-            _ => ("Continue", true, string.Empty, false),
+            OnboardingStep.GettingReady => (Loc.T("Continue"), _onboarding.EvaluateGate() == OnboardingGateDecision.ReadyAutoSkip, string.Empty, false),
+            OnboardingStep.Practice => (Loc.T("Continue"), _onboarding.CanFinishPractice, OnboardingCopy.PracticeSkip, _onboarding.CanSkipPractice),
+            OnboardingStep.Closing => (Loc.T("Start using EnviousWispr"), true, string.Empty, false),
+            _ => (Loc.T("Continue"), true, string.Empty, false),
         };
 
         FinishOnboardingButton.Content = ctaText;
@@ -1053,7 +1060,7 @@ public sealed partial class MainWindow
             DisplayTitle,
             Code is "en" or LanguageCatalog.EnglishUkCode ? Subtitle : null,
             EngineLabel.Replace(" \u00B7 ", ", ", StringComparison.Ordinal),
-            IsSelected ? "Selected" : null,
+            IsSelected ? Loc.T("Selected") : null,
         }.Where(part => !string.IsNullOrEmpty(part)));
 
         // A row not yet on screen is read by this.

@@ -2,6 +2,7 @@ using System.Globalization;
 using EnviousWispr.ASR;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
@@ -735,7 +736,7 @@ public partial class App
         if (_missingModelIds.Count == 0)
         {
             _window?.SetModelDelivery(new(
-                "The speech model this build pins is installed and verified.",
+                Loc.T("The speech model this build pins is installed and verified."),
                 Stage: SpeechModelDelivery.Installed));
         }
         else
@@ -744,7 +745,7 @@ public partial class App
             if (installable.Length == 0)
             {
                 _window?.SetModelDelivery(new(
-                    "This build cannot download the model it needs. Reinstall EnviousWispr.",
+                    Loc.T("This build cannot download the model it needs. Reinstall EnviousWispr."),
                     Stage: SpeechModelDelivery.CannotDownload));
             }
             else
@@ -753,7 +754,15 @@ public partial class App
                     BundledModelManifests.Load(id, new ModelManifestVerifier(new Dictionary<string, string>()))
                         .Manifest?.Payload.Files.Sum(file => file.SizeBytes) ?? 0);
                 _window?.SetModelDelivery(new(
-                    $"{SentenceStart(DescribeModels(installable))} {(installable.Length == 1 ? "is" : "are")} not installed on this PC. About {Megabytes(totalBytes)} MB to download, verified file by file.",
+                    installable.Length == 1
+                        ? Loc.Format(
+                            "{0} is not installed on this PC. About {1} MB to download, verified file by file.",
+                            SentenceStart(DescribeModels(installable)),
+                            Megabytes(totalBytes))
+                        : Loc.Format(
+                            "{0} are not installed on this PC. About {1} MB to download, verified file by file.",
+                            SentenceStart(DescribeModels(installable)),
+                            Megabytes(totalBytes)),
                     CanDownload: true,
                     Stage: SpeechModelDelivery.Missing));
             }
@@ -812,8 +821,8 @@ public partial class App
         return names.Length switch
         {
             1 => names[0],
-            2 => $"{names[0]} and {names[1]}",
-            _ => string.Join(", ", names[..^1]) + " and " + names[^1],
+            2 => Loc.Format("{0} and {1}", names[0], names[1]),
+            _ => Loc.Format("{0} and {1}", string.Join(", ", names[..^1]), names[^1]),
         };
     }
 
@@ -846,11 +855,11 @@ public partial class App
 
     private static string ModelDisplayName(string modelId) => modelId switch
     {
-        ParakeetTranscriptionEngine.ModelId => "the Parakeet speech model",
-        WhisperModelIds.Final => "the Whisper speech model",
-        CohereModelIds.Large => "the Cohere Large speech model",
-        CohereModelIds.Small => "the Cohere Small speech model",
-        WhisperModelIds.Preview => "the Live Preview model",
+        ParakeetTranscriptionEngine.ModelId => Loc.T("the Parakeet speech model"),
+        WhisperModelIds.Final => Loc.T("the Whisper speech model"),
+        CohereModelIds.Large => Loc.T("the Cohere Large speech model"),
+        CohereModelIds.Small => Loc.T("the Cohere Small speech model"),
+        WhisperModelIds.Preview => Loc.T("the Live Preview model"),
         EgOneModelCatalog.FullId or EgOneModelCatalog.MiniId or EgOneModelCatalog.MicroId =>
             CloudModelDisplayNames.Format(modelId, PolishProvider.EgOne),
         _ => modelId,
@@ -865,24 +874,27 @@ public partial class App
     private static string FailureSentence(ModelDeliveryResult result) => result.Failure switch
     {
         ModelDeliveryFailure.NetworkUnavailable =>
-            "Could not reach the model server. Check your connection and try again; the download resumes where it stopped.",
+            Loc.T("Could not reach the model server. Check your connection and try again; the download resumes where it stopped."),
         ModelDeliveryFailure.SourceRejected =>
-            "The model server refused the request. Try again later.",
+            Loc.T("The model server refused the request. Try again later."),
         ModelDeliveryFailure.ProxySignInRefused =>
-            "Your network asks for a sign-in that Windows could not give. Ask the person who runs your network.",
+            Loc.T("Your network asks for a sign-in that Windows could not give. Ask the person who runs your network."),
         ModelDeliveryFailure.FilesInUse =>
-            "Another program is using the files. Try again in a moment.",
+            Loc.T("Another program is using the files. Try again in a moment."),
         ModelDeliveryFailure.InsufficientDisk =>
-            $"Not enough free disk space: about {Megabytes(result.RequiredBytes)} MB needed, {Megabytes(result.AvailableBytes)} MB free.",
+            Loc.Format(
+                "Not enough free disk space: about {0} MB needed, {1} MB free.",
+                Megabytes(result.RequiredBytes),
+                Megabytes(result.AvailableBytes)),
         ModelDeliveryFailure.IntegrityMismatch =>
-            "A downloaded file did not match its published checksum, so it was discarded. Try again.",
+            Loc.T("A downloaded file did not match its published checksum, so it was discarded. Try again."),
         ModelDeliveryFailure.StorageUnavailable =>
-            "The model folder could not be written. Check that this PC's app data folder is not read-only.",
+            Loc.T("The model folder could not be written. Check that this PC's app data folder is not read-only."),
         ModelDeliveryFailure.AppVersionTooOld =>
-            "This model needs a newer EnviousWispr. Check for updates first.",
+            Loc.T("This model needs a newer EnviousWispr. Check for updates first."),
         ModelDeliveryFailure.Cancelled =>
             ModelDownloadWords.Paused,
-        _ => "This build's model manifest is not valid. Reinstall EnviousWispr.",
+        _ => Loc.T("This build's model manifest is not valid. Reinstall EnviousWispr."),
     };
 
     private sealed class ModelDeliveryProgressObserver(Action<ModelDeliveryEvent, bool> report) : IModelDeliveryObserver

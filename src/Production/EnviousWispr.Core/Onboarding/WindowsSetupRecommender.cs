@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -131,11 +133,11 @@ public static class WindowsSetupRecommender
                 PrimaryModelId = model.ModelId,
                 PrimaryEngine = model.Engine,
                 PrimaryDisplayName = model.Name,
-                PrimaryLabel = $"Recommended for {language.EnglishName}",
+                PrimaryLabel = Loc.Format("Recommended for {0}", language.EnglishName),
                 PrimarySizeLabel = large ? "1.4 GB" : "368 MB",
                 PrimarySizeBytes = sizeBytes,
                 ParakeetUnavailableReason = ParakeetAdviceExclusions.Contains(language.LockCode)
-                    ? $"Parakeet is less accurate for {language.EnglishName}"
+                    ? Loc.Format("Parakeet is less accurate for {0}", language.EnglishName)
                     : recommendation.Speech.ParakeetUnavailableReason,
                 HeroTimeText = EstimateSpeechHeroTime(model.Engine, snapshot),
                 HardwareBadgeText = DescribeSpeechHardwareBadge(model.Engine, snapshot),
@@ -181,10 +183,10 @@ public static class WindowsSetupRecommender
         ArgumentNullException.ThrowIfNull(snapshot);
         return engine switch
         {
-            FinalAsrEngine.Whisper => "99+ langs",
-            FinalAsrEngine.Parakeet => "Fast local",
-            FinalAsrEngine.CohereLarge => "Most accurate",
-            FinalAsrEngine.CohereSmall => "Fast local",
+            FinalAsrEngine.Whisper => Loc.T("99+ langs"),
+            FinalAsrEngine.Parakeet => Loc.T("Fast local"),
+            FinalAsrEngine.CohereLarge => Loc.T("Most accurate"),
+            FinalAsrEngine.CohereSmall => Loc.T("Fast local"),
         };
     }
 
@@ -194,14 +196,14 @@ public static class WindowsSetupRecommender
         return engine switch
         {
             // The Parakeet that Setup installs runs on the processor, whatever the card.
-            FinalAsrEngine.Parakeet => "Runs locally on your CPU",
+            FinalAsrEngine.Parakeet => Loc.T("Runs locally on your CPU"),
 
             // Whisper also uses any maker's card once the card passes its check (#521).
-            FinalAsrEngine.Whisper => snapshot.GpuKind == GpuAccelerationKind.None ? "Runs locally on your CPU"
-                : "Runs on your PC",
+            FinalAsrEngine.Whisper => snapshot.GpuKind == GpuAccelerationKind.None ? Loc.T("Runs locally on your CPU")
+                : Loc.T("Runs on your PC"),
 
             // Cohere uses any maker's card.
-            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => "Runs on your PC",
+            FinalAsrEngine.CohereLarge or FinalAsrEngine.CohereSmall => Loc.T("Runs on your PC"),
         };
     }
 
@@ -226,30 +228,30 @@ public static class WindowsSetupRecommender
     {
         var rule = rules.SpeechRules.FirstOrDefault(candidate => candidate.EffectiveLanguageInParakeet == recommendParakeet)
             ?? rules.SpeechRules[0];
-        var languageDisplay = effectiveEntry?.EnglishName ?? "your language";
+        var languageDisplay = effectiveEntry?.EnglishName ?? Loc.T("your language");
 
         var primaryCatalog = rules.SpeechCatalog[rule.PrimaryModelId];
         SpeechCatalogRuleEntry? secondaryCatalog = rule.SecondaryModelId is not null
             ? rules.SpeechCatalog[rule.SecondaryModelId]
             : null;
 
-        var primaryLabel = FormatTemplate(rule.PrimaryLabel, languageDisplay);
-        var secondaryLabel = rule.SecondaryLabel is null ? null : FormatTemplate(rule.SecondaryLabel, languageDisplay);
+        var primaryLabel = LocalizeSpeechRule(rule.PrimaryLabel, languageDisplay);
+        var secondaryLabel = rule.SecondaryLabel is null ? null : LocalizeSpeechRule(rule.SecondaryLabel, languageDisplay);
         var parakeetUnavailableReason = isParakeetAdviceExcluded
-            ? $"Whisper is more accurate for {languageDisplay}"
+            ? Loc.Format("Whisper is more accurate for {0}", languageDisplay)
             : rule.ParakeetUnavailableReasonTemplate is null
                 ? null
-                : FormatTemplate(rule.ParakeetUnavailableReasonTemplate, languageDisplay);
+                : LocalizeSpeechRule(rule.ParakeetUnavailableReasonTemplate, languageDisplay);
 
         var parakeetSpeedNote = snapshot.GpuKind == GpuAccelerationKind.NvidiaCuda
-            ? "Fast local transcription across 25 European languages on this PC."
-            : "Fast local transcription on your CPU across 25 European languages.";
+            ? Loc.T("Fast local transcription across 25 European languages on this PC.")
+            : Loc.T("Fast local transcription on your CPU across 25 European languages.");
 
         var whisperSpeedNote = snapshot.GpuKind switch
         {
             GpuAccelerationKind.None =>
-                "Runs locally on your CPU. Covers 99+ languages, though slower than Parakeet on CPU.",
-            _ => "Can use your graphics card after a quick check. Runs on your processor until then.",
+                Loc.T("Runs locally on your CPU. Covers 99+ languages, though slower than Parakeet on CPU."),
+            _ => Loc.T("Can use your graphics card after a quick check. Runs on your processor until then."),
         };
 
         var parakeetHeroTime = EstimateSpeechHeroTime(FinalAsrEngine.Parakeet, snapshot);
@@ -286,7 +288,7 @@ public static class WindowsSetupRecommender
             ParakeetSpeedNote: parakeetSpeedNote,
             WhisperSpeedNote: whisperSpeedNote,
             HeroTimeText: primaryHeroTime,
-            HeroSubtext: DefaultHeroSubtext,
+            HeroSubtext: Loc.T("Private local transcription on this PC."),
             HardwareBadgeText: primaryHardwareBadge,
             ParakeetHeroTimeText: parakeetHeroTime,
             WhisperHeroTimeText: whisperHeroTime,
@@ -324,17 +326,17 @@ public static class WindowsSetupRecommender
             Tier: matchedRule.Tier,
             PrimaryModelId: matchedRule.PrimaryModelId,
             PrimaryDisplayName: primaryCatalog.DisplayName,
-            PrimaryTag: matchedRule.PrimaryTag,
+            PrimaryTag: LocalizePolishRule(matchedRule.PrimaryTag),
             PrimarySizeLabel: WindowsSetupRules.FormatDownloadLabel(primaryCatalog.SizeLabel, primaryCatalog.SizeBytes),
             PrimarySizeBytes: primaryCatalog.SizeBytes,
             SecondaryModelId: secondaryId,
             SecondaryDisplayName: secondaryCatalog?.DisplayName,
-            SecondaryTag: secondaryTag,
+            SecondaryTag: LocalizePolishRule(secondaryTag),
             SecondarySizeLabel: secondaryCatalog is null
                 ? null
                 : WindowsSetupRules.FormatDownloadLabel(secondaryCatalog.SizeLabel, secondaryCatalog.SizeBytes),
             SecondarySizeBytes: secondaryCatalog?.SizeBytes,
-            SecondaryAdvisory: matchedRule.SecondaryAdvisory,
+            SecondaryAdvisory: LocalizePolishRule(matchedRule.SecondaryAdvisory),
             SecondaryPromoted: matchedRule.SecondaryPromoted,
             LowSpecPolishAdvisory: matchedRule.LowSpecPolishAdvisory,
             ParallelDownloads: matchedRule.ParallelDownloads);
@@ -403,6 +405,30 @@ public static class WindowsSetupRecommender
 
         return true;
     }
+
+    // THE RULES FILE IS DATA, WRITTEN IN ENGLISH: ITS SENTENCES ARE TRANSLATED ON THE WAY OUT. A sentence
+    // a later rules file adds is shown as written.
+    private static string LocalizeSpeechRule(string template, string languageDisplay) => template switch
+    {
+        "Recommended" => Loc.T("Recommended"),
+        "99+ languages" => Loc.T("99+ languages"),
+        "Recommended for {language}" => Loc.Format("Recommended for {0}", languageDisplay),
+        "Doesn't support {language}" => Loc.Format("Doesn't support {0}", languageDisplay),
+        _ => FormatTemplate(template, languageDisplay),
+    };
+
+    [return: NotNullIfNotNull(nameof(text))]
+    private static string? LocalizePolishRule(string? text) => text switch
+    {
+        "Recommended for your PC" => Loc.T("Recommended for your PC"),
+        "Lightest local option" => Loc.T("Lightest local option"),
+        "Smaller download" => Loc.T("Smaller download"),
+        "Even better results" => Loc.T("Even better results"),
+        "Consider Cloud API polish or skipping local AI polish on this PC." => Loc.T("Consider Cloud API polish or skipping local AI polish on this PC."),
+        "Strong secondary choice for non-English accuracy; uses extra memory on 10 to 12 GB PCs." => Loc.T("Strong secondary choice for non-English accuracy; uses extra memory on 10 to 12 GB PCs."),
+        "Uses extra memory on 8 to 12 GB PCs." => Loc.T("Uses extra memory on 8 to 12 GB PCs."),
+        _ => text,
+    };
 
     private static string FormatTemplate(string template, string languageDisplay) =>
         template.Replace("{language}", languageDisplay, StringComparison.Ordinal);

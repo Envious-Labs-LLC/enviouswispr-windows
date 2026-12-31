@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
@@ -15,7 +16,7 @@ public sealed partial class MainWindow
         var snapshot = _onboardingDownloadSnapshot;
         // A visit from the Models button may follow a change of mind, so the cards name what is downloading.
         var asked = SpeechModels.All.FirstOrDefault(model => model.ModelId == snapshot?.Speech.ModelId);
-        var speechName = $"{(asked ?? SpeechModels.For(_onboarding.Choices.SpeechEngine)).Name} speech model";
+        var speechName = Loc.Format("{0} speech model", (asked ?? SpeechModels.For(_onboarding.Choices.SpeechEngine)).Name);
         OnboardingSpeechDownloadNameText.Text = speechName;
 
         var speechStage = snapshot?.Speech.Stage ?? (_onboarding.Model == SpeechModelDelivery.Installed
@@ -35,7 +36,7 @@ public sealed partial class MainWindow
         {
             var polishName = EnginePolishPresentation.DescribeEgOneTier(
                 EgOneModelCatalog.NormalizeOrDefault(snapshot?.Polish?.ModelId ?? _onboarding.Choices.EgOneModelId)).Title;
-            OnboardingPolishDownloadNameText.Text = $"{polishName} AI polish";
+            OnboardingPolishDownloadNameText.Text = Loc.Format("{0} AI polish", polishName);
 
             var polishSnapshot = snapshot?.Polish;
             var polishStage = polishSnapshot?.Stage ?? (_onboarding.PolishModel == SpeechModelDelivery.Installed
@@ -94,7 +95,7 @@ public sealed partial class MainWindow
 
             var doneLabel = WindowsSetupRules.FormatDownloadLabel(state.CompletedBytes);
             var totalLabel = WindowsSetupRules.FormatDownloadLabel(state.TotalBytes);
-            return $"{doneLabel} of {totalLabel} downloaded";
+            return Loc.Format("{0} of {1} downloaded", doneLabel, totalLabel);
         }
 
         if (!string.IsNullOrWhiteSpace(state?.StatusDetail))
@@ -103,21 +104,21 @@ public sealed partial class MainWindow
         }
 
         return stage == OnboardingDownloadStage.Installed
-            ? "Verified and ready on this PC."
+            ? Loc.T("Verified and ready on this PC.")
             : isPolish
-                ? "Waiting to download local AI polish..."
-                : "Preparing speech model download...";
+                ? Loc.T("Waiting to download local AI polish...")
+                : Loc.T("Preparing speech model download...");
     }
 
     private static string FormatDownloadStageBadge(OnboardingDownloadStage stage, double percent) => stage switch
     {
-        OnboardingDownloadStage.Installed => "Ready",
+        OnboardingDownloadStage.Installed => Loc.T("Ready"),
         OnboardingDownloadStage.Downloading => $"{Math.Round(percent):0}%",
-        OnboardingDownloadStage.Activating => "Starting",
-        OnboardingDownloadStage.Cancelled => "Paused",
-        OnboardingDownloadStage.Failed => "Failed",
-        OnboardingDownloadStage.CannotDownload => "Unavailable",
-        _ => "Queued",
+        OnboardingDownloadStage.Activating => Loc.T("Starting"),
+        OnboardingDownloadStage.Cancelled => Loc.T("Paused"),
+        OnboardingDownloadStage.Failed => Loc.T("Failed"),
+        OnboardingDownloadStage.CannotDownload => Loc.T("Unavailable"),
+        _ => Loc.T("Queued"),
     };
 
     private (string Title, string Subtitle) DescribeDownloadsHeader() =>

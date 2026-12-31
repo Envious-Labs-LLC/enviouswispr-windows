@@ -160,6 +160,7 @@ public sealed class KeyboardAndScreenReaderTests
             .ToArray();
 
         Assert.NotEmpty(chosen);
+        // The word may be written in the file or asked from the translation table.
         Assert.All(chosen, button => Assert.True(
             (string?)button.Attribute("AutomationProperties.ItemStatus") is "Selected" or "{l:T Text='Selected'}",
             button.ToString()));

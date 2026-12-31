@@ -4,6 +4,7 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
@@ -511,7 +512,7 @@ public sealed partial class MainWindow
         // A notice already there says something the person has nowhere else to read, so it stays.
         if (_pendingOnboardingReliabilityNotice is null)
         {
-            SetOnboardingReliabilityNotice("Finish setting up EnviousWispr", "You can open that page once setup is done.");
+            SetOnboardingReliabilityNotice(Loc.T("Finish setting up EnviousWispr"), Loc.T("You can open that page once setup is done."));
         }
 
         return true;
@@ -671,8 +672,8 @@ public sealed partial class MainWindow
                 };
                 var beatTitle = sceneIndex < OnboardingCopy.ClosingBeats.Count
                     ? OnboardingCopy.ClosingBeats[sceneIndex].Title
-                    : $"Scene {sceneIndex + 1}";
-                AutomationProperties.SetName(button, $"Scene {sceneIndex + 1} of {count}: {beatTitle}");
+                    : Loc.Format("Scene {0}", sceneIndex + 1);
+                AutomationProperties.SetName(button, Loc.Format("Scene {0} of {1}: {2}", sceneIndex + 1, count, beatTitle));
                 button.Click += OnboardingClosingDot_Click;
                 Grid.SetColumn(button, sceneIndex);
                 OnboardingClosingDotsPanel.Children.Add(button);
@@ -959,8 +960,8 @@ public sealed partial class MainWindow
             if (ExplainNotSaved() is null)
             {
                 ShowMessage(
-                    "Setup could not be restarted",
-                    _whyNotSaved ?? "Your settings could not be saved just now. Nothing was changed; try again in a moment.",
+                    Loc.T("Setup could not be restarted"),
+                    _whyNotSaved ?? Loc.T("Your settings could not be saved just now. Nothing was changed; try again in a moment."),
                     InfoBarSeverity.Warning);
             }
 
@@ -994,8 +995,8 @@ public sealed partial class MainWindow
                         (ProviderSettingsPresenter.IsCloudProvider(provider) ? GetDefaultCloudModelFallback(provider) : null),
                     openAiKeyStored,
                     _onboardingOpenAiKeyEntered),
-                "Setup complete",
-                "Your choices were saved on this PC.").ConfigureAwait(true);
+                Loc.T("Setup complete"),
+                Loc.T("Your choices were saved on this PC.")).ConfigureAwait(true);
             if (!saved)
             {
                 return;

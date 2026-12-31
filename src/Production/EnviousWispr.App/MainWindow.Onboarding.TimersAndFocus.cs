@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using EnviousWispr.App.Controls;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
@@ -241,15 +242,15 @@ public sealed partial class MainWindow
 
         if (OnboardingClosingFilm.ReduceMotion)
         {
-            OnboardingClosingPausePlayButton.Content = "Next tip";
-            AutomationProperties.SetName(OnboardingClosingPausePlayButton, "Next closing film tip");
+            OnboardingClosingPausePlayButton.Content = Loc.T("Next tip");
+            AutomationProperties.SetName(OnboardingClosingPausePlayButton, Loc.T("Next closing film tip"));
             return;
         }
 
-        OnboardingClosingPausePlayButton.Content = OnboardingClosingFilm.IsPaused ? "Play" : "Pause";
+        OnboardingClosingPausePlayButton.Content = OnboardingClosingFilm.IsPaused ? Loc.T("Play") : Loc.T("Pause");
         AutomationProperties.SetName(
             OnboardingClosingPausePlayButton,
-            OnboardingClosingFilm.IsPaused ? "Play closing film" : "Pause closing film");
+            OnboardingClosingFilm.IsPaused ? Loc.T("Play closing film") : Loc.T("Pause closing film"));
     }
 
     private void ArmSlowPolishGateTimer(OnboardingStep step)

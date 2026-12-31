@@ -257,10 +257,10 @@ public sealed class FluentShellTests
             .ToArray();
 
         Assert.Contains(
-            "Audio stays on this PC; dictated text stays local unless you turn on cloud polish. Anonymous usage metrics and crash reports are on by default to help us catch broken updates, and can be turned off anytime in Privacy.",
+            "{l:T Text='Audio stays on this PC; dictated text stays local unless you turn on cloud polish. Anonymous usage metrics and crash reports are on by default to help us catch broken updates, and can be turned off anytime in Privacy.'}",
             onboardingTexts);
         Assert.Contains(
-            "Your chosen key applies immediately for practice and everyday dictation. Change it any time on the Keybinds page.",
+            "{l:T Text='Your chosen key applies immediately for practice and everyday dictation. Change it any time on the Keybinds page.'}",
             onboardingTexts);
 
         var permissions = FindNamed(document, "PermissionsSection");

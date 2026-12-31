@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Credentials;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
@@ -50,7 +51,7 @@ public sealed partial class MainWindow
             OnboardingCloudApiKeyBox.Password == entered;
         var name = PolishProviderCopy.DisplayName(provider);
         var hadKey = _session.Provider.KeyStatus(provider) == ApiKeyReadStatus.Found;
-        SetLiveText(OnboardingCloudKeyStatusText, $"Checking {name} key...");
+        SetLiveText(OnboardingCloudKeyStatusText, Loc.Format("Checking {0} key...", name));
         OnboardingCloudCheckKeyButton.IsEnabled = false;
         var check = await _session.Provider.CheckThenSaveKeyAsync(provider, entered, StillWanted).ConfigureAwait(true);
         if (check is null || !StillWanted())
@@ -70,7 +71,7 @@ public sealed partial class MainWindow
         {
             SetLiveText(OnboardingCloudKeyStatusText, check.Refused
                 ? OnboardingCopy.KeyRefused(name, hadKey)
-                : "Windows Credential Manager could not store the key.");
+                : Loc.T("Windows Credential Manager could not store the key."));
             OnboardingCloudApiKeyBox.Focus(FocusState.Programmatic);
             return false;
         }

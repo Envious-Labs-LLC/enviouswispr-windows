@@ -136,7 +136,7 @@ public sealed class Wave14BSettingsCapsAndNamesTests
             (string?)FindNamed(settingsDoc, "EgOneSizeMiniCard").Attributes()
                 .FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name"));
         Assert.Equal(
-            "Balanced speed and quality",
+            "{l:T Text='Balanced speed and quality'}",
             (string?)FindNamed(onboardingDoc, "OnboardingSeeAllMiniTaglineText").Attribute("Text"));
 
         foreach (var buttonName in new[]

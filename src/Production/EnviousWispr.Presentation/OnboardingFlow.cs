@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
@@ -295,12 +296,12 @@ public sealed class OnboardingFlow
 
     public static string? MilestoneNameFor(OnboardingStep step) => MilestoneIndexFor(step) switch
     {
-        0 => "Language",
-        1 => "Speech model",
-        2 => "AI polish",
-        3 => "Permissions",
-        4 => "Your key",
-        5 => "First dictation",
+        0 => Loc.T("Language"),
+        1 => Loc.T("Speech model"),
+        2 => Loc.T("AI polish"),
+        3 => Loc.T("Permissions"),
+        4 => Loc.T("Your key"),
+        5 => Loc.T("First dictation"),
         _ => null,
     };
 
