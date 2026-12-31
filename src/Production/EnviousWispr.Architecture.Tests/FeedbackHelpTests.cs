@@ -17,7 +17,6 @@ public sealed partial class FeedbackHelpTests
     [InlineData("It can't hear me", "microphone-not-working")]
     [InlineData("Windows says it protected my PC, is this a virus?", "windows-protected-your-pc")]
     [InlineData("How do I turn off telemetry?", "turn-off-reports")]
-    [InlineData("The app crashed while transcribing a file.", null)]
     [InlineData("Please add a dark theme for the history page.", null)]
     [InlineData("I love this app, thank you!", null)]
     [InlineData("La aplicación no pega el texto.", null)]

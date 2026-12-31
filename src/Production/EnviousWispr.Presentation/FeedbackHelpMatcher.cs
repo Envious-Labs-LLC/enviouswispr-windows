@@ -1,94 +1,195 @@
 namespace EnviousWispr.Presentation;
 
 /// <summary>
-/// Picks the one help answer for a feedback message, on this PC, by the words in it. No model and no network:
-/// the same message always gives the same answer, at once. English only; other messages match nothing.
+/// Picks the one help answer for a feedback message, on this PC, by the uncommon words it shares with the example
+/// questions of each answer. No model and no network: the same message always gives the same answer, at once.
+/// English only; other messages match nothing.
 /// </summary>
 public static class FeedbackHelpMatcher
 {
-    // A crash, a fault in how a screen looks, praise or a request for something new is for the team: an answer about
-    // the topic words in it is noise.
-    private static readonly string[] NeverAnswer =
-    [
-        "crashed", "crashes", "crashing", "freez*", "froze", "frozen", "hangs", "hung",
-        "please add", "can you add", "could you add", "add support", "support for", "please support", "please make",
-        "would be", "it would", "would love", "i wish", "you should", "should be", "should have", "should support", "please let",
-        "allow me", "please allow", "offer", "feature", "suggestion",
-        "blurry", "misaligned", "too small", "too big", "too narrow", "looks",
-        "amazing", "awesome", "love it", "love this", "works great", "so much", "great job", "great work",
-    ];
+    // Set on practice messages. A higher bar shows fewer cards; a message below it is sent as it is.
+    private const double Bar = 0.217;
+    private const double WholeAnswerShare = 0.7; // the rest of the score is the closest questions
+    private const double WordPairWeight = 0.25;
+    private const double RepeatPower = 0.35;
+    private const int ClosestQuestions = 2;
 
-    // Help is for somebody who asks or is stuck. A message with neither is a report or a remark.
-    private static readonly string[] Asking =
-    [
-        "how", "where", "wheres", "why", "which", "what", "whats", "can", "cant", "cannot", "does", "do", "is it", "is there",
-        "is my", "are you", "will", "not", "no", "never", "nothing", "none", "dont", "doesnt", "didnt", "isnt", "wont",
-        "stop*", "fail*", "broken", "error*", "wrong*", "unable", "slow*", "lag*", "stuck", "lost", "lose", "miss*", "cut*",
-        "keeps", "takes", "want*", "need*", "help", "problem*", "issue*", "trouble", "turn", "change", "disable", "enable",
-        "remove", "delete", "uninstall", "install*", "hide", "move", "switch", "choose", "set", "keep", "still", "take", "forever",
-        "gone", "vanished", "disappeared", "hurt*", "accident*", "reject*", "instead", "types", "writes", "garbage", "nonsense",
-        "gibberish", "cover*", "bad", "ends", "eating", "upload",
-    ];
+    private static readonly string[] Endings = ["ing", "ed", "es", "s"];
+    private static readonly Lazy<Index> Built = new(() => new Index(FeedbackHelpCatalog.Articles));
 
-    private static readonly (FeedbackHelpArticle Article, string[][][] Cues)[] Parsed =
-    [
-        .. FeedbackHelpCatalog.Articles.Select(article => (
-            article,
-            article.Cues.Select(cue => cue.Split('+').Select(group => group.Split('|')).ToArray()).ToArray())),
-    ];
-
-    /// <summary>The answer whose most detailed cue the message meets, or null when none does.</summary>
-    public static FeedbackHelpArticle? Find(string? message)
-    {
-        var words = Words(message);
-        if (words.Length == 0 || NeverAnswer.Any(term => Has(words, term))
-            || !(message!.Contains('?', StringComparison.Ordinal) || Asking.Any(term => Has(words, term))))
-        {
-            return null;
-        }
-
-        var line = " " + string.Join(' ', words) + " ";
-        FeedbackHelpArticle? best = null;
-        var bestScore = (Groups: 0, Cues: 0);
-        foreach (var (article, cues) in Parsed)
-        {
-            var met = cues.Where(cue => cue.All(group => group.Any(term => Has(words, line, term)))).ToArray();
-            if (met.Length == 0)
-            {
-                continue;
-            }
-
-            var score = (Groups: met.Max(cue => cue.Length), Cues: met.Length);
-            if (score.CompareTo(bestScore) > 0)
-            {
-                best = article;
-                bestScore = score;
-            }
-        }
-
-        return best;
-    }
+    /// <summary>The answer whose questions the message is closest to, or null when none is close enough.</summary>
+    public static FeedbackHelpArticle? Find(string? message) => Built.Value.Find(Words(message));
 
     private static string[] Words(string? message) =>
-        new string([.. (message ?? string.Empty)
+    [
+        .. new string([.. (message ?? string.Empty)
                 .ToLowerInvariant()
                 .Where(c => c is not ('\'' or '’'))
-                .Select(c => char.IsLetterOrDigit(c) ? c : ' ')])
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                .Select(c => char.IsAsciiLetterOrDigit(c) ? c : ' ')])
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(Stem),
+    ];
 
-    private static bool Has(string[] words, string term) => Has(words, " " + string.Join(' ', words) + " ", term);
-
-    private static bool Has(string[] words, string line, string term)
+    // Enough to make "pasting", "pasted" and "paste" one word. It need not produce a real word.
+    private static string Stem(string word)
     {
-        if (term.EndsWith('*'))
+        var ending = Endings.FirstOrDefault(end => word.Length > end.Length + 2 && word.EndsWith(end, StringComparison.Ordinal));
+        if (ending is not null && !word.EndsWith("ss", StringComparison.Ordinal))
         {
-            var start = term[..^1];
-            return start.Contains(' ', StringComparison.Ordinal)
-                ? line.Contains(" " + start, StringComparison.Ordinal)
-                : words.Any(word => word.StartsWith(start, StringComparison.Ordinal));
+            word = word[..^ending.Length];
         }
 
-        return line.Contains(" " + term + " ", StringComparison.Ordinal);
+        if (word.Length > 3 && word[^1] == 'e')
+        {
+            word = word[..^1];
+        }
+
+        return word.Length > 3 && word[^1] == word[^2] && word[^1] is not ('s' or 'l') ? word[..^1] : word;
+    }
+
+    // Single words and neighbouring pairs, each counted once.
+    private static HashSet<string> Terms(string[] words)
+    {
+        var terms = new HashSet<string>(words, StringComparer.Ordinal);
+        for (var i = 1; i < words.Length; i++)
+        {
+            terms.Add(words[i - 1] + " " + words[i]);
+        }
+
+        return terms;
+    }
+
+    // One letter added, dropped, changed, or two neighbours swapped.
+    private static bool OneTypoApart(string a, string b)
+    {
+        if (Math.Abs(a.Length - b.Length) > 1)
+        {
+            return false;
+        }
+
+        var same = 0;
+        while (same < Math.Min(a.Length, b.Length) && a[same] == b[same])
+        {
+            same++;
+        }
+
+        if (a.Length != b.Length)
+        {
+            var (longer, shorter) = a.Length > b.Length ? (a, b) : (b, a);
+            return longer.AsSpan(same + 1).SequenceEqual(shorter.AsSpan(same));
+        }
+
+        if (same == a.Length)
+        {
+            return false;
+        }
+
+        return a.AsSpan(same + 1).SequenceEqual(b.AsSpan(same + 1))
+            || (same + 1 < a.Length && a[same] == b[same + 1] && a[same + 1] == b[same]
+                && a.AsSpan(same + 2).SequenceEqual(b.AsSpan(same + 2)));
+    }
+
+    /// <summary>The example questions and titles, weighed once, so that a rare word counts for more than a common one.</summary>
+    private sealed class Index
+    {
+        private readonly IReadOnlyList<FeedbackHelpArticle> _articles;
+        private readonly List<(int Article, double Length)> _questions = [];
+        private readonly Dictionary<string, List<int>> _questionsWith = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, double>[] _whole;
+        private readonly string[] _vocabulary;
+
+        public Index(IReadOnlyList<FeedbackHelpArticle> articles)
+        {
+            _articles = articles;
+            var questions = articles
+                .SelectMany((article, i) => article.Questions.Append(article.Title).Select(text => (Article: i, Terms: Terms(Words(text)))))
+                .ToArray();
+            for (var q = 0; q < questions.Length; q++)
+            {
+                foreach (var term in questions[q].Terms)
+                {
+                    if (!_questionsWith.TryGetValue(term, out var with))
+                    {
+                        _questionsWith[term] = with = [];
+                    }
+
+                    with.Add(q);
+                }
+            }
+
+            _vocabulary = [.. _questionsWith.Keys.Where(term => !term.Contains(' ', StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+            foreach (var question in questions)
+            {
+                _questions.Add((question.Article, Math.Sqrt(question.Terms.Sum(term => Square(Weight(term, _questionsWith[term].Count, questions.Length))))));
+            }
+
+            _whole = new Dictionary<string, double>[articles.Count];
+            foreach (var group in questions.GroupBy(question => question.Article))
+            {
+                var weights = group
+                    .SelectMany(question => question.Terms)
+                    .GroupBy(term => term, StringComparer.Ordinal)
+                    .ToDictionary(
+                        term => term.Key,
+                        term => Math.Pow(term.Count(), RepeatPower) * Weight(term.Key, _questionsWith[term.Key].Count, questions.Length),
+                        StringComparer.Ordinal);
+                var length = Math.Sqrt(weights.Values.Sum(Square));
+                _whole[group.Key] = weights.ToDictionary(pair => pair.Key, pair => pair.Value / length, StringComparer.Ordinal);
+            }
+        }
+
+        public FeedbackHelpArticle? Find(string[] words)
+        {
+            var asked = Terms([.. words.Select(Correct)])
+                .Where(term => _questionsWith.ContainsKey(term) || !term.Contains(' ', StringComparison.Ordinal))
+                .Select(term => (Term: term, Weight: Weight(term, _questionsWith.GetValueOrDefault(term)?.Count ?? 0, _questions.Count)))
+                .ToArray();
+            var length = Math.Sqrt(asked.Sum(term => Square(term.Weight)));
+            if (length <= 0)
+            {
+                return null;
+            }
+
+            var shared = new double[_questions.Count];
+            foreach (var (term, weight) in asked)
+            {
+                foreach (var q in _questionsWith.GetValueOrDefault(term) ?? [])
+                {
+                    shared[q] += Square(weight);
+                }
+            }
+
+            var closest = _questions
+                .Select((question, q) => (question.Article, Score: shared[q] / (length * question.Length)))
+                .ToLookup(question => question.Article, question => question.Score);
+            var (best, score) = Enumerable.Range(0, _articles.Count)
+                .Select(i => (
+                    Article: i,
+                    Score: ((1 - WholeAnswerShare) * closest[i].OrderDescending().Take(ClosestQuestions).Sum() / ClosestQuestions)
+                        + (WholeAnswerShare * asked.Sum(term => term.Weight * _whole[i].GetValueOrDefault(term.Term)) / length)))
+                .MaxBy(article => article.Score);
+            return score >= Bar ? _articles[best] : null;
+        }
+
+        private static double Square(double value) => value * value;
+
+        // A term in few questions says more than one in many. A word in none counts in full against every answer.
+        private static double Weight(string term, int questionsWithIt, int questions) =>
+            Math.Log((questions + 1) / (questionsWithIt + 0.5)) * (term.Contains(' ', StringComparison.Ordinal) ? WordPairWeight : 1);
+
+        // A short word, or one already known, is left alone.
+        private string Correct(string word)
+        {
+            if (word.Length < 4 || _questionsWith.ContainsKey(word))
+            {
+                return word;
+            }
+
+            return _vocabulary
+                .Where(known => known[0] == word[0] && OneTypoApart(word, known))
+                .OrderByDescending(known => _questionsWith[known].Count)
+                .FirstOrDefault() ?? word;
+        }
     }
 }
 
