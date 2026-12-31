@@ -21,6 +21,6 @@
   {"en": "Pause", "context": "key", "de": "Pause", "es": "Pausa", "fr": "Pause"},
   {"en": "Scroll Lock", "context": "key", "de": "Rollen", "es": "Bloq Despl", "fr": "Arrêt défil"},
   {"en": "Escape", "context": "key", "de": "Esc", "es": "Esc", "fr": "Échap"},
-  {"en": "Mouse Back", "context": "key", "de": "Maus zurück", "es": "Ratón atrás", "fr": "Souris Précédent"},
-  {"en": "Mouse Forward", "context": "key", "de": "Maus vor", "es": "Ratón adelante", "fr": "Souris Suivant"}
+  {"en": "Mouse Back", "context": "key", "de": "Maus zurück", "es": "Ratón atrás", "fr": "Précédent (souris)"},
+  {"en": "Mouse Forward", "context": "key", "de": "Maus vor", "es": "Ratón adelante", "fr": "Suivant (souris)"}
 ]
