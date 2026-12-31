@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -13,7 +14,7 @@ public sealed record DirectUpdateOffer(UpdateVersion Version, Uri Address, long 
 /// <summary>The rules by which a copy installed from our website finds and accepts a newer Setup. Ref: #42.</summary>
 /// <remarks>
 /// AN ADDRESS IS NEVER PROOF. update.json and the hosts below only say where to look. What makes a file ours is the
-/// signature that Windows verified, the publisher in it and the version in it, all read from the file that is started.
+/// signature that Windows verified, the publisher in it and the version in it, all read from the file that is unpacked.
 /// That is also why a test may point the check at another address.
 /// </remarks>
 public static class DirectUpdatePolicy
@@ -160,10 +161,45 @@ public static class DirectUpdatePolicy
     /// <summary>Setup's file name, built from a parsed version and never from text that came over the network.</summary>
     public static string SetupFileName(UpdateVersion version) => SetupPrefix + version.ToDisplayString() + SetupSuffix;
 
+    /// <summary>The update package and the updater, both taken out of the verified Setup.</summary>
+    public const string PackageFileName = "EnviousWispr-Update.nupkg";
+
+    public const string UpdaterFileName = "EnviousWispr-Update.exe";
+
+    /// <summary>What the app is started with after an update: the version that asked for it.</summary>
+    public static string UpdatingFromArgument(string? version) => "--updating-from=" + version;
+
+    /// <summary>Whether this start follows an update that left the version that asked for it in place.</summary>
+    public static bool UpdateDidNotInstall(IEnumerable<string> arguments, string? running) =>
+        arguments.Contains(UpdatingFromArgument(running), StringComparer.Ordinal);
+
+    /// <summary>What the updater is told: wait until this app has ended, install the package, and open the app again.</summary>
+    public static IReadOnlyList<string> ApplyArguments(
+        string installFolder,
+        string packagePath,
+        int appProcessId,
+        string? version) =>
+    [
+        "--rootDir",
+        installFolder,
+        "apply",
+        "--waitPid",
+        appProcessId.ToString(CultureInfo.InvariantCulture),
+        "--package",
+        packagePath,
+        "--",
+        UpdatingFromArgument(version),
+    ];
+
     /// <summary>Whether a file in the updates folder is one this feature wrote and no longer needs.</summary>
     public static bool IsLeftover(string fileName, UpdateVersion running)
     {
         ArgumentNullException.ThrowIfNull(fileName);
+        if (fileName is PackageFileName or UpdaterFileName)
+        {
+            return true;
+        }
+
         return fileName.EndsWith(PartialSuffix, StringComparison.Ordinal)
             ? TryReadSetupVersion(fileName[..^PartialSuffix.Length], out _)
             : TryReadSetupVersion(fileName, out var version) && version <= running;

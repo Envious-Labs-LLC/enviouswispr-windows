@@ -12,9 +12,9 @@ public static class UpdateSourcePresentation
     public const string DirectDownloadSourceText =
         "EnviousWispr looks for a new version once a day. It installs one only when you choose Install update. Your settings, history, and models stay on this PC.";
 
-    /// <summary>The last sentence before the app closes and Setup opens.</summary>
+    /// <summary>The last sentence before the app closes for the update.</summary>
     public const string DirectHandOverText =
-        "Setup opens now. If EnviousWispr does not open again, run the installer from enviouswispr.com/windows. Your settings and history stay on this PC.";
+        "EnviousWispr closes now, updates, and opens again. If it does not, open it from the Start menu or run the installer from enviouswispr.com/windows. Your settings and history stay on this PC.";
 
     /// <summary>What a screen reader adds to Check for updates in a direct copy.</summary>
     public const string DirectCheckHelpText =
@@ -22,7 +22,7 @@ public static class UpdateSourcePresentation
 
     /// <summary>What a screen reader adds to Install update in a direct copy.</summary>
     public const string DirectInstallHelpText =
-        "Downloads the new version while you keep working. EnviousWispr closes when the download is ready, and Setup opens.";
+        "Downloads the new version while you keep working. EnviousWispr closes when the download is ready, and opens again in the new version.";
 
     /// <summary>What replaces the downloading sentence once the download is there: from then on the session is held.</summary>
     public const string DirectVerifyingText = "Checking the download. Dictation is paused for a moment.";
@@ -30,6 +30,12 @@ public static class UpdateSourcePresentation
     public const string DirectDownloadingTitle = "Updating EnviousWispr";
 
     public const string DirectHandOverTitle = "Update ready";
+
+    public const string DirectNotInstalledTitle = "Update not installed";
+
+    /// <summary>What the version that stays says after an update that failed, before or after the app closed.</summary>
+    public const string DirectNotInstalledText =
+        "The update did not finish. Your current version is unchanged. Check that this PC has free disk space and try again, or get the installer from enviouswispr.com/windows.";
 
     private const string DirectCheckFailedText =
         "EnviousWispr could not check for updates. Your current version is unchanged. Try again later.";
@@ -80,7 +86,9 @@ public static class UpdateSourcePresentation
             (InstallOrigin.DirectDownload, UpdateOperationStatus.DownloadFailed) =>
                 ("Update not downloaded", DirectDownloadFailedText, true),
             (InstallOrigin.DirectDownload, UpdateOperationStatus.Unverified) =>
-                ("Update not installed", DirectUnverifiedText, true),
+                (DirectNotInstalledTitle, DirectUnverifiedText, true),
+            (InstallOrigin.DirectDownload, UpdateOperationStatus.NotInstalled) =>
+                (DirectNotInstalledTitle, DirectNotInstalledText, true),
             _ => UpdateUrgencyPolicy.ResolveBannerOutcomeNotice(status, origin == InstallOrigin.MicrosoftStore),
         };
 
@@ -91,6 +99,7 @@ public static class UpdateSourcePresentation
         UpdateOperationStatus.NotPackaged or UpdateOperationStatus.Failed => DirectCheckFailedText,
         UpdateOperationStatus.DownloadFailed => DirectDownloadFailedText,
         UpdateOperationStatus.Unverified => DirectUnverifiedText,
+        UpdateOperationStatus.NotInstalled => DirectNotInstalledText,
         UpdateOperationStatus.BusyDictating or
             UpdateOperationStatus.BusyTranscribingFile or
             UpdateOperationStatus.BusyRecordingMeeting or

@@ -441,7 +441,8 @@ public static class UpdateUrgencyPolicy
                 or UpdateOperationStatus.Cancelled
                 or UpdateOperationStatus.Failed
                 or UpdateOperationStatus.DownloadFailed
-                or UpdateOperationStatus.Unverified)
+                or UpdateOperationStatus.Unverified
+                or UpdateOperationStatus.NotInstalled)
         {
             return HiddenAssessment(targetVersion);
         }

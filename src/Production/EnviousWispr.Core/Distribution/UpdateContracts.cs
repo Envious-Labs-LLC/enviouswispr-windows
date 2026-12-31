@@ -3,7 +3,7 @@ namespace EnviousWispr.Core.Distribution;
 /// <summary>What an update check or install came to, in a Store copy or in a copy installed from our website.</summary>
 /// <remarks>
 /// ONLY WHAT ONE OF THE TWO CAN PRODUCE. Microsoft signs and delivers a Store package, so a Store copy never reaches
-/// <see cref="DownloadFailed"/> or <see cref="Unverified"/>: a direct copy downloads Setup and checks it itself.
+/// <see cref="DownloadFailed"/>, <see cref="Unverified"/> or <see cref="NotInstalled"/>: a direct copy does that work itself.
 /// </remarks>
 public enum UpdateOperationStatus
 {
@@ -25,10 +25,10 @@ public enum UpdateOperationStatus
     /// <summary>There is a newer version; it is kept pending until the person asks to install it.</summary>
     UpdateAvailable,
 
-    /// <summary>The Store accepted the install, or our Setup is verified and about to open; the app closes.</summary>
+    /// <summary>The Store accepted the install, or our update is verified and unpacked; the app closes.</summary>
     Installing,
 
-    /// <summary>The person declined the Store's install prompt, or chose to stay when asked before Setup opens.</summary>
+    /// <summary>The person declined the Store's install prompt, or chose to stay when asked before the update.</summary>
     Cancelled,
 
     /// <summary>The Store call failed or ended in any state other than completed or cancelled; in a direct copy, the check failed.</summary>
@@ -39,6 +39,9 @@ public enum UpdateOperationStatus
 
     /// <summary>A direct copy refused the Setup it downloaded, because the file could not be confirmed as ours; it is deleted.</summary>
     Unverified,
+
+    /// <summary>A direct copy could not unpack an update that is ours, for example on a full disk. The app stays open.</summary>
+    NotInstalled,
 }
 
 /// <param name="Status">What happened.</param>

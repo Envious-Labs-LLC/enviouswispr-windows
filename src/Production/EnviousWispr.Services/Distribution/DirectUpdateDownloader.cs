@@ -75,7 +75,7 @@ public sealed class DirectUpdateDownloader
 
     /// <summary>The path of the complete Setup for an offer, downloaded now or kept from an earlier press; null when it did not finish.</summary>
     /// <remarks>
-    /// A COMPLETE FILE IS NOT A TRUSTED FILE. It has the right name and length, and whoever starts it verifies it first,
+    /// A COMPLETE FILE IS NOT A TRUSTED FILE. It has the right name and length, and whoever unpacks it verifies it first,
     /// every time. The download is written under a temporary name, so a cut one never carries the final name.
     /// </remarks>
     public async Task<string?> DownloadAsync(DirectUpdateOffer offer, CancellationToken cancellationToken = default)

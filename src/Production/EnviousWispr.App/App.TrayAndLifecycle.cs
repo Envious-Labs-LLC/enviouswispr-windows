@@ -335,7 +335,8 @@ public partial class App
             or UpdateOperationStatus.Cancelled
             or UpdateOperationStatus.Failed
             or UpdateOperationStatus.DownloadFailed
-            or UpdateOperationStatus.Unverified)
+            or UpdateOperationStatus.Unverified
+            or UpdateOperationStatus.NotInstalled)
         {
             // StoreUpdateService.RequestInstallAsync consumes _pending via Interlocked.Exchange, so Cancelled/Failed
             // also require a fresh check before any install can proceed; only Busy* refusals keep _pending intact.
@@ -577,7 +578,7 @@ public partial class App
         ApplyStoreUpdateResult(updateResult);
         _window?.SetUpdateStatus(updateResult);
 
-        if (status != UpdateOperationStatus.Installing || !await ShowSetupHandOverAsync().ConfigureAwait(true))
+        if (status != UpdateOperationStatus.Installing || !await ShowUpdateHandOverAsync().ConfigureAwait(true))
         {
             return;
         }
@@ -599,11 +600,11 @@ public partial class App
         // leave dictation held until the person quit. The orderly exit runs with the hold still parked;
         // admission closes first and only then gives it back, so no key is admitted in between.
         _exitRequested = true;
-        PrepareSetupHandOver();
+        PrepareUpdaterHandOver();
         await PrepareForExitAsync().ConfigureAwait(true);
 
-        // A direct copy: Setup installs the update and opens the app again.
-        HandOverToSetup();
+        // A direct copy: the updater installs the update and opens the app again.
+        HandOverToUpdater();
         if (relaunchAfterExit && TryReleaseSingleInstanceLockForRelaunch())
         {
             TryLaunchUpdatedStorePackage();

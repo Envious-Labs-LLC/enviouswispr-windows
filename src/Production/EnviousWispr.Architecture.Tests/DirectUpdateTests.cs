@@ -1,6 +1,8 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 using EnviousWispr.Core.Distribution;
+using EnviousWispr.Core.History;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Distribution;
 
@@ -179,6 +181,9 @@ public sealed class DirectUpdateTests : IDisposable
     [InlineData("EnviousWispr-v1.1.0-Setup.exe", false)]
     [InlineData("EnviousWispr-1.1.0-Setup.exe.bak", false)]
     [InlineData("My-EnviousWispr-1.1.0-Setup.exe", false)]
+    [InlineData("EnviousWispr-Update.exe", true)]
+    [InlineData("EnviousWispr-Update.nupkg", true)]
+    [InlineData("My-EnviousWispr-Update.exe", false)]
     public void OnlyFilesThisFeatureWroteAndNoLongerNeedsAreLeftovers(string fileName, bool leftover) =>
         Assert.Equal(leftover, DirectUpdatePolicy.IsLeftover(fileName, Version("1.2.0")));
 
@@ -196,6 +201,52 @@ public sealed class DirectUpdateTests : IDisposable
             Sorted(newer, foreign),
             Sorted(Directory.GetFiles(_folder)));
         new DirectUpdateDownloader(Path.Combine(_folder, "missing")).RemoveLeftovers(Version("1.2.0"));
+    }
+
+    [Fact]
+    public void ThePackageAndTheUpdaterComeOutOfSetupOrNothingStays()
+    {
+        var memory = new MemoryStream();
+        using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
+        using (var entry = zip.CreateEntry("lib/app/Squirrel.exe").Open())
+        {
+            entry.Write("updater"u8);
+        }
+
+        var package = memory.ToArray();
+        var packagePath = Path.Combine(_folder, DirectUpdatePolicy.PackageFileName);
+        var updaterPath = Path.Combine(_folder, DirectUpdatePolicy.UpdaterFileName);
+        const string Marker = "94F0B17B6893E02937EB34EF53AAE7D42B54F5707EF5D6F57854983E5E94ED7D";
+        bool Unpack(long start, long length, string marker = Marker) => SetupPackage.TryUnpack(
+            new MemoryStream([1, 2, 3, .. BitConverter.GetBytes(start), .. BitConverter.GetBytes(length), .. Convert.FromHexString(marker), .. package, 9]),
+            packagePath,
+            updaterPath);
+
+        Assert.True(Unpack(51, package.Length));
+        Assert.Equal(package, File.ReadAllBytes(packagePath));
+        Assert.Equal("updater", File.ReadAllText(updaterPath));
+
+        Assert.False(Unpack(51, package.Length, Marker.Replace('9', '8')));
+        Assert.False(Unpack(0, 0));
+        Assert.False(Unpack(51, package.Length + 2));
+        Assert.False(Unpack(50, package.Length));
+        Assert.Empty(Directory.GetFiles(_folder));
+        Assert.Equal(
+            ["--rootDir", @"C:\a b\installed", "apply", "--waitPid", "4120", "--package", @"C:\c\u.nupkg", "--", "--updating-from=1.2.2"],
+            DirectUpdatePolicy.ApplyArguments(@"C:\a b\installed", @"C:\c\u.nupkg", 4120, "1.2.2"));
+    }
+
+    [Theory]
+    [InlineData("1.2.2", true)]
+    [InlineData("1.2.3", false)]
+    [InlineData("1.2.2-beta.1", false)]
+    public void OnlyTheVersionThatAskedForTheUpdateSaysThatItDidNotInstall(string running, bool says)
+    {
+        string[] arguments = ["EnviousWispr.App.exe", DirectUpdatePolicy.UpdatingFromArgument("1.2.2")];
+
+        Assert.Equal(says, DirectUpdatePolicy.UpdateDidNotInstall(arguments, running));
+        Assert.False(DirectUpdatePolicy.UpdateDidNotInstall(["EnviousWispr.App.exe"], running));
+        Assert.Null(MediaFileHandoffPolicy.ExtractLaunchTarget(arguments[1..]));
     }
 
     [Theory]
@@ -460,7 +511,7 @@ public sealed class DirectUpdateTests : IDisposable
             UpdateSourcePresentation.InstallingText(Direct, "1.2.3"));
         Assert.Equal("Checking the download. Dictation is paused for a moment.", UpdateSourcePresentation.DirectVerifyingText);
         Assert.Equal(
-            "Setup opens now. If EnviousWispr does not open again, run the installer from enviouswispr.com/windows. Your settings and history stay on this PC.",
+            "EnviousWispr closes now, updates, and opens again. If it does not, open it from the Start menu or run the installer from enviouswispr.com/windows. Your settings and history stay on this PC.",
             Status(Direct, UpdateOperationStatus.Installing));
         Assert.Equal(
             "EnviousWispr could not check for updates. Your current version is unchanged. Try again later.",
@@ -471,6 +522,9 @@ public sealed class DirectUpdateTests : IDisposable
         Assert.Equal(
             "EnviousWispr did not install the update, because the file could not be confirmed as ours. Your current version is unchanged. Get the installer from enviouswispr.com/windows.",
             Status(Direct, UpdateOperationStatus.Unverified));
+        Assert.Equal(
+            "The update did not finish. Your current version is unchanged. Check that this PC has free disk space and try again, or get the installer from enviouswispr.com/windows.",
+            Status(Direct, UpdateOperationStatus.NotInstalled));
     }
 
     [Fact]
@@ -486,6 +540,8 @@ public sealed class DirectUpdateTests : IDisposable
             UpdateSourcePresentation.DirectVerifyingText,
             UpdateSourcePresentation.DirectDownloadingTitle,
             UpdateSourcePresentation.DirectHandOverTitle,
+            UpdateSourcePresentation.DirectNotInstalledTitle,
+            UpdateSourcePresentation.DirectNotInstalledText,
             UpdateSourcePresentation.CheckingText(Direct),
             UpdateSourcePresentation.InstallingText(Direct, "1.2.3"),
         };
@@ -541,6 +597,7 @@ public sealed class DirectUpdateTests : IDisposable
     [Theory]
     [InlineData(UpdateOperationStatus.DownloadFailed)]
     [InlineData(UpdateOperationStatus.Unverified)]
+    [InlineData(UpdateOperationStatus.NotInstalled)]
     public void TheBannerIsHiddenAfterAnInstallThatDidNotHappen(UpdateOperationStatus status) =>
         Assert.False(UpdateUrgencyPolicy.Evaluate(
             updateOffered: true,
@@ -626,7 +683,7 @@ public sealed class DirectUpdateTests : IDisposable
     }
 
     [Fact]
-    public void TheDownloadHoldsNoSessionAndSetupStartsAfterTheExit()
+    public void TheDownloadHoldsNoSessionAndTheUpdaterStartsAfterTheExit()
     {
         Assert.DoesNotContain("TryHold", AppSource("App.DirectUpdate.cs"), StringComparison.Ordinal);
         var lifecycle = AppSource("App.TrayAndLifecycle.cs");
@@ -645,7 +702,7 @@ public sealed class DirectUpdateTests : IDisposable
             lifecycle,
             "Task FinishStoreUpdateInstallAndExitAsync(bool relaunchAfterExit)",
             "await PrepareForExitAsync()",
-            "HandOverToSetup();",
+            "HandOverToUpdater();",
             "Exit();");
     }
 
