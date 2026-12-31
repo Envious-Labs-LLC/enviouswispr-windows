@@ -263,12 +263,12 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" MaxWidth="{StaticResource BrandSpeakerNameMaxWidth}" />
                                         </Grid.ColumnDefinitions>
                                         <Border Width="10" Height="10" CornerRadius="5" VerticalAlignment="Center" />
                                         <!-- The number in words: colour alone does not tell the boxes apart. -->
                                         <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="{x:Bind DefaultName}" MinWidth="72" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="2" Text="{x:Bind Typed}" PlaceholderText="Speaker name" MaxLength="60" MinWidth="240" HorizontalAlignment="Left" KeyDown="TranscribeFileSpeakerBox_KeyDown" LostFocus="TranscribeFileSpeakerBox_LostFocus" />
+                                        <TextBox Grid.Column="2" Text="{x:Bind Typed}" PlaceholderText="Speaker name" MaxLength="60" KeyDown="TranscribeFileSpeakerBox_KeyDown" LostFocus="TranscribeFileSpeakerBox_LostFocus" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>

@@ -70,7 +70,7 @@
     <!-- Cap for content nested INSIDE a page card (a centred column within a section). -->
     <x:Double x:Key="BrandInlineContentMaxWidth">440</x:Double>
 
-    <!-- A speaker's name in a turn: a long one is cut short, so the time beside it stays in sight. -->
+    <!-- A speaker's name: a long one in a turn is cut short, so the time stays in sight; its box is no wider. -->
     <x:Double x:Key="BrandSpeakerNameMaxWidth">260</x:Double>
     <!-- Leading icon column on a setting row, and the inset that lines the glyph up with the row's
          first text line instead of centring it against the whole row. -->

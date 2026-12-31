@@ -6,7 +6,9 @@ using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.System;
 
 namespace EnviousWispr.App;
@@ -76,6 +78,7 @@ public sealed partial class MainWindow
     private bool _showEveryTranscribeFilePerson;
     private Task _speakerNameWrites = Task.CompletedTask;
     private bool _transcribeFileShowsAsHeard;
+    private bool _watchingPresses;
     // Voices whose name History did not take: entering the same name again sends it again.
     private readonly HashSet<int> _unsavedSpeakerVoices = [];
 
@@ -102,6 +105,7 @@ public sealed partial class MainWindow
 
     private void ListTranscribeFilePeople()
     {
+        WatchPressesAwayFromANameBox();
         var all = _transcribeFilePeople;
         var hidden = all.Count - SpeakerTranscriptPresentation.PeopleShownAtFirst;
         TranscribeFileSpeakerPeople.ItemsSource = hidden <= 0 || _showEveryTranscribeFilePerson
@@ -113,13 +117,44 @@ public sealed partial class MainWindow
             : SpeakerTranscriptPresentation.ShowMore(Math.Max(0, hidden));
     }
 
+    // A PRESS ON BLANK SPACE MOVES NO FOCUS, so the box never hears that the person has left it. Every press in
+    // the window is watched, once, and one outside a name box that has the focus keeps what is in it.
+    private void WatchPressesAwayFromANameBox()
+    {
+        if (_watchingPresses)
+        {
+            return;
+        }
+
+        _watchingPresses = true;
+        Content.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(KeepNameOnPressAway), handledEventsToo: true);
+    }
+
+    private void KeepNameOnPressAway(object sender, PointerRoutedEventArgs e)
+    {
+        if (FocusManager.GetFocusedElement(Content.XamlRoot) is not TextBox { Tag: SpeakerPersonRow person } box)
+        {
+            return;
+        }
+
+        for (var at = e.OriginalSource as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (ReferenceEquals(at, box))
+            {
+                return;
+            }
+        }
+
+        CommitTranscribeFileSpeakerBox(box, person);
+    }
+
     internal void TranscribeFileSpeakersMoreButton_Click(object sender, RoutedEventArgs e)
     {
         _showEveryTranscribeFilePerson = !_showEveryTranscribeFilePerson;
         ListTranscribeFilePeople();
     }
 
-    // Pressing a name opens a small box on it. Enter and a press elsewhere keep what was typed; Escape does not.
+    // Pressing a name opens a small box on it. Enter, Tab and a press elsewhere keep what was typed; Escape does not.
     internal void TranscribeFileSpeakerName_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: int voice } button ||
@@ -135,13 +170,13 @@ public sealed partial class MainWindow
             MinWidth = 240,
         };
         AutomationProperties.SetName(box, SpeakerTranscriptPresentation.RenameName);
-        var flyout = new Flyout { Content = box };
+        var flyout = new Flyout { Content = box, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         var keep = true;
         box.KeyDown += (_, args) =>
         {
-            if (args.Key is VirtualKey.Enter or VirtualKey.Escape)
+            if (args.Key is VirtualKey.Enter or VirtualKey.Tab or VirtualKey.Escape)
             {
-                keep = args.Key == VirtualKey.Enter;
+                keep = args.Key != VirtualKey.Escape;
                 args.Handled = true;
                 flyout.Hide();
             }
