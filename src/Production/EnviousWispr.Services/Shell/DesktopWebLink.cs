@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using EnviousWispr.Core.NoteApps;
 
 namespace EnviousWispr.Services.Shell;
 
@@ -72,9 +73,19 @@ public static class DesktopWebLink
         ArgumentNullException.ThrowIfNull(pageId);
         var id = pageId.Replace("-", string.Empty, StringComparison.Ordinal);
         // Only a page id is put into the address, so a record cannot send the browser anywhere else.
-        return id.Length == 32 && id.All(char.IsAsciiHexDigit)
-            ? OpenAsync(new Uri($"https://app.notion.com/p/{id}"))
-            : Task.FromResult(WebLinkResult.NotOpened);
+        if (id.Length != 32 || !id.All(char.IsAsciiHexDigit))
+        {
+            return Task.FromResult(WebLinkResult.NotOpened);
+        }
+
+#if DEBUG
+        // A fake Notion's page does not exist anywhere a browser could show it.
+        if (NotionUatOrigin.Resolve(Environment.GetEnvironmentVariable) is not null)
+        {
+            return Task.FromResult(WebLinkResult.NotOpened);
+        }
+#endif
+        return OpenAsync(new Uri($"https://app.notion.com/p/{id}"));
     }
 
     private static bool ObsidianLinkRegistered()

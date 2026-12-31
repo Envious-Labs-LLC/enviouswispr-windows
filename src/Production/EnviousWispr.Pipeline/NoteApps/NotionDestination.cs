@@ -34,7 +34,9 @@ public sealed class NotionDestination : INoteDestination
     /// <param name="secrets">Keeps the sign-in between runs.</param>
     /// <param name="appVersion">Notion gets it with the app's name.</param>
     public NotionDestination(string dataDirectory, INoteSecretStore secrets, string appVersion)
-        : this(dataDirectory, secrets, appVersion, handler: null, TimeProvider.System)
+        : this(
+            dataDirectory, secrets, appVersion, handler: null, TimeProvider.System,
+            NotionUatOrigin.Resolve(Environment.GetEnvironmentVariable))
     {
     }
 
@@ -43,7 +45,8 @@ public sealed class NotionDestination : INoteDestination
         INoteSecretStore secrets,
         string appVersion,
         HttpMessageHandler? handler,
-        TimeProvider time)
+        TimeProvider time,
+        Uri? uatOrigin = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         ArgumentNullException.ThrowIfNull(secrets);
@@ -52,7 +55,7 @@ public sealed class NotionDestination : INoteDestination
         var http = SharedHttpClients.CreateClient(handler, HttpClientProfile.NoRedirectNoCookies, Timeout.InfiniteTimeSpan);
         _time = time;
         _setup = new(dataDirectory);
-        _session = new(secrets, http, time);
+        _session = new(secrets, http, time, uatOrigin);
         _client = new(http, _session, appVersion, time);
     }
 
@@ -66,17 +69,21 @@ public sealed class NotionDestination : INoteDestination
                 return status.SignedIn
                     ? new NotionAccount(
                         true, status.WorkspaceName, status.SignedInAt + NotionSession.SignInLength, status.WorkspaceId)
-                    : new NotionAccount(false, null, null);
+                    : new NotionAccount(false, null, null, Unreadable: !status.Readable);
             },
             cancellationToken);
 
     /// <summary>Waits for the person to finish in their browser. Cancel it to give up.</summary>
     /// <param name="openBrowser">Opens the sign-in address. The address is never logged.</param>
+    /// <param name="answered">
+    /// Called once when the browser has come back with the person's yes, before the sign-in is finished with Notion.
+    /// It runs on a background thread.
+    /// </param>
     public Task<NotionSignInOutcome> SignInAsync(
-        Func<Uri, Task> openBrowser, CancellationToken cancellationToken = default)
+        Func<Uri, Task> openBrowser, Action? answered = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(openBrowser);
-        return _session.SignInAsync(openBrowser, cancellationToken);
+        return _session.SignInAsync(openBrowser, answered, cancellationToken);
     }
 
     /// <summary>The sign-in is gone from this PC either way. False: Notion did not confirm that it ended it.</summary>
