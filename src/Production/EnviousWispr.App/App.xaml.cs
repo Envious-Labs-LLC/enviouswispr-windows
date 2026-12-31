@@ -11,6 +11,7 @@ using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Feedback;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Preview;
 using EnviousWispr.Core.Reliability;
@@ -583,7 +584,7 @@ public partial class App : Application, IAsyncDisposable
 
         window.SetCloudPolishNotice(_cloudPolishConsent?.Notice);
         window.SetOllamaPolishNotice(_localPolishNotice);
-        window.SetSessionStatus(DictationStatus.Quiet("Preparing local transcription..."));
+        window.SetSessionStatus(DictationStatus.Quiet(Loc.T("Preparing local transcription...")));
 
         RequestPolishWarmup();
         StartMeetingStartupInitialization();

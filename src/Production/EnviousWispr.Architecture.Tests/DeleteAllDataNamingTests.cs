@@ -91,8 +91,8 @@ public sealed class DeleteAllDataNamingTests
     private static string Confirmation()
     {
         var value = Parse(Path.Combine(AppDirectory(), "MainWindow.YourData.cs")).DescendantNodes()
-            .OfType<VariableDeclaratorSyntax>()
-            .Single(variable => variable.Identifier.ValueText == "DeleteAllDataConfirmation").Initializer!.Value;
+            .OfType<PropertyDeclarationSyntax>()
+            .Single(property => property.Identifier.ValueText == "DeleteAllDataConfirmation").ExpressionBody!.Expression;
         return string.Concat(value.DescendantNodesAndSelf().OfType<LiteralExpressionSyntax>().Select(literal => literal.Token.ValueText));
     }
 
