@@ -424,6 +424,12 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
                 _newClientId = null;
             }
 
+            // Notion answers so when the workspace's admin does not allow the app.
+            if (reply is { Status: HttpStatusCode.Forbidden })
+            {
+                return NotionSignInOutcome.NotAllowed;
+            }
+
             if (reply is not { Status: HttpStatusCode.OK, Body: { } body } ||
                 Text(body, "access_token") is not { } access || Text(body, "refresh_token") is not { } refresh)
             {
