@@ -3,6 +3,7 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Learning;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Screen;
@@ -49,7 +50,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
 
     public void ShowTranscriptionUnavailable() =>
         _view.ShowStatus(DictationStatus.Advisory(
-                "Audio captured, but local transcription is unavailable", StatusActions.OpenTranscription)
+                Loc.T("Audio captured, but local transcription is unavailable"), StatusActions.OpenTranscription)
             .AboutTheTranscriptionEngine());
 
     public ITranscriptionFallback? TranscriptionFallback => parts.Shell.Engine() as ITranscriptionFallback;
@@ -91,7 +92,7 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
     internal static void ShowWorking(SessionCompositionParts parts)
     {
         var view = parts.Shell.View;
-        var working = DictationStatus.Processing("Transcribing locally...");
+        var working = DictationStatus.Processing(Loc.T("Transcribing locally..."));
         var engine = parts.Shell.Engine() as IPreloadableTranscriptionEngine;
         var load = engine?.Loading;
         if (load is null && parts.Runtime.IsColdStartEngineInitializing?.Invoke() != true)
@@ -101,8 +102,9 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         }
 
         // The engine's own model: another may be standing in for the chosen one. Not known before there is one.
-        var name = engine?.Model is { } model ? SpeechModels.For(model).Name : "the speech model";
-        var warming = DictationStatus.Processing($"Transcribing in a moment, {name} is warming up");
+        var warming = DictationStatus.Processing(engine?.Model is { } model
+            ? Loc.Format("Transcribing in a moment, {0} is warming up", SpeechModels.For(model).Name)
+            : Loc.T("Transcribing in a moment, the speech model is warming up"));
         view.ShowStatus(warming);
         if (load is not null)
         {
@@ -173,8 +175,8 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
     public void ShowTranscriptionFailed(bool recordingKept) =>
         _view.ShowStatus(recordingKept
             ? DictationStatus.Advisory(
-                "This dictation could not be transcribed. Its recording is safe and is transcribed the next time EnviousWispr starts.")
-            : DictationStatus.Error("This dictation could not be transcribed. If it happens again, restart EnviousWispr."));
+                Loc.T("This dictation could not be transcribed. Its recording is safe and is transcribed the next time EnviousWispr starts."))
+            : DictationStatus.Error(Loc.T("This dictation could not be transcribed. If it happens again, restart EnviousWispr.")));
 
     public void ShowDelivering(TextDeliveryOptions options) =>
         _view.ShowStatus(DeliveryStatusReport.Delivering(options));
@@ -353,13 +355,13 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
                 AppEventCode.AudioDeviceMuted,
                 AppFailureCategory.AudioUnavailable));
             _view.ShowStatus(DictationStatus.Advisory(
-                "Your microphone is muted in Windows. Unmute it in Sound Settings or press your mic mute key.",
+                Loc.T("Your microphone is muted in Windows. Unmute it in Sound Settings or press your mic mute key."),
                 StatusActions.OpenMicrophone));
             return;
         }
 
         _view.ShowStatus(DictationStatus.Advisory(
-            "Audio isn't capturing. Your mic may be muted or disconnected. Please check your microphone settings.",
+            Loc.T("Audio isn't capturing. Your mic may be muted or disconnected. Please check your microphone settings."),
             StatusActions.OpenMicrophone));
     }
 
@@ -378,15 +380,15 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         Volatile.Write(ref _escapeRecoveryUndoOffered, undoOffered ? 1 : 0);
         if (undoOffered)
         {
-            _view.ShowNotice("Dictation cancelled", "Press Undo to get it back, or find it in History.");
+            _view.ShowNotice(Loc.T("Dictation cancelled"), Loc.T("Press Undo to get it back, or find it in History."));
             return;
         }
 
         _view.ShowNotice(
-            "Escape Recovery finished",
+            Loc.T("Escape Recovery finished"),
             saved
-                ? "The dictation is ready to copy in History and stays there for 24 hours unless you Keep it."
-                : "The dictation is ready to copy in History.");
+                ? Loc.T("The dictation is ready to copy in History and stays there for 24 hours unless you Keep it.")
+                : Loc.T("The dictation is ready to copy in History."));
     }
 
     /// <remarks>
@@ -437,26 +439,26 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
         }
 
         DictationStatus status = processed is null || string.IsNullOrWhiteSpace(processed.Output.Text)
-                ? DictationStatus.Quiet("No speech detected")
+                ? DictationStatus.Quiet(Loc.T("No speech detected"))
                 : undoOffered
-                    ? DictationStatus.EscapeRecovery("Dictation cancelled", StatusActions.UndoEscapeRecovery)
+                    ? DictationStatus.EscapeRecovery(Loc.T("Dictation cancelled"), StatusActions.UndoEscapeRecovery)
                 : recoveryOnly
-                    ? DictationStatus.Quiet("Escape Recovery finished. Text is ready to copy")
+                    ? DictationStatus.Quiet(Loc.T("Escape Recovery finished. Text is ready to copy"))
                 : processed.IsDegraded
-                ? DictationStatus.Quiet("Transcribed and cleaned locally with a safe fallback")
+                ? DictationStatus.Quiet(Loc.T("Transcribed and cleaned locally with a safe fallback"))
                 : polishResult is { UsedFallback: true }
                     ? DictationStatus.Quiet(PolishFallbackStatus(polishResult, report.PolishProviderId))
                 : polishResult is { UsedFallback: false }
                     ? cloudProvider is null
-                        ? DictationStatus.Quiet("Transcribed and polished locally")
+                        ? DictationStatus.Quiet(Loc.T("Transcribed and polished locally"))
                         : DictationStatus.Quiet(
-                            $"Transcribed and polished directly with {cloudProvider}")
+                            Loc.Format("Transcribed and polished directly with {0}", cloudProvider))
                 : transcript is { UsedFallback: true }
                     ? DictationStatus.Quiet(
                         transcript.DegradedError?.Code is AppErrorCode.RuntimeProviderUnavailable or AppErrorCode.RuntimeProviderIncompatible
-                            ? "Transcribed and cleaned locally with CPU fallback"
-                            : "Transcribed and cleaned locally with a safe fallback")
-                    : DictationStatus.Quiet("Transcribed and cleaned locally");
+                            ? Loc.T("Transcribed and cleaned locally with CPU fallback")
+                            : Loc.T("Transcribed and cleaned locally with a safe fallback"))
+                    : DictationStatus.Quiet(Loc.T("Transcribed and cleaned locally"));
         _view.ShowStatus(status);
     }
 
@@ -473,27 +475,27 @@ internal sealed class SessionFinalizationEffects(SessionCompositionParts parts, 
             ? OllamaFallbackStatus(result)
             : result.Error?.Code switch
             {
-                AppErrorCode.PolishProviderUnavailable => "Cleaned locally; AI polish is not available",
-                AppErrorCode.PolishTimedOut => "Cleaned locally; AI polish timed out",
-                AppErrorCode.PolishOutputTruncated => "Cleaned locally; AI polish returned incomplete text",
-                _ => "Cleaned locally; AI polish failed safely",
+                AppErrorCode.PolishProviderUnavailable => Loc.T("Cleaned locally; AI polish is not available"),
+                AppErrorCode.PolishTimedOut => Loc.T("Cleaned locally; AI polish timed out"),
+                AppErrorCode.PolishOutputTruncated => Loc.T("Cleaned locally; AI polish returned incomplete text"),
+                _ => Loc.T("Cleaned locally; AI polish failed safely"),
             };
 
     private static string OllamaFallbackStatus(PolishResult result) => result.Error?.Code switch
     {
         AppErrorCode.PolishEndpointInvalid =>
-            "Cleaned locally; Ollama endpoint must point to this PC",
+            Loc.T("Cleaned locally; Ollama endpoint must point to this PC"),
         AppErrorCode.PolishRemoteModelDisallowed =>
-            "Cleaned locally; hosted Ollama models are disabled",
+            Loc.T("Cleaned locally; hosted Ollama models are disabled"),
         AppErrorCode.PolishModelUnavailable =>
-            "Cleaned locally; the selected Ollama model is not installed",
+            Loc.T("Cleaned locally; the selected Ollama model is not installed"),
         AppErrorCode.PolishTimedOut =>
-            "Cleaned locally; Ollama timed out",
+            Loc.T("Cleaned locally; Ollama timed out"),
         AppErrorCode.PolishProviderUnavailable =>
-            "Cleaned locally; Ollama is offline",
+            Loc.T("Cleaned locally; Ollama is offline"),
         AppErrorCode.PolishOutputTruncated =>
-            "Cleaned locally; Ollama returned incomplete text",
-        _ => "Cleaned locally; AI polish failed safely",
+            Loc.T("Cleaned locally; Ollama returned incomplete text"),
+        _ => Loc.T("Cleaned locally; AI polish failed safely"),
     };
 }
 
@@ -509,13 +511,13 @@ public static class StatusActions
 
     /// <summary>The button an advisory about the speech engine carries.</summary>
     public static readonly PillAction OpenTranscription =
-        new("Open settings", PillActionKind.OpenTranscriptionSettings, "Open transcription settings");
+        new(Loc.T("Open settings"), PillActionKind.OpenTranscriptionSettings, Loc.T("Open transcription settings"));
 
     /// <summary>The button an advisory about the microphone carries.</summary>
     public static readonly PillAction OpenMicrophone =
-        new("Open settings", PillActionKind.OpenMicrophoneSettings, "Open microphone settings");
+        new(Loc.T("Open settings"), PillActionKind.OpenMicrophoneSettings, Loc.T("Open microphone settings"));
 
     /// <summary>The one-shot Undo button shown on the floating Escape Recovery pill.</summary>
     public static readonly PillAction UndoEscapeRecovery =
-        new("Undo", PillActionKind.UndoEscapeRecovery, "Undo cancelled dictation");
+        new(Loc.T("Undo"), PillActionKind.UndoEscapeRecovery, Loc.T("Undo cancelled dictation"));
 }

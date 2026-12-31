@@ -230,7 +230,7 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
     [InlineData("fr-CA", null, "«\u00A0Hum, je pense qu’on devrait, euh, se retrouver demain matin.\u00A0»")]
     [InlineData("de", null, "„Ähm, ich glaube, wir sollten uns, äh, morgen früh treffen.“")]
     [InlineData("de-AT", null, "„Ähm, ich glaube, wir sollten uns, äh, morgen früh treffen.“")]
-    [InlineData("es", null, "“Eh, creo que deberíamos, eh, reunirnos mañana por la mañana.”")]
+    [InlineData("es", null, "«Eh, creo que deberíamos, eh, reunirnos mañana por la mañana.»")]
     [InlineData("ja", null, "「えーと、明日の朝、あのー、会ったほうがいいと思います。」")]
     [InlineData("fil", null, "“Ah, sa tingin ko, ano, dapat tayong magkita bukas ng umaga.”")]
     [InlineData("jv", null, "“Emm, miturutku apike awake dhewe, eee, ketemu sesuk esuk.”")]

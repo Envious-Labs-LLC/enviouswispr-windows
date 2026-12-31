@@ -1,10 +1,11 @@
-using EnviousWispr.Core.Input;
 using EnviousWispr.App.Controls;
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
@@ -48,15 +49,15 @@ public sealed partial class MainWindow
             if (result.Record.HeldThisRun)
             {
                 // Said just now, not found after a restart: the earlier-run words would be untrue (#646).
-                RecoveryTitleText.Text = "Dictation not pasted";
-                RecoveryBodyText.Text = "Copy it here. It will not be pasted automatically.";
+                RecoveryTitleText.Text = Loc.T("Dictation not pasted");
+                RecoveryBodyText.Text = Loc.T("Copy it here. It will not be pasted automatically.");
                 AutomationProperties.SetName(RecoveryCard, RecoveryTitleText.Text);
                 return;
             }
 
             SetOnboardingReliabilityNotice(
-                "Interrupted dictation recovered",
-                "Finish setup, then review or copy the private recovery text on History. It will not be pasted automatically.");
+                Loc.T("Interrupted dictation recovered"),
+                Loc.T("Finish setup, then review or copy the private recovery text on History. It will not be pasted automatically."));
             return;
         }
 
@@ -64,21 +65,21 @@ public sealed partial class MainWindow
         if (result.Status == RecoveryTextLoadStatus.Invalid)
         {
             SetOnboardingReliabilityNotice(
-                "Recovery data needs attention",
-                "The encrypted recovery file is invalid. It was preserved and no text was exposed.");
+                Loc.T("Recovery data needs attention"),
+                Loc.T("The encrypted recovery file is invalid. It was preserved and no text was exposed."));
             ShowMessage(
-                "Recovery data needs attention",
-                "The encrypted recovery file is invalid. It was preserved and no text was exposed.",
+                Loc.T("Recovery data needs attention"),
+                Loc.T("The encrypted recovery file is invalid. It was preserved and no text was exposed."),
                 InfoBarSeverity.Warning);
         }
         else if (result.Status == RecoveryTextLoadStatus.Unavailable)
         {
             SetOnboardingReliabilityNotice(
-                "Recovery storage is unavailable",
-                "Windows could not open the encrypted recovery file. Dictation remains available.");
+                Loc.T("Recovery storage is unavailable"),
+                Loc.T("Windows could not open the encrypted recovery file. Dictation remains available."));
             ShowMessage(
-                "Recovery storage is unavailable",
-                "Windows could not open the encrypted recovery file. Dictation remains available.",
+                Loc.T("Recovery storage is unavailable"),
+                Loc.T("Windows could not open the encrypted recovery file. Dictation remains available."),
                 InfoBarSeverity.Warning);
         }
     }
@@ -103,10 +104,10 @@ public sealed partial class MainWindow
     /// </remarks>
     public void SetPossiblyLostDictationNotice()
     {
-        const string title = "A dictation may not have finished";
-        const string message =
+        var title = Loc.T("A dictation may not have finished");
+        var message = Loc.T(
             "EnviousWispr stopped while a dictation was in progress, and there was nothing saved to "
-            + "restore. You may need to say it again.";
+            + "restore. You may need to say it again.");
         ShowMessage(title, message, InfoBarSeverity.Warning);
         SetOnboardingReliabilityNotice(title, message);
     }
@@ -119,16 +120,16 @@ public sealed partial class MainWindow
     }
 
     // macOS's words for an Escape Recovery: the pill's title, and its spoken offer after the title.
-    private const string EscapeRecoveryCardTitle = "Dictation cancelled";
-    private const string EscapeRecoveryUndoBody = "Press Undo to get it back, or find it in History.";
+    private static string EscapeRecoveryCardTitle => Loc.T("Dictation cancelled");
+    private static string EscapeRecoveryUndoBody => Loc.T("Press Undo to get it back, or find it in History.");
 
     /// <summary>The card's words for text found after an unfinished run, and no Undo.</summary>
     private void ResetRecoveryCardWords()
     {
-        RecoveryTitleText.Text = "Recovered unfinished dictation";
+        RecoveryTitleText.Text = Loc.T("Recovered unfinished dictation");
         RecoveryBodyText.Text =
-            "EnviousWispr found text that had not reached its destination before the previous run ended. "
-            + "Review it here; it will never be pasted automatically.";
+            Loc.T("EnviousWispr found text that had not reached its destination before the previous run ended. "
+            + "Review it here; it will never be pasted automatically.");
         AutomationProperties.SetName(RecoveryCard, RecoveryTitleText.Text);
         UndoRecoveryButton.Visibility = Visibility.Collapsed;
     }
@@ -154,7 +155,7 @@ public sealed partial class MainWindow
             if (!undoStanding)
             {
                 UndoRecoveryButton.Visibility = Visibility.Collapsed;
-                RecoveryBodyText.Text = "Copy it from here, or find it in History.";
+                RecoveryBodyText.Text = Loc.T("Copy it from here, or find it in History.");
             }
         }
 
@@ -162,7 +163,7 @@ public sealed partial class MainWindow
         {
             SurfacePasteNotice(
                 action,
-                "Could not paste right now",
+                Loc.T("Could not paste right now"),
                 SavedDictationPasteRefusalSentence(refusal),
                 HistoryPasteNoticeTone.Informational);
             return;
@@ -176,15 +177,15 @@ public sealed partial class MainWindow
             if (outcome == SavedDictationPasteOutcome.Pasted)
             {
                 ShowMessage(
-                    "Pasted, but your clipboard could not be restored",
-                    "It may now hold this dictation instead of what you had copied.",
+                    Loc.T("Pasted, but your clipboard could not be restored"),
+                    Loc.T("It may now hold this dictation instead of what you had copied."),
                     InfoBarSeverity.Warning);
             }
             else
             {
                 ShowMessage(
-                    "Your dictation could not be pasted",
-                    "Nothing was typed, and your clipboard could not be restored. Copy it from History instead.",
+                    Loc.T("Your dictation could not be pasted"),
+                    Loc.T("Nothing was typed, and your clipboard could not be restored. Copy it from History instead."),
                     InfoBarSeverity.Error);
             }
 
@@ -196,48 +197,48 @@ public sealed partial class MainWindow
             case SavedDictationPasteOutcome.KeptOnClipboard:
                 SurfacePasteNotice(
                     action,
-                    "Dictation placed on clipboard",
+                    Loc.T("Dictation placed on clipboard"),
                     // THE LIVE DICTATION'S SENTENCE FOR THE SAME REASON (#715). With none it is Undo's copy: no field to return to.
-                    copiedBecause ?? "Could not return to the previous app, so your words are on the clipboard instead.",
+                    copiedBecause ?? Loc.T("Could not return to the previous app, so your words are on the clipboard instead."),
                     HistoryPasteNoticeTone.Warning);
                 break;
             case SavedDictationPasteOutcome.MayHavePasted:
                 SurfacePasteNotice(
                     action,
-                    "Paste could not be confirmed",
+                    Loc.T("Paste could not be confirmed"),
                     undo
-                        ? "Could not confirm the paste. Check the app before trying again; the copy is still here."
-                        : "Could not confirm the paste. Check the app before trying again.",
+                        ? Loc.T("Could not confirm the paste. Check the app before trying again; the copy is still here.")
+                        : Loc.T("Could not confirm the paste. Check the app before trying again."),
                     HistoryPasteNoticeTone.Warning);
                 break;
             case SavedDictationPasteOutcome.NoLongerAvailable:
                 SurfacePasteNotice(
                     action,
-                    "Dictation is no longer available",
-                    "This dictation was deleted or expired, so nothing was pasted.",
+                    Loc.T("Dictation is no longer available"),
+                    Loc.T("This dictation was deleted or expired, so nothing was pasted."),
                     HistoryPasteNoticeTone.Informational);
                 break;
             case SavedDictationPasteOutcome.DictationInProgress or SavedDictationPasteOutcome.Busy:
                 SurfacePasteNotice(
                     action,
-                    "Could not paste right now",
-                    "EnviousWispr is busy with a dictation. Try again in a moment.",
+                    Loc.T("Could not paste right now"),
+                    Loc.T("EnviousWispr is busy with a dictation. Try again in a moment."),
                     HistoryPasteNoticeTone.Informational);
                 break;
             case SavedDictationPasteOutcome.NoTarget:
                 SurfacePasteNotice(
                     action,
-                    "No active target to paste into",
+                    Loc.T("No active target to paste into"),
                     undo
-                        ? "The app you were dictating into has closed. Copy the text from here instead."
-                        : "Click into the app you want it in, then try Paste again.",
+                        ? Loc.T("The app you were dictating into has closed. Copy the text from here instead.")
+                        : Loc.T("Click into the app you want it in, then try Paste again."),
                     HistoryPasteNoticeTone.Warning);
                 break;
             case SavedDictationPasteOutcome.Failed:
                 SurfacePasteNotice(
                     action,
-                    "Dictation could not be pasted",
-                    "Could not paste into that app. Copy the text instead.",
+                    Loc.T("Dictation could not be pasted"),
+                    Loc.T("Could not paste into that app. Copy the text instead."),
                     HistoryPasteNoticeTone.Error);
                 break;
         }
@@ -285,14 +286,14 @@ public sealed partial class MainWindow
     /// <summary>Why a paste could not start, in the words the other refusals use.</summary>
     private static string SavedDictationPasteRefusalSentence(SessionHoldAttempt refusal) => refusal switch
     {
-        { Refusal: SessionHoldRefusal.Dictation } => "A dictation is running. Try again when it finishes.",
-        { HeldBy: SessionHolder.UpdateApply } => "EnviousWispr is updating. Try again when it finishes.",
-        { HeldBy: SessionHolder.LastDictationReuse } => "EnviousWispr is pasting your last dictation. Try again in a moment.",
-        { HeldBy: SessionHolder.FileTranscription } => "A file is being transcribed. Try again when it finishes.",
-        { HeldBy: SessionHolder.DataDeletion } => "EnviousWispr is deleting your data and will close.",
-        { HeldBy: SessionHolder.SpeechEngineSwitch } => "EnviousWispr is updating its speech engine. Try again in a moment.",
-        { HeldBy: SessionHolder.SavedDictationPaste } => "EnviousWispr is pasting your dictation. Try again in a moment.",
-        _ => "EnviousWispr is closing.",
+        { Refusal: SessionHoldRefusal.Dictation } => Loc.T("A dictation is running. Try again when it finishes."),
+        { HeldBy: SessionHolder.UpdateApply } => Loc.T("EnviousWispr is updating. Try again when it finishes."),
+        { HeldBy: SessionHolder.LastDictationReuse } => Loc.T("EnviousWispr is pasting your last dictation. Try again in a moment."),
+        { HeldBy: SessionHolder.FileTranscription } => Loc.T("A file is being transcribed. Try again when it finishes."),
+        { HeldBy: SessionHolder.DataDeletion } => Loc.T("EnviousWispr is deleting your data and will close."),
+        { HeldBy: SessionHolder.SpeechEngineSwitch } => Loc.T("EnviousWispr is updating its speech engine. Try again in a moment."),
+        { HeldBy: SessionHolder.SavedDictationPaste } => Loc.T("EnviousWispr is pasting your dictation. Try again in a moment."),
+        _ => Loc.T("EnviousWispr is closing."),
     };
 
     private void UndoRecoveryButton_Click(object sender, RoutedEventArgs e)
@@ -357,7 +358,7 @@ public sealed partial class MainWindow
             }
             if (CopyRecoveryLabel is not null)
             {
-                CopyRecoveryLabel.Text = "Copied";
+                CopyRecoveryLabel.Text = Loc.T("Copied");
             }
             AnnounceCopied(RecoveryTextBox);
 
@@ -376,7 +377,7 @@ public sealed partial class MainWindow
             }
             else
             {
-                ShowRecoveryCopyAnswer("Copied to clipboard. The encrypted recovery file could not be removed yet.");
+                ShowRecoveryCopyAnswer(Loc.T("Copied to clipboard. The encrypted recovery file could not be removed yet."));
                 _ = ResetRecoveryCopyButtonAfterDelayAsync(recoveryCopyVersion);
             }
         }
@@ -405,7 +406,7 @@ public sealed partial class MainWindow
         }
         if (CopyRecoveryLabel is not null)
         {
-            CopyRecoveryLabel.Text = "Copy recovered text";
+            CopyRecoveryLabel.Text = Loc.T("Copy recovered text");
         }
     }
 
@@ -419,11 +420,11 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
-            Title = "Delete the recovered dictation?",
-            Content = "This permanently removes the encrypted recovery copy from this PC. It does not change history or clipboard contents.",
-            PrimaryButtonText = "Delete recovery copy",
+            Title = Loc.T("Delete the recovered dictation?"),
+            Content = Loc.T("This permanently removes the encrypted recovery copy from this PC. It does not change history or clipboard contents."),
+            PrimaryButtonText = Loc.T("Delete recovery copy"),
             PrimaryButtonStyle = (Style)Application.Current.Resources["BrandDestructiveButtonStyle"],
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary)
@@ -443,15 +444,15 @@ public sealed partial class MainWindow
             ClearOnboardingReliabilityNotice();
             RecoveryCleared?.Invoke();
             ShowMessage(
-                "Recovery copy deleted",
-                "The encrypted local recovery copy was removed.",
+                Loc.T("Recovery copy deleted"),
+                Loc.T("The encrypted local recovery copy was removed."),
                 InfoBarSeverity.Success);
         }
         else
         {
             ShowMessage(
-                "Recovery copy could not be deleted",
-                "Windows left the encrypted recovery file untouched.",
+                Loc.T("Recovery copy could not be deleted"),
+                Loc.T("Windows left the encrypted recovery file untouched."),
                 InfoBarSeverity.Error);
         }
     }
@@ -460,7 +461,7 @@ public sealed partial class MainWindow
     {
         if (HistoryDetailReadyHotkeyText is not null && _settings is not null)
         {
-            HistoryDetailReadyHotkeyText.Text = $"Keybind: {HotkeyGestureText.Readable(_settings.Preferences.Dictation.PushToTalkGesture)}";
+            HistoryDetailReadyHotkeyText.Text = Loc.Format("Keybind: {0}", HotkeyGestureText.Readable(_settings.Preferences.Dictation.PushToTalkGesture));
         }
     }
 
@@ -537,7 +538,7 @@ public sealed partial class MainWindow
         }
 
         HistoryAppFilterFlyout.Items.Clear();
-        var anyItem = new MenuFlyoutItem { Text = "Any app", Tag = string.Empty };
+        var anyItem = new MenuFlyoutItem { Text = Loc.T("Any app"), Tag = string.Empty };
         if (string.IsNullOrWhiteSpace(_historyAppFilter))
         {
             anyItem.Icon = new FontIcon { Glyph = "\uE73E" };
@@ -579,7 +580,7 @@ public sealed partial class MainWindow
         _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
         if (HistoryAppFilterText is not null)
         {
-            HistoryAppFilterText.Text = _historyAppFilter ?? "Any app";
+            HistoryAppFilterText.Text = _historyAppFilter ?? Loc.T("Any app");
         }
 
         UpdateHistoryFilterSegmentButtons();
@@ -611,12 +612,12 @@ public sealed partial class MainWindow
 
             if (result.Outcome == SubtitleSaveOutcome.Succeeded)
             {
-                SetCardInlineNotice(card.Id, "Saved subtitles.");
+                SetCardInlineNotice(card.Id, Loc.T("Saved subtitles."));
             }
             else if (result.Outcome != SubtitleSaveOutcome.Cancelled)
             {
-                var message = result.ErrorMessage ?? "Windows could not save the subtitle file. Choose another folder and try again.";
-                ShowMessage(result.ErrorTitle ?? "Subtitles could not be saved", message, result.Outcome == SubtitleSaveOutcome.Unavailable ? InfoBarSeverity.Warning : InfoBarSeverity.Error);
+                var message = result.ErrorMessage ?? Loc.T("Windows could not save the subtitle file. Choose another folder and try again.");
+                ShowMessage(result.ErrorTitle ?? Loc.T("Subtitles could not be saved"), message, result.Outcome == SubtitleSaveOutcome.Unavailable ? InfoBarSeverity.Warning : InfoBarSeverity.Error);
                 SetCardInlineNotice(card.Id, message);
             }
         }
