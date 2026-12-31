@@ -13,7 +13,7 @@ public sealed class SetupRulesTranslationTests
     private static readonly Dictionary<string, string> German = new(StringComparer.Ordinal)
     {
         ["Recommended"] = "Empfohlen",
-        ["99+ languages"] = "Über 99 Sprachen",
+        ["99+ languages"] = "99+ Sprachen",
         ["Recommended for {language}"] = "Empfohlen für Hindi",
         ["Doesn't support {language}"] = "Unterstützt Hindi nicht",
         ["Recommended for your PC"] = "Für deinen PC empfohlen",

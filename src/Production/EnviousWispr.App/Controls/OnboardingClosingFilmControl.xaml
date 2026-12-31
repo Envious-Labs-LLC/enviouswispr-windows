@@ -233,7 +233,7 @@
                                 <StackPanel Grid.Row="1" Padding="10,8,10,8" Spacing="{StaticResource BrandSpacingS}">
                                     <TextBlock FontSize="12" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{l:T Text='Alex: Did you share the Friday agenda?'}" TextWrapping="Wrap" />
                                     <Border Padding="8,5,8,5" Background="{ThemeResource BrandPageBgBrush}" CornerRadius="6">
-                                        <TextBlock FontSize="12" Foreground="{ThemeResource BrandTextTertiaryBrush}" Text="{l:T Text='Checking notes while talking...'}" />
+                                        <TextBlock FontSize="12" Foreground="{ThemeResource BrandTextTertiaryBrush}" Text="{l:T Text='Checking notes while talking...'}" TextWrapping="Wrap" />
                                     </Border>
                                 </StackPanel>
                             </Grid>
