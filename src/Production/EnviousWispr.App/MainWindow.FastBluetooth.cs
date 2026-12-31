@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         FastBluetoothNameText.Text = main.Name;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(FastBluetoothToggle, main.Name);
         FastBluetoothToggle.Tag = main;
-        FastBluetoothToggle.IsOn = main.Enabled;
+        FastBluetoothToggle.IsOn = _session.Settings.IsFastBluetoothHeadsetOn(main.Id);
         RefreshOtherHeadsetRows([.. _fastBluetoothHeadsets.Skip(1)]);
         RefreshFastBluetoothStatus();
     }
@@ -68,7 +68,7 @@ public sealed partial class MainWindow
 
         for (var index = 0; index < others.Count; index++)
         {
-            rows[index].Show(others[index]);
+            rows[index].Show(others[index], _session.Settings.IsFastBluetoothHeadsetOn(others[index].Id));
         }
     }
 
@@ -82,10 +82,12 @@ public sealed partial class MainWindow
         var main = _fastBluetoothHeadsets[0];
         var ready = _heldHeadset is { } held &&
             _fastBluetoothHeadsets.Any(headset => headset.Enabled && headset.Id == held.Value);
-        SetLiveText(
-            FastBluetoothStatusText,
-            ready ? BluetoothTipsCopy.FastModeReady : main.Enabled ? BluetoothTipsCopy.FastModeWaiting : string.Empty);
-        SetLiveVisibility(FastBluetoothStatusText, ready || main.Enabled ? Visibility.Visible : Visibility.Collapsed);
+        var status = ready ? BluetoothTipsCopy.FastModeReady
+            : !main.Connected ? BluetoothTipsCopy.FastModeNotConnected
+            : main.Enabled ? BluetoothTipsCopy.FastModeWaiting
+            : string.Empty;
+        SetLiveText(FastBluetoothStatusText, status);
+        SetLiveVisibility(FastBluetoothStatusText, status.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
     }
 
     /// <summary>A headset switch was moved. Filling the rows moves it too, so only a changed choice is saved.</summary>
@@ -97,7 +99,7 @@ public sealed partial class MainWindow
         }
 
         if (toggle.Tag is not FastBluetoothHeadset headset ||
-            toggle.IsOn == (_settings.FastBluetoothHeadsets?.ContainsKey(headset.Id) == true))
+            toggle.IsOn == _session.Settings.IsFastBluetoothHeadsetOn(headset.Id))
         {
             return;
         }

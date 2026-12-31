@@ -26,6 +26,7 @@ public sealed class FastBluetoothModeTests
     private static readonly AudioDeviceId Wired = new("wired-b");
     private static readonly TimeSpan TestTimeout = TimeSpan.FromMilliseconds(25);
     private static readonly TimeSpan Check = HeadsetHold.PlaybackCheckInterval;
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
     [Fact]
     public async Task AHeldHeadsetStaysReadyForTwoMinutesWithReadinessOffAndTheNextDictationKeepsItsStart()
@@ -153,6 +154,63 @@ public sealed class FastBluetoothModeTests
 
         Assert.True(rig.Recorders[0].Disposed);
         Assert.Equal(0, rig.Checks);
+    }
+
+    [Fact]
+    public async Task APressIsNotHeldUpWhileALetGoHeadsetIsStillStopping()
+    {
+        using var driver = new ManualResetEventSlim();
+        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var made = 0;
+        await using var rig = await Rig.CreateAsync(
+            MicrophoneWarmPolicy.Off,
+            Headset,
+            quiet: () => false,
+            recorder: () => Interlocked.Increment(ref made) == 1
+                ? new FakeRecorderSession { HangStop = driver, OnStop = () => stopping.TrySetResult() }
+                : new FakeRecorderSession());
+        await rig.DictateAsync(Headset);
+
+        var letGo = Task.Run(() => rig.Clock.Advance(Check));
+        await stopping.Task.WaitAsync(Patience);
+        var press = await rig.Capture
+            .StartAsync(new AudioCaptureRequest(DictationSessionId.Create(), Headset))
+            .WaitAsync(TimeSpan.FromSeconds(3));
+
+        Assert.True(press.Succeeded);
+        Assert.Equal(2, rig.Recorders.Count);
+        driver.Set();
+        await letGo.WaitAsync(Patience);
+        rig.Recorders[1].Emit(0.1f);
+        await rig.Capture.StopAsync();
+    }
+
+    [Fact]
+    public async Task AQuestionThatNeverAnswersStillLetsTheHeadsetGoAndIsNotAskedAgain()
+    {
+        using var driver = new ManualResetEventSlim();
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var rig = await Rig.CreateAsync(MicrophoneWarmPolicy.Off, Headset, () =>
+        {
+            asked.TrySetResult();
+            driver.Wait();
+            return true;
+        });
+        await rig.DictateAsync(Headset);
+
+        var hanging = Task.Run(() => rig.Clock.Advance(Check));
+        await asked.Task.WaitAsync(Patience);
+        rig.Clock.Advance(HeadsetHold.PlaybackCheckDeadline);
+        Assert.True(rig.Recorders[0].Disposed);
+
+        // The next dictation is held, and let go without a second question on top of the stuck one.
+        await rig.DictateAsync(Headset);
+        rig.Clock.Advance(Check);
+        Assert.True(rig.Recorders[1].Disposed);
+        Assert.Equal(1, rig.Checks);
+
+        driver.Set();
+        await hanging.WaitAsync(Patience);
     }
 
     [Theory]
@@ -359,12 +417,13 @@ public sealed class FastBluetoothModeTests
         public static async Task<Rig> CreateAsync(
             MicrophoneWarmPolicy policy,
             AudioDeviceId? held,
-            Func<bool>? quiet = null)
+            Func<bool>? quiet = null,
+            Func<FakeRecorderSession>? recorder = null)
         {
             var recorders = new List<FakeRecorderSession>();
             var factory = new FakeRecorderFactory(_ =>
             {
-                var session = new FakeRecorderSession();
+                var session = recorder?.Invoke() ?? new FakeRecorderSession();
                 recorders.Add(session);
                 return session;
             });

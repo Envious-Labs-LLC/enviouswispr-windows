@@ -55,6 +55,7 @@ public sealed class WasapiAudioCapture :
     private AudioDeviceId? _warmDeviceId;
     private ITimer? _warmTeardownTimer;
     private ITimer? _headsetCheckTimer;
+    private int _headsetQuestionOut;
     // Replaced whole, never changed in place, so a reader needs no lock.
     private volatile HashSet<AudioDeviceId> _heldHeadsets = [];
     private ITimer? _firstPacketWatchdogTimer;
@@ -1183,11 +1184,15 @@ public sealed class WasapiAudioCapture :
         }
     }
 
-    private void TrackDetachedWarmTeardown(DetachedWarmCapture? detached)
+    private void TrackDetachedWarmTeardown(DetachedWarmCapture? detached) =>
+        _ = RegisterDetachedWarmTeardown(detached)?.Invoke();
+
+    /// <summary>Shutdown waits for a registered teardown from this moment; the caller says when it runs.</summary>
+    private Func<Task>? RegisterDetachedWarmTeardown(DetachedWarmCapture? detached)
     {
         if (detached is null)
         {
-            return;
+            return null;
         }
 
         var id = Interlocked.Increment(ref _nextWarmTeardownId);
@@ -1195,7 +1200,7 @@ public sealed class WasapiAudioCapture :
         // Register before invoking the teardown task so synchronous or immediate completion cannot
         // run TryRemove ahead of dictionary insertion.
         _pendingWarmTeardowns[id] = completion.Task;
-        _ = RunTrackedWarmTeardownAsync(id, detached, completion);
+        return () => RunTrackedWarmTeardownAsync(id, detached, completion);
     }
 
     private async Task RunTrackedWarmTeardownAsync(
@@ -1352,17 +1357,36 @@ public sealed class WasapiAudioCapture :
             device = held;
         }
 
-        bool quiet;
-        try
+        // A question that never came back is not asked again: nobody can say it is quiet.
+        var quiet = false;
+        if (Interlocked.CompareExchange(ref _headsetQuestionOut, 1, 0) == 0)
         {
-            quiet = _isHeadsetQuiet(device);
-        }
-        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
-        {
-            quiet = false;
+            // A driver that does not answer must not keep the headset: the deadline lets it go without the answer.
+            using var deadline = _timeProvider.CreateTimer(
+                _ => _ = EndHeadsetCheckAsync(generation, quiet: false),
+                state: null,
+                HeadsetHold.PlaybackCheckDeadline,
+                Timeout.InfiniteTimeSpan);
+            try
+            {
+                quiet = _isHeadsetQuiet(device);
+            }
+            catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+            {
+            }
+            finally
+            {
+                Volatile.Write(ref _headsetQuestionOut, 0);
+            }
         }
 
-        DetachedWarmCapture? detached;
+        await EndHeadsetCheckAsync(generation, quiet).ConfigureAwait(false);
+    }
+
+    /// <summary>Acts on one answer, if the hold it was asked about is still on.</summary>
+    private async Task EndHeadsetCheckAsync(long generation, bool quiet)
+    {
+        Func<Task>? teardown;
         try
         {
             await _transitionGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
@@ -1385,8 +1409,7 @@ public sealed class WasapiAudioCapture :
                 return;
             }
 
-            detached = DetachWarmForTeardownLocked();
-            TrackDetachedWarmTeardown(detached);
+            teardown = RegisterDetachedWarmTeardown(DetachWarmForTeardownLocked());
         }
         finally
         {
@@ -1397,6 +1420,12 @@ public sealed class WasapiAudioCapture :
             catch (ObjectDisposedException)
             {
             }
+        }
+
+        // Outside the gate: stopping a slow driver must not make the next press wait.
+        if (teardown is not null)
+        {
+            await teardown().ConfigureAwait(false);
         }
     }
 

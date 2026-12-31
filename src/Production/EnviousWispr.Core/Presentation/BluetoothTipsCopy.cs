@@ -37,4 +37,6 @@ public static class BluetoothTipsCopy
     public const string FastModeReady = "The Bluetooth connection is ready.";
 
     public const string FastModeWaiting = "The connection gets ready after each dictation, while nothing plays.";
+
+    public const string FastModeNotConnected = "Not connected";
 }

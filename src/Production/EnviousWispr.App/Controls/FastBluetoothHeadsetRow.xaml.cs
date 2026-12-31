@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Presentation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace EnviousWispr.App.Controls;
@@ -13,10 +14,10 @@ public sealed partial class FastBluetoothHeadsetRow : UserControl
 
     internal ToggleSwitch Switch => HeadsetToggle;
 
-    internal void Show(FastBluetoothHeadset headset)
+    internal void Show(FastBluetoothHeadset headset, bool on)
     {
-        NameText.Text = headset.Name;
+        NameText.Text = headset.Connected ? headset.Name : $"{headset.Name} ({BluetoothTipsCopy.FastModeNotConnected})";
         HeadsetToggle.Tag = headset;
-        HeadsetToggle.IsOn = headset.Enabled;
+        HeadsetToggle.IsOn = on;
     }
 }
