@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Core.Presentation;
 
@@ -89,14 +91,70 @@ public static class SettingsSearchCatalog
         "app", "dictate", "dictation", "option", "options", "record", "recording", "setting", "settings",
     };
 
-    private static readonly IndexedEntry[] IndexedEntries = BuildEntries()
-        .Select((entry, index) => CreateIndexedEntry(entry, index))
-        .ToArray();
+    // What another language leaves out or counts for little, beside the English words: its own text
+    // names products and Windows things in English too.
+    private static readonly Dictionary<string, (string[] Stop, string[] Generic)> LanguageWords = new(StringComparer.Ordinal)
+    {
+        ["de"] = (
+            ["der", "die", "das", "den", "dem", "ein", "eine", "und", "oder", "mit", "fur", "im", "zu", "zum", "zur", "von", "beim", "bei", "auf", "wenn", "ich"],
+            ["diktat", "diktieren", "einstellung", "einstellungen", "aufnahme", "aufnehmen"]),
+        ["es"] = (
+            ["el", "la", "los", "las", "un", "una", "de", "del", "al", "y", "o", "con", "para", "en", "cuando", "por"],
+            ["dictado", "dictar", "ajuste", "ajustes", "opcion", "opciones", "grabacion", "grabar"]),
+        ["fr"] = (
+            ["le", "la", "les", "l", "un", "une", "des", "du", "de", "d", "et", "ou", "avec", "pour", "dans", "au", "aux", "en", "quand", "sur"],
+            ["dictee", "dicter", "reglage", "reglages", "enregistrement", "enregistrer"]),
+    };
 
-    private static readonly Dictionary<string, double> TokenWeights = BuildTokenWeights(IndexedEntries);
+    private static readonly SettingsSearchEntry[] BuiltEntries = BuildEntries();
 
-    public static IReadOnlyList<SettingsSearchEntry> Entries { get; } =
-        IndexedEntries.Select(item => item.Entry).ToArray();
+    private static readonly ConcurrentDictionary<string, LanguageIndex> Indexes = new(StringComparer.Ordinal);
+
+    /// <summary>Every entry in English, as it is written; <see cref="Search"/> answers in the app's language.</summary>
+    public static IReadOnlyList<SettingsSearchEntry> Entries => BuiltEntries;
+
+    private static LanguageIndex IndexFor(LocCatalog words) =>
+        Indexes.GetOrAdd(words.Language, _ => BuildIndex(words));
+
+    private static LanguageIndex BuildIndex(LocCatalog words)
+    {
+        var stop = new HashSet<string>(StopWords, StringComparer.Ordinal);
+        var generic = new HashSet<string>(GenericDomainWords, StringComparer.Ordinal);
+        if (LanguageWords.TryGetValue(words.Language, out var own))
+        {
+            stop.UnionWith(own.Stop);
+            generic.UnionWith(own.Generic);
+        }
+
+        var entries = BuiltEntries
+            .Select((entry, position) =>
+            {
+                if (words.Language == LocCatalog.English.Language)
+                {
+                    return CreateIndexedEntry(entry, entry.Keywords, position);
+                }
+
+                return CreateIndexedEntry(Translate(entry, words), words.T(entry.Keywords), position);
+            })
+            .ToArray();
+        return new LanguageIndex(entries, BuildTokenWeights(entries, stop, generic), stop, generic);
+    }
+
+    // The words a person reads. Ids, pages and element names stay as written.
+    private static SettingsSearchEntry Translate(SettingsSearchEntry entry, LocCatalog words)
+    {
+        string? Hint(string? english) => english is null ? null : words.T(english);
+        return entry with
+        {
+            DisplayName = words.T(entry.DisplayName),
+            SectionTitle = words.T(entry.SectionTitle),
+            FallbackRevealHint = Hint(entry.FallbackRevealHint),
+            TargetRevealHint = Hint(entry.TargetRevealHint),
+            AdditionalFallbacks = entry.AdditionalFallbacks?
+                .Select(step => step with { RevealHint = Hint(step.RevealHint) })
+                .ToArray(),
+        };
+    }
 
     /// <summary>
     /// Normalizes text by stripping invisible format characters and variation selectors, folding German
@@ -161,7 +219,10 @@ public static class SettingsSearchCatalog
         return normalized.ToString().Trim();
     }
 
-    public static IReadOnlyList<SettingsSearchMatch> Search(string? query, int maxResults = DefaultMaxResults)
+    public static IReadOnlyList<SettingsSearchMatch> Search(string? query, int maxResults = DefaultMaxResults) =>
+        SearchIn(Loc.Current, query, maxResults);
+
+    internal static IReadOnlyList<SettingsSearchMatch> SearchIn(LocCatalog words, string? query, int maxResults = DefaultMaxResults)
     {
         if (maxResults <= 0)
         {
@@ -185,9 +246,22 @@ public static class SettingsSearchCatalog
 
         var matches = new List<(SettingsSearchMatch Match, int OriginalIndex)>();
 
-        foreach (var item in IndexedEntries)
+        // Someone using the app in another language may still type the English name or word, so each entry
+        // is scored both ways and keeps its better score. What is shown is always the app's language.
+        var index = IndexFor(words);
+        var english = IndexFor(LocCatalog.English);
+        foreach (var item in index.Entries)
         {
-            if (TryScore(item, normalizedQuery, queryTokens, out var score))
+            var found = TryScore(index, item, normalizedQuery, queryTokens, out var score);
+            if (!ReferenceEquals(index, english)
+                && TryScore(english, english.Entries[item.OriginalIndex], normalizedQuery, queryTokens, out var englishScore)
+                && (!found || englishScore > score))
+            {
+                found = true;
+                score = englishScore;
+            }
+
+            if (found)
             {
                 matches.Add((new SettingsSearchMatch(item.Entry, score), item.OriginalIndex));
             }
@@ -202,6 +276,7 @@ public static class SettingsSearchCatalog
     }
 
     private static bool TryScore(
+        LanguageIndex index,
         IndexedEntry item,
         string normalizedQuery,
         string[] queryTokens,
@@ -235,7 +310,7 @@ public static class SettingsSearchCatalog
             score += 65;
         }
 
-        var specificTokenCount = queryTokens.Count(static t => !StopWords.Contains(t) && !GenericDomainWords.Contains(t));
+        var specificTokenCount = queryTokens.Count(t => !index.StopWords.Contains(t) && !index.GenericWords.Contains(t));
         var matchedTokenCount = 0;
         var matchedSpecificCount = 0;
         double maxRawTokenScore = 0;
@@ -247,8 +322,8 @@ public static class SettingsSearchCatalog
             {
                 matchedTokenCount++;
                 maxRawTokenScore = Math.Max(maxRawTokenScore, rawTokenScore);
-                score += rawTokenScore * GetTokenWeight(token);
-                if (!StopWords.Contains(token) && !GenericDomainWords.Contains(token))
+                score += rawTokenScore * GetTokenWeight(index, token);
+                if (!index.StopWords.Contains(token) && !index.GenericWords.Contains(token))
                 {
                     matchedSpecificCount++;
                 }
@@ -283,7 +358,10 @@ public static class SettingsSearchCatalog
         return score > 0;
     }
 
-    private static Dictionary<string, double> BuildTokenWeights(IndexedEntry[] entries)
+    private static Dictionary<string, double> BuildTokenWeights(
+        IndexedEntry[] entries,
+        HashSet<string> stopWords,
+        HashSet<string> genericWords)
     {
         var docCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var item in entries)
@@ -306,11 +384,11 @@ public static class SettingsSearchCatalog
                 ? Math.Log((totalDocs + 1.0) / (df + 0.5)) / logDenominator
                 : 1.0;
 
-            if (StopWords.Contains(term))
+            if (stopWords.Contains(term))
             {
                 weights[term] = 0.12;
             }
-            else if (GenericDomainWords.Contains(term))
+            else if (genericWords.Contains(term))
             {
                 weights[term] = 0.22 + (0.14 * idf);
             }
@@ -323,19 +401,19 @@ public static class SettingsSearchCatalog
         return weights;
     }
 
-    private static double GetTokenWeight(string token)
+    private static double GetTokenWeight(LanguageIndex index, string token)
     {
-        if (TokenWeights.TryGetValue(token, out var exactWeight))
+        if (index.TokenWeights.TryGetValue(token, out var exactWeight))
         {
             return exactWeight;
         }
 
-        if (StopWords.Contains(token))
+        if (index.StopWords.Contains(token))
         {
             return 0.12;
         }
 
-        if (GenericDomainWords.Contains(token))
+        if (index.GenericWords.Contains(token))
         {
             return 0.26;
         }
@@ -484,11 +562,11 @@ public static class SettingsSearchCatalog
             || (value >= 0xE0100 && value <= 0xE01EF);
     }
 
-    private static IndexedEntry CreateIndexedEntry(SettingsSearchEntry entry, int index)
+    private static IndexedEntry CreateIndexedEntry(SettingsSearchEntry entry, string keywords, int index)
     {
         var titleNormalized = NormalizeText(entry.DisplayName);
         var sectionNormalized = NormalizeText(entry.SectionTitle);
-        var keywordsNormalized = NormalizeText(entry.Keywords);
+        var keywordsNormalized = NormalizeText(keywords);
 
         return new IndexedEntry(
             entry,
@@ -646,6 +724,12 @@ public static class SettingsSearchCatalog
         new("history.main", "History", "History", "history", null, "HistorySearchBox", "HistoryPage", "diary past dictations transcripts search filter audio export copy paste"),
         new("whats-new.main", "What's New", "What's New", "whats-new", null, "WhatsNewBuildInfoText", "WhatsNewPage", "release notes changelog version updates"),
     ];
+
+    private sealed record LanguageIndex(
+        IndexedEntry[] Entries,
+        Dictionary<string, double> TokenWeights,
+        HashSet<string> StopWords,
+        HashSet<string> GenericWords);
 
     private sealed record IndexedEntry(
         SettingsSearchEntry Entry,

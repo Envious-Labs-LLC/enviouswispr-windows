@@ -34,6 +34,17 @@ Quote another control by its exact label in the same language: „…“ in Germ
 The app's name, product and provider names, language names in their own language, words the app listens for or
 reads from a file (spoken commands, CSV headers, emoji names), and text sent to a model.
 
+## One term, one wording
+
+| English | German | French | Spanish |
+|---|---|---|---|
+| API key | API-Schlüssel | clé API | clave de API |
+| app | App | app | app (Windows' own names keep "aplicaciones" and "applications") |
+| PC | PC | PC | PC, never "equipo" or "ordenador" |
+| Live Preview | Live-Vorschau | Aperçu en direct | Vista previa en tiempo real |
+| Model ID | Modell-ID | ID du modèle | ID del modelo |
+| About you | Über dich | À propos de vous | Sobre ti |
+
 ## Words for Windows itself: say what the person's Windows shows
 
 | English | German | French | Spanish |
