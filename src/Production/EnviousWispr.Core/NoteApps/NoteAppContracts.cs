@@ -96,6 +96,9 @@ public enum NotionSignInOutcome
 
     /// <summary>Signed in, but Windows did not keep the sign-in.</summary>
     StoreFailed,
+
+    /// <summary>The workspace's admin does not allow the app.</summary>
+    NotAllowed,
 }
 
 /// <summary>Why a note did not get where it should. A closed list: it is also what the usage count carries.</summary>
