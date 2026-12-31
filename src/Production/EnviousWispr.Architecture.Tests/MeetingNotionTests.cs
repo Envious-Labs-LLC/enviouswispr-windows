@@ -63,15 +63,20 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
     public async Task ASignInKeepsTheRegistrationAndTheRefreshTokenOnly()
     {
         Uri? page = null;
-        var outcome = await _destination.SignInAsync(async address =>
-        {
-            page = address;
-            // A stranger on this PC with the wrong state changes nothing.
-            Assert.Equal(HttpStatusCode.NotFound, await Answer(address, "code=theirs", state: "wrong"));
-            Assert.Equal(HttpStatusCode.OK, await Answer(address, "code=good"));
-        });
+        // How many token requests had gone out each time the screen was told that the browser answered.
+        List<int> answered = [];
+        var outcome = await _destination.SignInAsync(
+            async address =>
+            {
+                page = address;
+                // A stranger on this PC with the wrong state changes nothing.
+                Assert.Equal(HttpStatusCode.NotFound, await Answer(address, "code=theirs", state: "wrong"));
+                Assert.Equal(HttpStatusCode.OK, await Answer(address, "code=good"));
+            },
+            () => answered.Add(_notion.TokenRequests.Count));
 
         Assert.Equal(NotionSignInOutcome.Done, outcome);
+        Assert.Equal([0], answered);
         Assert.Equal("https://mcp.notion.com/authorize", page!.GetLeftPart(UriPartial.Path));
         var asked = Query(page);
         Assert.Equal(("code", "client-1", "S256", "https://mcp.notion.com/mcp"),
@@ -216,6 +221,7 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
         }
 
         var kept = _secrets.Value;
+        Assert.Equal(unreadable, (await Destination().GetAccountAsync()).Unreadable);
         var destination = Destination();
         var service = new NoteSendService(new NoteSendOptions(_store, _events.Add), destination, _clock);
         var before = _notion.Requests;

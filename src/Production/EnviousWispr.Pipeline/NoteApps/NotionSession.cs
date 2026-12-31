@@ -128,7 +128,8 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
         }
     }
 
-    public async Task<NotionSignInOutcome> SignInAsync(Func<Uri, Task> openBrowser, CancellationToken cancellationToken)
+    public async Task<NotionSignInOutcome> SignInAsync(
+        Func<Uri, Task> openBrowser, Action? answered, CancellationToken cancellationToken)
     {
         using var given = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         int epoch;
@@ -191,9 +192,14 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
             }
 
             var codes = answer.Where(item => item.Name == "code").ToList();
-            return codes is [{ Value.Length: > 0 } code]
-                ? await ExchangeAsync(epoch, clientId, code.Value, redirect, verifier, given.Token).ConfigureAwait(false)
-                : NotionSignInOutcome.NotFinished;
+            if (codes is not [{ Value.Length: > 0 } code])
+            {
+                return NotionSignInOutcome.NotFinished;
+            }
+
+            answered?.Invoke();
+            return await ExchangeAsync(epoch, clientId, code.Value, redirect, verifier, given.Token)
+                .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {

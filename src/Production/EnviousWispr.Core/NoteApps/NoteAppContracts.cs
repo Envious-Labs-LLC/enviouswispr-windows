@@ -60,8 +60,15 @@ public sealed record NotionSetupRead(NotionSetup? Setup, NoteAppsStoreState Stat
 
 /// <param name="SignInEndsAt">When Notion asks for a new sign-in. Null: not signed in.</param>
 /// <param name="WorkspaceId">The signed-in workspace, to compare with the saved one. Null: not signed in.</param>
+/// <param name="Unreadable">
+/// A sign-in is stored but cannot be read now. It is kept, so this is not the same as signed out.
+/// </param>
 public sealed record NotionAccount(
-    bool SignedIn, string? WorkspaceName, DateTimeOffset? SignInEndsAt, string? WorkspaceId = null)
+    bool SignedIn,
+    string? WorkspaceName,
+    DateTimeOffset? SignInEndsAt,
+    string? WorkspaceId = null,
+    bool Unreadable = false)
 {
     /// <summary>The page asks for a new sign-in this long before <see cref="SignInEndsAt"/>.</summary>
     public static TimeSpan AskAgainBefore { get; } = TimeSpan.FromDays(14);
