@@ -104,7 +104,10 @@ public sealed record PolishRequest(
     /// A LOCKED LANGUAGE IS NOT THE LANGUAGE THAT WAS SPOKEN (#723). "The transcript is in German" over English words
     /// asks the model to translate. Ref: macOS EGOneLanguageNaming.
     /// </remarks>
-    bool NameLanguage = true);
+    bool NameLanguage = true,
+
+    /// <summary>Above 1 when the text holds that many tagged sections, to be returned tagged the same way.</summary>
+    int SectionCount = 0);
 
 public sealed record PolishResult(
     ProcessedText Output,

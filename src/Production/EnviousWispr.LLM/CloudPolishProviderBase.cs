@@ -5,6 +5,7 @@ using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Networking;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.LLM;
@@ -124,7 +125,8 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
                 request.AllowFastPolish,
                 request.TranslationTarget,
                 timer,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                request.SectionCount).ConfigureAwait(false);
             timer.Stop();
             return singleResult;
         }
@@ -244,7 +246,8 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
         bool allowFastPolish,
         DictationTranslationTarget? translationTarget,
         Stopwatch timer,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int sectionCount = 0)
     {
         var segmentTimeout = ResolveTimeout(_requestTimeout, segmentInput.Text.Length);
         var wordCount = segmentInput.Text.Split(
@@ -255,6 +258,11 @@ public abstract class CloudPolishProviderBase : IPolishProvider, IPromptCompleti
             wordCount,
             targetAppName,
             translationTarget);
+        if (sectionCount > 1)
+        {
+            systemPrompt += SectionEnvelope.Instruction(sectionCount);
+        }
+
         var userMessage = CloudPolishPrompt.BuildUserMessage(segmentInput.Text, translationTarget);
 
         using var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(

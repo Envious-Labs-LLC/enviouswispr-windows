@@ -30,12 +30,18 @@ var testDecodeProgressMilliseconds = ReadIntegerArgument(args, "--test-decode-pr
 // so a test says when each step happens.
 var testStepGate = ReadStringArgument(args, "--test-step-gate");
 var testSteps = 0;
+// Given, this process works out who speaks when in one recording instead of turning speech into words (#836).
+var speakerModel = ReadStringArgument(args, "--speaker-model");
+// Test-only: speaker detection without a model, and how long it takes over each stretch.
+var testSpeakersStub = args.Contains("--test-speakers-stub", StringComparer.Ordinal);
+var speakerDelayMilliseconds = ReadIntegerArgument(args, "--test-speakers-delay-ms", defaultValue: 0);
 if (parentProcessId <= 0 ||
     healthDelayMilliseconds < 0 ||
     transcribeDelayMilliseconds < 0 ||
     shutdownDelayMilliseconds < 0 ||
     testStartupProgressMilliseconds < 0 ||
-    testDecodeProgressMilliseconds < 0)
+    testDecodeProgressMilliseconds < 0 ||
+    speakerDelayMilliseconds < 0)
 {
     return 2;
 }
@@ -54,6 +60,7 @@ var phaseJournal = UatRuntimePhaseJournal.FromEnvironment(parentProcessId);
 var writeGate = new SemaphoreSlim(1, 1);
 TranscriptionEngineCreation? engineCreation = null;
 SpeechPresenceCheck? speechCheck = null;
+ISpeakerDetector? speakerDetector = null;
 // Which engine this process runs decides whether its takes are checked for speech (#552).
 var engineName = ReadStringArgument(args, "--asr-engine");
 
@@ -105,6 +112,26 @@ try
                 while (testHealthGate is not null && !File.Exists(testHealthGate))
                 {
                     await Task.Delay(10);
+                }
+
+                if ((testSpeakersStub || speakerModel is not null) && speakerDetector is null)
+                {
+                    try
+                    {
+                        speakerDetector = testSpeakersStub
+                            ? new StubSpeakerDetector(speakerDelayMilliseconds)
+                            : SpeakerDetector.Open(
+                                speakerModel!,
+                                ReadStringArgument(args, "--asr-transcribe-library-directory")
+                                    ?? CohereWorkerEngine.DefaultLibraryDirectory);
+                    }
+                    catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+                    {
+                        await WriteResponseAsync(
+                            writeGate,
+                            SpeakerRequest.Failure(protocolVersion, request.RequestId));
+                        return 4;
+                    }
                 }
 
                 if (testTranscribeStub && testStartupProgressMilliseconds > 0)
@@ -223,6 +250,18 @@ try
                 continue;
             }
 
+            if (string.Equals(request.Command, "speakers-feed", StringComparison.Ordinal))
+            {
+                await WriteResponseAsync(writeGate, SpeakerRequest.Feed(protocolVersion, request, speakerDetector));
+                continue;
+            }
+
+            if (string.Equals(request.Command, "speakers-finish", StringComparison.Ordinal))
+            {
+                await WriteResponseAsync(writeGate, SpeakerRequest.Finish(protocolVersion, request, speakerDetector));
+                continue;
+            }
+
             if (string.Equals(request.Command, "shutdown", StringComparison.Ordinal))
             {
                 if (shutdownDelayMilliseconds > 0)
@@ -250,6 +289,7 @@ try
 }
 finally
 {
+    speakerDetector?.Dispose();
     speechCheck?.Dispose();
     (engineCreation?.Engine as IDisposable)?.Dispose();
 }

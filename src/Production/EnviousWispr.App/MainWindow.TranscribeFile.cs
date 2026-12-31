@@ -380,7 +380,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (ShowTranscribeFileBeforeFirstPiece(progress))
+        if (ShowTranscribeFileFindingSpeakers(progress) || ShowTranscribeFileBeforeFirstPiece(progress))
         {
             return;
         }
@@ -625,6 +625,7 @@ public sealed partial class MainWindow
         if (!showText || _lastTranscribeFileResult is not { } result)
         {
             TranscribeFileResultText.Text = string.Empty;
+            ShowTranscribeFileSpeakers(null, asHeard: false);
             if (TranscribeFileResultViewControls is not null)
             {
                 TranscribeFileResultViewControls.Visibility = Visibility.Collapsed;
@@ -647,9 +648,9 @@ public sealed partial class MainWindow
             _activeTranscribeFileView = FileTranscriptionResultViewMode.Cleaned;
         }
 
-        TranscribeFileResultText.Text = _activeTranscribeFileView == FileTranscriptionResultViewMode.Original && hasOriginal
-            ? result.UnpolishedText!
-            : result.Text;
+        var asHeard = _activeTranscribeFileView == FileTranscriptionResultViewMode.Original && hasOriginal;
+        TranscribeFileResultText.Text = asHeard ? result.UnpolishedText! : result.Text;
+        ShowTranscribeFileSpeakers(result, asHeard);
 
         var banner = FileTranscriptionPolishPresentation.DescribeResultBanner(
             result.WasPolished,
@@ -786,7 +787,7 @@ public sealed partial class MainWindow
 
     internal async void TranscribeFileCopyButton_Click(object sender, RoutedEventArgs e)
     {
-        var text = TranscribeFileResultText.Text;
+        var text = CurrentTranscribeFileDocument();
         _displayedResultJourney?.NoteCopyPressed();
         ClearTranscribeFileCopyAnswer();
         var copied = await WindowsClipboardText.TryCopyAsync(text).ConfigureAwait(true);
@@ -804,7 +805,7 @@ public sealed partial class MainWindow
         }
 
         // A result that replaced this one while the copy waited was not copied.
-        if (!string.Equals(TranscribeFileResultText.Text, text, StringComparison.Ordinal))
+        if (!string.Equals(CurrentTranscribeFileDocument(), text, StringComparison.Ordinal))
         {
             return;
         }
@@ -835,7 +836,7 @@ public sealed partial class MainWindow
 
         try
         {
-            await File.WriteAllTextAsync(file.Path, TranscribeFileResultText.Text).ConfigureAwait(true);
+            await File.WriteAllTextAsync(file.Path, CurrentTranscribeFileDocument()).ConfigureAwait(true);
             RecordDisplayedResultSaved(resultJourney, file.Name);
             ShowMessage("Saved", "The transcript was saved.", InfoBarSeverity.Success);
         }
@@ -876,7 +877,7 @@ public sealed partial class MainWindow
                     cleanedText,
                     snapshot.TimingSidecar,
                     mode,
-                    format)),
+                    format, speakers: SubtitleSpeakers(snapshot, mode))),
                 CancellationToken.None).ConfigureAwait(true);
 
             if (saveResult.Outcome == SubtitleSaveOutcome.Succeeded)

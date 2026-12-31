@@ -12,7 +12,7 @@ namespace EnviousWispr.Services.History;
 /// </summary>
 public sealed partial class SqliteHistoryStore : IHistoryStore, IHistoryQueryStore, IDisposable
 {
-    private const int CurrentSchemaVersion = 7;
+    private const int CurrentSchemaVersion = 8;
     private const int BusyTimeoutMilliseconds = 5000;
     private const int SqliteErrorCantOpen = 14;
     private const int SqliteErrorCorrupt = 11;

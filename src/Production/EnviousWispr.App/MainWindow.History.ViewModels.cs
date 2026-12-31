@@ -137,8 +137,14 @@ public sealed partial class MainWindow
             Id = entry.Id;
             Text = entry.Text;
             OriginalText = entry.OriginalText ?? string.Empty;
-            CardText = HistoryDiaryPresentation.ShownText(Text);
-            CardOriginalText = HistoryDiaryPresentation.ShownText(OriginalText);
+            _spokenText = entry.Speakers is { } said
+                ? SpeakerTranscriptPresentation.Document(said, entry.OriginalText ?? entry.Text)
+                : null;
+            _spokenOriginalText = entry.Speakers is { } heard && entry.OriginalText is not null
+                ? SpeakerTranscriptPresentation.Document(heard, entry.OriginalText, asHeard: true)
+                : null;
+            CardText = HistoryDiaryPresentation.ShownText(_spokenText ?? Text);
+            CardOriginalText = HistoryDiaryPresentation.ShownText(_spokenOriginalText ?? OriginalText);
             var localCreated = entry.CreatedAt.ToLocalTime();
             CreatedDisplay = localCreated.ToString("f", CultureInfo.CurrentCulture);
             TimeDisplay = localCreated.ToString("t", CultureInfo.CurrentCulture);
@@ -168,6 +174,10 @@ public sealed partial class MainWindow
         public string Text { get; }
 
         public string OriginalText { get; }
+
+        // A file of two voices or more reads under its speakers' names; null for every other entry.
+        private readonly string? _spokenText;
+        private readonly string? _spokenOriginalText;
 
         /// <summary>What the card draws: the start of a very long text. Copy and Paste give all of it.</summary>
         public string CardText { get; }
@@ -299,8 +309,8 @@ public sealed partial class MainWindow
 
         public string DisplayedCopyText =>
             IsShowingOriginalView && !string.IsNullOrWhiteSpace(_entry.OriginalText)
-                ? _entry.OriginalText
-                : _entry.Text;
+                ? _spokenOriginalText ?? _entry.OriginalText
+                : _spokenText ?? _entry.Text;
 
         public string DisplayText => DisplayedCopyText;
 

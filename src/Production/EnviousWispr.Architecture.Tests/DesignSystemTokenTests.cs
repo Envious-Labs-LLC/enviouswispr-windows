@@ -79,6 +79,12 @@ public sealed partial class DesignSystemTokenTests
         ["BrandWarning"] = new("#884B00", "#E6B766"),
         ["BrandWarningSoft"] = new("#1ACC7000", "#24E6B766"),
         ["BrandError"] = new("#A43125", "#EF7C89"),
+        ["BrandSpeaker1"] = new("#2F6FD0", "#6FA8F7"),
+        ["BrandSpeaker2"] = new("#8F6100", "#E9B54E"),
+        ["BrandSpeaker3"] = new("#0B776B", "#45CDBB"),
+        ["BrandSpeaker4"] = new("#C23C82", "#F27DB7"),
+        ["BrandSpeaker5"] = new("#A84A16", "#F29A64"),
+        ["BrandSpeaker6"] = new("#5B4BD6", "#A99BFA"),
         // Bars, dots and icon discs keep the value the text colour had before it was deepened.
         ["BrandGraphicQuiet"] = new("#6B5E86", "#9289AD"),
         ["BrandGraphicWarning"] = new("#CC7000", "#E6B766"),

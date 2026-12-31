@@ -28,7 +28,8 @@ public sealed partial class RuntimeWorkerSupervisor
         string command,
         RuntimeWorkerTranscriptionRequest? transcription,
         TimeSpan timeout,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        RuntimeWorkerSpeakerAudio? speakerAudio = null)
     {
         // ONE STABLE REFERENCE FOR THE WHOLE REQUEST. An abort that ends the generation while the
         // request is in flight closes the worker's stdout, and the read below ends with nothing -
@@ -43,7 +44,7 @@ public sealed partial class RuntimeWorkerSupervisor
         var requestId = transcription is not null && UatRuntimePhaseJournal.TryTakeCorrelatedRequestId(out var correlatedRequestId)
             ? correlatedRequestId
             : Guid.NewGuid();
-        var request = new RuntimeWorkerRequest(ProtocolVersion, requestId, command, transcription);
+        var request = new RuntimeWorkerRequest(ProtocolVersion, requestId, command, transcription, speakerAudio);
         var observedGeneration = Volatile.Read(ref _generation);
         if (!ReferenceEquals(observedGeneration?.Process, process))
         {

@@ -1,3 +1,4 @@
+using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -15,6 +16,17 @@ public sealed partial class TranscribeFileSectionView : UserControl
     }
 
     internal MainWindow Host { get; }
+
+    private void TranscribeFileResultTurns_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        if (args.Element is Grid { Children: [Border bar, StackPanel { Children: [StackPanel { Children: [TextBlock name, ..] }, ..] }] } &&
+            sender.ItemsSourceView.GetAt(args.Index) is SpeakerTurnRow row)
+        {
+            var colour = row.Colour + 1 ?? 0;
+            bar.Style = (Style)Resources[$"SpeakerBar{colour}Style"];
+            name.Style = (Style)Resources[$"SpeakerName{colour}Style"];
+        }
+    }
 
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) => Host.SettingRow_Tapped(sender, e);
 

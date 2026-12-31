@@ -125,14 +125,16 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(proposal);
-        var updateResult = await _historyStore.UpdateRepolishedAsync(
-            proposal.Entry.Id,
-            expectedCurrentText: proposal.Entry.Text,
-            newText: proposal.NewText,
-            wasPolished: true,
-            providerId: proposal.ProviderId,
-            modelId: proposal.ModelId,
-            cancellationToken).ConfigureAwait(false);
+        var updateResult = proposal.TurnTexts is { } turns
+            ? await ReplaceTurnsAsync(proposal, turns, cancellationToken).ConfigureAwait(false)
+            : await _historyStore.UpdateRepolishedAsync(
+                proposal.Entry.Id,
+                expectedCurrentText: proposal.Entry.Text,
+                newText: proposal.NewText,
+                wasPolished: true,
+                providerId: proposal.ProviderId,
+                modelId: proposal.ModelId,
+                cancellationToken).ConfigureAwait(false);
 
         if (updateResult.Succeeded && updateResult.UpdatedEntry is { } updated)
         {
@@ -148,6 +150,37 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             HistoryRepolishUpdateStatus.Expired => HistoryRepolishResult.Expired(),
             _ => HistoryRepolishResult.FailedResult(),
         };
+    }
+
+    // The names are the entry's as it is now: one typed since the new version was written stays.
+    private async Task<HistoryRepolishUpdateResult> ReplaceTurnsAsync(
+        HistoryRepolishProposal proposal,
+        IReadOnlyList<string> turns,
+        CancellationToken cancellationToken)
+    {
+        var current = await _historyStore.GetAsync(proposal.Entry.Id, cancellationToken).ConfigureAwait(false);
+        if (current is null)
+        {
+            return HistoryRepolishUpdateResult.NotFound();
+        }
+
+        if (current.Text != proposal.Entry.Text || current.Speakers is not { } labels || labels.Turns.Count != turns.Count)
+        {
+            return HistoryRepolishUpdateResult.Stale();
+        }
+
+        return await _historyStore.ReplaceAsync(
+            current,
+            current with
+            {
+                Text = proposal.NewText,
+                WasPolished = true,
+                OriginalText = current.OriginalText ?? current.Text,
+                PolishProviderId = proposal.ProviderId,
+                PolishModelId = proposal.ModelId,
+                Speakers = labels with { Turns = [.. labels.Turns.Select((turn, index) => turn with { Text = turns[index] })] },
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<HistoryRepolishResult> WriteCoreAsync(
@@ -201,16 +234,31 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             }
         }
 
-        var parts = FileTranscriptionPolishPostProcessor.SplitIntoChunks(
-            sendText,
-            setup.UsesLocalRuntime ? LocalPartWords : FileTranscriptionPolishPostProcessor.DefaultCloudChunkWordLimit,
-            setup.UsesLocalRuntime ? LocalPartCharacters : RemotePartCharacters,
-            acrossParagraphs: true);
+        // A transcript with speakers is polished turn by turn, each from its own words; names are never sent.
+        var spoken = entry.Speakers?.Turns
+            .Select(turn => startingText[turn.Start..turn.End])
+            .ToArray();
+        var turnPlan = spoken is null
+            ? null
+            : FileTranscriptionPolishPostProcessor.PlanTurns(
+                spoken,
+                setup,
+                entry.SpokenWordsLanguageCode,
+                setup.UsesLocalRuntime ? LocalPartWords : FileTranscriptionPolishPostProcessor.DefaultCloudChunkWordLimit,
+                setup.UsesLocalRuntime ? LocalPartCharacters : RemotePartCharacters);
+        var parts = turnPlan is null
+            ? FileTranscriptionPolishPostProcessor.SplitIntoChunks(
+                sendText,
+                setup.UsesLocalRuntime ? LocalPartWords : FileTranscriptionPolishPostProcessor.DefaultCloudChunkWordLimit,
+                setup.UsesLocalRuntime ? LocalPartCharacters : RemotePartCharacters,
+                acrossParagraphs: true)
+            : null;
+        var requests = turnPlan?.Requests.Count ?? parts!.Count;
         var provider = setup.Provider.ProviderId;
-        if (!setup.UsesLocalRuntime && parts.Count > RequestsWithoutAsking &&
-            (run.Approved is not { } approved || approved.ProviderId != provider || approved.Requests < parts.Count))
+        if (!setup.UsesLocalRuntime && requests > RequestsWithoutAsking &&
+            (run.Approved is not { } approved || approved.ProviderId != provider || approved.Requests < requests))
         {
-            return HistoryRepolishResult.AsksFirst(new HistoryRepolishQuestion(provider, parts.Count));
+            return HistoryRepolishResult.AsksFirst(new HistoryRepolishQuestion(provider, requests));
         }
 
         // The words go out as they were spoken, so a translated entry is polished in the spoken language.
@@ -239,24 +287,35 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
         FileTranscriptionPolishOutcome outcome;
         try
         {
-            outcome = await _parts.PolishAsync(
-                sendText,
-                language,
-                setup,
-                request,
-                PartLimit,
-                cancellationToken: stop.Token,
-                parts: parts,
-                beforePart: async index =>
+            async Task BeforeRequest(int index)
+            {
+                if (!await StillThereAsync().ConfigureAwait(false))
                 {
-                    if (!await StillThereAsync().ConfigureAwait(false))
-                    {
-                        await stop.CancelAsync().ConfigureAwait(false);
-                        return;
-                    }
+                    await stop.CancelAsync().ConfigureAwait(false);
+                    return;
+                }
 
-                    run.OnPart?.Invoke(new HistoryRepolishProgress(index + 1, parts.Count, provider, setup.ModelId));
-                }).ConfigureAwait(false);
+                run.OnPart?.Invoke(new HistoryRepolishProgress(index + 1, requests, provider, setup.ModelId));
+            }
+
+            outcome = turnPlan is null
+                ? await _parts.PolishAsync(
+                    sendText,
+                    language,
+                    setup,
+                    request,
+                    PartLimit,
+                    cancellationToken: stop.Token,
+                    parts: parts,
+                    beforePart: BeforeRequest).ConfigureAwait(false)
+                : await _parts.PolishTurnsAsync(
+                    turnPlan,
+                    language,
+                    setup,
+                    request,
+                    PartLimit,
+                    beforeRequest: BeforeRequest,
+                    cancellationToken: stop.Token).ConfigureAwait(false);
 
             // Neither a service that answers a stopped request with a failure, nor a Cancel pressed while the entry
             // is read for the last time, may leave a version to compare.
@@ -297,6 +356,7 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             provider,
             setup.ModelId)
         {
+            TurnTexts = outcome.Turns,
             // The file run's own sentence, with why it stopped asking when the service said so.
             Note = outcome.StoppedBy is { } code && provider != "eg-one"
                 ? $"{outcome.FallbackReason} {PolishShortfall.Cause(provider, code).Reason}"

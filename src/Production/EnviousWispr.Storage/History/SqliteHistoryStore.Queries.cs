@@ -5,6 +5,7 @@ using System.Text.Json;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Core.Speakers;
 using Microsoft.Data.Sqlite;
 
 namespace EnviousWispr.Services.History;
@@ -15,7 +16,7 @@ public sealed partial class SqliteHistoryStore
     private const string EntryColumns =
         "id, created_at_iso, text, engine_id, was_polished, was_delivered, expires_at_iso, original_text, " +
         "language_code, polish_provider_id, polish_model_id, audio_file_name, audio_duration_ms, target_app_name, " +
-        "source_file_path, meeting_id, search_keywords, snippet_mask, microphone_removed, spoken_language";
+        "source_file_path, meeting_id, search_keywords, snippet_mask, microphone_removed, spoken_language, speaker_labels";
 
     private HistoryPageResult QueryPageCore(
         HistoryPageQuery query,
@@ -457,6 +458,9 @@ public sealed partial class SqliteHistoryStore
         var snippetMask = reader.IsDBNull(offset + 17) ? null : ReadSnippetMask(reader.GetString(offset + 17));
         var microphoneRemoved = !reader.IsDBNull(offset + 18) && reader.GetInt64(offset + 18) != 0;
         var spokenLanguage = reader.IsDBNull(offset + 19) ? null : reader.GetString(offset + 19);
+        var speakers = reader.IsDBNull(offset + 20)
+            ? null
+            : ReadSpeakerLabels(reader.GetString(offset + 20), originalText ?? text, text);
 
         return new DictationHistoryEntry(
             id,
@@ -478,8 +482,29 @@ public sealed partial class SqliteHistoryStore
             searchKeywords,
             snippetMask,
             microphoneRemoved,
-            spokenLanguage);
+            spokenLanguage,
+            speakers);
     }
+
+    /// <summary>Labels that cannot be read, or no longer match the words, are no labels: the words stand.</summary>
+    private static SpeakerLabels? ReadSpeakerLabels(string json, string rawText, string shownText)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<SpeakerLabels>(json) is { TextSha256: not null, Turns: not null, Names: not null } labels &&
+                labels.Turns.All(turn => turn?.Text is not null) &&
+                labels.Describes(rawText, shownText)
+                    ? labels
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static object SpeakerLabelsColumn(SpeakerLabels? labels) =>
+        labels is null ? DBNull.Value : JsonSerializer.Serialize(labels);
 
     /// <summary>A column that cannot be read is not the same as no column: nothing may be sent for it.</summary>
     private static HistorySnippetMask ReadSnippetMask(string json)

@@ -181,6 +181,7 @@ $dotnet10 = Resolve-DotNet10
 $msstoreCliVersion = Resolve-MsStoreCliVersion -Required:$ForStoreUpload
 $resolvedLlamaDirectory = Resolve-LlamaRuntimeDirectory -ExplicitDirectory $LlamaRuntimeDirectory
 $resolvedTranscribeDirectory = & (Join-Path $PSScriptRoot 'fetch-transcribe-runtime.ps1')
+$resolvedSpeakerModelDirectory = & (Join-Path $PSScriptRoot 'fetch-speaker-model.ps1')
 
 $scratchRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) "EnviousWisprStore-$([Guid]::NewGuid().ToString('N'))"))
 $publishDirectory = Join-Path $scratchRoot 'publish'
@@ -219,6 +220,7 @@ try {
         "-p:AppxPackageDir=$packageDirectory",
         "-p:EnviousWisprLlamaRuntimeDir=$resolvedLlamaDirectory",
         "-p:EnviousWisprTranscribeRuntimeDir=$resolvedTranscribeDirectory",
+        "-p:EnviousWisprSpeakerModelDir=$resolvedSpeakerModelDirectory",
         '-o', $publishDirectory
     )
 
@@ -282,6 +284,9 @@ try {
         'runtimes/transcribe/licenses/unicode/LICENSE',
         'speech-check/silero_vad.onnx',
         'speech-check/LICENSE.txt',
+        'speaker-model/Nemotron-3-Diarization-Q8_0.gguf',
+        'speaker-model/LICENSE',
+        'speaker-model/NOTICE',
         'small-models/dictionary-dj1.onnx',
         'small-models/dictionary-dj1.pieces.unigram',
         'small-models/dictionary-dj1.words.bin',

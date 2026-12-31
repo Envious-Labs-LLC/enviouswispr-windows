@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.PostProcessing;
@@ -39,6 +41,9 @@ public sealed record PolishGuardedResult(
     /// <summary>The safe text to use downstream: accepted polished text or deterministic fallback input.</summary>
     public string Text => Review.Text;
 }
+
+/// <summary>One request holding several sections: the attempt, and each section's review when the reply mapped.</summary>
+public sealed record PolishSectionsResult(PolishResult Attempt, IReadOnlyList<PolishOutputReview>? Reviews);
 
 /// <summary>
 /// One polish attempt: the provider is asked, and a local provider is asked only while it holds its
@@ -238,6 +243,66 @@ public sealed class PolishExecutor
         return execution ?? new PolishGuardedResult(
             null,
             new PolishOutputReview(PolishOutputVerdict.Accepted, input.Text));
+    }
+
+    /// <summary>
+    /// Several sections in one request to a service off this PC (#836). Each section is reviewed by the guard on
+    /// its own; a reply that does not hold exactly the sections sent is a failed attempt.
+    /// </summary>
+    public async Task<PolishSectionsResult> TryPolishSectionsAsync(
+        PolishSetup setup,
+        IReadOnlyList<string> sections,
+        DictationSessionId sessionId,
+        string? detectedLanguage,
+        string? recognitionLanguage,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        ArgumentNullException.ThrowIfNull(sections);
+        if (setup.UsesLocalRuntime)
+        {
+            throw new ArgumentException("A model on this PC is asked one section at a time.", nameof(setup));
+        }
+
+        using var dictation = DictationScope.Begin(sessionId.Value);
+        var provider = setup.Provider;
+        var envelope = new ProcessedText(sessionId, SectionEnvelope.Wrap(sections));
+        _effects.RecordPolishStarted(provider.ProviderId);
+        var timer = Stopwatch.StartNew();
+        var result = await provider.TryPolishAsync(
+            Request(envelope, detectedLanguage, null, recognitionLanguage, allowFastPolish: false, null) with
+            {
+                SectionCount = sections.Count,
+            },
+            cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<PolishOutputReview>? reviews = null;
+        if (!result.UsedFallback && result.Status is PolishAttemptStatus.Polished or PolishAttemptStatus.Unchanged)
+        {
+            if (SectionEnvelope.Unwrap(result.Output.Text, sections.Count) is { } cleaned)
+            {
+                var context = BuildGuardContext(detectedLanguage, recognitionLanguage, null, provider, result);
+                reviews = [.. sections.Select((section, index) => ReviewResult(
+                    new ProcessedText(sessionId, section),
+                    result with
+                    {
+                        Output = new ProcessedText(sessionId, cleaned[index]),
+                        Status = PolishAttemptStatus.Polished,
+                    },
+                    context))];
+            }
+            else
+            {
+                result = new PolishResult(
+                    envelope,
+                    PolishAttemptStatus.Failed,
+                    new AppError(AppErrorCode.PolishFailed, AppErrorStage.CloudPolish, CanRetry: false),
+                    timer.ElapsedMilliseconds);
+            }
+        }
+
+        timer.Stop();
+        _effects.RecordPolishFinished(provider.ProviderId, result, usedLocalRuntime: false, timer.ElapsedMilliseconds);
+        return new PolishSectionsResult(result, reviews);
     }
 
     /// <summary>Builds the explicit <see cref="PolishGuardContext"/> for a polish attempt.</summary>

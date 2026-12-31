@@ -70,6 +70,13 @@ as `OpenAI-Whisper-MIT.txt` and `whisper.cpp-MIT.txt`.
 | Token time estimate from whisper.cpp (inside transcribe.cpp) | MIT, Copyright (c) 2023-2026 The ggml authors |
 | Cohere Transcribe 2 model weights (downloaded separately) | Apache-2.0 |
 
+## Speaker model
+
+A transcribed file is split by who is speaking with Nemotron-3-Diarization by NVIDIA Corporation, converted to
+GGUF by handy-computer, under the OpenMDW License Agreement, version 1.1. It is pinned in
+`scripts/speaker-model.json` and shipped unchanged under `speaker-model`, with its `LICENSE` and `NOTICE`
+files beside it.
+
 ## Speech check model
 
 With Whisper, the app decides whether anyone is speaking with Silero VAD v6.0 (MIT, Copyright (c) 2020-present

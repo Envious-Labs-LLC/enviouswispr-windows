@@ -193,6 +193,26 @@
   </Target>
 
   <!--
+    The model that works out who speaks when in a file (#836). A packaging script fetches the pinned file with its
+    licence and notice (scripts\fetch-speaker-model.ps1) and names the folder; the app looks for it in
+    speaker-model beside itself, and without it a file reads with no speaker labels and says so.
+  -->
+  <Target Name="CopySpeakerModelToBuildOutput" AfterTargets="Build" Condition="'$(EnviousWisprSpeakerModelDir)' != ''">
+    <ItemGroup>
+      <_SpeakerModelBuildFile Include="$(EnviousWisprSpeakerModelDir)\Nemotron-3-Diarization-Q8_0.gguf;$(EnviousWisprSpeakerModelDir)\LICENSE;$(EnviousWisprSpeakerModelDir)\NOTICE" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SpeakerModelBuildFile)" DestinationFolder="$(OutDir)speaker-model" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="AddSpeakerModelToReleasePayload" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(EnviousWisprSpeakerModelDir)' != ''">
+    <ItemGroup>
+      <_SpeakerModelFile Include="$(EnviousWisprSpeakerModelDir)\Nemotron-3-Diarization-Q8_0.gguf;$(EnviousWisprSpeakerModelDir)\LICENSE;$(EnviousWisprSpeakerModelDir)\NOTICE" />
+      <ResolvedFileToPublish Include="@(_SpeakerModelFile)" RelativePath="speaker-model\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(EnviousWisprSpeakerModelDir)\Nemotron-3-Diarization-Q8_0.gguf')" Text="The speaker model folder '$(EnviousWisprSpeakerModelDir)' does not contain the model." />
+  </Target>
+
+  <!--
     The small on-device models that check words, kept in the code. The app looks for them in small-models
     beside itself; without them it decides by its plain rules. Ref #810.
   -->
