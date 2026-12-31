@@ -184,7 +184,7 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
                 };
             }
 #endif
-            await openBrowser(page).WaitAsync(waiting.Token).ConfigureAwait(false);
+            await NoteResults.Observed(openBrowser(page)).WaitAsync(waiting.Token).ConfigureAwait(false);
             var answer = Query(await listener.WaitForCallbackAsync(waiting.Token).ConfigureAwait(false));
             if (answer.Any(item => item.Name == "error"))
             {
@@ -294,7 +294,7 @@ internal sealed class NotionSession(INoteSecretStore secrets, HttpClient http, T
 
             var epoch = _epoch;
             // Not a child of the caller: one that gives up must not stop a refresh that Notion may have answered.
-            refreshing = _refreshing ??= Task.Run(() => RefreshAsync(epoch, saved));
+            refreshing = _refreshing ??= NoteResults.Observed(Task.Run(() => RefreshAsync(epoch, saved)));
         }
 
         try
