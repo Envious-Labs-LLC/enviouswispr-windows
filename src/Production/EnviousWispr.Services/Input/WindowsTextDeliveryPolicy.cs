@@ -435,6 +435,8 @@ internal static partial class WindowsTextDeliveryPolicy
         }
 
         var processMatches = focusProcessMatchesTarget ?? (focus.ProcessId == target.ProcessId);
+        var hasKeyboard = WindowsWindowIdentity.HasKeyboard(
+            focus.HasKeyboardFocus, focus.NativeWindowHandle, win32ChildFocusId);
 
         if (target.FocusedElementId is null)
         {
@@ -472,7 +474,7 @@ internal static partial class WindowsTextDeliveryPolicy
                     Rule: null);
             }
 
-            if (!focus.HasKeyboardFocus)
+            if (!hasKeyboard)
             {
                 return new WindowsTextTargetAdapter.FocusEvaluationResult(
                     new TargetContextResult(
@@ -508,7 +510,7 @@ internal static partial class WindowsTextDeliveryPolicy
 
         if (target.FocusedElementId.StartsWith(WindowsWindowIdentity.Win32FocusPrefix, StringComparison.Ordinal))
         {
-            if (!focus.HasKeyboardFocus)
+            if (!hasKeyboard)
             {
                 return new WindowsTextTargetAdapter.FocusEvaluationResult(
                     new TargetContextResult(
@@ -573,7 +575,7 @@ internal static partial class WindowsTextDeliveryPolicy
                 Rule: win32Rule);
         }
 
-        if (!processMatches || !focus.HasKeyboardFocus)
+        if (!processMatches || !hasKeyboard)
         {
             return new WindowsTextTargetAdapter.FocusEvaluationResult(
                 new TargetContextResult(

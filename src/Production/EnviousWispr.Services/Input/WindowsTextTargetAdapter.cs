@@ -1482,8 +1482,11 @@ public sealed class WindowsTextTargetAdapter : ITextTargetAdapter, IDisposable
 
     private static bool IsFocusSettledForProcess(nint windowHandle, uint targetProcessId)
     {
-        var focusedPid = Automation(static () =>
-            AutomationElement.FocusedElement is { } focused && focused.Current.HasKeyboardFocus
+        var win32ChildFocusId = WindowsWindowIdentity.TryCaptureDistinctWin32ChildFocusId(windowHandle, targetProcessId);
+        var focusedPid = Automation(() =>
+            AutomationElement.FocusedElement is { } focused &&
+            WindowsWindowIdentity.HasKeyboard(
+                focused.Current.HasKeyboardFocus, focused.Current.NativeWindowHandle, win32ChildFocusId)
                 ? checked((uint)focused.Current.ProcessId)
                 : 0u);
         return focusedPid != 0 &&
