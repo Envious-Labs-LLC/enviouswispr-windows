@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using EnviousWispr.App.Controls;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Feedback;
 using EnviousWispr.Core.Presentation;
@@ -652,7 +653,7 @@ public sealed partial class MainWindow
         }
 
         StartAtLoginToggle.IsEnabled = false;
-        SetLiveText(StartAtLoginStatusText, "Updating Windows startup settings…");
+        SetLiveText(StartAtLoginStatusText, Loc.T("Updating Windows startup settings…"));
     }
 
     public void SetStartupRegistration(StartupRegistrationResult result)
@@ -688,16 +689,16 @@ public sealed partial class MainWindow
             result.Status switch
             {
                 StartupRegistrationStatus.Enabled =>
-                    "EnviousWispr starts when you sign in to Windows.",
+                    Loc.T("EnviousWispr starts when you sign in to Windows."),
                 StartupRegistrationStatus.Disabled =>
-                    "EnviousWispr starts only when you open it.",
+                    Loc.T("EnviousWispr starts only when you open it."),
                 StartupRegistrationStatus.DisabledByUser =>
-                    "Turned off in Windows Settings or Task Manager. Turn EnviousWispr on under Startup Apps in Windows Settings to start when you sign in.",
+                    Loc.T("Turned off in Windows Settings or Task Manager. Turn EnviousWispr on under Startup Apps in Windows Settings to start when you sign in."),
                 StartupRegistrationStatus.DisabledByPolicy =>
-                    "Turned off by a Windows policy on this PC.",
+                    Loc.T("Turned off by a Windows policy on this PC."),
                 StartupRegistrationStatus.EnabledByPolicy =>
-                    "Turned on by a Windows policy on this PC.",
-                _ => "Windows could not change the startup setting. Try again, or check Startup Apps in Windows Settings.",
+                    Loc.T("Turned on by a Windows policy on this PC."),
+                _ => Loc.T("Windows could not change the startup setting. Try again, or check Startup Apps in Windows Settings."),
             });
     }
 
