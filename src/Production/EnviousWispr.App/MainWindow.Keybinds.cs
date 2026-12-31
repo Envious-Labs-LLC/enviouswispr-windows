@@ -59,8 +59,8 @@ public sealed partial class MainWindow
     {
         // One shortcut phrase, used on screen and in the tray, so the two cannot drift apart.
         var shortcut = recordingMode == DictationRecordingMode.PushToTalk
-            ? $"Hold {gesture}"
-            : $"Toggle with {gesture}";
+            ? $"Hold {HotkeyGestureText.Readable(gesture)}"
+            : $"Toggle with {HotkeyGestureText.Readable(gesture)}";
         ObserveRecordingKeyForOnboarding(gesture, recordingMode);
         // A full stop rather than a middle dot. The tray tooltip is a SENTENCE - it has no
         // layout to separate, and a screen reader either announces a middle dot literally or
@@ -238,7 +238,7 @@ public sealed partial class MainWindow
         field.Shortcut = gestureText;
         RefreshKeybindConflicts();
         KeybindCaptureActiveChanged?.Invoke(false);
-        Speak(field, gestureText.Length == 0 ? "Shortcut cleared" : gestureText);
+        Speak(field, gestureText.Length == 0 ? "Shortcut cleared" : HotkeyGestureText.Readable(gestureText));
         _ = TriggerAutoSaveAsync();
     }
 

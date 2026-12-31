@@ -19,7 +19,7 @@ namespace EnviousWispr.Services.Input;
 /// stream observes another down event for it. Use this reading for modifier-set gesture completion only;
 /// keyed shortcuts need the keyboard-state reading so pre-install modifiers still qualify their bindings.
 ///
-/// Owned by the hook, called only on the hook's own thread, so it takes no lock.
+/// Owned by the keyboard hook. The reconcile timer and the mouse hook's thread read it too, so every member locks.
 /// </remarks>
 public sealed class HeldModifierKeys
 {
@@ -56,6 +56,16 @@ public sealed class HeldModifierKeys
             {
                 return _down.Count > 0;
             }
+        }
+    }
+
+    /// <summary>Which modifiers are held now, for an event that moves no key, such as a mouse button.</summary>
+    public HotkeyModifiers Current(Func<uint, bool> stateSaysDown)
+    {
+        ArgumentNullException.ThrowIfNull(stateSaysDown);
+        lock (_sync)
+        {
+            return BuildFlagsLocked(movingKey: null, isKeyDown: false, stateSaysDown);
         }
     }
 

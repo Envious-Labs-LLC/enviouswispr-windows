@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Input;
 using EnviousWispr.App.Controls;
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Credentials;
@@ -459,7 +460,7 @@ public sealed partial class MainWindow
     {
         if (HistoryDetailReadyHotkeyText is not null && _settings is not null)
         {
-            HistoryDetailReadyHotkeyText.Text = $"Keybind: {_settings.Preferences.Dictation.PushToTalkGesture}";
+            HistoryDetailReadyHotkeyText.Text = $"Keybind: {HotkeyGestureText.Readable(_settings.Preferences.Dictation.PushToTalkGesture)}";
         }
     }
 

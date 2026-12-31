@@ -80,6 +80,9 @@ public static class HotkeyGestureParser
             : parsed;
     }
 
+    /// <summary>Whether a key name is a side button of a mouse. Only the recording shortcuts may use one. Ref: #835.</summary>
+    public static bool IsMouseButton(string? key) => key is "MouseBack" or "MouseForward";
+
     /// <summary>A required shortcut that needs a key of its own: the cancel and Add-a-word keys. Ref: #66.</summary>
     /// <remarks>
     /// ONLY THE RECORDING KEY MAY BE A MODIFIER SET. The hook maps the cancel and Add-a-word keys to a virtual key and
@@ -89,12 +92,15 @@ public static class HotkeyGestureParser
     public static HotkeyGestureParseResult ParseKeyed(string? value)
     {
         var parsed = Parse(value);
-        return parsed.Gesture is { } gesture && string.IsNullOrEmpty(gesture.Key)
+        return parsed.Gesture is { } gesture && (string.IsNullOrEmpty(gesture.Key) || IsMouseButton(gesture.Key))
             ? Failure()
             : parsed;
     }
 
-    /// <summary>Whether a recording key learns the four gestures: a modifier set, or one sided modifier on its own.</summary>
+    /// <summary>
+    /// Whether a recording key learns the four gestures: a modifier set, or one sided modifier or mouse side button on
+    /// its own.
+    /// </summary>
     /// <remarks>
     /// THE SAME SPLIT <see cref="ParseOneShot"/> MAKES, read from the same key list, so the Ready screen's
     /// "double-press to go hands-free" and the hook's gesture route cannot disagree about which keys have it.
@@ -105,6 +111,7 @@ public static class HotkeyGestureParser
 
     private static bool IsOrdinaryKey(string key) =>
         !string.IsNullOrEmpty(key) &&
+        !IsMouseButton(key) &&
         key is not ("RightCtrl" or "LeftCtrl" or "RightAlt" or "LeftAlt" or "RightShift" or "LeftShift" or "RightWin" or "LeftWin");
 
     public static HotkeyGestureParseResult Parse(string? value)
@@ -222,6 +229,10 @@ public static class HotkeyGestureParser
             "PAUSE" => "Pause",
             "SCROLLLOCK" => "ScrollLock",
             "ESC" or "ESCAPE" => "Escape",
+
+            // THE MOUSE'S SIDE BUTTONS. Left, right and middle have no name here, so nothing can bind them.
+            "MOUSEBACK" => "MouseBack",
+            "MOUSEFORWARD" => "MouseForward",
 
             // SIDED MODIFIERS ARE KEYS HERE, NOT MODIFIERS, AND THE DISTINCTION IS THE WHOLE POINT.
             // "Ctrl" is a modifier: it qualifies another key and cannot stand alone. "RCtrl" names

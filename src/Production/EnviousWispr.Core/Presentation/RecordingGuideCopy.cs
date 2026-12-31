@@ -3,7 +3,7 @@ using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Presentation;
 
-/// <summary>Live shortcut summary and mouse-button remapping guidance for Settings &gt; Keybinds.</summary>
+/// <summary>Live shortcut summary and mouse side button guidance for Settings &gt; Keybinds.</summary>
 public static class RecordingGuideCopy
 {
     public const string DefaultShortcutPrompt = "Click the shortcut to choose the keys you use.";
@@ -13,7 +13,7 @@ public static class RecordingGuideCopy
     public const string MouseButtonTipLabel = "Using a mouse side button?";
 
     public const string MouseButtonTipBody =
-        "Most side buttons need to be remapped in Logitech Options+, Razer Synapse, or Mouse and Keyboard Center to F13 through F20 or an unused key combo first, then set as the shortcut here. Toggle mode suits a mouse button well.";
+        "Click a recording shortcut, then press a side button of the mouse. If nothing happens, your mouse software may be using the button: set it there to a key such as F13 and choose that key here.";
 
     public static string DescribeRecordingShortcut(DictationRecordingMode mode, string? gesture)
     {

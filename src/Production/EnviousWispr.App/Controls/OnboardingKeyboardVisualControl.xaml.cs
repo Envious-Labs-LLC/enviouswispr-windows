@@ -151,7 +151,9 @@ public sealed partial class OnboardingKeyboardVisualControl : UserControl
         if (!string.IsNullOrWhiteSpace(extraKey))
         {
             ExtraKeyBadge.Visibility = Visibility.Visible;
-            ExtraKeyText.Text = IsPressed ? $"{extraKey} pressed" : $"Key: {extraKey}";
+            var shown = EnviousWispr.Core.Input.HotkeyGestureText.Readable(extraKey);
+            var kind = HotkeyGestureParser.IsMouseButton(extraKey) ? "Button" : "Key";
+            ExtraKeyText.Text = IsPressed ? $"{shown} pressed" : $"{kind}: {shown}";
             var chipStyle = ThemeResourceLookup.Resolve<Style>(
                 this,
                 IsPressed ? "BrandSolidAccentChipStyle" : "BrandAccentChipStyle");

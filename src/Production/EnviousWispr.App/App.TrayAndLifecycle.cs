@@ -226,6 +226,7 @@ public partial class App
             SystemLifecycleTransition.SessionLocked)
         {
             _pushToTalkHook?.ResetHeldKeys();
+            WindowsSideButtonHook.Shared.ForgetHeldButtons();
             _ = _otherAudioHoldCoordinator.EndHoldAsync();
             _ = TearDownWarmAudioCaptureAsync();
             // THE INTERRUPTION OWNS ITS CANCEL. The coordinator cancels the finalisation in flight
@@ -244,6 +245,7 @@ public partial class App
                 SystemLifecycleTransition.Resumed)
             {
                 _pushToTalkHook?.ResetHeldKeys();
+                WindowsSideButtonHook.Shared.ForgetHeldButtons();
                 _pushToTalkHook?.ReinstallIfNeeded();
             }
 
@@ -1224,6 +1226,8 @@ public partial class App
                     await hook.DisposeAsync().ConfigureAwait(true);
                 }
 
+                // A side button still down keeps its release: handed on after the app has gone, it would go Back.
+                await WindowsSideButtonHook.Shared.WaitForReleaseAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
                 _globalHotkeyLock?.Dispose();
                 _globalHotkeyLock = null;
             }),
