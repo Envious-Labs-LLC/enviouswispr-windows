@@ -160,7 +160,7 @@ public sealed class PrivacySafeObservabilityLogger : IAppLogger, IAsyncDisposabl
         // lines, which say how long a recording was (#552), and a paste's wait for held keys (#499): they reach
         // neither the HTTP queue nor the observer, and leave only in a diagnostic export the person asks for.
         // So does a refused capture setting on a call card (#707), a read of the screen, the names it changed and a
-        // small model that will not load (#810).
+        // small model that will not load (#810, #839).
         if (record.Event is AppEventCode.DictationEnded or AppEventCode.DictationFinalizationWait
             or AppEventCode.SpeechCheckHeardNothing or AppEventCode.SpeechCheckUnavailable
             or AppEventCode.SpeechCheckLeftOutQuietEnding
@@ -168,7 +168,8 @@ public sealed class PrivacySafeObservabilityLogger : IAppLogger, IAsyncDisposabl
             or AppEventCode.ScreenReadFinished or AppEventCode.ScreenReadFailed
             or AppEventCode.DictionaryCheckUnavailable
             or AppEventCode.ScreenNamesFinished or AppEventCode.ScreenNameCheckUnavailable
-            or AppEventCode.CodeNameCheckUnavailable)
+            or AppEventCode.CodeNameCheckUnavailable
+            or AppEventCode.AutoStopVoiceModelUnavailable)
         {
             return;
         }

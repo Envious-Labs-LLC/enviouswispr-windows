@@ -25,7 +25,7 @@ internal sealed class RecordingTimerEffects(
 
     public IAudioSnapshotSource? Audio => shell.Audio();
 
-    public bool? HearsVoice(ReadOnlyMemory<float> samples) => _voice.HearsVoice(samples.Span);
+    public IVoiceTake? StartVoiceTake() => _voice.StartTake();
 
     public void Post(PushToTalkSignal signal, DictationSessionId forSession) => _ = queue.HandAsync(signal, forSession);
 

@@ -11,6 +11,22 @@ public enum AutoStopDecision
 }
 
 /// <summary>
+/// What the voice model has heard of one recording, given the recording's audio as it arrives (#839).
+/// </summary>
+public interface IVoiceTake : IDisposable
+{
+    /// <summary>Hears the audio that follows what was taken in before: 16 kHz mono.</summary>
+    /// <returns>True when it was taken in. False while the model loads: give the same audio again. Null when the model cannot be used.</returns>
+    bool? Hear(ReadOnlySpan<float> samples, CancellationToken cancellationToken);
+
+    /// <summary>Whether a clear voice has been heard at any point of the recording. Stays true.</summary>
+    bool SomebodySpoke { get; }
+
+    /// <summary>How much of the recording taken in so far has passed since a voice was last heard.</summary>
+    TimeSpan Silence { get; }
+}
+
+/// <summary>
 /// Decides whether a running recording should end because the speaker has stopped talking.
 /// </summary>
 /// <remarks>

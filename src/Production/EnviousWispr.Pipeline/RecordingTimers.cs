@@ -23,8 +23,8 @@ public interface IRecordingTimerEffects
     /// <summary>The take so far, or null when the capture in force cannot be sampled.</summary>
     IAudioSnapshotSource? Audio { get; }
 
-    /// <summary>Whether a voice is in these samples, or null when it cannot be told and loudness decides (#724).</summary>
-    bool? HearsVoice(ReadOnlyMemory<float> samples) => null;
+    /// <summary>The voice model's hearing of one recording, or null when there is no model and loudness decides (#724, #839).</summary>
+    IVoiceTake? StartVoiceTake() => null;
 
     /// <summary>Posts a push-to-talk signal and returns; the caller does not wait for it to run.</summary>
     /// <summary>A signal on the recording's behalf; the queue ignores it if that recording has ended by the time it runs.</summary>
@@ -206,6 +206,10 @@ public sealed class RecordingWatchdog : IAsyncDisposable
 /// run exactly as they would have. A parallel finish path here would be a second implementation of
 /// ending a dictation, and the two would drift.
 ///
+/// THE VOICE MODEL SAYS WHEN THE SPEAKER HAS STOPPED (#839): a fan, typing or music is loud and is not
+/// speech. It hears the recording's audio once, as it arrives. Where it cannot be used (missing, broken,
+/// or a recorder that cannot hand over new audio only), loudness decides both questions.
+///
 /// HAS-HEARD-SPEECH IS STICKY AND LIVES HERE, not in the snapshot. The buffer only holds a window, so
 /// a speaker who says one word and then pauses past that window would look to a single snapshot like
 /// someone who never spoke - and the policy would stop protecting them at the exact moment it should
@@ -304,8 +308,11 @@ public sealed class AutoStopMonitor : IAsyncDisposable
         // answer the question being asked of it.
         var window = required + required;
         var loudEnough = false;
-        var voiceHeard = false;
         double? observedNoiseFloor = null;
+        var newAudio = snapshots as IAudioIncrementalSnapshotSource;
+        var voice = newAudio is null ? null : _effects.StartVoiceTake();
+        var voiceUsable = voice is not null;
+        var heardUpTo = 0;
 
         try
         {
@@ -329,19 +336,52 @@ public sealed class AutoStopMonitor : IAsyncDisposable
                         : nonZeroWindowFloor;
                 }
 
-                // LOUD IS NOT SPEAKING (#724): somebody has spoken only when the loudness rule and the voice
-                // model have both heard it, so a click is not a word. Each latches on its own: the loudness
-                // rule often hears words said without a pause only once the pause comes. The model is asked at
-                // every poll until it has heard a voice, and listens to the newest second.
                 loudEnough |= segments.Any(segment => segment.IsSpeech);
-                voiceHeard = voiceHeard ||
-                    (_effects.HearsVoice(snapshot.Samples) ?? true);
+                var spoken = loudEnough;
+                TimeSpan? voiceSilence = null;
+                if (voice is not null && voiceUsable)
+                {
+                    var fresh = newAudio!.GetSnapshotFrom(heardUpTo);
+                    if (fresh is null || fresh.SessionId != sessionId)
+                    {
+                        continue;
+                    }
+
+                    var started = _clock.GetTimestamp();
+                    var heard = voice.Hear(fresh.Samples.Span, cancellationToken);
+                    if (heard is false)
+                    {
+                        // Still loading: nobody is known to have spoken, and this audio is asked for again.
+                        continue;
+                    }
+
+                    if (heard is null)
+                    {
+                        voiceUsable = false;
+                        _logger.Write(new AppLogEntry(_clock.GetUtcNow(), AppEventCode.AutoStopVoiceModelUnavailable));
+                    }
+                    else
+                    {
+                        heardUpTo = fresh.StartSample + fresh.Samples.Length;
+                        // FALLEN BEHIND, SO NOT DECIDED HERE: words said while this was being heard are not in
+                        // it, and a stop on it could cut them off. The next poll hears them first.
+                        if (_clock.GetElapsedTime(started) > PollInterval)
+                        {
+                            continue;
+                        }
+
+                        // LOUD IS NOT SPEAKING (#724): both the loudness rule and the model must have heard
+                        // somebody, so a click is not a word.
+                        spoken = loudEnough && voice.SomebodySpoke;
+                        voiceSilence = voice.Silence;
+                    }
+                }
 
                 var decision = AutoStopPolicy.Decide(
                     dictation.AutoStopEnabled,
                     isHandsFreeOrToggle: true,
-                    loudEnough && voiceHeard,
-                    segmenter.TrailingSilence(samples, observedNoiseFloor),
+                    spoken,
+                    voiceSilence ?? segmenter.TrailingSilence(samples, observedNoiseFloor),
                     required);
                 if (decision != AutoStopDecision.Stop)
                 {
@@ -370,6 +410,7 @@ public sealed class AutoStopMonitor : IAsyncDisposable
         }
         finally
         {
+            voice?.Dispose();
             done.TrySetResult();
         }
     }
