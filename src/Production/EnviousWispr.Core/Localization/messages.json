@@ -137,5 +137,8 @@
   {"en": "EnviousWispr could not read your saved settings when it started, so it does not write over them. Try relaunching.", "de": "EnviousWispr konnte deine gespeicherten Einstellungen beim Start nicht lesen und überschreibt sie deshalb nicht. Starte die App neu.", "es": "EnviousWispr no pudo leer tus ajustes guardados al iniciarse, así que no los sobrescribe. Prueba a reiniciarlo.", "fr": "EnviousWispr n’a pas pu lire vos réglages au démarrage, il ne les remplace donc pas. Essayez de le relancer."},
   {"en": "Kept as {0} in {1}", "de": "Gespeichert als {0} in {1}", "es": "Guardado como {0} en {1}", "fr": "Conservé sous le nom {0} dans {1}"},
   {"en": "Kept as {0} and {1} in {2}", "de": "Gespeichert als {0} und {1} in {2}", "es": "Guardados como {0} y {1} en {2}", "fr": "Conservés sous les noms {0} et {1} dans {2}"},
-  {"en": "Keybind: {0}", "de": "Tastenkürzel: {0}", "es": "Atajo: {0}", "fr": "Raccourci : {0}"}
+  {"en": "Keybind: {0}", "de": "Tastenkürzel: {0}", "es": "Atajo: {0}", "fr": "Raccourci : {0}"},
+  {"en": "Nothing was deleted", "de": "Es wurde nichts gelöscht", "es": "No se ha eliminado nada", "fr": "Rien n’a été supprimé"},
+  {"en": "A file is being transcribed. Stop it or let it finish, then try again.", "de": "Eine Datei wird gerade transkribiert. Brich ab oder warte, bis sie fertig ist, und versuche es erneut.", "es": "Se está transcribiendo un archivo. Detenlo o deja que termine y vuelve a intentarlo.", "fr": "Un fichier est en cours de transcription. Arrêtez-la ou laissez-la se terminer, puis réessayez."},
+  {"en": "EnviousWispr is already deleting your data.", "de": "EnviousWispr löscht deine Daten bereits.", "es": "EnviousWispr ya está eliminando tus datos.", "fr": "EnviousWispr supprime déjà vos données."}
 ]

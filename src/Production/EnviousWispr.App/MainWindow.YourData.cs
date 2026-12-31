@@ -1,5 +1,6 @@
 using EnviousWispr.App.Controls;
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -133,7 +134,7 @@ public sealed partial class MainWindow
         if (delete() is { } refusal)
         {
             notes?.Dispose();
-            ShowMessage("Nothing was deleted", DeletionRefusalSentence(refusal), InfoBarSeverity.Warning);
+            ShowMessage(Loc.T("Nothing was deleted"), DeletionRefusalSentence(refusal), InfoBarSeverity.Warning);
             return;
         }
 
@@ -148,15 +149,15 @@ public sealed partial class MainWindow
     /// <summary>Why the deletion could not start, in the words the other refusals use.</summary>
     private static string DeletionRefusalSentence(SessionHoldAttempt refusal) => refusal switch
     {
-        { Refusal: SessionHoldRefusal.Dictation } => "A dictation is running. Try again when it finishes.",
-        { HeldBy: SessionHolder.UpdateApply } => "EnviousWispr is updating. Try again when it finishes.",
-        { HeldBy: SessionHolder.LastDictationReuse } => "EnviousWispr is pasting your last dictation. Try again in a moment.",
-        { HeldBy: SessionHolder.FileTranscription } => "A file is being transcribed. Stop it or let it finish, then try again.",
-        { HeldBy: SessionHolder.DataDeletion } => "EnviousWispr is already deleting your data.",
-        { HeldBy: SessionHolder.SpeechEngineSwitch } => "EnviousWispr is updating its speech engine. Try again in a moment.",
-        { HeldBy: SessionHolder.SavedDictationPaste } => "EnviousWispr is pasting your dictation. Try again in a moment.",
-        { HeldBy: SessionHolder.AppRelaunch } => "EnviousWispr is relaunching. Try again when it is back.",
-        _ => "EnviousWispr is closing.",
+        { Refusal: SessionHoldRefusal.Dictation } => Loc.T("A dictation is running. Try again when it finishes."),
+        { HeldBy: SessionHolder.UpdateApply } => Loc.T("EnviousWispr is updating. Try again when it finishes."),
+        { HeldBy: SessionHolder.LastDictationReuse } => Loc.T("EnviousWispr is pasting your last dictation. Try again in a moment."),
+        { HeldBy: SessionHolder.FileTranscription } => Loc.T("A file is being transcribed. Stop it or let it finish, then try again."),
+        { HeldBy: SessionHolder.DataDeletion } => Loc.T("EnviousWispr is already deleting your data."),
+        { HeldBy: SessionHolder.SpeechEngineSwitch } => Loc.T("EnviousWispr is updating its speech engine. Try again in a moment."),
+        { HeldBy: SessionHolder.SavedDictationPaste } => Loc.T("EnviousWispr is pasting your dictation. Try again in a moment."),
+        { HeldBy: SessionHolder.AppRelaunch } => Loc.T("EnviousWispr is relaunching. Try again when it is back."),
+        _ => Loc.T("EnviousWispr is closing."),
     };
 
     /// <summary>Says, once, that the last deletion could not remove everything, and what to do about it.</summary>
