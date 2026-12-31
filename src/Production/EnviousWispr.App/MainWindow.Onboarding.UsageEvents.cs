@@ -19,6 +19,15 @@ public sealed partial class MainWindow
         }
     }
 
+    // Taking the page out of the window is one more layout, and by then there is no page.
+    private void StopWatchingOnboardingScreens()
+    {
+        if (OnboardingView is not null)
+        {
+            OnboardingView.LayoutUpdated -= OnOnboardingScreenLaidOut;
+        }
+    }
+
     // A first run's service has counted nothing yet; Run setup again counts from the start.
     private void BeginOnboardingUsageVisit(bool again)
     {
@@ -29,7 +38,9 @@ public sealed partial class MainWindow
     // What was laid out is what the person saw: a screen passed over within one turn never gets here.
     private void OnOnboardingScreenLaidOut(object? sender, object e)
     {
-        if (!_onboardingStateLoaded || OnboardingView.Visibility != Visibility.Visible || _drawnStep is not { } step)
+        if (!_onboardingStateLoaded ||
+            _onboardingPageView?.OnboardingView is not { Visibility: Visibility.Visible } ||
+            _drawnStep is not { } step)
         {
             return;
         }

@@ -23,7 +23,8 @@ public sealed class JsonSettingsStore : ISettingsStore
     private const int Wave7AAutoUpdatesSchema = 40;
     private const int Wave7BFollowCallMuteSchema = 41;
     private const int Wave9AMeetingTranscriptEngineSchema = 42;
-    private const int ReadAttempts = 5;
+    private const int FileAttempts = 5;
+    private static readonly TimeSpan FileRetryWait = TimeSpan.FromMilliseconds(200);
     private const int DamagedCopiesKept = 3;
 
     internal static readonly JsonSerializerOptions SerializerOptions = new()
@@ -616,9 +617,9 @@ public sealed class JsonSettingsStore : ISettingsStore
             {
                 return await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
             }
-            catch (IOException) when (attempt < ReadAttempts)
+            catch (IOException) when (attempt < FileAttempts)
             {
-                await _wait(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
+                await _wait(FileRetryWait, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -782,17 +783,33 @@ public sealed class JsonSettingsStore : ISettingsStore
     }
 
     // The person's own files reach the disk before they replace the old ones, so a power cut cannot leave one empty.
-    private static Task<bool> WriteSavedFileAsync<T>(
+    // Windows answers "access denied" when another program holds the file being replaced, so a save is tried again
+    // like a read is.
+    private async Task WriteSavedFileAsync<T>(
         T value,
         string destinationPath,
         CancellationToken cancellationToken,
-        JsonSerializerOptions? serializerOptions = null) =>
-        AtomicFileWriter.WriteJsonAsync(
-            destinationPath,
-            value,
-            serializerOptions ?? SerializerOptions,
-            flushToDisk: true,
-            cancellationToken: cancellationToken);
+        JsonSerializerOptions? serializerOptions = null)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await AtomicFileWriter.WriteJsonAsync(
+                    destinationPath,
+                    value,
+                    serializerOptions ?? SerializerOptions,
+                    flushToDisk: true,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (Exception exception) when (
+                exception is IOException or UnauthorizedAccessException && attempt < FileAttempts)
+            {
+                await _wait(FileRetryWait, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
 
     internal static Task WriteAtomicallyAsync<T>(
         T value,

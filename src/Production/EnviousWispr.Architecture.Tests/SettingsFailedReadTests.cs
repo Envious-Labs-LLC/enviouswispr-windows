@@ -116,6 +116,29 @@ public sealed class SettingsFailedReadTests
             Assert.Equal(SettingsLoadStatus.Loaded, (await store.LoadAsync()).Status);
         });
 
+    [Theory]
+    [InlineData("settings.json")]
+    [InlineData("user-data.json")]
+    public async Task AFileHeldForAMomentIsSavedOnTheNextTry(string heldFile) =>
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            await SaveProfileAsync(directory);
+            var path = Path.Combine(directory, "settings.json");
+            FileStream? held = null;
+            var store = new JsonSettingsStore(path, Path.Combine(directory, "user-data.json"), (_, _) =>
+            {
+                held?.Dispose();
+                return Task.CompletedTask;
+            });
+            var changed = (await store.LoadAsync()).Settings with { HasCompletedOnboarding = true };
+            changed = changed with { UserData = changed.UserData.WithHasSeededStarterSnippets(!changed.UserData.HasSeededStarterSnippets) };
+            held = new FileStream(Path.Combine(directory, heldFile), FileMode.Open, FileAccess.Read, FileShare.Read);
+
+            await store.SaveAsync(changed);
+
+            Assert.True((await store.LoadAsync()).Settings.HasCompletedOnboarding);
+        });
+
     [Fact]
     public async Task OnlyAFewDamagedCopiesAreKept() =>
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
