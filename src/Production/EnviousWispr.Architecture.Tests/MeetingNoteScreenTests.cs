@@ -392,6 +392,7 @@ public sealed class MeetingNoteScreenTests
         Assert.Equal(words, MeetingNoteAppsText.Notion.PageProblem(reason, "Calls"));
 
     private static string Labels(NoteLine line) => string.Join('|', line.Buttons.Select(button => button.Label));
+
     [Theory]
     [InlineData(NotionAccountRow.SignedOut, NotionSetupStep.SignIn)]
     [InlineData(NotionAccountRow.Waiting, NotionSetupStep.OpenBrowserAgain)]
