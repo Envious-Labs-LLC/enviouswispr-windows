@@ -115,31 +115,41 @@ public sealed class SpeechPresenceCheckTests
     }
 
     [Fact]
-    public void WhileTheModelLoadsNobodyIsHeardAndOneThatWillNotLoadCannotTell()
+    public void WhileTheModelLoadsNothingIsTakenInAndOneThatWillNotLoadCannotTell()
     {
         var loading = new TaskCompletionSource<SpeechPresenceCheck?>();
-        var voice = new VoiceListener(() => loading.Task);
+        using var take = new VoiceListener(() => loading.Task).StartTake();
 
-        Assert.Equal(false, voice.HearsVoice(new float[Rate]));
+        Assert.Equal(false, take.Hear(new float[Rate], CancellationToken.None));
         loading.SetResult(null);
-        Assert.Null(voice.HearsVoice(new float[Rate]));
+        Assert.Null(take.Hear(new float[Rate], CancellationToken.None));
     }
 
-    [Fact]
-    public async Task AWordSaidWhileTheModelLoadsIsStillHeard()
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(0.03f)]
+    public void ALiveRecordingHearsWordsAsTheyArriveAndTheSilenceAfterThem(float gain)
     {
         using var check = Load();
-        var loading = new TaskCompletionSource<SpeechPresenceCheck?>();
-        var voice = new VoiceListener(() => loading.Task);
-        // The words, then more silence than the newest second holds.
-        float[] take = [.. KnownSpeech.Load().Audio.Samples.ToArray(), .. new float[3 * Rate]];
+        var listener = new VoiceListener(() => Task.FromResult<SpeechPresenceCheck?>(check));
+        using var inPieces = listener.StartTake();
+        using var atOnce = listener.StartTake();
+        var words = Scaled(Speech.Audio.Samples.Span, gain);
+        var tail = Generated("tone", 0.2f * gain, 3 * Rate);
 
-        Assert.Equal(false, voice.HearsVoice(take));
-        loading.SetResult(check);
-        await loading.Task;
+        // Pieces that are no whole number of the model's frames, as polls hand them over.
+        foreach (var piece in words.Chunk(4_100))
+        {
+            Assert.Equal(true, inPieces.Hear(piece, CancellationToken.None));
+            Assert.True(inPieces.Silence < TimeSpan.FromSeconds(1.5), $"Words were taken for silence: {inPieces.Silence}.");
+        }
 
-        Assert.Equal(true, voice.HearsVoice(take));
-        Assert.Equal(false, voice.HearsVoice(take));
+        inPieces.Hear(tail, CancellationToken.None);
+        atOnce.Hear([.. words, .. tail], CancellationToken.None);
+
+        Assert.True(inPieces.SomebodySpoke);
+        Assert.True(inPieces.Silence > TimeSpan.FromSeconds(2), $"A tone was taken for speech: {inPieces.Silence}.");
+        Assert.Equal(atOnce.Silence, inPieces.Silence);
     }
 
     [Fact]

@@ -553,4 +553,7 @@ public enum AppEventCode
 
     /// <summary>The pointer moved and the mouse side-button hook saw nothing, so it was put in again (#835). Once until it is seen. Local only.</summary>
     MouseButtonHookRenewed,
+
+    /// <summary>Auto-stop could not use the voice model, so loudness alone decides for this recording (#839). Local only.</summary>
+    AutoStopVoiceModelUnavailable,
 }

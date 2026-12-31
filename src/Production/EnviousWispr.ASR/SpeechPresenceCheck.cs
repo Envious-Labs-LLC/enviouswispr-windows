@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Settings;
 using Microsoft.ML.OnnxRuntime;
 
@@ -40,10 +41,12 @@ public sealed class SpeechPresenceCheck : IDisposable
     // end of a breath after the last words pass the bar above, and Whisper writes a line over them (#609).
     private const float ClearVoiceScore = 0.5f;
 
-    // What auto-stop counts as somebody speaking: 96 ms at 0.3, above what a mouse click, typing or a knock
-    // scores and below the words of public recordings. A cough can still pass (#724).
-    private const float VoiceScore = 0.3f;
-    private const int VoiceFrames = 3;
+    // WHAT AUTO-STOP COUNTS AS SOMEBODY HAVING SPOKEN: 96 ms at 0.5, on the audio as it is. At 0.3, music, typing
+    // or kitchen noise counted as a voice somewhere in a minute, and would end a recording before the person
+    // began. A cough can still pass, and a very faint voice may not: then the recording is stopped by hand
+    // (#724, #839). That speech GOES ON is asked at the bar for a take above, which a faint voice does pass.
+    private const float SpokenScore = 0.5f;
+    private const int SpokenFrames = 3;
 
     // The second look: a copy turned up until its loud frames reach this level, at most this many times.
     private const double LoudFrameTarget = 0.1;
@@ -121,24 +124,6 @@ public sealed class SpeechPresenceCheck : IDisposable
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
             return new SpeechPresence(HasSpeech: true, HighestScore: 0, Failed: true);
-        }
-    }
-
-    /// <summary>Whether a voice is heard in these samples, or null when the model broke and cannot tell.</summary>
-    public bool? HearsVoice(ReadOnlySpan<float> samples)
-    {
-        if (samples.Length < Frame * VoiceFrames)
-        {
-            return false;
-        }
-
-        try
-        {
-            return Listen(samples, (VoiceScore, VoiceFrames)).HasSpeech;
-        }
-        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
-        {
-            return null;
         }
     }
 
@@ -223,29 +208,11 @@ public sealed class SpeechPresenceCheck : IDisposable
 
     private bool Scan(ReadOnlySpan<float> samples, (float Score, int Frames) bar, ref float highest)
     {
-        var input = new float[Context + Frame];
-        var state = new float[StateLength];
-        var rate = new long[] { SampleRate };
-        using var inputValue = OrtValue.CreateTensorValueFromMemory(input, [1, Context + Frame]);
-        using var stateValue = OrtValue.CreateTensorValueFromMemory(state, [2, 1, 128]);
-        using var rateValue = OrtValue.CreateTensorValueFromMemory(rate, []);
-        using var runOptions = new RunOptions();
-        var inputs = new Dictionary<string, OrtValue>
-        {
-            ["input"] = inputValue,
-            ["state"] = stateValue,
-            ["sr"] = rateValue,
-        };
-
+        using var ear = new Ear(_session);
         var inARow = 0;
         for (var start = 0; start < samples.Length; start += Frame)
         {
-            // Each frame is read after the end of the one before it.
-            input.AsSpan(Frame, Context).CopyTo(input);
-            input.AsSpan(Context, Frame).Clear();
-            samples.Slice(start, Math.Min(Frame, samples.Length - start)).CopyTo(input.AsSpan(Context));
-            using var result = _session.Run(runOptions, inputs, _session.OutputNames);
-            var score = result[0].GetTensorDataAsSpan<float>()[0];
+            var score = ear.Score(samples.Slice(start, Math.Min(Frame, samples.Length - start)));
             highest = Math.Max(highest, score);
             // Written so that a score that is not a number counts as speech.
             inARow = score < bar.Score ? 0 : inARow + 1;
@@ -253,39 +220,185 @@ public sealed class SpeechPresenceCheck : IDisposable
             {
                 return true;
             }
-
-            result[1].GetTensorDataAsSpan<float>().CopyTo(state);
         }
 
         return false;
     }
+
+    // One pass through one stretch of audio: the model carries what it has heard from frame to frame.
+    private sealed class Ear : IDisposable
+    {
+        private readonly InferenceSession _session;
+        private readonly float[] _input = new float[Context + Frame];
+        private readonly float[] _state = new float[StateLength];
+        private readonly OrtValue _inputValue;
+        private readonly OrtValue _stateValue;
+        private readonly OrtValue _rateValue;
+        private readonly RunOptions _runOptions = new();
+        private readonly Dictionary<string, OrtValue> _inputs;
+
+        public Ear(InferenceSession session)
+        {
+            _session = session;
+            _inputValue = OrtValue.CreateTensorValueFromMemory(_input, [1, Context + Frame]);
+            _stateValue = OrtValue.CreateTensorValueFromMemory(_state, [2, 1, 128]);
+            _rateValue = OrtValue.CreateTensorValueFromMemory(new long[] { SampleRate }, []);
+            _inputs = new Dictionary<string, OrtValue>
+            {
+                ["input"] = _inputValue,
+                ["state"] = _stateValue,
+                ["sr"] = _rateValue,
+            };
+        }
+
+        /// <summary>The model's score for the next frame, or for the shorter rest of the audio.</summary>
+        public float Score(ReadOnlySpan<float> frame)
+        {
+            // Each frame is read after the end of the one before it.
+            _input.AsSpan(Frame, Context).CopyTo(_input);
+            _input.AsSpan(Context, Frame).Clear();
+            frame.CopyTo(_input.AsSpan(Context));
+            using var result = _session.Run(_runOptions, _inputs, _session.OutputNames);
+            result[1].GetTensorDataAsSpan<float>().CopyTo(_state);
+            return result[0].GetTensorDataAsSpan<float>()[0];
+        }
+
+        public void Dispose()
+        {
+            _runOptions.Dispose();
+            _rateValue.Dispose();
+            _stateValue.Dispose();
+            _inputValue.Dispose();
+        }
+    }
+
+    /// <summary>One recording heard for auto-stop, a frame at a time as its audio arrives (#839).</summary>
+    /// <param name="loading">The model, loading or loaded; it gives null when it will not load.</param>
+    internal sealed class LiveTake(Task<SpeechPresenceCheck?> loading) : IVoiceTake
+    {
+        private readonly float[] _frame = new float[Frame];
+        private readonly float[] _turnedUp = new float[Frame];
+        // The level of every frame that was not pure digital silence, kept in order.
+        private readonly List<double> _levels = [];
+        private Ear? _asItIs;
+        private Ear? _turned;
+        private int _held;
+        private long _frames;
+        private long _lastVoice;
+        private int _spokenRun;
+        private int _asItIsRun;
+        private int _turnedRun;
+        private bool _broken;
+
+        public bool SomebodySpoke { get; private set; }
+
+        public TimeSpan Silence => TimeSpan.FromSeconds((_frames - _lastVoice) * Frame / (double)SampleRate);
+
+        public bool? Hear(ReadOnlySpan<float> samples, CancellationToken cancellationToken)
+        {
+            if (_broken)
+            {
+                return null;
+            }
+
+            if (!loading.IsCompleted)
+            {
+                return false;
+            }
+
+            if (!loading.IsCompletedSuccessfully || loading.Result is not { } check)
+            {
+                return null;
+            }
+
+            try
+            {
+                _asItIs ??= new Ear(check._session);
+                _turned ??= new Ear(check._session);
+                while (!samples.IsEmpty)
+                {
+                    var take = Math.Min(Frame - _held, samples.Length);
+                    samples[..take].CopyTo(_frame.AsSpan(_held));
+                    samples = samples[take..];
+                    _held += take;
+                    if (_held < Frame)
+                    {
+                        break;
+                    }
+
+                    _held = 0;
+                    // The recording's end is waiting on this loop, so a long stretch can be left unheard.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    HearFrame(_asItIs, _turned);
+                }
+
+                return true;
+            }
+            catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException or OperationCanceledException))
+            {
+                _broken = true;
+                return null;
+            }
+        }
+
+        // Speech goes on while the audio, as it is or turned up, passes the bar a take is judged by.
+        private void HearFrame(Ear asItIs, Ear turned)
+        {
+            _frames++;
+            var score = asItIs.Score(_frame);
+            _spokenRun = score >= SpokenScore ? _spokenRun + 1 : 0;
+            SomebodySpoke |= _spokenRun >= SpokenFrames;
+            // Written so that a score that is not a number counts as speech.
+            _asItIsRun = score < SpeechScore ? 0 : _asItIsRun + 1;
+
+            var gain = TurnUp();
+            for (var index = 0; index < Frame; index++)
+            {
+                _turnedUp[index] = Math.Clamp(_frame[index] * gain, -1f, 1f);
+            }
+
+            _turnedRun = turned.Score(_turnedUp) < SpeechScore ? 0 : _turnedRun + 1;
+            if (_asItIsRun >= FramesInARow || _turnedRun >= FramesInARow)
+            {
+                _lastVoice = _frames;
+            }
+        }
+
+        // The same turn-up as the check of a take, from the loud frames heard so far.
+        private float TurnUp()
+        {
+            var sum = 0d;
+            foreach (var sample in _frame)
+            {
+                sum += (double)sample * sample;
+            }
+
+            if (sum > 0)
+            {
+                var level = Math.Sqrt(sum / Frame);
+                var at = _levels.BinarySearch(level);
+                _levels.Insert(at < 0 ? ~at : at, level);
+            }
+
+            return _levels.Count == 0
+                ? 1f
+                : (float)Math.Clamp(LoudFrameTarget / _levels[(int)((_levels.Count - 1) * 0.9)], 1, MaximumGain);
+        }
+
+        public void Dispose()
+        {
+            _asItIs?.Dispose();
+            _turned?.Dispose();
+        }
+    }
 }
 
-/// <summary>The voice model as auto-stop asks it: loaded on the first question, away from the caller (#724).</summary>
+/// <summary>The voice model as auto-stop asks it: loaded for the first recording it watches, away from the caller (#724).</summary>
 /// <param name="load">Starts loading the model; it gives null when it will not load.</param>
 public sealed class VoiceListener(Func<Task<SpeechPresenceCheck?>> load)
 {
-    private const int NewestSecond = 16_000;
-
     private Task<SpeechPresenceCheck?>? _loading;
-    private bool _unheard;
 
-    /// <summary>
-    /// Whether the newest second of the take holds a voice. False while the model is loading, because nobody
-    /// is known to have spoken yet; the first answer after that looks at all it is given, so a word said
-    /// meanwhile is still heard. Null when it cannot tell, so the caller keeps its own rule.
-    /// </summary>
-    public bool? HearsVoice(ReadOnlySpan<float> take)
-    {
-        _loading ??= load();
-        if (!_loading.IsCompleted)
-        {
-            _unheard = true;
-            return false;
-        }
-
-        var ask = _unheard ? take : take[Math.Max(0, take.Length - NewestSecond)..];
-        _unheard = false;
-        return _loading.IsCompletedSuccessfully ? _loading.Result?.HearsVoice(ask) : null;
-    }
+    /// <summary>Starts hearing one recording. Loading the model starts here and is not waited for.</summary>
+    public IVoiceTake StartTake() => new SpeechPresenceCheck.LiveTake(_loading ??= load());
 }

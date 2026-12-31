@@ -202,12 +202,13 @@ public sealed class RecordingTimersTests
     [Fact]
     public async Task OneClickInSilenceIsNotSomeoneSpeaking()
     {
+        using var model = ShippedModel();
         var world = World.Build();
-        world.Effects.Voice = HearWithTheShippedModel;
+        world.Effects.Voice = () => new VoiceListener(() => Task.FromResult<SpeechPresenceCheck?>(model)).StartTake();
         world.Audio.Samples = Build((false, 1000), (true, 5), (false, 500));
 
         world.AutoStop.Start(world.Session, Toggle(silenceSeconds: 2.0));
-        // The click is in the newest second, where the voice model hears it and says it is no voice.
+        // The click is loud, and the voice model hears it and says nobody has spoken.
         world.Clock.Advance(Poll);
         await world.Audio.WhenSampled(1).WaitAsync(Patience);
         await world.Clock.WhenRegistered(2).WaitAsync(Patience);
@@ -220,16 +221,21 @@ public sealed class RecordingTimersTests
         await world.AutoStop.StopAsync();
     }
 
-    [Fact]
-    public async Task RecordedWordsFollowedBySilenceStillEndTheRecording()
+    // #839: silence, or a sound as loud as speech that is nobody speaking.
+    [Theory]
+    [InlineData(0.001f)]
+    [InlineData(0.2f)]
+    public async Task RecordedWordsFollowedBySilenceOrALoudToneEndTheRecording(float after)
     {
         var recording = KnownSpeech.Load().Audio.Samples.ToArray();
-        // Ending on a word, not on the recording's own trailing quiet, and short enough that the words and the
-        // silence after them make the four seconds the real capture hands over.
+        // Ending on a word, not on the recording's own trailing quiet.
         var end = Array.FindLastIndex(recording, sample => Math.Abs(sample) > 0.05f) + 1;
         var words = recording[(end - (SampleRate * 18 / 10))..end];
+        var tone = Enumerable.Range(0, SampleRate * 32 / 10)
+            .Select(index => after * MathF.Sin(2 * MathF.PI * 1_000 * index / SampleRate));
+        using var model = ShippedModel();
         var world = World.Build();
-        world.Effects.Voice = HearWithTheShippedModel;
+        world.Effects.Voice = () => new VoiceListener(() => Task.FromResult<SpeechPresenceCheck?>(model)).StartTake();
         world.Audio.Samples = words;
         world.AutoStop.Start(world.Session, Toggle(silenceSeconds: 2.0));
         world.Clock.Advance(Poll);
@@ -237,19 +243,139 @@ public sealed class RecordingTimersTests
         await world.Clock.WhenRegistered(2).WaitAsync(Patience);
         Assert.Empty(world.Effects.Posted);
 
-        world.Audio.Samples = [.. words, .. Build((false, 2200))];
+        world.Audio.Samples = [.. words, .. tone];
         world.Clock.Advance(Poll);
         await world.AutoStop.Loop!.WaitAsync(Patience);
 
         Assert.Equal([PushToTalkSignal.Released], world.Effects.Posted);
     }
 
-    private static bool? HearWithTheShippedModel(ReadOnlyMemory<float> samples)
+    [Fact]
+    public async Task TheVoiceModelDecidesWhenSpeechHasEndedNotTheLoudness()
     {
-        using var model = SpeechPresenceCheck.TryLoad(
-            Path.Combine(AppContext.BaseDirectory, SpeechPresenceCheck.RelativeModelPath));
-        return new VoiceListener(() => Task.FromResult(model)).HearsVoice(samples.Span);
+        var voice = new FakeVoice { SomebodySpoke = false, Silence = TimeSpan.FromSeconds(5) };
+        var world = World.Build();
+        world.Effects.Voice = () => voice;
+        world.Audio.Samples = Build((true, 1000), (false, 2200));
+
+        world.AutoStop.Start(world.Session, Toggle(silenceSeconds: 2.0));
+        // Loud and then quiet, but the model has heard nobody.
+        world.Clock.Advance(Poll);
+        await world.Audio.WhenSampled(1).WaitAsync(Patience);
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
+        Assert.Empty(world.Effects.Posted);
+
+        // Quiet to the loudness rule, and the model still hears speaking.
+        voice.SomebodySpoke = true;
+        voice.Silence = TimeSpan.FromSeconds(0.5);
+        world.Clock.Advance(Poll);
+        await world.Audio.WhenSampled(2).WaitAsync(Patience);
+        await world.Clock.WhenRegistered(3).WaitAsync(Patience);
+        Assert.Empty(world.Effects.Posted);
+
+        // Loud to the loudness rule, as noise is, and the model hears nobody: not yet at the setting.
+        world.Audio.Samples = Build((true, 4000));
+        voice.Silence = TimeSpan.FromSeconds(2.25);
+        world.Clock.Advance(Poll);
+        await world.Audio.WhenSampled(3).WaitAsync(Patience);
+        await world.Clock.WhenRegistered(4).WaitAsync(Patience);
+        Assert.Empty(world.Effects.Posted);
+
+        // Half a second past it, the model is believed.
+        voice.Silence = TimeSpan.FromSeconds(2.5);
+        world.Clock.Advance(Poll);
+        await world.AutoStop.Loop!.WaitAsync(Patience);
+
+        Assert.Equal([PushToTalkSignal.Released], world.Effects.Posted);
+        Assert.True(voice.Disposed);
     }
+
+    [Fact]
+    public async Task SpeechResumingLoudlyIsNotCutOffBeforeTheModelHasNoticedIt()
+    {
+        // The model still counts the pause as running, as it does for most of a second after speech resumes.
+        var voice = new FakeVoice { SomebodySpoke = true, Silence = TimeSpan.FromSeconds(2) };
+        var world = World.Build();
+        world.Effects.Voice = () => voice;
+        world.Audio.Samples = Build((true, 1000), (false, 1600), (true, 400));
+
+        world.AutoStop.Start(world.Session, Toggle(silenceSeconds: 2.0));
+        world.Clock.Advance(Poll);
+        await world.Audio.WhenSampled(1).WaitAsync(Patience);
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
+        Assert.Empty(world.Effects.Posted);
+
+        // Where both hear the silence, it ends at the setting.
+        world.Audio.Samples = Build((true, 1000), (false, 2100));
+        world.Clock.Advance(Poll);
+        await world.AutoStop.Loop!.WaitAsync(Patience);
+        Assert.Equal([PushToTalkSignal.Released], world.Effects.Posted);
+    }
+
+    [Fact]
+    public async Task AModelStillLoadingIsGivenTheSameAudioAgainAndOneThatBreaksLeavesLoudnessToDecide()
+    {
+        bool? answer = false;
+        var voice = new FakeVoice { Answer = () => answer };
+        var world = World.Build();
+        world.Effects.Voice = () => voice;
+        world.Audio.Samples = Build((true, 1000), (false, 500));
+
+        world.AutoStop.Start(world.Session, Toggle(silenceSeconds: 2.0));
+        world.Clock.Advance(Poll);
+        await world.Audio.WhenSampled(1).WaitAsync(Patience);
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
+        answer = true;
+        world.Clock.Advance(Poll);
+        await world.Audio.WhenSampled(2).WaitAsync(Patience);
+        await world.Clock.WhenRegistered(3).WaitAsync(Patience);
+        Assert.Empty(world.Effects.Posted);
+
+        answer = null;
+        world.Audio.Samples = Build((true, 1000), (false, 2200));
+        world.Clock.Advance(Poll);
+        await world.AutoStop.Loop!.WaitAsync(Patience);
+
+        // All of it, all of it again once loaded, and then only what came after.
+        Assert.Equal([24_000, 24_000, 27_200], voice.Lengths);
+        Assert.Equal([PushToTalkSignal.Released], world.Effects.Posted);
+        Assert.Equal([AppEventCode.AutoStopVoiceModelUnavailable, AppEventCode.AutoStopTriggered], world.Log.Codes);
+    }
+
+    [Fact]
+    public async Task AnAnswerSlowerThanAPollDoesNotEndTheRecording()
+    {
+        var voice = new FakeVoice { SomebodySpoke = true, Silence = TimeSpan.FromSeconds(3) };
+        var world = World.Build();
+        var slow = true;
+        // Words said while the model was busy are not in its answer.
+        voice.Answer = () =>
+        {
+            if (slow)
+            {
+                world.Clock.Advance(Poll + TimeSpan.FromMilliseconds(1));
+            }
+
+            return true;
+        };
+        world.Effects.Voice = () => voice;
+        world.Audio.Samples = Build((true, 1000), (false, 2200));
+
+        world.AutoStop.Start(world.Session, Toggle(silenceSeconds: 2.0));
+        world.Clock.Advance(Poll);
+        await world.Audio.WhenSampled(1).WaitAsync(Patience);
+        await world.Clock.WhenRegistered(2).WaitAsync(Patience);
+        Assert.Empty(world.Effects.Posted);
+
+        slow = false;
+        world.Clock.Advance(Poll);
+        await world.AutoStop.Loop!.WaitAsync(Patience);
+        Assert.Equal([PushToTalkSignal.Released], world.Effects.Posted);
+    }
+
+    private static SpeechPresenceCheck ShippedModel() =>
+        SpeechPresenceCheck.TryLoad(Path.Combine(AppContext.BaseDirectory, SpeechPresenceCheck.RelativeModelPath))
+        ?? throw new InvalidOperationException("The shipped model did not load.");
 
     [Fact]
     public async Task HavingHeardSpeechIsRememberedAfterItLeavesTheWindow()
@@ -492,9 +618,9 @@ public sealed class RecordingTimersTests
 
         public IAudioSnapshotSource? Audio { get; set; }
 
-        public Func<ReadOnlyMemory<float>, bool?>? Voice { get; set; }
+        public Func<IVoiceTake>? Voice { get; set; }
 
-        public bool? HearsVoice(ReadOnlyMemory<float> samples) => Voice?.Invoke(samples);
+        public IVoiceTake? StartVoiceTake() => Voice?.Invoke();
 
         /// <summary>When set, a posted signal goes to this coordinator the way the shell's entry sends it, and the answer is kept.</summary>
         public DictationSessionCoordinator? PostTo { get; set; }
@@ -611,7 +737,24 @@ public sealed class RecordingTimersTests
         }
     }
 
-    private sealed class FakeAudio : IAudioSnapshotSource
+    private sealed class FakeVoice : IVoiceTake
+    {
+        public Func<bool?> Answer { get; set; } = () => true;
+        public List<int> Lengths { get; } = [];
+        public bool SomebodySpoke { get; set; }
+        public TimeSpan Silence { get; set; }
+        public bool Disposed { get; private set; }
+
+        public bool? Hear(ReadOnlySpan<float> samples, CancellationToken cancellationToken)
+        {
+            Lengths.Add(samples.Length);
+            return Answer();
+        }
+
+        public void Dispose() => Disposed = true;
+    }
+
+    private sealed class FakeAudio : IAudioIncrementalSnapshotSource
     {
         private readonly Deterministic.Milestone _sampled = new();
 
@@ -628,6 +771,9 @@ public sealed class RecordingTimersTests
             _sampled.Increment();
             return snapshot;
         }
+
+        public IncrementalAudioSnapshot? GetSnapshotFrom(int startSample) =>
+            new(Session, SampleRate, startSample, Samples.Length, Samples.AsMemory(Math.Min(startSample, Samples.Length)));
     }
 
     private sealed class FakeLogger : IAppLogger
