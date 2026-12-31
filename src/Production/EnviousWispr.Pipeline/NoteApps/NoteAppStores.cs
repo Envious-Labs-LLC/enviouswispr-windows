@@ -75,6 +75,19 @@ internal static class NoteAppJson
         }
     }
 
+    /// <summary>Keeps a damaged file aside under a new name.</summary>
+    public static void SetAside(string path)
+    {
+        try
+        {
+            File.Move(path, Path.ChangeExtension(path, $".damaged-{DateTime.Now:yyyyMMdd-HHmmss-fff}.json"));
+        }
+        catch (Exception exception) when (NoteResults.IsDiskError(exception))
+        {
+            // It stays where it is, and is read as damaged again.
+        }
+    }
+
     public static T? TryParse<T>(string json)
         where T : class
     {
@@ -85,6 +98,82 @@ internal static class NoteAppJson
         catch (JsonException)
         {
             return null;
+        }
+    }
+}
+
+/// <summary>
+/// <c>notion.json</c> in the data folder: what the person set up for Notion. Its own file, so a version that knows
+/// only Obsidian never writes over it.
+/// </summary>
+internal sealed class NotionSetupStore(string dataDirectory)
+{
+    private const string FileName = "notion.json";
+    private const int FormatVersion = 1;
+    private readonly string _path = Path.Combine(dataDirectory, FileName);
+    private readonly object _sync = new();
+    private bool _damaged;
+
+    private sealed record SetupFile(int FormatVersion, NotionSetup? Notion);
+
+    public NotionSetupRead Read()
+    {
+        lock (_sync)
+        {
+            string json;
+            try
+            {
+                json = File.ReadAllText(_path);
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return new(null, _damaged ? NoteAppsStoreState.Unreadable : NoteAppsStoreState.Ready);
+            }
+            catch (Exception exception) when (NoteResults.IsDiskError(exception))
+            {
+                return new(null, NoteAppsStoreState.Unreadable);
+            }
+
+            var version = NoteAppJson.VersionOf(json);
+            var file = version is null ? null : NoteAppJson.TryParse<SetupFile>(json);
+            var usable = file?.Notion is null or
+                { WorkspaceId: not null, WorkspaceName: not null, PageId.Length: > 0, PageName: not null, Parts: not null };
+            if (version > FormatVersion)
+            {
+                return new(usable ? file?.Notion : null, NoteAppsStoreState.NewerVersion);
+            }
+
+            if (file is not null && usable)
+            {
+                return new(file.Notion, NoteAppsStoreState.Ready);
+            }
+
+            _damaged = true;
+            NoteAppJson.SetAside(_path);
+            return new(null, NoteAppsStoreState.Unreadable);
+        }
+    }
+
+    public bool Save(NotionSetup setup)
+    {
+        lock (_sync)
+        {
+            try
+            {
+                if (File.Exists(_path) && NoteAppJson.VersionOf(File.ReadAllText(_path)) > FormatVersion)
+                {
+                    return false;
+                }
+
+                var json = JsonSerializer.Serialize(new SetupFile(FormatVersion, setup), NoteAppJson.Options);
+                var saved = AtomicFileWriter.WriteText(_path, json, flushToDisk: true);
+                _damaged &= !saved;
+                return saved;
+            }
+            catch (Exception exception) when (NoteResults.IsDiskError(exception))
+            {
+                return false;
+            }
         }
     }
 }
@@ -132,7 +221,8 @@ internal sealed class NoteAppsSetupStore(string dataDirectory)
                 return new(new(file.Obsidian), NoteAppsStoreState.Ready);
             }
 
-            SetAside();
+            _damaged = true;
+            NoteAppJson.SetAside(_path);
             return new(NoteAppsSetup.Empty, NoteAppsStoreState.Unreadable);
         }
     }
@@ -157,19 +247,6 @@ internal sealed class NoteAppsSetupStore(string dataDirectory)
             {
                 return false;
             }
-        }
-    }
-
-    private void SetAside()
-    {
-        _damaged = true;
-        try
-        {
-            File.Move(_path, Path.ChangeExtension(_path, $".damaged-{DateTime.Now:yyyyMMdd-HHmmss-fff}.json"));
-        }
-        catch (Exception exception) when (NoteResults.IsDiskError(exception))
-        {
-            // It stays where it is, and is read as damaged again.
         }
     }
 }

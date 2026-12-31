@@ -67,8 +67,15 @@ public static class DesktopWebLink
     }
 
     /// <summary>A Notion page, in the browser or in Notion's own program, by its id.</summary>
-    public static Task<WebLinkResult> OpenNotionAsync(string pageId) =>
-        throw new NotSupportedException();
+    public static Task<WebLinkResult> OpenNotionAsync(string pageId)
+    {
+        ArgumentNullException.ThrowIfNull(pageId);
+        var id = pageId.Replace("-", string.Empty, StringComparison.Ordinal);
+        // Only a page id is put into the address, so a record cannot send the browser anywhere else.
+        return id.Length == 32 && id.All(char.IsAsciiHexDigit)
+            ? OpenAsync(new Uri($"https://app.notion.com/p/{id}"))
+            : Task.FromResult(WebLinkResult.NotOpened);
+    }
 
     private static bool ObsidianLinkRegistered()
     {
