@@ -61,6 +61,9 @@ support.microsoft.com (2026-12-31); the Startup apps page names come from the li
 | Space | Leertaste | Espace | Espacio |
 | Esc | Esc | Échap | Esc |
 
+A side follows the key: "Strg rechts", "Ctrl droite", "Ctrl derecha" (Spanish says derecha and izquierda, as on
+Microsoft’s "Mayús derecha"). The right Alt key is "AltGr" in all three, which is what those keyboards print.
+
 "Press Ctrl+V" is "Drücke Strg+V". The name of a shortcut the person CHOSE comes from
 `Core/Input/HotkeyGestureText.cs`; never translate it inside a sentence. What `HotkeyGesture.ToString` writes is
 the saved form and stays English.
