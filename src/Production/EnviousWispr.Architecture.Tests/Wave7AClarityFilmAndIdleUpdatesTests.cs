@@ -313,11 +313,11 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         var dictionaryDoc = XDocument.Parse(File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml")));
         var pausedEnableButton = Assert.Single(dictionaryDoc.Descendants(), e => NameOf(e) == "SelfLearningPausedTurnOnButton");
-        Assert.Equal("Enable Dictionary", (string?)pausedEnableButton.Attribute("Content"));
+        Assert.Equal("{l:T Text='Enable Dictionary'}", (string?)pausedEnableButton.Attribute("Content"));
 
         var dictionaryCodeBehind = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml.cs"));
-        Assert.Contains("Content = \"View words\"", dictionaryCodeBehind, StringComparison.Ordinal);
+        Assert.Contains("Content = Loc.T(\"View words\")", dictionaryCodeBehind, StringComparison.Ordinal);
 
         var mainDictionarySource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.Dictionary.cs"));

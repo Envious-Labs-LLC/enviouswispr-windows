@@ -1,4 +1,5 @@
 using System.Text;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Core.Settings;
 
@@ -678,11 +679,12 @@ public static class CustomWordImport
 public static class CustomWordImportCopy
 {
     /// <summary>What the collision row's button says.</summary>
-    public static string ReplaceConflictsLabel(int conflictCount) => $"Replace my {conflictCount} {Noun(conflictCount)}";
+    public static string ReplaceConflictsLabel(int conflictCount) =>
+        Loc.Plural(conflictCount, "Replace my {0} correction", "Replace my {0} corrections");
 
     /// <summary>What is said once the collision row has been applied.</summary>
-    public static string ConflictsReplaced(int conflictCount) =>
-        $"{conflictCount} {Noun(conflictCount)} now {(conflictCount == 1 ? "matches" : "match")} the list you imported.";
-
-    private static string Noun(int conflictCount) => conflictCount == 1 ? "correction" : "corrections";
+    public static string ConflictsReplaced(int conflictCount) => Loc.Plural(
+        conflictCount,
+        "{0} correction now matches the list you imported.",
+        "{0} corrections now match the list you imported.");
 }

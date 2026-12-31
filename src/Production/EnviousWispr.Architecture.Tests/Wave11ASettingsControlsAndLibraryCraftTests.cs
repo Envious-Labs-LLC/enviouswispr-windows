@@ -289,11 +289,11 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var showSelected = FindNamed(dictDoc, "ShowSelectedWordsButton");
         Assert.NotNull(toolbarImport);
         Assert.NotNull(showSelected);
-        Assert.Equal("Import...", (string?)toolbarImport!.Attribute("Content"));
-        Assert.Equal("Show selected", (string?)showSelected!.Attribute("Content"));
+        Assert.Equal("{l:T Text='Import...'}", (string?)toolbarImport!.Attribute("Content"));
+        Assert.Equal("{l:T Text='Show selected'}", (string?)showSelected!.Attribute("Content"));
 
         var dictImports = dictDoc.Descendants(PresentationNs + "Button")
-            .Where(b => ((string?)b.Attribute("Content"))?.StartsWith("Import", StringComparison.Ordinal) == true)
+            .Where(b => ((string?)b.Attribute("Content"))?.StartsWith("{l:T Text='Import", StringComparison.Ordinal) == true)
             .ToArray();
         Assert.Single(dictImports);
 

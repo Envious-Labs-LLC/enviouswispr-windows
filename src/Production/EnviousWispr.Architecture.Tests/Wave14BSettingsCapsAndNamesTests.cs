@@ -51,7 +51,7 @@ public sealed class Wave14BSettingsCapsAndNamesTests
             }
         }
 
-        Assert.Contains("SHOWING {rows.Length} OF {totalCount} {wordUnit}", dictionaryCode, StringComparison.Ordinal);
+        Assert.Contains("\"SHOWING {1} OF {0} WORD\", \"SHOWING {1} OF {0} WORDS\", rows.Length", dictionaryCode, StringComparison.Ordinal);
 
         var eyebrowTexts = languageDialogDoc.Descendants()
             .Where(el => el.Name.LocalName == "TextBlock"
@@ -99,7 +99,7 @@ public sealed class Wave14BSettingsCapsAndNamesTests
             (string?)languageButton.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name"));
 
         var forgetButton = FindNamed(dictionaryDoc, "ForgetLearnMemoryButton");
-        Assert.Equal("Reset learning memory...", (string?)forgetButton.Attribute("Content"));
+        Assert.Equal("{l:T Text='Reset learning memory...'}", (string?)forgetButton.Attribute("Content"));
 
         var fillerEntry = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "dictation.cleanup.filler");
         var emojiEntry = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "dictation.cleanup.emoji");
