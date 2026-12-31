@@ -30,6 +30,7 @@ public static class AppSettingsValidator
             settings.Observability.DiagnosticRetentionDays
                 is < RetentionDays.DiagnosticMinimum or > RetentionDays.DiagnosticMaximum ||
             !IsValidRecentLanguages(settings.RecentLanguages) ||
+            !IsValidHeadsets(settings.FastBluetoothHeadsets) ||
             !IsValid(settings.Preferences) ||
             !IsValid(settings.UserData))
         {
@@ -52,6 +53,15 @@ public static class AppSettingsValidator
 
         return null;
     }
+
+    private static bool IsValidHeadsets(IReadOnlyDictionary<string, string>? headsets) =>
+        headsets is null ||
+        (headsets.Count <= AppSettings.MaximumFastBluetoothHeadsets &&
+         headsets.All(headset =>
+             !string.IsNullOrWhiteSpace(headset.Key) &&
+             headset.Key.Length <= 2_048 &&
+             headset.Value is not null &&
+             headset.Value.Length <= AppSettings.MaximumHeadsetNameLength));
 
     private static bool IsValid(IReadOnlyDictionary<string, LearnMemoryEntry>? learnMemory)
     {

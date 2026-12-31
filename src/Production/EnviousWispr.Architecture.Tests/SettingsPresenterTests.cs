@@ -39,6 +39,27 @@ public sealed class SettingsPresenterTests
         Assert.True(store.LastSaved.HasCompletedOnboarding);
     }
 
+    [Fact]
+    public async Task AHeadsetSwitchedOnThenOffBeforeTheSaveLandsEndsUpOff()
+    {
+        var store = new BlockingStore();
+        using var presenter = new SettingsPresenter(store, AppSettings.Default);
+
+        var on = presenter.SaveFastBluetoothHeadsetAsync("buds", "Buds", on: true);
+        await store.SaveStarted.Task.WaitAsync(Patience);
+        // The switch is read against the newest choice, so this second move is not mistaken for no move.
+        Assert.True(presenter.IsFastBluetoothHeadsetOn("buds"));
+        var off = presenter.SaveFastBluetoothHeadsetAsync("buds", "Buds", on: false);
+        Assert.False(presenter.IsFastBluetoothHeadsetOn("buds"));
+
+        store.LetSavesFinish();
+        Assert.True((await on.WaitAsync(Patience)).Saved);
+        Assert.True((await off.WaitAsync(Patience)).Saved);
+
+        Assert.False(presenter.IsFastBluetoothHeadsetOn("buds"));
+        Assert.Null(store.LastSaved!.FastBluetoothHeadsets);
+    }
+
     [Theory]
     [InlineData(typeof(ArgumentException), SettingsSaveRefusal.InvalidValues)]
     [InlineData(typeof(UnauthorizedAccessException), SettingsSaveRefusal.StorageBlocked)]

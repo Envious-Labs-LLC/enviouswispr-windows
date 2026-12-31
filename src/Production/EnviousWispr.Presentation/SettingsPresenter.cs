@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Settings;
@@ -582,6 +583,40 @@ public sealed class SettingsPresenter : IDisposable
                 },
             };
         });
+    }
+
+    // The switches moved but not yet saved. Which move is which keeps an earlier save from clearing a later one.
+    private readonly ConcurrentDictionary<string, (bool On, long Move)> _headsetChoices = new(StringComparer.Ordinal);
+    private long _headsetMoves;
+
+    /// <summary>The newest choice for a headset, saved or on its way to being saved.</summary>
+    public bool IsFastBluetoothHeadsetOn(string deviceId) =>
+        _headsetChoices.TryGetValue(deviceId, out var choice)
+            ? choice.On
+            : Current.FastBluetoothHeadsets?.ContainsKey(deviceId) == true;
+
+    /// <summary>Switches Fast Bluetooth Mode on or off for one headset.</summary>
+    public async Task<SettingsSaveResult> SaveFastBluetoothHeadsetAsync(string deviceId, string name, bool on)
+    {
+        var choice = (On: on, Move: Interlocked.Increment(ref _headsetMoves));
+        _headsetChoices[deviceId] = choice;
+        try
+        {
+            return await SaveAsync(current => current with
+            {
+                FastBluetoothHeadsets = EnviousWispr.Core.Audio.FastBluetoothHeadsetList.With(
+                    current.FastBluetoothHeadsets,
+                    deviceId,
+                    name,
+                    on,
+                    AppSettings.MaximumFastBluetoothHeadsets,
+                    AppSettings.MaximumHeadsetNameLength),
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            _headsetChoices.TryRemove(new(deviceId, choice));
+        }
     }
 
     /// <summary>Adds or removes one app on the list of apps whose windows are never read.</summary>

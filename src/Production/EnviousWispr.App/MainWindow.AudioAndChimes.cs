@@ -751,6 +751,7 @@ public sealed partial class MainWindow
                 consent);
             RefreshMicrophoneInputChannelUi();
             RefreshMicrophonePassedOverNote();
+            RefreshFastBluetoothRows();
         }
         catch
         {
@@ -779,6 +780,7 @@ public sealed partial class MainWindow
                 consent);
             RefreshMicrophoneInputChannelUi();
             RefreshMicrophonePassedOverNote();
+            RefreshFastBluetoothRows();
         }
     }
 

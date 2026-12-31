@@ -20,5 +20,7 @@ public sealed partial class DictationMicrophoneSectionView : UserControl
 
     private void OpenMicrophonePrivacyButton_Click(object sender, RoutedEventArgs e) => Host.OpenMicrophonePrivacyButton_Click(sender, e);
 
+    private void FastBluetoothToggle_Toggled(object sender, RoutedEventArgs e) => Host.FastBluetoothToggle_Toggled(sender, e);
+
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) => Host.SettingRow_Tapped(sender, e);
 }
