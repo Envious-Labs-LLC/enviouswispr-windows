@@ -69,6 +69,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     private DateTimeOffset _recordingStartedAt;
     private PillAction? _action;
     private PillAction? _secondaryAction;
+    private RoutedEventHandler? _resizeWhenLoaded;
     private string? _previewText;
     private RecordingNoticeKind _recordingNotice;
     private OverlayPillPosition _position = OverlayPillPosition.Top;
@@ -1078,6 +1079,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
     private void ConfigureNotice(DictationStatus status, string title, bool isSaveError)
     {
+        StopResizingWhenLoaded();
         var state = status.State;
         LipsMark.Visibility = Visibility.Collapsed;
         LipsMark.Width = HoldLipsSize;
@@ -1208,104 +1210,136 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             : new Thickness(0);
         ContentPanel.Spacing = 0;
 
-        var maxOuterWidth = isRichError
-            ? RichErrorCardWidth
-            : state == DictationOverlayState.Advisory
-                ? AdvisoryNoticeMaxWidth
-                : state == DictationOverlayState.Suggestion
-                    ? LanguageChipMaxWidth
-                    : isSaveError
-                        ? 440
-                        : isEscapeRecovery
-                            ? 360
-                            : StandardNoticeMaxWidth;
-
-        var leadingReserved = isRichError
-            ? 52d
-            : HeaderLeading.Visibility == Visibility.Visible
-                ? Math.Max(26d, MeasureElementWidth(HeaderLeading, 20d) + _noticeColumnSpacing)
-                : 0d;
-        var actionReserved = 0d;
-        var actionHeight = 0d;
-        if (_action is not null)
+        void SizeNotice()
         {
-            InlineActionRow.InvalidateMeasure();
-            InlineActionRow.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-            actionReserved = Math.Max(70d, InlineActionRow.DesiredSize.Width) + _noticeColumnSpacing;
-            actionHeight = InlineActionRow.DesiredSize.Height;
-        }
+            var maxOuterWidth = isRichError
+                ? RichErrorCardWidth
+                : state == DictationOverlayState.Advisory
+                    ? AdvisoryNoticeMaxWidth
+                    : state == DictationOverlayState.Suggestion
+                        ? LanguageChipMaxWidth
+                        : isSaveError
+                            ? 440
+                            : isEscapeRecovery
+                                ? 360
+                                : StandardNoticeMaxWidth;
 
-        // The button of an advisory or a held-text notice is added beside its text column, never taken out of it.
-        if (state == DictationOverlayState.Advisory ||
-            (!isRichError && !isSaveError && state is DictationOverlayState.Warning or DictationOverlayState.Error))
-        {
-            maxOuterWidth += (int)Math.Ceiling(actionReserved);
-        }
+            var leadingReserved = isRichError
+                ? 52d
+                : HeaderLeading.Visibility == Visibility.Visible
+                    ? Math.Max(26d, MeasureElementWidth(HeaderLeading, 20d) + _noticeColumnSpacing)
+                    : 0d;
+            var actionReserved = 0d;
+            var actionHeight = 0d;
+            if (_action is not null)
+            {
+                InlineActionButton.InvalidateMeasure();
+                InlineDismissButton.InvalidateMeasure();
+                InlineActionRow.InvalidateMeasure();
+                InlineActionRow.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                actionReserved = Math.Max(70d, InlineActionRow.DesiredSize.Width) + _noticeColumnSpacing;
+                actionHeight = InlineActionRow.DesiredSize.Height;
+            }
 
-        var maxTextWidth = Math.Max(110d, maxOuterWidth - horizontalPad * 2 - FrameBorderThickness * 2 - leadingReserved - actionReserved);
-        StateTitle.MaxWidth = maxTextWidth;
-        StateSubtitle.MaxWidth = maxTextWidth;
+            // The button of an advisory or a held-text notice is added beside its text column, never taken out of it.
+            if (state == DictationOverlayState.Advisory ||
+                (!isRichError && !isSaveError && state is DictationOverlayState.Warning or DictationOverlayState.Error))
+            {
+                maxOuterWidth += (int)Math.Ceiling(actionReserved);
+            }
 
-        StateTitle.InvalidateMeasure();
-        StateTitle.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
-        if (state is DictationOverlayState.Advisory or DictationOverlayState.Warning)
-        {
-            BalanceTitle(maxTextWidth);
-        }
+            var maxTextWidth = Math.Max(110d, maxOuterWidth - horizontalPad * 2 - FrameBorderThickness * 2 - leadingReserved - actionReserved);
+            StateTitle.MaxWidth = maxTextWidth;
+            StateSubtitle.MaxWidth = maxTextWidth;
 
-        StateSubtitle.InvalidateMeasure();
-        if (hasSubtitle)
-        {
-            StateSubtitle.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
-        }
+            StateTitle.InvalidateMeasure();
+            StateTitle.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
+            if (state is DictationOverlayState.Advisory or DictationOverlayState.Warning)
+            {
+                BalanceTitle(maxTextWidth);
+            }
 
-        var textW = Math.Max(StateTitle.DesiredSize.Width, hasSubtitle ? StateSubtitle.DesiredSize.Width : 0);
-        var computedWidth = (int)Math.Ceiling(FrameBorderThickness * 2 + horizontalPad * 2 + leadingReserved + textW + actionReserved + (isRichError ? 6 : 8));
-        var width = isRichError
-            ? RichErrorCardWidth
-            : Math.Clamp(computedWidth, isEscapeRecovery ? 240 : 180, maxOuterWidth);
-
-        var finalTextWidth = Math.Max(100d, width - FrameBorderThickness * 2 - horizontalPad * 2 - leadingReserved - actionReserved - (isRichError ? 6 : 2));
-        StateTitle.MaxWidth = finalTextWidth;
-        StateSubtitle.MaxWidth = finalTextWidth;
-        StateTitle.InvalidateMeasure();
-        StateTitle.Measure(new Windows.Foundation.Size(finalTextWidth, double.PositiveInfinity));
-        if (hasSubtitle)
-        {
             StateSubtitle.InvalidateMeasure();
-            StateSubtitle.Measure(new Windows.Foundation.Size(finalTextWidth, double.PositiveInfinity));
+            if (hasSubtitle)
+            {
+                StateSubtitle.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
+            }
+
+            var textW = Math.Max(StateTitle.DesiredSize.Width, hasSubtitle ? StateSubtitle.DesiredSize.Width : 0);
+            var computedWidth = (int)Math.Ceiling(FrameBorderThickness * 2 + horizontalPad * 2 + leadingReserved + textW + actionReserved + (isRichError ? 6 : 8));
+            var width = isRichError
+                ? RichErrorCardWidth
+                : Math.Clamp(computedWidth, isEscapeRecovery ? 240 : 180, maxOuterWidth);
+
+            var finalTextWidth = Math.Max(100d, width - FrameBorderThickness * 2 - horizontalPad * 2 - leadingReserved - actionReserved - (isRichError ? 6 : 2));
+            StateTitle.MaxWidth = finalTextWidth;
+            StateSubtitle.MaxWidth = finalTextWidth;
+            StateTitle.InvalidateMeasure();
+            StateTitle.Measure(new Windows.Foundation.Size(finalTextWidth, double.PositiveInfinity));
+            if (hasSubtitle)
+            {
+                StateSubtitle.InvalidateMeasure();
+                StateSubtitle.Measure(new Windows.Foundation.Size(finalTextWidth, double.PositiveInfinity));
+            }
+
+            var textH = StateTitle.DesiredSize.Height + (hasSubtitle ? StateSubtitle.DesiredSize.Height + 2 : 0);
+            var isMultiLine = textH > SingleLineTextHeight;
+            var verticalPad = isEscapeRecovery ? 6 : (isRichError || hasSubtitle || isMultiLine ? 12 : 9);
+
+            ContentPanel.Margin = new Thickness(
+                isRichError ? horizontalPad + 2 : horizontalPad,
+                verticalPad,
+                horizontalPad,
+                isEscapeRecovery ? verticalPad + 2 : verticalPad);
+
+            var contentHeight = Math.Max(textH, Math.Max(actionHeight, isRichError ? 40 : 24));
+            var height = isEscapeRecovery
+                ? Math.Max(46, (int)Math.Ceiling(FrameBorderThickness * 2 + verticalPad * 2 + 2 + contentHeight))
+                : Math.Max(RecordingCapsuleHeight, (int)Math.Ceiling(FrameBorderThickness * 2 + verticalPad * 2 + contentHeight));
+
+            var cornerRadius = isRichError || height > 58 ? NoticeCapsuleRadius : height / 2.0;
+
+            _chrome.ApplySurface(
+                isEscapeRecovery ? "PillEscapeSurfaceStyle" : "PillCapsuleSurfaceStyle",
+                cornerRadius);
+
+            _chrome.ApplyHairline(
+                visible: !isEscapeRecovery,
+                breathes: state == DictationOverlayState.Success || state == DictationOverlayState.ColdStart,
+                distress: state == DictationOverlayState.Distress);
+
+            MoveAndResize(width, height);
+            if (isEscapeRecovery)
+            {
+                EscapeCountdownRail.Width = TrackWidthForLogicalWidth(width);
+            }
         }
 
-        var textH = StateTitle.DesiredSize.Height + (hasSubtitle ? StateSubtitle.DesiredSize.Height + 2 : 0);
-        var isMultiLine = textH > SingleLineTextHeight;
-        var verticalPad = isEscapeRecovery ? 6 : (isRichError || hasSubtitle || isMultiLine ? 12 : 9);
+        SizeNotice();
 
-        ContentPanel.Margin = new Thickness(
-            isRichError ? horizontalPad + 2 : horizontalPad,
-            verticalPad,
-            horizontalPad,
-            isEscapeRecovery ? verticalPad + 2 : verticalPad);
-
-        var contentHeight = Math.Max(textH, Math.Max(actionHeight, isRichError ? 40 : 24));
-        var height = isEscapeRecovery
-            ? Math.Max(46, (int)Math.Ceiling(FrameBorderThickness * 2 + verticalPad * 2 + 2 + contentHeight))
-            : Math.Max(RecordingCapsuleHeight, (int)Math.Ceiling(FrameBorderThickness * 2 + verticalPad * 2 + contentHeight));
-
-        var cornerRadius = isRichError || height > 58 ? NoticeCapsuleRadius : height / 2.0;
-
-        _chrome.ApplySurface(
-            isEscapeRecovery ? "PillEscapeSurfaceStyle" : "PillCapsuleSurfaceStyle",
-            cornerRadius);
-
-        _chrome.ApplyHairline(
-            visible: !isEscapeRecovery,
-            breathes: state == DictationOverlayState.Success || state == DictationOverlayState.ColdStart,
-            distress: state == DictationOverlayState.Distress);
-
-        MoveAndResize(width, height);
-        if (isEscapeRecovery)
+        // A button that has not loaded yet measures as an empty box (34 wide for 123), so a message shown before
+        // the window finished loading was built too narrow and cut its own text off. Size it again once it has.
+        if (_action is { } shown && !InlineActionButton.IsLoaded)
         {
-            EscapeCountdownRail.Width = TrackWidthForLogicalWidth(width);
+            _resizeWhenLoaded = (_, _) =>
+            {
+                StopResizingWhenLoaded();
+                if (_state == state && ReferenceEquals(_action, shown))
+                {
+                    SizeNotice();
+                    _chrome.ApplySeverity(state, _activeDesign, StateIcon);
+                }
+            };
+            InlineActionButton.Loaded += _resizeWhenLoaded;
+        }
+    }
+
+    private void StopResizingWhenLoaded()
+    {
+        if (_resizeWhenLoaded is not null)
+        {
+            InlineActionButton.Loaded -= _resizeWhenLoaded;
+            _resizeWhenLoaded = null;
         }
     }
 
