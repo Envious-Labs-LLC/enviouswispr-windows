@@ -313,7 +313,7 @@ public partial class App
                                 ? new SpeakerDetectionResult(SpeakerDetectionOutcome.Failed, [])
                                 : await SpeakerDetection.RunAsync(
                                     Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe"),
-                                    ["--speaker-model", Path.Combine(AppContext.BaseDirectory, SpeakerDetector.RelativeModelPath)],
+                                    new string[] { "--speaker-model", Path.Combine(AppContext.BaseDirectory, SpeakerDetector.RelativeModelPath) },
                                     again,
                                     heard,
                                     token).ConfigureAwait(false);

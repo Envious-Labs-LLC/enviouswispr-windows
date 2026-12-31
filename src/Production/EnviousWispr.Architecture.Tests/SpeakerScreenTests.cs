@@ -44,6 +44,19 @@ public sealed class SpeakerScreenTests
     }
 
     [Theory]
+    [InlineData(-1, 36)]
+    [InlineData(30, 22)]
+    [InlineData(22, 37)]
+    [InlineData(19, 36)]
+    public void SavedPlacesThatDoNotFitTheWordsDropTheLabels(int start, int end)
+    {
+        var damaged = Labels() with { Turns = [Turns[0], Turns[1] with { Start = start, End = end }] };
+
+        Assert.True(Labels().Describes(Heard, SpeakerLabels.Join(Turns)));
+        Assert.False(damaged.Describes(Heard, SpeakerLabels.Join(Turns)));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void SubtitlesNameWhoIsSpeaking(bool cleaned)

@@ -199,14 +199,14 @@
   -->
   <Target Name="CopySpeakerModelToBuildOutput" AfterTargets="Build" Condition="'$(EnviousWisprSpeakerModelDir)' != ''">
     <ItemGroup>
-      <_SpeakerModelBuildFile Include="$(EnviousWisprSpeakerModelDir)\*.gguf;$(EnviousWisprSpeakerModelDir)\LICENSE;$(EnviousWisprSpeakerModelDir)\NOTICE" />
+      <_SpeakerModelBuildFile Include="$(EnviousWisprSpeakerModelDir)\Nemotron-3-Diarization-Q8_0.gguf;$(EnviousWisprSpeakerModelDir)\LICENSE;$(EnviousWisprSpeakerModelDir)\NOTICE" />
     </ItemGroup>
     <Copy SourceFiles="@(_SpeakerModelBuildFile)" DestinationFolder="$(OutDir)speaker-model" SkipUnchangedFiles="true" />
   </Target>
 
   <Target Name="AddSpeakerModelToReleasePayload" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(EnviousWisprSpeakerModelDir)' != ''">
     <ItemGroup>
-      <_SpeakerModelFile Include="$(EnviousWisprSpeakerModelDir)\*.gguf;$(EnviousWisprSpeakerModelDir)\LICENSE;$(EnviousWisprSpeakerModelDir)\NOTICE" />
+      <_SpeakerModelFile Include="$(EnviousWisprSpeakerModelDir)\Nemotron-3-Diarization-Q8_0.gguf;$(EnviousWisprSpeakerModelDir)\LICENSE;$(EnviousWisprSpeakerModelDir)\NOTICE" />
       <ResolvedFileToPublish Include="@(_SpeakerModelFile)" RelativePath="speaker-model\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
     <Error Condition="!Exists('$(EnviousWisprSpeakerModelDir)\Nemotron-3-Diarization-Q8_0.gguf')" Text="The speaker model folder '$(EnviousWisprSpeakerModelDir)' does not contain the model." />

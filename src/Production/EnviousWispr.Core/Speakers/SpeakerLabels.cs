@@ -44,8 +44,26 @@ public sealed record SpeakerLabels(
     /// </summary>
     public bool Describes(string unpolishedText, string shownText) =>
         Turns.Count > 0 &&
+        CutsFit(unpolishedText.Length) &&
         string.Equals(Join(Turns), shownText, StringComparison.Ordinal) &&
         string.Equals(TextSha256, TranscriptTimingSidecar.ComputeTextSha256(unpolishedText), StringComparison.Ordinal);
+
+    // Each turn is a piece of that text, in order. A saved place outside it would break every reader that cuts there.
+    private bool CutsFit(int length)
+    {
+        var from = 0;
+        foreach (var turn in Turns)
+        {
+            if (turn.Start < from || turn.End < turn.Start || turn.End > length)
+            {
+                return false;
+            }
+
+            from = turn.End;
+        }
+
+        return true;
+    }
 
     // By content, so an entry read twice is still the same entry: History only writes over the one it read.
     public bool Equals(SpeakerLabels? other) =>
