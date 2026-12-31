@@ -79,8 +79,13 @@ public sealed partial class MainWindow
             return;
         }
 
+        // A sign-in that only cannot be read now is kept, so the card stays on.
+        if (account is { Unreadable: true })
+        {
+            view.NoteAppsNotionStatusText.Text = Words.SignInUnreadable;
+        }
         // On, but nothing can be sent before a new sign-in: no "On" mark.
-        if (account is { SignedIn: false })
+        else if (account is { SignedIn: false })
         {
             view.NoteAppsNotionOnText.Visibility = Visibility.Collapsed;
             view.NoteAppsNotionStatusText.Text = Words.SignInToSend;
@@ -179,6 +184,7 @@ public sealed partial class MainWindow
             Finishing,
             Denied,
             NotFinished,
+            Unreadable,
             Ready,
         }
 
@@ -305,7 +311,7 @@ public sealed partial class MainWindow
             };
 
             _signInButton.Click += (_, _) => Run(SignInAsync);
-            _tryAgain.Click += (_, _) => Run(SignInAsync);
+            _tryAgain.Click += (_, _) => Run(TryAgainAsync);
             _openAgain.Click += (_, _) => Run(OpenBrowserAgainAsync);
             _cancelSignIn.Click += (_, _) => Run(CancelSignInAsync);
             _anotherWorkspace.Click += (_, _) => Run(UseAnotherWorkspaceAsync);
@@ -363,8 +369,8 @@ public sealed partial class MainWindow
             // Only once the dialog is up: a browser must not open for a dialog that could not show.
             _dialog.Opened += (_, _) =>
             {
-                // For a first setup the browser opens at once.
-                if (start == NotionSetupStart.SignIn || (!_signedIn && !_isOn))
+                // For a first setup the browser opens at once, but not over a sign-in that only cannot be read now.
+                if (start == NotionSetupStart.SignIn || (_account == AccountRow.SignedOut && !_isOn))
                 {
                     Run(SignInAsync);
                 }
@@ -392,7 +398,9 @@ public sealed partial class MainWindow
             _signedIn = account.SignedIn;
             _workspace = account.WorkspaceName;
             _workspaceId = account.WorkspaceId;
-            _account = account.SignedIn ? AccountRow.Ready : AccountRow.SignedOut;
+            _account = account.SignedIn ? AccountRow.Ready
+                : account.Unreadable ? AccountRow.Unreadable
+                : AccountRow.SignedOut;
             if (!_signedIn)
             {
                 return;
@@ -422,6 +430,21 @@ public sealed partial class MainWindow
             }
         }
 
+        // A sign-in that could not be read is read again first, and the browser opens only when there is none.
+        private async Task TryAgainAsync()
+        {
+            if (_account == AccountRow.Unreadable)
+            {
+                await ReadAccountAsync().ConfigureAwait(true);
+                if (_closed || _account != AccountRow.SignedOut)
+                {
+                    return;
+                }
+            }
+
+            await SignInAsync().ConfigureAwait(true);
+        }
+
         private async Task SignInAsync()
         {
             if (_signIn is not null)
@@ -435,10 +458,21 @@ public sealed partial class MainWindow
             _signOutUnconfirmed = false;
             _account = AccountRow.Waiting;
             Draw();
+
+            // The browser has come back. Notion calls this on a background thread.
+            void Answered() => _window.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_signIn == signIn && !_closed)
+                {
+                    _account = AccountRow.Finishing;
+                    Draw();
+                }
+            });
+
             NotionSignInOutcome outcome;
             try
             {
-                outcome = await _notion.SignInAsync(OpenBrowserAsync, signIn.Token).ConfigureAwait(true);
+                outcome = await _notion.SignInAsync(OpenBrowserAsync, Answered, signIn.Token).ConfigureAwait(true);
             }
             catch (Exception)
             {
@@ -726,6 +760,7 @@ public sealed partial class MainWindow
                 AccountRow.Finishing => Words.Finishing,
                 AccountRow.Denied => Words.Denied,
                 AccountRow.NotFinished => Words.NotFinished,
+                AccountRow.Unreadable => Words.SignInUnreadable,
                 AccountRow.Ready => Words.YourWorkspace,
                 _ => Words.SignedOut,
             };
@@ -735,7 +770,8 @@ public sealed partial class MainWindow
             }
 
             _signInButton.Visibility = Shown(_account == AccountRow.SignedOut);
-            _tryAgain.Visibility = Shown(_account is AccountRow.Denied or AccountRow.NotFinished);
+            _tryAgain.Visibility =
+                Shown(_account is AccountRow.Denied or AccountRow.NotFinished or AccountRow.Unreadable);
             _openAgain.Visibility = _cancelSignIn.Visibility = Shown(_account == AccountRow.Waiting);
             _anotherWorkspace.Visibility = _signOut.Visibility = Shown(_account == AccountRow.Ready);
             _anotherWorkspace.IsEnabled = _signOut.IsEnabled = !_signingOut;
