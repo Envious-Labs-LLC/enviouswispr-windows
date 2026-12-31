@@ -2,6 +2,7 @@ using System.Diagnostics;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Core.Onboarding;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
@@ -436,6 +437,45 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         }
 
         return props;
+    }
+
+    /// <summary>One finished send or update of a meeting note: where to, which, and how it ended. Ref: #842.</summary>
+    public bool RecordMeetingNoteSent(NoteSendEvent sent) =>
+        _postHog.Capture("meeting.note_sent", BuildMeetingNoteSentProperties(sent));
+
+    public static Dictionary<string, object?> BuildMeetingNoteSentProperties(NoteSendEvent sent)
+    {
+        ArgumentNullException.ThrowIfNull(sent);
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["note_app"] = sent.App switch
+            {
+                NoteApp.Obsidian => "obsidian",
+                _ => "other",
+            },
+            ["action"] = sent.IsUpdate ? "updated" : "sent",
+            ["result"] = sent.Outcome == NoteSendOutcome.Done ? "done" : sent.Reason switch
+            {
+                NoteSendReason.NotSetUp => "not_set_up",
+                NoteSendReason.NothingToSend => "nothing_to_send",
+                NoteSendReason.VaultMissing => "vault_missing",
+                NoteSendReason.FolderMissing => "folder_missing",
+                NoteSendReason.PlaceReadOnly => "place_read_only",
+                NoteSendReason.NoteLocked => "note_locked",
+                NoteSendReason.WriteFailed => "write_failed",
+                NoteSendReason.NoteMissing => "note_missing",
+                NoteSendReason.TimedOut => "timed_out",
+                NoteSendReason.Unsure => "unsure",
+                NoteSendReason.RecordNotSaved => "record_not_saved",
+                NoteSendReason.NewerVersion => "newer_version",
+                _ => sent.Outcome switch
+                {
+                    NoteSendOutcome.Conflict => "conflict",
+                    NoteSendOutcome.Unsure => "unsure",
+                    _ => "failed",
+                },
+            },
+        };
     }
 
     public async Task<Guid?> RecordRuntimeWorkerFailedAsync(

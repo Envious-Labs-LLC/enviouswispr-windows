@@ -53,7 +53,8 @@ public sealed partial class MainWindow
         view.MeetingDetailTitleBox.IsEnabled = view.MeetingDetailSaveTitleButton.IsEnabled = false;
         view.MeetingDetailNotesBox.IsEnabled = view.MeetingDetailExportButton.IsEnabled = false;
         view.MeetingDetailTranscribeAgainButton.IsEnabled = view.MeetingDetailDeleteAudioButton.IsEnabled = false;
-        view.MeetingDetailDeleteMeetingButton.IsEnabled = false;
+        view.MeetingDetailDeleteMeetingButton.IsEnabled = view.MeetingDetailSendNotesButton.IsEnabled = false;
+        view.ShowNoteLine(null);
         view.MeetingDetailTitleBox.Text = view.MeetingDetailNotesBox.Text = string.Empty;
         view.MeetingDetailMetadataText.Text = view.MeetingDetailTranscriptText.Text = string.Empty;
         view.MeetingNotesSavedText.Text = string.Empty;
@@ -296,6 +297,12 @@ public sealed partial class MainWindow
         }
 
         var result = await edits.SaveNotesAsync(view.MeetingDetailNotesBox.Text).ConfigureAwait(true);
+        if (result == MeetingPageSave.Saved && !_shuttingDownProductWindows && _activeDetailMeetingId == id)
+        {
+            // Saving notes raises no meeting update, and the note line depends on them.
+            _ = RefreshNoteSendAsync(id);
+        }
+
         if (_shuttingDownProductWindows || edits.ShownId != id)
         {
             return result;
