@@ -97,8 +97,8 @@ person said or typed.
 - Sending a meeting note to a notes app adds one usage count, `meeting.note_sent`, for each finished send or update:
   `note_app` (obsidian, notion), `action` (sent, updated) and `result` (done, or one of not_set_up, nothing_to_send,
   vault_missing, folder_missing, place_read_only, note_locked, write_failed, note_missing, timed_out, unsure,
-  record_not_saved, newer_version, signed_out, not_allowed, other_workspace, has_other_pages, too_long, conflict,
-  failed). Never a vault, folder, page or workspace name, a page or client ID, a sign-in token, a path, a title, or
+  record_not_saved, newer_version, signed_out, not_allowed, other_workspace, has_other_pages, too_long,
+  sign_in_unreadable, conflict, failed). Never a vault, folder, page or workspace name, a page or client ID, a sign-in token, a path, a title, or
   any word of the note.
 - Crash reports (Sentry): the exception's type and numeric code, never its message; stack frames as function names,
   file names without folders, line numbers, and code offsets; system and engine facts; recent events; and the usage

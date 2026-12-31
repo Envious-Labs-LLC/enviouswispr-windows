@@ -64,7 +64,8 @@ public sealed class NotionDestination : INoteDestination
             {
                 var status = _session.Status();
                 return status.SignedIn
-                    ? new NotionAccount(true, status.WorkspaceName, status.SignedInAt + NotionSession.SignInLength)
+                    ? new NotionAccount(
+                        true, status.WorkspaceName, status.SignedInAt + NotionSession.SignInLength, status.WorkspaceId)
                     : new NotionAccount(false, null, null);
             },
             cancellationToken);
@@ -124,25 +125,32 @@ public sealed class NotionDestination : INoteDestination
     }
 
     /// <summary>
-    /// The "Meetings" page under <paramref name="under"/>, made if it is not there. Null: it could not be confirmed.
+    /// The "Meetings" page under <paramref name="under"/>, made if it is not there. It always looks before it makes
+    /// one, so a page made by a call whose reply was lost is found and not made again.
     /// </summary>
-    public async Task<NotionPage?> UsePageAsync(NotionPage under, CancellationToken cancellationToken = default)
+    public async Task<NotionPageMade> UsePageAsync(NotionPage under, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(under);
+        static NotionPageMade Not(NoteSendReason reason) => new(null, reason);
         var status = _session.Status();
-        if (!status.SignedIn || NotionPageContent.Id(under.Id) is not { } root)
+        if (!status.SignedIn)
         {
-            return null;
+            return Not(status.Readable ? NoteSendReason.SignedOut : NoteSendReason.SignInUnreadable);
+        }
+
+        if (NotionPageContent.Id(under.Id) is not { } root)
+        {
+            return Not(NoteSendReason.FolderMissing);
         }
 
         const string Name = ObsidianSetup.DefaultFolder;
         var workspace = status.WorkspaceId;
         using var limit = new CancellationTokenSource(OperationLimit, _time);
         using var both = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellationToken);
-        NotionPage Confirmed(string id, string title)
+        NotionPageMade Confirmed(string id, string title)
         {
             _confirmed[id] = (workspace, status.WorkspaceName);
-            return new(id, title, under.Title);
+            return new(new(id, title, under.Title), null);
         }
 
         try
@@ -150,7 +158,7 @@ public sealed class NotionDestination : INoteDestination
             var page = await ReadAsync(root, workspace, both.Token).ConfigureAwait(false);
             if (page.IsInTrash)
             {
-                return null;
+                return Not(NoteSendReason.FolderMissing);
             }
 
             var children = page.Children();
@@ -172,16 +180,21 @@ public sealed class NotionDestination : INoteDestination
             // It may be in the part that did not come, and then this would be a second one.
             if (page.IsCut || children is null)
             {
-                return null;
+                return Not(NoteSendReason.WriteFailed);
             }
 
             return Confirmed(
                 await CreatePageAsync(root, Name, body: null, workspace, both.Token).ConfigureAwait(false), Name);
         }
-        catch (NotionFailure)
+        catch (NotionFailure failure)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return null;
+            return Not(failure.Kind switch
+            {
+                NotionFailureKind.Missing => NoteSendReason.FolderMissing,
+                NotionFailureKind.NoAnswer => NoteSendReason.Unsure,
+                _ => failure.Reason,
+            });
         }
     }
 
@@ -205,11 +218,13 @@ public sealed class NotionDestination : INoteDestination
         _setup.Read().Setup is not { } current || _setup.Save(current with { IsOn = false });
 
     /// <summary>"Delete all data": ends the sign-in, so nothing running can save it again.</summary>
-    public Task EndForErasureAsync() => Task.Run(() =>
+    /// <remarks>All of it is done before this returns, so a caller need not wait for the task.</remarks>
+    public Task EndForErasureAsync()
     {
         _session.Erase();
         _confirmed.Clear();
-    });
+        return Task.CompletedTask;
+    }
 
     NoteRecordFile INoteDestination.RecordFile { get; } = new("sent-notes-notion.json", "notion");
 

@@ -59,7 +59,9 @@ public sealed record NotionSetup(
 public sealed record NotionSetupRead(NotionSetup? Setup, NoteAppsStoreState State);
 
 /// <param name="SignInEndsAt">When Notion asks for a new sign-in. Null: not signed in.</param>
-public sealed record NotionAccount(bool SignedIn, string? WorkspaceName, DateTimeOffset? SignInEndsAt)
+/// <param name="WorkspaceId">The signed-in workspace, to compare with the saved one. Null: not signed in.</param>
+public sealed record NotionAccount(
+    bool SignedIn, string? WorkspaceName, DateTimeOffset? SignInEndsAt, string? WorkspaceId = null)
 {
     /// <summary>The page asks for a new sign-in this long before <see cref="SignInEndsAt"/>.</summary>
     public static TimeSpan AskAgainBefore { get; } = TimeSpan.FromDays(14);
@@ -70,6 +72,9 @@ public sealed record NotionPage(string Id, string Title, string? Under);
 
 /// <param name="Pages">Null: they could not be read. Empty: none was found.</param>
 public sealed record NotionPages(IReadOnlyList<NotionPage>? Pages);
+
+/// <summary>The page that notes go under, or why it could not be confirmed. One of the two is null.</summary>
+public sealed record NotionPageMade(NotionPage? Page, NoteSendReason? Reason);
 
 /// <summary>How a sign-in in the browser ended.</summary>
 public enum NotionSignInOutcome
@@ -122,6 +127,9 @@ public enum NoteSendReason
 
     /// <summary>The note is longer than the app takes in one piece.</summary>
     TooLong,
+
+    /// <summary>The saved Notion sign-in cannot be read or kept now. It is not deleted for that.</summary>
+    SignInUnreadable,
 }
 
 public enum NoteSendOutcome

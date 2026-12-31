@@ -445,8 +445,8 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
         _notion.Add(Clients, "Clients", parent: null);
         var under = new NotionPage(Clients, "Clients", null);
 
-        var made = await _destination.UsePageAsync(under);
-        var again = await _destination.UsePageAsync(under);
+        var made = (await _destination.UsePageAsync(under)).Page;
+        var again = (await _destination.UsePageAsync(under)).Page;
 
         Assert.Equal(("Meetings", "Clients"), (made!.Title, made.Under));
         Assert.Equal(made, again);
@@ -455,7 +455,7 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
         Assert.Equal(new NotionSetup(true, NoteParts.Default, "w", "Acme", made.Id, "Meetings"), _destination.ReadSetup().Setup);
 
         _notion.Fail("notion-update-page", Fault.Tool("""{"code":"restricted_resource"}"""));
-        Assert.Null(await _destination.UsePageAsync(under));
+        Assert.Equal(new NotionPageMade(null, NoteSendReason.PlaceReadOnly), await _destination.UsePageAsync(under));
     }
 
     // Mac: "the four lists in order, without databases and without a page twice" and "one list that fails does not hide the others".
