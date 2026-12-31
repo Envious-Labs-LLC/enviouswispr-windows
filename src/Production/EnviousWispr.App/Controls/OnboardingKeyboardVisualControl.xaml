@@ -41,7 +41,7 @@
                         FontSize="14"
                         FontWeight="SemiBold"
                         Foreground="{ThemeResource BrandTextPrimaryBrush}"
-                        Text="{l:T Text='Ctrl', Context='keyboard key'}" />
+                        Text="{l:T Text='Ctrl', Context='key'}" />
                 </Border>
 
                 <Border
@@ -104,7 +104,7 @@
                         FontSize="14"
                         FontWeight="SemiBold"
                         Foreground="{ThemeResource BrandTextSecondaryBrush}"
-                        Text="{l:T Text='Space', Context='keyboard key'}" />
+                        Text="{l:T Text='Space', Context='key'}" />
                 </Border>
 
                 <Border
@@ -146,7 +146,7 @@
                         FontSize="14"
                         FontWeight="SemiBold"
                         Foreground="{ThemeResource BrandTextPrimaryBrush}"
-                        Text="{l:T Text='Ctrl', Context='keyboard key'}" />
+                        Text="{l:T Text='Ctrl', Context='key'}" />
                 </Border>
             </Grid>
         </Border>

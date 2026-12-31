@@ -483,7 +483,7 @@
                                     BorderBrush="{ThemeResource BrandAccentBrush}"
                                     BorderThickness="2"
                                     CornerRadius="8">
-                                    <TextBlock x:Name="CopiedCtrlKeyText" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource BrandAccentBrush}" Text="{l:T Text='Ctrl', Context='keyboard key'}" />
+                                    <TextBlock x:Name="CopiedCtrlKeyText" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource BrandAccentBrush}" Text="{l:T Text='Ctrl', Context='key'}" />
                                 </Border>
                                 <TextBlock VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="+" />
                                 <Border

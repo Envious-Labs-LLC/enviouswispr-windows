@@ -712,6 +712,11 @@ public sealed partial class MainWindow
             OnboardingKeyboardVisual.ReduceMotion = !ShouldAnimateMotion();
         }
 
+        // What each button shows; the saved name stays in its Tag.
+        OnboardingPresetCtrlWinButton.Content = HotkeyGestureText.Readable("Ctrl+Win");
+        OnboardingPresetRightCtrlButton.Content = HotkeyGestureText.Readable("RightCtrl");
+        OnboardingPresetAltSpaceButton.Content = HotkeyGestureText.Readable("Alt+Space");
+
         ApplyPresetButtonStyle(OnboardingPresetCtrlWinButton, savedKey);
         ApplyPresetButtonStyle(OnboardingPresetRightCtrlButton, savedKey);
         ApplyPresetButtonStyle(OnboardingPresetF8Button, savedKey);
