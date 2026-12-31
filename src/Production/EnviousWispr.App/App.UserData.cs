@@ -90,6 +90,8 @@ public partial class App
         Volatile.Write(ref _dataDeletionHold, hold);
         // Before the exit waits for anything: a cancelled take being written up saves no last entry.
         _sessionCoordinator?.StopCancelledTakes();
+        // Before the keys go: a Notion sign-in or refresh still running can then save nothing.
+        _ = _notion?.EndForErasureAsync();
         _ = DeleteAllDataAndLeaveAsync();
         return null;
     }
