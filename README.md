@@ -1,116 +1,200 @@
 <p align="center">
-  <img src="src/Production/EnviousWispr.App/Assets/Brand/EnviousWisprMark.svg" width="80" alt="EnviousWispr rainbow waveform" />
+  <img src="src/Production/EnviousWispr.App/Assets/Brand/EnviousWisprMark.svg" width="104" alt="EnviousWispr icon" />
 </p>
 
 <h1 align="center">EnviousWispr for Windows</h1>
 
 <p align="center">
-  <strong>Talk naturally. Paste perfectly.</strong><br/>
-  Fast, private, free voice-to-text for Windows. Hold a key, speak, and clean text lands where you type. Your voice never leaves your PC.<br/>
-  Open source, no account, no subscription. On-device AI polish and bot-free meeting notes included.
+  <strong>Talk naturally. Capture perfectly.</strong><br/>
+  A free, open-source Windows app for on-device AI dictation and bot-free meeting notes.<br/>
+  Built for Windows 11. No account, no subscription, and your voice never leaves your PC.
 </p>
 
 <p align="center">
-  <a href="https://enviouswispr.com/windows/"><img src="https://img.shields.io/badge/download-Windows%2011-7c3aed?style=flat-square" alt="Download for Windows 11" /></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" />
+  <a href="https://github.com/Envious-Labs-LLC/enviouswispr-windows/releases/latest"><img src="https://img.shields.io/github/v/release/Envious-Labs-LLC/enviouswispr-windows?style=flat-square&label=latest&color=7c3aed" alt="Latest Release" /></a>
+  <a href="https://enviouswispr.com/windows/download?source=github_readme&utm_source=github&utm_medium=referral&utm_campaign=enviouswispr-evergreen-readme"><img src="https://img.shields.io/badge/download-Windows%2011-0078D4?style=flat-square" alt="Download for Windows 11" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-7c3aed?style=flat-square" alt="License GPLv3" /></a>
-  <a href="https://enviouswispr.com"><img src="https://img.shields.io/badge/web-enviouswispr.com-7c3aed?style=flat-square" alt="Website" /></a>
+  <a href="https://enviouswispr.com/windows/"><img src="https://img.shields.io/badge/web-enviouswispr.com-7c3aed?style=flat-square" alt="Website" /></a>
   <a href="https://x.com/EnviousLabs"><img src="https://img.shields.io/badge/follow-@EnviousLabs-black?style=flat-square&logo=x" alt="Follow on X" /></a>
 </p>
 
 <p align="center">
-  <a href="#why-enviouswispr-for-windows">Overview</a> ·
-  <a href="#how-dictation-works">How It Works</a> ·
+  <a href="#quick-start">Install</a> ·
+  <a href="#proof--benchmarks">Proof</a> ·
+  <a href="#enviousmeet">EnviousMeet</a> ·
+  <a href="#how-it-works">How It Works</a> ·
   <a href="#features">Features</a> ·
-  <a href="#download">Download</a> ·
-  <a href="#build-and-validate">Build &amp; Validate</a> ·
-  <a href="#security-privacy-support-and-license">Privacy &amp; License</a>
+  <a href="#next-for-windows">Next</a> ·
+  <a href="#building-from-source">Build</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#license">License</a>
 </p>
 
 ---
 
-> **[Download EnviousWispr for Windows](https://enviouswispr.com/windows/)**: free, for Windows 11 on a 64-bit Intel or AMD PC. Also available for [macOS](https://github.com/saurabhav88/EnviousWispr) and [Android](https://github.com/Envious-Labs-LLC/EnviousWispr-Android).
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/history-dark.png" />
+    <img src="docs/readme/history-light.png" width="860" alt="EnviousWispr on Windows 11. The History page shows finished dictations grouped by day, with search on top." />
+  </picture>
+</p>
 
-## Why EnviousWispr for Windows
+*Try the [interactive demos on the Windows page](https://enviouswispr.com/windows/).*
 
-EnviousWispr brings fast, private voice-to-text natively to Windows 11 (.NET 10 / WinUI 3). Hold your push-to-talk key, speak naturally, release, and cleaned text lands straight in the window where you were working.
+## Quick Start
 
-- **Your voice stays on your PC:** Microphone capture, speech recognition, deterministic cleanup, and local **EG-1** AI polish all run on your machine, offline once the models are downloaded.
-- **No subscription or account wall:** The app is free and open source under GPLv3, with zero paywalls and no Envious Labs account required.
-- **Built for real Windows workflows:** Puts text into the window that held focus when you started speaking, and leaves it on the clipboard when Windows blocks the paste.
-- **Your choice of local or cloud AI:** Run our custom **EG-1** cleanup models locally on CPU or GPU, connect local **Ollama**, or opt into cloud polish with your own **OpenAI** (API key or **Sign in with ChatGPT**), **Anthropic**, **Gemini**, or **hosted Ollama** account.
+**Requirements:** Windows 11 on a 64-bit Intel or AMD PC, a microphone, and an internet connection for setup. You do not need a graphics card.
 
-## How dictation works
+1. **Download** [EnviousWispr-Setup.exe](https://enviouswispr.com/windows/download?source=github_readme&utm_source=github&utm_medium=referral&utm_campaign=enviouswispr-evergreen-readme) (about 340 MB, signed by Envious Labs LLC) and open it. EnviousWispr installs and opens by itself.
+2. **Follow the setup.** It suggests the speech and AI polish models that fit your PC. Pick the ones you want, and try a practice sentence. AI polish is optional.
+3. **Dictate.** Click where you want your text, hold **Ctrl + Win**, speak, and let go.
 
-1. **Press and speak:** Trigger recording anywhere with global push-to-talk (or press Hold + Space to lock hands-free mode), backed by low-latency WASAPI audio capture.
-2. **Transcribe on-device:** Choose the local speech model that fits your PC and languages:
-   - **Parakeet Ultra** (recommended default, 638 MB, 25 languages): local transcription that does not need a graphics card.
-   - **Cohere Large** (1.4 GB) and **Cohere Small** (368 MB, 14 languages): powered by our custom `transcribe.cpp` build for strong accuracy or compact CPU-friendly speed.
-   - **Whisper** (548 MB, 99+ languages): broad multilingual coverage with automatic language detection and Vulkan GPU acceleration (AMD, Intel, NVIDIA).
-3. **Clean up deterministically:** Applies your custom dictionary, spoken snippets, filler-word cleanup, spoken punctuation and emoji, inverse text normalization, and cursor-aware repair.
-4. **Polish with EG-1 or your chosen provider:**
-   - **EG-1** (on-device): Envious Labs' custom dictation-cleanup model family in three sizes (**EG-1**, **EG-1 Mini**, and **EG-1 Micro**), running locally via `llama.cpp` on your graphics card (AMD, Intel, or NVIDIA, through Vulkan) or on the processor.
-   - **Ollama**: Run your own local Ollama models on your PC, or connect hosted Ollama models.
-   - **Cloud polish (opt-in):** Use your own API key for OpenAI, Anthropic, or Gemini, **Sign in with ChatGPT** for OpenAI, or hosted Ollama, with optional **Faster Polish**. Choosing a cloud or hosted option sends text only to the provider or service you select; audio never leaves your PC.
-5. **Deliver to your active app:** Inserts the finished text into the target window that had focus when recording began, preserving clipboard state and falling back cleanly when Windows blocks cross-process input.
+If Windows shows "Windows protected your PC", press **More info**, check that the publisher is **Envious Labs LLC**, then press **Run anyway**.
+
+- **Updates:** EnviousWispr looks for a new version when it starts and once a day, and installs it when you press **Install update**. Your settings, History and models stay.
+- **Also on Mac:** [EnviousWispr for macOS](https://github.com/saurabhav88/EnviousWispr) (macOS 14+, Apple Silicon).
+- **Also on Android:** [EnviousWispr for Android](https://github.com/Envious-Labs-LLC/EnviousWispr-Android) works with the keyboard you already use.
+
+## Proof & Benchmarks
+
+- **Public dictation-cleanup benchmark ([interactive results](https://enviouswispr.com/benchmarks/) | [open-grader repo](https://github.com/saurabhav88/dictation-cleanup-benchmark)):** On 1,462 English dictations, our EG-1 models lead the board: **EG-1 (96.8%)** and **EG-1 Mini (95.6%)** beat FluidVoice (92.7% / 91.2%), Superwhisper (86.8%), OpenWhispr (85.0%), VoiceInk (81.3%), Hex (78.6%) and Spokenly (76.9%). **EG-1 Micro** scored **92.4%**. The scores were measured on the Mac versions of these models.
+- **Independent 7-app review of the Mac app ([Mostly Mac on YouTube](https://www.youtube.com/watch?v=tkV_A_6HFRQ&t=385s)):** EnviousWispr ranked **joint #1 overall at 8.5/10**, ahead of paid WisprFlow (7.5/10).
+- **Press for the Mac app:** *"The best dictation app, period"* in [SlashGear's roundup of 14 free Mac apps](https://www.slashgear.com/2307518/free-apps-add-helpful-features-to-mac/).
+
+## Two Tools, One App
+
+| | **Dictation** | **EnviousMeet** (Beta) |
+|---|---|---|
+| **What it does** | Hold a key and speak; clean text lands in the app you are using | Records a call or a meeting in the room, makes the transcript, and gives you a place for notes and an AI summary |
+| **Where it runs** | Speech and EG-1 polish on your PC, or polish with your own cloud AI account | Recording and transcript on your PC; summary with Ollama or your own cloud AI account |
+| **Why people switch** | Works offline with local models, no subscription | No bot joins your call, and the audio stays on your PC |
+
+## EnviousMeet
+
+Private meeting notes on your PC, with no bot in the participant list:
+
+- **Your mic and the call on separate tracks:** the transcript shows **You** and **Call audio**.
+- **Notices your calls:** in Zoom, Microsoft Teams, Slack, Webex, Discord and supported browser calls. Choose **Ask before recording** or **Start automatically**. It always asks first on 22 calling sites, such as Google Voice and HubSpot, and when only your microphone is in use.
+- **Follow call mute:** in supported Zoom, Microsoft Teams and Google Meet calls, EnviousMeet silences your mic track when it can confirm that you are muted. Teams and Meet need to be in English. A moment around a mute change may be kept or left out. When EnviousMeet cannot confirm that you are muted, it keeps recording your mic.
+- **Live Words:** read along while the meeting runs, with a Live Preview model on your PC. Live Words pauses while you dictate.
+- **Summaries when you ask:** press **Write summary** to use **Ollama**, **OpenAI**, **Claude** or **Gemini**.
+- **Take it with you:** save a meeting as WAV, SRT, VTT or Markdown.
+
+Recording laws vary; get participant consent where required.
+
+## How it works
+
+```
+Hold Ctrl + Win --> Record --> Transcribe --> Clean up --> AI Polish --> Paste
+```
+
+1. **Trigger anywhere:** hold to talk, or press **Space** while you hold the keys to keep recording with your hands free.
+2. **Transcribe on your PC:** with Parakeet Ultra, Cohere Large, Cohere Small or Whisper.
+3. **Clean up locally:** applies your Dictionary and Snippets, removes filler words, and formats numbers, dates, spoken emoji and punctuation using your cleanup settings, even when AI polish is off.
+4. **Polish with AI:** fixes grammar and punctuation, resolves self-corrections, and formats lists.
+5. **Paste:** your text goes into the window where you started. When Windows blocks the paste, your text is copied, ready for **Ctrl + V**.
+
+### Speech models (100% on your PC)
+
+| Model | Best for | Languages | Download |
+|---|---|---|---|
+| **Parakeet Ultra** (recommended) | Dictation without a graphics card | 25 European languages | 638 MB |
+| **Cohere Large** | The larger of the two Cohere models | 14 languages | 1.4 GB |
+| **Cohere Small** | The smallest download | 14 languages | 368 MB |
+| **Whisper** | The most languages, with automatic detection | 99+ languages | 548 MB |
+
+Cohere and Whisper can use a supported AMD, Intel or NVIDIA graphics card through Vulkan.
+
+### AI polish
+
+| Polish | What it is | Where it runs | Download |
+|---|---|---|---|
+| **EG-1** (recommended) | Our own dictation-cleanup models: EG-1, Mini and Micro | On your PC, on the graphics card or the processor | 517 MB to 3.0 GB |
+| **Ollama** | A model you downloaded, or a hosted Ollama model | On your PC, or on Ollama's servers | varies |
+| **OpenAI / Anthropic / Gemini** | Your own API key, or **Sign in with ChatGPT** with a Plus or Pro plan | Cloud (text only, never audio) | none |
 
 ## Features
 
-- **EnviousMeet (Beta):** Dual-track call and microphone capture without bots joining your call, automatic call detection across desktop apps and 22 browser calling sites, **Follow call mute** for Zoom, Microsoft Teams, and Google Meet, Live Words, and structured local or cloud AI summaries.
-- **Self-Learning Dictionary & Snippets:** Learn corrections and look-alike spellings from your edits, configure Hard Swap vs. Self-Learning rules, import/export custom vocabulary, and trigger spoken shortcuts.
-- **Live Preview:** See preliminary text in the overlay while you speak. Live Preview supports Parakeet and multilingual Whisper, and stays separate from the final transcript.
-- **Transcribe a File & Subtitles:** Drop or choose an audio or video file, switch between Cleaned and Original transcripts, and export SRT or WebVTT subtitles.
-- **Searchable History & Re-transcription:** Browse past dictations and meetings with audio playback, edit history, export, and undoable re-transcription using a different speech model.
-- **Ranked Settings Search (`Ctrl+F`):** Jump straight to any setting across pages and tabs using everyday terms.
-- **Onboarding, Tray & Diagnostics:** Guided first-run setup with model recommendations, system tray controls, privacy-safe local diagnostics, accessibility support, and localization foundations.
+- **Live Preview:** see your words in the recording pill while you speak, with Parakeet or Whisper.
+- **Dictionary that learns:** fix a word right after a dictation and EnviousWispr can learn it. Turn on Vocabulary Packs, or import your own list.
+- **Names from your screen:** in English dictation, EnviousWispr can spell people, companies and code names the way supported windows show them. Turn on **Use what’s on screen**, AI polish and automatic paste.
+- **Snippets:** say your keyword and a short phrase, and the full text appears.
+- **Record and translate:** speak in one language and get finished text in another, with your own cloud AI account.
+- **Transcribe a File:** drop in an audio or video file. Save the text, or export SRT or WebVTT subtitles.
+- **Searchable History:** find, play back and export past dictations and meetings. Try another speech model on a dictation while its recording is still there, or on a file while you still have the original.
+- **Paste Last Dictation:** press **Alt + Shift + Z** to paste your last dictation again.
+- **Settings search:** press **Ctrl + F** and describe what you want to change.
+- **Remote desktops:** in supported remote desktop and virtual machine apps, your text is copied, ready to paste with **Ctrl + V**. Automatic paste is there as an experiment in **Dictation Settings**, under **Clipboard**.
 
-## Download
+## Next for Windows
 
-Get the signed installer from [enviouswispr.com/windows](https://enviouswispr.com/windows/) or from [Releases](https://github.com/Envious-Labs-LLC/enviouswispr-windows/releases/latest).
+These Mac features are planned for Windows. Follow an issue to hear when it ships:
 
-- **What you need:** Windows 11 on a 64-bit Intel or AMD PC, a microphone, and an internet connection for setup. A graphics card is optional.
-- **If Windows shows "Windows protected your PC":** press **More info**, check that the publisher is **Envious Labs LLC**, then press **Run anyway**.
-- **Updates:** the app looks for a new version once a day and installs it only when you press **Install update**. It checks our signature first.
-- **Your data:** settings, history and downloaded models stay on your PC across updates and after an uninstall. **Delete all EnviousWispr data**, in **App Settings** under **Backup**, removes them after you confirm.
+- [Speaker names in EnviousMeet](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/837) and [speaker labels in Transcribe a File](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/836)
+- [Meeting notes sent to Obsidian, Notion and OneNote](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/842)
+- [The app in German, French and Spanish](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/834)
+- [Dictation from a mouse side button](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/835)
+- [Fast Bluetooth mode for headsets](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/840)
 
-Maintainers: the [public-release gate](docs/distribution/public-release.md) lists what every release must pass. The repository also keeps the earlier WPF/.NET 8 proof that this app replaced.
+Something missing? Use **Send Feedback** in the app or [open an issue](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/new/choose). See [Releases](https://github.com/Envious-Labs-LLC/enviouswispr-windows/releases) for what's new.
 
-## Build and validate
-
-Run the canonical Windows gate from the repository root:
+## Building from Source
 
 ```powershell
+git clone https://github.com/Envious-Labs-LLC/enviouswispr-windows.git
+cd enviouswispr-windows
 pwsh -NoProfile -File .\scripts\validate.ps1
 ```
 
-It builds the preserved .NET 8 proof, the .NET 10 production application and UAT tools, verifies the bundled runtime worker, checks release-compliance artifacts, and runs both contract suites. On a machine with the gitignored pinned model packs, add `-IncludeLocalRuntime` for the real Parakeet, Whisper, and production WinUI public-fixture journey gates. The journey's physical microphone and global-key boundary still requires a separate human pass; see [its UAT contract](tools/app-journey-uat/README.md).
+You need Windows, PowerShell 7, and the .NET 8 and .NET 10 SDKs. The script builds the WinUI 3 app, its tools and the earlier .NET 8 proof, and runs the tests. After a Release/x64 build, the app is in `src/Production/EnviousWispr.App/bin/x64/Release/net10.0-windows10.0.26100.0/win-x64/`. With the pinned model packs on your machine, add `-IncludeLocalRuntime` to test real speech models too; see [the UAT contract](tools/app-journey-uat/README.md).
 
-The production executable after a Release/x64 build is under:
-
-```text
-src/Production/EnviousWispr.App/bin/x64/Release/net10.0-windows10.0.26100.0/win-x64/
-```
-
-Never commit signing metadata, credentials, model weights, private machine paths, audio, transcripts, or user content.
-
-## Repository layout
+<details>
+<summary>Repository layout</summary>
 
 ```text
-src/EnviousWispr/          preserved WPF/.NET 8 proof
-src/Production/            production WinUI app, modules, worker, and architecture tests
-tools/                     native and model-dependent Windows UAT tools
-scripts/                   canonical validation, packaging, compatibility, performance, and release gates
-docs/                      privacy, license, and release-compliance documentation
-spikes/                    early runtime spike scripts and clip metadata used by the ASR tests
+src/Production/            the WinUI app, its modules, the speech worker, and the architecture tests
+src/EnviousWispr/          the earlier WPF/.NET 8 proof that this app replaced
+tools/                     Windows test tools, some of which need local models
+scripts/                   validation, packaging, compatibility, performance and release gates
+docs/                      privacy, license and release documents
+spikes/                    early speech experiments and clip metadata used by the tests
 models/                    local model packs (ignored by Git) and tracked model manifests
 ```
 
-## Security, privacy, support, and license
+Maintainers: the [public-release gate](docs/distribution/public-release.md) lists what every release must pass.
 
-- **Security:** Report vulnerabilities through [GitHub private vulnerability reporting](https://github.com/Envious-Labs-LLC/enviouswispr-windows/security/advisories/new), not a public issue. See [SECURITY.md](SECURITY.md) (baseline security policy; cloud polish sends text only to whichever provider the user explicitly selects).
-- **Privacy:** Read [PRIVACY.md](PRIVACY.md) and the [privacy policy](https://enviouswispr.com/privacy-policy/#windowsapp): what stays on your PC, what a cloud provider receives when you choose one, and what usage counts and crash reports are sent and how to turn them off.
-- **Support:** See [SUPPORT.md](SUPPORT.md) and the [help pages](https://enviouswispr.com/help/windows/).
-- **App license (open source):** EnviousWispr source code is open source under the GNU General Public License v3 only; see [LICENSE](LICENSE). The EnviousWispr name and logo are trademarks of Envious Labs LLC and are not covered by the GPL. Production NuGet notices are generated in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and separate model and native runtime evidence is tracked in the [artifact license inventory](docs/distribution/artifact-license-inventory.md).
-- **EG-1 model license (not open source):** **EG-1, EG-1 Mini, and EG-1 Micro are not open source.** They are Envious Labs LLC's free on-device polish models downloaded separately under the [EG-1 Community Model License v1.0](https://models.enviouswispr.com/eg1/EG-1-MODEL-LICENSE.txt) (fine-tuned from Qwen3.5-4B, Qwen3.5-2B, and Qwen3.5-0.8B, which are Apache-2.0). You may use them inside EnviousWispr and for personal, research, or benchmarking use, but you may not redistribute, mirror, or bundle the weights into other products, or use them to train or distill competing commercial models.
+</details>
 
-Copyright (C) 2026 Envious Labs LLC.
+**Contributing:** PRs are welcome under GPLv3. Open an issue first for larger changes. Never commit credentials, signing metadata, model weights, audio, transcripts or private paths.
+
+## Privacy
+
+EnviousWispr is built on one rule: **your voice is yours.**
+
+- **Audio stays on your PC:** dictation and meeting audio are processed there and never uploaded.
+- **Polish on your PC:** **EG-1** and **local Ollama** models polish your text without sending it anywhere.
+- **Cloud AI is your choice:** when you pick OpenAI, Anthropic, Gemini or hosted Ollama for polish, it receives the text, our cleanup instructions, your model choice and your language or translation setting. For a dictation, it can also receive the name of the app you dictate into. When you ask it for a meeting summary, it receives the transcript with times and speaker labels, your notes, caller names and what you entered under **About you**.
+- **Usage counts and crash reports:** both are on by default and never contain what you said or typed. Usage counts carry a random ID, the app and Windows versions, a broad hardware class, your model choices, some settings, timings and errors. Turn off either one in **App Settings** under **Privacy**; crash reports stop after a restart.
+- **Your data:** it stays on your PC after an uninstall. To remove it, choose **Delete all EnviousWispr data** in **App Settings**, under **Backup**, before you uninstall. Files you exported and models kept by Ollama stay.
+
+Details: [PRIVACY.md](PRIVACY.md) and the [privacy policy](https://enviouswispr.com/privacy-policy/#windowsapp). Security reports: [SECURITY.md](SECURITY.md). Help: [help pages](https://enviouswispr.com/help/windows/) and [SUPPORT.md](SUPPORT.md).
+
+## License
+
+EnviousWispr is open source under the [GNU General Public License v3](LICENSE) only. Copyright (C) 2026 Envious Labs LLC. Notices for the packages we use are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and the records for models and native parts are in the [license inventory](docs/distribution/artifact-license-inventory.md).
+
+**The EG-1 models are not open source.** EG-1, EG-1 Mini and EG-1 Micro are our own free models. They download separately under the [EG-1 Community Model License v1.0](https://models.enviouswispr.com/eg1/EG-1-MODEL-LICENSE.txt) and are fine-tuned from Qwen3.5-4B, Qwen3.5-2B and Qwen3.5-0.8B (Apache-2.0). Use them inside EnviousWispr and for personal, research or benchmarking work. You need our written permission to share any part of a model, converted copies included, or to use it in or from a commercial product or service. The same goes for using a model, or its output at scale, to train, fine-tune or distill another model intended for commercial distribution. Keep the license and attribution intact.
+
+The EnviousWispr name and logo are trademarks of Envious Labs LLC and are not covered by the GPL.
+
+---
+
+<p align="center">
+  Built by <a href="https://enviouslabs.co">Envious Labs</a> ·
+  <a href="https://enviouswispr.com/windows/">Windows</a> ·
+  <a href="https://github.com/saurabhav88/EnviousWispr">Mac</a> ·
+  <a href="https://enviouswispr.com/android/">Android</a> ·
+  <a href="https://enviouswispr.com/help/windows/">Help</a> ·
+  <a href="https://x.com/EnviousLabs">@EnviousLabs</a> ·
+  <a href="mailto:hello@enviouswispr.com">hello@enviouswispr.com</a>
+</p>
