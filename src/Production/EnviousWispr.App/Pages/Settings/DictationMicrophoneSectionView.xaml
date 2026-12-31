@@ -48,8 +48,8 @@
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                             <Button x:Name="OtherAudioContinueSegmentButton" x:FieldModifier="internal" Content="{l:T Text='Continue'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
                             <Button x:Name="OtherAudioLowerSegmentButton" x:FieldModifier="internal" Content="{l:T Text='Lower'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
-                            <Button x:Name="OtherAudioMuteSegmentButton" x:FieldModifier="internal" Content="{l:T Text='Mute'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
-                            <Button x:Name="OtherAudioPauseSegmentButton" x:FieldModifier="internal" Content="{l:T Text='Pause'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                            <Button x:Name="OtherAudioMuteSegmentButton" x:FieldModifier="internal" Content="{l:T Text='Mute', Context='media'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                            <Button x:Name="OtherAudioPauseSegmentButton" x:FieldModifier="internal" Content="{l:T Text='Pause', Context='media'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
                         </StackPanel>
                     </Border>
                     <TextBlock x:Name="OtherAudioFootnoteText" x:FieldModifier="internal" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Leaves other audio untouched.'}" TextWrapping="Wrap" />
@@ -82,7 +82,7 @@
                     </StackPanel>
                     <Border Grid.Column="2" CornerRadius="9" Background="{ThemeResource BrandInputBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                            <Button x:Name="MicReadinessOffSegmentButton" x:FieldModifier="internal" Content="{l:T Text='Off'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                            <Button x:Name="MicReadinessOffSegmentButton" x:FieldModifier="internal" Content="{l:T Text='Off', Context='mic readiness'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
                             <Button x:Name="MicReadiness10sSegmentButton" x:FieldModifier="internal" Content="{l:T Text='10s'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
                             <Button x:Name="MicReadiness30sSegmentButton" x:FieldModifier="internal" Content="{l:T Text='30s'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
                             <Button x:Name="MicReadiness60sSegmentButton" x:FieldModifier="internal" Content="{l:T Text='60s'}" Style="{StaticResource BrandSegmentedButtonStyle}" />

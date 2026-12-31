@@ -16,8 +16,8 @@ public static class OtherAudioCopy
     {
         OtherAudioBehavior.Off => Loc.T("Continue"),
         OtherAudioBehavior.TurnDown => Loc.T("Lower"),
-        OtherAudioBehavior.Mute => Loc.T("Mute"),
-        OtherAudioBehavior.Pause => Loc.T("Pause"),
+        OtherAudioBehavior.Mute => Loc.T("Mute", "media"),
+        OtherAudioBehavior.Pause => Loc.T("Pause", "media"),
         _ => Loc.T("Continue"),
     };
 

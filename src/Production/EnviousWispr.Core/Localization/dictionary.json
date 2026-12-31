@@ -316,7 +316,7 @@
   {"en": "EDITED", "de": "BEARBEITET", "es": "EDITADO", "fr": "MODIFIÉ"},
   {"en": "Restore", "de": "Wiederherstellen", "es": "Restaurar", "fr": "Restaurer"},
   {"en": "No spoken variants", "de": "Keine gesprochenen Varianten", "es": "No hay variantes habladas", "fr": "Aucune variante à l’oral"},
-  {"en": "Add a mishearing (e.g. clawed)", "de": "Fehlerkennung hinzufügen (z. B. „clawed“)", "es": "Añadir un error de reconocimiento (p. ej., «clawed»)", "fr": "Ajouter une erreur de transcription (p. ex. « clawed »)"},
+  {"en": "Add a mishearing (e.g. clawed)", "de": "Fehlerkennung (z. B. „clawed“)", "es": "Nuevo error (p. ej., «clawed»)", "fr": "Nouvelle erreur (p. ex. « clawed »)"},
   {"en": "Snippets page", "de": "Seite „Textbausteine“", "es": "Página de fragmentos de texto", "fr": "Page Extraits de texte"},
   {"en": "Switching from another dictation app? Import from another app", "de": "Wechselst du von einer anderen Diktier-App? Aus einer anderen App importieren", "es": "¿Vienes de otra app de dictado? Importar de otra app", "fr": "Vous venez d’une autre app de dictée ? Importer depuis une autre app"},
   {"en": "Bring your snippets over from another dictation app.", "de": "Übernimm deine Textbausteine aus einer anderen Diktier-App.", "es": "Importa tus fragmentos de texto desde otra app de dictado.", "fr": "Importez vos extraits de texte depuis une autre app de dictée."},
