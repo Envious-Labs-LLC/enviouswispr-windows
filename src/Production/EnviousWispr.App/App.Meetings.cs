@@ -26,6 +26,7 @@ public partial class App
     private MeetingSummaryService? _meetingSummaryService;
     private MeetingExportService? _meetingExportService;
     private NoteSendService? _noteSendService;
+    private ObsidianDestination? _obsidian;
     private WindowsMeetingUiHost? _meetingUiHost;
     private System.Threading.Timer? _trayMeetingTimer;
     private readonly object _meetingHealthGate = new();
@@ -99,12 +100,13 @@ public partial class App
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
         // Obsidian's vault list is under Windows' roaming folder, read from the variable so a test run can move it.
         // Telemetry starts after this, so the count looks it up when a send finishes.
-        _noteSendService = new NoteSendService(new NoteSendOptions(
+        _obsidian = new ObsidianDestination(
             _dataDirectory,
-            _meetingStore,
             Environment.GetEnvironmentVariable("APPDATA") ?? string.Empty,
-            RecycleBin.TryRecycleCopy,
-            sent => _observabilityService?.RecordMeetingNoteSent(sent)));
+            RecycleBin.TryRecycleCopy);
+        _noteSendService = new NoteSendService(
+            new NoteSendOptions(_meetingStore, sent => _observabilityService?.RecordMeetingNoteSent(sent)),
+            _obsidian);
         _meetingUiHost = new WindowsMeetingUiHost(this);
         _meetingCoordinator.StateChanged += OnAppMeetingStateChanged;
         _meetingCoordinator.HistorySaveRefused += OnMeetingHistorySaveRefused;
@@ -819,6 +821,7 @@ public partial class App
         private readonly App _app;
 
         public NoteSendService? NoteSend => _app._noteSendService;
+        public ObsidianDestination? Obsidian => _app._obsidian;
 
         public WindowsMeetingUiHost(App app)
         {

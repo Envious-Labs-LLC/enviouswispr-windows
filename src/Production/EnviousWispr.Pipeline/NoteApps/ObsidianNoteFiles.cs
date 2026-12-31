@@ -18,17 +18,6 @@ internal static class ObsidianNoteFiles
     private const int LastNumber = 50;
     private const int LongestFrontMatter = 65_536;
 
-    public static bool IsDiskError(Exception exception) =>
-        exception is IOException or UnauthorizedAccessException or SecurityException or ArgumentException
-            or NotSupportedException;
-
-    public static NoteSendResult Failure(NoteSendReason reason, string? folder = null, string? path = null) =>
-        new(
-            reason is NoteSendReason.Unsure or NoteSendReason.RecordNotSaved ? NoteSendOutcome.Unsure : NoteSendOutcome.Failed,
-            reason,
-            path,
-            folder);
-
     public static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
     public static string? TryHash(string path)
@@ -37,7 +26,7 @@ internal static class ObsidianNoteFiles
         {
             return Hash(File.ReadAllBytes(path));
         }
-        catch (Exception exception) when (IsDiskError(exception))
+        catch (Exception exception) when (NoteResults.IsDiskError(exception))
         {
             return null;
         }
@@ -83,7 +72,7 @@ internal static class ObsidianNoteFiles
             {
                 return false;
             }
-            catch (Exception exception) when (IsDiskError(exception))
+            catch (Exception exception) when (NoteResults.IsDiskError(exception))
             {
                 blocked = ReasonFor(exception, NoteSendReason.NoteLocked);
                 return false;
@@ -123,7 +112,7 @@ internal static class ObsidianNoteFiles
                     }
                 }
             }
-            catch (Exception exception) when (IsDiskError(exception))
+            catch (Exception exception) when (NoteResults.IsDiskError(exception))
             {
                 blocked = ReasonFor(exception, NoteSendReason.NoteLocked);
             }
@@ -160,18 +149,18 @@ internal static class ObsidianNoteFiles
         {
             if (!ObsidianVaults.IsVault(vaultPath))
             {
-                return Failure(NoteSendReason.VaultMissing);
+                return NoteResults.Failure(NoteSendReason.VaultMissing);
             }
 
             var target = Path.GetFullPath(Path.Combine(vaultPath, folder));
             if (!createFolder && !Directory.Exists(target))
             {
-                return Failure(NoteSendReason.FolderMissing);
+                return NoteResults.Failure(NoteSendReason.FolderMissing);
             }
 
             if (!mayWrite())
             {
-                return Failure(NoteSendReason.TimedOut);
+                return NoteResults.Failure(NoteSendReason.TimedOut);
             }
 
             Directory.CreateDirectory(target);
@@ -190,11 +179,11 @@ internal static class ObsidianNoteFiles
                 }
             }
 
-            return Failure(NoteSendReason.WriteFailed);
+            return NoteResults.Failure(NoteSendReason.WriteFailed);
         }
-        catch (Exception exception) when (IsDiskError(exception))
+        catch (Exception exception) when (NoteResults.IsDiskError(exception))
         {
-            return Failure(ReasonFor(exception, NoteSendReason.PlaceReadOnly));
+            return NoteResults.Failure(ReasonFor(exception, NoteSendReason.PlaceReadOnly));
         }
         finally
         {
@@ -223,7 +212,7 @@ internal static class ObsidianNoteFiles
             var search = Find(vaultPath, folder, id, knownPath);
             if (search.Path is not { } path)
             {
-                return Failure(search.Problem ?? NoteSendReason.NoteMissing);
+                return NoteResults.Failure(search.Problem ?? NoteSendReason.NoteMissing);
             }
 
             var oldHash = Hash(File.ReadAllBytes(path));
@@ -235,13 +224,13 @@ internal static class ObsidianNoteFiles
 
             if (!mayWrite())
             {
-                return Failure(NoteSendReason.TimedOut);
+                return NoteResults.Failure(NoteSendReason.TimedOut);
             }
 
             // The person's text is replaced only once a copy of it is in the Recycle Bin.
             if (replaceEdits && !Recycled(recycle, path))
             {
-                return Failure(NoteSendReason.WriteFailed);
+                return NoteResults.Failure(NoteSendReason.WriteFailed);
             }
 
             temporary = WriteTemporary(Path.GetDirectoryName(path)!, bytes);
@@ -253,9 +242,9 @@ internal static class ObsidianNoteFiles
 
             return Swap(temporary, path, oldHash) ? new(NoteSendOutcome.Done, FilePath: path) : conflict;
         }
-        catch (Exception exception) when (IsDiskError(exception))
+        catch (Exception exception) when (NoteResults.IsDiskError(exception))
         {
-            return Failure(ReasonFor(exception, NoteSendReason.NoteLocked));
+            return NoteResults.Failure(ReasonFor(exception, NoteSendReason.NoteLocked));
         }
         finally
         {
@@ -367,7 +356,7 @@ internal static class ObsidianNoteFiles
                 File.Delete(path);
             }
         }
-        catch (Exception exception) when (IsDiskError(exception))
+        catch (Exception exception) when (NoteResults.IsDiskError(exception))
         {
             // The write's own answer matters more than a leftover hidden file.
         }

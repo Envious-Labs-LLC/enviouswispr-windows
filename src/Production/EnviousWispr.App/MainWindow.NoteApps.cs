@@ -27,6 +27,8 @@ public sealed partial class MainWindow
 
     private NoteSendService? NoteSend => _meetingHost?.NoteSend;
 
+    private ObsidianDestination? Obsidian => _meetingHost?.Obsidian;
+
     private TextBlock? NoteAppsProblemText => _meetingsPageView?.NoteAppsProblemText;
 
     private bool IsNoteSending(Guid id) => _noteAttempts.TryGetValue(id, out var attempt) && attempt.Result is null;
@@ -80,7 +82,7 @@ public sealed partial class MainWindow
             attempt?.Result,
             lastWasUpdate: attempt is { Ask.Send: null },
             sending: attempt is { Result: null },
-            NoteSend?.ReadSetup().Setup.Obsidian?.VaultName);
+            Obsidian?.ReadSetup().Setup.Obsidian?.VaultName);
         if (view.ShowNoteLine(line) && line is not null)
         {
             Speak(view.MeetingNoteLineText, line.Text);
@@ -233,12 +235,12 @@ public sealed partial class MainWindow
 
     private async Task SendToChosenFolderAsync(Guid id, bool again = false)
     {
-        if (NoteSend is not { } service || IsNoteSending(id))
+        if (Obsidian is not { } obsidian || IsNoteSending(id))
         {
             return;
         }
 
-        if (service.ReadSetup().Setup.Obsidian is not { IsOn: true } setup)
+        if (obsidian.ReadSetup().Setup.Obsidian is not { IsOn: true } setup)
         {
             OpenPage("meetings", "note-apps");
             return;
@@ -262,7 +264,7 @@ public sealed partial class MainWindow
 
         async Task FillAsync()
         {
-            var read = await service.ListFoldersAsync(setup.VaultPath).ConfigureAwait(true);
+            var read = await obsidian.ListFoldersAsync(setup.VaultPath).ConfigureAwait(true);
             folders = MeetingNoteAppsText.FolderChoices(setup.Folder, read);
             // The vault itself has no folder name of its own, so it goes by the vault's.
             list.ItemsSource = folders.Select(folder => folder.Length == 0 ? setup.VaultName : folder).ToArray();
@@ -324,12 +326,12 @@ public sealed partial class MainWindow
 
     private void RefreshNoteAppsTab()
     {
-        if (_meetingsPageView is not { } view || NoteAppsProblemText is null || NoteSend is not { } service)
+        if (_meetingsPageView is not { } view || NoteAppsProblemText is null || Obsidian is not { } obsidian)
         {
             return;
         }
 
-        var read = service.ReadSetup();
+        var read = obsidian.ReadSetup();
         var on = read.Setup.Obsidian is { IsOn: true } setup ? setup : null;
         view.NoteAppsObsidianOnText.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible;
         view.NoteAppsObsidianStatusText.Text = on is null
@@ -350,12 +352,12 @@ public sealed partial class MainWindow
 
     private async Task ShowObsidianSetupAsync()
     {
-        if (NoteSend is not { } service)
+        if (Obsidian is not { } obsidian)
         {
             return;
         }
 
-        var read = service.ReadSetup();
+        var read = obsidian.ReadSetup();
         if (read.State == NoteAppsStoreState.NewerVersion)
         {
             return;
@@ -445,7 +447,7 @@ public sealed partial class MainWindow
                 return;
             }
 
-            var isVault = await service.IsVaultAsync(folder.Path).ConfigureAwait(true);
+            var isVault = await obsidian.IsVaultAsync(folder.Path).ConfigureAwait(true);
             if (isVault)
             {
                 vault = folder.Path;
@@ -461,7 +463,7 @@ public sealed partial class MainWindow
         async Task FindAsync()
         {
             var saved = vault;
-            var choices = await service.FindVaultsAsync(saved).ConfigureAwait(true);
+            var choices = await obsidian.FindVaultsAsync(saved).ConfigureAwait(true);
             found = choices.Vaults;
             // A vault picked while we looked stays.
             if (vault == saved)
@@ -496,8 +498,8 @@ public sealed partial class MainWindow
         }
 
         _noteChoiceNotSaved = !(answer == ContentDialogResult.Secondary
-            ? service.TurnOffObsidian()
-            : service.SaveObsidian(vault!, Ticked()));
+            ? obsidian.TurnOffObsidian()
+            : obsidian.SaveObsidian(vault!, Ticked()));
         RefreshNoteAppsTab();
         if (_noteChoiceNotSaved && _meetingDetailView?.MeetingDetailPage.Visibility == Visibility.Visible)
         {

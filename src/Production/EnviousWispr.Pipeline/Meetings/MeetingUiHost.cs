@@ -38,6 +38,9 @@ public interface IMeetingUiHost
     /// <summary>The one note sending service; null where there is none.</summary>
     NoteApps.NoteSendService? NoteSend { get; }
 
+    /// <summary>Obsidian's setup and vaults; its notes are sent through <see cref="NoteSend"/>.</summary>
+    NoteApps.ObsidianDestination? Obsidian { get; }
+
     event Action? StateChanged;
 
     string? TranscriptionCount => null;
