@@ -673,7 +673,7 @@ public partial class App
     private string CurrentAppVersion() =>
         InstalledVersion()
         ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
-        ?? "1.0.0";
+        ?? "1.0.1";
 
     private void ConfigureTrayIcon()
     {

@@ -22,12 +22,42 @@ public sealed record WhatsNewShowcase(
 /// <summary>Pure presentation catalog for the Windows What's New page.</summary>
 public static class WhatsNewPresentation
 {
-    public const string CurrentVersionTitle = "Version 1.0.0";
+    public const string CurrentVersionTitle = "Version 1.0.1";
     public const string CurrentReleaseSummaryText =
-        "The first public release for Windows 11. Dictate in any app, clean up your words with AI polish on your PC or through your own cloud account, record and summarize calls, and turn audio and video files into text.";
+        "This update brings a stuck microphone back without a restart and adds a mouse button for dictation. Below it is everything you can do with EnviousWispr.";
 
     private static readonly WhatsNewSectionGroup[] CachedSections =
     [
+        new(
+            "new-in-this-version",
+            "New in This Version",
+            [
+                new(
+                    "new-microphone-recovers",
+                    "\uE720",
+                    "A stuck microphone comes back by itself",
+                    "If your microphone stops answering, EnviousWispr tries it again on a later press. You no longer have to restart the app."),
+                new(
+                    "new-mouse-side-button",
+                    "\uE962",
+                    "Dictate with a mouse side button",
+                    "Choose Mouse Back or Mouse Forward in Keybinds, then hold it and speak."),
+                new(
+                    "new-stop-when-i-stop",
+                    "\uE71A",
+                    "Better at hearing when you stop speaking",
+                    "With Stop recording when I stop speaking on, a fan, typing or music no longer keeps a hands-free recording open the way it did."),
+                new(
+                    "new-fast-bluetooth",
+                    "\uE702",
+                    "Fast Bluetooth Mode",
+                    "Turn it on for your headset under Microphone, and the headset stays ready for up to two minutes after a dictation."),
+                new(
+                    "new-help-answers",
+                    "\uE897",
+                    "Help answers in Send Feedback",
+                    "When a help answer fits your message, you see it before you send. Matching runs on your PC."),
+            ]),
         new(
             "enviousmeet",
             "EnviousMeet Meetings & Calls",
