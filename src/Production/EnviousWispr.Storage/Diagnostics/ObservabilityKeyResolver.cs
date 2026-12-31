@@ -124,6 +124,7 @@ public static class ObservabilityKeyResolver
         "ENVIOUSWISPR_UAT_DISABLE_LOCAL_RUNTIME",
         "ENVIOUSWISPR_UAT_ALLOW_LOOPBACK_TELEMETRY",
         "ENVIOUSWISPR_UAT_PHASE_JOURNAL",
+        "ENVIOUSWISPR_UAT_LANGUAGE",
     ];
 
     public static ResolvedObservabilityKeys Resolve(

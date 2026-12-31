@@ -1,3 +1,4 @@
+using EnviousWispr.App.Localization;
 using EnviousWispr.Core.History;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -24,6 +25,9 @@ public static class Program
             .OnBeforeUninstallFastCallback(_ => RemoveSignInStartup())
             .Run();
 #endif
+
+        // Before anything draws or a type keeps a sentence: the language is fixed for the whole run.
+        InterfaceLanguageStartup.Apply(Environment.GetEnvironmentVariable(InterfaceLanguageStartup.TestVariable));
 
         var initialMediaPath = MediaFileHandoffPolicy.ExtractLaunchTarget(args);
         WinRT.ComWrappersSupport.InitializeComWrappers();
