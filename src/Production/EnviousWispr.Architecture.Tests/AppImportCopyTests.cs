@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using EnviousWispr.Services.AppImport;
+using EnviousWispr.Services.UserData;
 using Microsoft.Win32.SafeHandles;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -202,8 +203,23 @@ public sealed class AppImportCopyTests : IDisposable
         Assert.True(AppImportScratch.SweepLeftovers(Path.Combine(_root, "never-made")));
 
     [Fact]
-    public void TheScratchParentIsOneAppOwnedFolderInTemp() =>
-        Assert.Equal(Path.Combine(Path.GetTempPath(), "EnviousWispr-app-import"), AppImportScratch.DefaultParent);
+    public void TheOldScratchParentIsStillTheOneInTemp() =>
+        Assert.Equal(Path.Combine(Path.GetTempPath(), "EnviousWispr-app-import"), AppImportScratch.LegacyParent);
+
+    [Fact]
+    public void DeleteAllTakesACopyLeftInTheDataFolder()
+    {
+        var data = Path.Combine(_root, "data");
+        var attempt = Path.Combine(AppImportScratch.NewFolder(AppImportScratch.ParentIn(data)), "0");
+        Directory.CreateDirectory(attempt);
+        var copy = Path.Combine(attempt, "flow.sqlite");
+        File.WriteAllText(copy, "somebody's words");
+
+        var report = DataDirectoryEraser.Erase(data);
+
+        Assert.Equal(0, report.Remaining);
+        Assert.False(File.Exists(copy));
+    }
 
     public void Dispose()
     {
@@ -321,4 +337,68 @@ public sealed class AppImportCopyTests : IDisposable
                 file => Path.GetRelativePath(root, file),
                 file => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)))),
         StringComparer.Ordinal);
+}
+
+// The data folder is one value for the whole process, so the tests that name it run with nothing beside them.
+[CollectionDefinition("AppImportDataFolder", DisableParallelization = true)]
+public sealed class AppImportDataFolderGroup;
+
+/// <summary>Once start-up has named the data folder, the copy is made there, and the sweep still takes what temp holds.</summary>
+[Collection("AppImportDataFolder")]
+public sealed class AppImportDataFolderTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "ew-copy-data-" + Guid.NewGuid().ToString("N"));
+    private readonly string? _before = AppImportScratch.DataParent;
+    private readonly string _data;
+
+    public AppImportDataFolderTests()
+    {
+        _data = Path.Combine(_root, "data");
+        Directory.CreateDirectory(_data);
+        AppImportScratch.UseDataDirectory(_data);
+    }
+
+    [Fact]
+    public void TheCopyOfAnotherAppsStoreIsMadeInTheDataFolderAndRemoved()
+    {
+        var store = Path.Combine(_root, "flow.sqlite");
+        WindowsSqlite.ExecuteOnNewDatabase(
+            store,
+            "CREATE TABLE Dictionary (phrase TEXT NOT NULL); INSERT INTO Dictionary VALUES ('alpha');");
+        var copies = new List<string>();
+
+        var (rows, _) = WisprFlowDatabase.Read(store, "SELECT phrase FROM Dictionary", row =>
+        {
+            copies.AddRange(Directory.EnumerateFiles(_data, "flow.sqlite", SearchOption.AllDirectories));
+            return row.RequiredText(0);
+        });
+
+        Assert.Equal(["alpha"], rows);
+        var parent = Path.Combine(_data, "import-scratch");
+        Assert.StartsWith(Path.Combine(parent, "import-"), Assert.Single(copies), StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFileSystemEntries(parent));
+    }
+
+    [Fact]
+    public void TheStartUpSweepTakesLeftoversFromTheDataFolderAndFromTemp()
+    {
+        var current = AppImportScratch.NewFolder(Path.Combine(_data, "import-scratch"));
+        var old = AppImportScratch.NewFolder(AppImportScratch.LegacyParent);
+        foreach (var scratch in new[] { current, old })
+        {
+            Directory.CreateDirectory(Path.Combine(scratch, "0"));
+            File.WriteAllText(Path.Combine(scratch, "0", "flow.sqlite"), "a leftover copy");
+        }
+
+        _ = AppImportScratch.SweepLeftovers();
+
+        Assert.False(Directory.Exists(current));
+        Assert.False(Directory.Exists(old));
+    }
+
+    public void Dispose()
+    {
+        AppImportScratch.DataParent = _before;
+        Directory.Delete(_root, recursive: true);
+    }
 }

@@ -3856,10 +3856,11 @@ static async Task<SyntheticHotkeyEvidence> DriveOnboardingPracticeAsync(
     // THE BOX IS THE ORACLE, read back rather than assumed from the delivery line.
     var timer = Stopwatch.StartNew();
     var boxHasWords = false;
+    var boxText = string.Empty;
     while (timer.Elapsed < TimeSpan.FromSeconds(5) && !boxHasWords)
     {
-        boxHasWords = ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).Current.Value
-            .Contains(expectedSubstring, StringComparison.OrdinalIgnoreCase);
+        boxText = ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
+        boxHasWords = boxText.Contains(expectedSubstring, StringComparison.OrdinalIgnoreCase);
         if (!boxHasWords)
         {
             Thread.Sleep(200);
@@ -3868,13 +3869,8 @@ static async Task<SyntheticHotkeyEvidence> DriveOnboardingPracticeAsync(
 
     if (!boxHasWords)
     {
-        return new SyntheticHotkeyEvidence(
-            $"0x{virtualKey:X2}",
-            (int)heldFor.TotalMilliseconds,
-            (int)quietWindow.TotalMilliseconds,
-            (int)pressToRecording.TotalMilliseconds,
-            TargetObserved: false,
-            QuickTap: false);
+        throw new JourneyExpectationException(
+            $"The take was delivered, and the practice box holds {boxText.Length} character(s) without the fixture's word.");
     }
 
     WaitForTitle(window, "That is it. You are set.", TimeSpan.FromSeconds(5));
@@ -3882,6 +3878,14 @@ static async Task<SyntheticHotkeyEvidence> DriveOnboardingPracticeAsync(
     var finishSetupButton = JourneyUi.WaitForElement(window, "FinishOnboardingButton", TimeSpan.FromSeconds(10))
         ?? throw new JourneyExpectationException("Closing film screen never exposed FinishOnboardingButton.");
     PressPrimary(window, finishSetupButton.Current.Name);
+    // SETUP LEAVES AFTER ITS SAVE. A read before that would hold the file the app is replacing.
+    timer.Restart();
+    while (timer.Elapsed < TimeSpan.FromSeconds(5) &&
+        JourneyUi.WaitForElement(window, "FinishOnboardingButton", TimeSpan.Zero) is not null)
+    {
+        await Task.Delay(200);
+    }
+
     var stored = false;
     timer.Restart();
     while (timer.Elapsed < TimeSpan.FromSeconds(5) && !stored)
@@ -3891,6 +3895,12 @@ static async Task<SyntheticHotkeyEvidence> DriveOnboardingPracticeAsync(
         {
             await Task.Delay(200);
         }
+    }
+
+    if (!stored)
+    {
+        throw new JourneyExpectationException(
+            $"Setup was finished on the last screen and the settings file does not say so; the screen shows \"{TitleOf(window)}\".");
     }
 
     return new SyntheticHotkeyEvidence(

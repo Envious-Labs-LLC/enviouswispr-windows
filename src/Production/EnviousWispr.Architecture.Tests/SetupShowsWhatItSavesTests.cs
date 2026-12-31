@@ -214,7 +214,7 @@ public sealed class SetupShowsWhatItSavesTests
 
     private static WindowsSetupRecommendation Recommend(string language) => WindowsSetupRecommender.RecommendForSetup(
         new SetupHardwareSnapshot(
-            TotalRamGb: 8,
+            InstalledRamGb: 8,
             GpuKind: GpuAccelerationKind.None,
             DedicatedVramGb: null,
             PhysicalCoreCount: 8,

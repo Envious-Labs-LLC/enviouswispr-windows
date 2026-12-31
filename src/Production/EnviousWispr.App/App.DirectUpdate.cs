@@ -49,6 +49,7 @@ public partial class App
             _window?.ShowUpdateNotInstalled();
         }
 
+        _observabilityService?.RecordUpdateOutcomeOfStart(Environment.GetCommandLineArgs(), update.InstalledVersion);
         _ = Task.Run(update.RemoveLeftovers);
         _ = CheckForDirectUpdateDailyAsync(_startupCancellation.Token);
     }
@@ -93,6 +94,7 @@ public partial class App
         }
 
         _window?.SetUpdateInstallInProgress();
+        _observabilityService?.RecordUpdateInstallStarted(update.InstalledVersion, _storeUpdateVersion);
         var ready = false;
         try
         {
@@ -129,7 +131,13 @@ public partial class App
     /// <summary>Tells the window how a direct copy's install ended before the updater was started. A Store copy has nothing to undo.</summary>
     private void ReportDirectUpdate(UpdateOperationStatus status)
     {
-        if (_directUpdate is null || Leaving)
+        if (_directUpdate is null)
+        {
+            return;
+        }
+
+        ReportUpdateEnded(status);
+        if (Leaving)
         {
             return;
         }
@@ -154,7 +162,11 @@ public partial class App
     }
 
     /// <summary>From here on the exit, clean or forced, ends by handing over to the updater.</summary>
-    private void PrepareUpdaterHandOver() => Volatile.Write(ref _updaterHandOver, _directUpdate is null ? 0 : 1);
+    private void PrepareUpdaterHandOver()
+    {
+        Volatile.Write(ref _updaterHandOver, _directUpdate is null ? 0 : 1);
+        _observabilityService?.LeaveUpdateOutcomeToNextStart();
+    }
 
     /// <summary>Starts the updater, or this app again when the updater would not start, so the person is not left without it.</summary>
     private void HandOverToUpdater()

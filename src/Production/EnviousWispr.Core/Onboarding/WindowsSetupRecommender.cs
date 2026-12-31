@@ -7,7 +7,7 @@ namespace EnviousWispr.Core.Onboarding;
 
 /// <summary>Content-free PC hardware and language inputs for setup recommendations.</summary>
 public sealed record SetupHardwareSnapshot(
-    double TotalRamGb,
+    double InstalledRamGb,
     GpuAccelerationKind GpuKind,
     double? DedicatedVramGb,
     int PhysicalCoreCount,
@@ -112,10 +112,9 @@ public static class WindowsSetupRecommender
         }
 
         // Large as on macOS, for 16 GB and a graphics card of its own. A card we cannot tell gets Small.
-        // Windows reports a little under the installed memory, so the figure is rounded first. The card
-        // must also hold Large beside the polish model Setup suggests (#549).
+        // The card must also hold Large beside the polish model Setup suggests (#549).
         var large = snapshot.GpuKind is GpuAccelerationKind.NvidiaCuda or GpuAccelerationKind.DiscreteVulkan &&
-            Math.Round(snapshot.TotalRamGb) >= CohereLargeMinimumRamGb &&
+            snapshot.InstalledRamGb >= CohereLargeMinimumRamGb &&
             GraphicsMemoryNeeds.CardCanHold(
                 snapshot.DedicatedVramGb,
                 GraphicsMemoryNeeds.SpeechOnceLoaded(FinalAsrEngine.CohereLarge, WhisperModelPack.Quantized)
@@ -309,7 +308,7 @@ public static class WindowsSetupRecommender
         var secondaryTag = matchedRule.SecondaryTag;
         if (matchedRule.UpgradedSecondaryCondition is { } upgradeCondition &&
             matchedRule.UpgradedSecondaryModelId is not null &&
-            (snapshot.TotalRamGb >= upgradeCondition.MinRamGb ||
+            (snapshot.InstalledRamGb >= upgradeCondition.MinRamGb ||
              (snapshot.DedicatedVramGb ?? 0d) >= upgradeCondition.MinDedicatedVramGb))
         {
             secondaryId = matchedRule.UpgradedSecondaryModelId;
@@ -356,12 +355,12 @@ public static class WindowsSetupRecommender
         SetupHardwareSnapshot snapshot,
         bool isLockedNonEnglish)
     {
-        if (condition.MinRamGb is { } minRam && snapshot.TotalRamGb < minRam)
+        if (condition.MinRamGb is { } minRam && snapshot.InstalledRamGb < minRam)
         {
             return false;
         }
 
-        if (condition.RamLessThanGb is { } maxRamExclusive && snapshot.TotalRamGb >= maxRamExclusive)
+        if (condition.RamLessThanGb is { } maxRamExclusive && snapshot.InstalledRamGb >= maxRamExclusive)
         {
             return false;
         }

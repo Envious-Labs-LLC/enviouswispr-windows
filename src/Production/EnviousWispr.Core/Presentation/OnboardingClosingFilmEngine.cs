@@ -243,7 +243,7 @@ public static class OnboardingClosingFilmEngine
     public const string TrayTeachingText = "Find EnviousWispr in your system tray.";
     public const string BringWordsTitle = "Bring your words with you.";
     public const string BringWordsSubtitle = "Import your custom words from another dictation app.";
-    public const string BringWordsAppsLine = "Wispr Flow \u00B7 FluidVoice \u00B7 Superwhisper \u00B7 and more";
+    public const string BringWordsAppsLine = "Wispr Flow \u00B7 Handy";
     public const string BringWordsImportPath = "Check out Dictionary -> Import";
     public const string ClipboardSavedBadgeText = "Pasted from your clipboard";
     public const string LearnedWordExample = "Tuist";

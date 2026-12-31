@@ -61,7 +61,7 @@ telemetry request:
 - API keys, credentials, authorization headers, prompts, model responses, or provider response bodies;
 - clipboard contents, surrounding text, selection, focused-control value, window title, process path, or
   target-app identity;
-- microphone/device names and IDs, model/file paths, model IDs, user profile paths, or stable machine IDs;
+- microphone/device names and IDs, model/file paths, model IDs (except the fixed catalog names on the usage events below), user profile paths, or stable machine IDs;
 - exception messages, HTTP response bodies, or arbitrary provider strings;
 - stack traces, except the code positions a crash report carries (below).
 
@@ -77,6 +77,23 @@ person said or typed.
 - Usage counts (PostHog): a random ID made on first use and saved on the PC (not derived from the machine), app
   and Windows versions, hardware buckets, settings choices, and the fixed values of each event. Each one also
   carries `$geoip_disable`, which asks PostHog not to look up a place from the sender's address.
+  The events about setup, model downloads and updates carry only numbers, true or false, a version number, or a
+  member of a fixed list in code:
+  - `onboarding.started`, each time setup is shown from its start: `entry` (fresh, resume, again).
+  - `onboarding.screen_viewed`, the first time each setup screen is shown in one visit to setup: `step` (welcome, language,
+    speech_pick, speech_compare, polish_intro, polish_pick, polish_see_all, downloads, permissions, key,
+    getting_ready, practice, closing, done), `entry` (forward, back, resume), `elapsed_seconds`.
+  - `onboarding.completed`, when setup is saved as finished: `elapsed_seconds`, `practice` (succeeded, skipped),
+    `speech_model`, `polish_choice` (none, eg_one, ollama, openai, claude, gemini).
+  - `model_delivery.attempt_completed`, when a model download attempt ends: `model` (parakeet-ultra,
+    cohere-transcribe-large, cohere-transcribe-small, whisper-large-v3-turbo, whisper-small, eg-1, eg-1-mini,
+    eg-1-micro, or other), `result` (ok, failed, cancelled), `failure` (the download's failure category, absent
+    when it succeeded), `seconds`, `during_setup`.
+  - `update.install_started`, when Install update is pressed in a copy from our website: `from_version`,
+    `to_version`.
+  - `update.install_completed`, on the first start of the new version: `from_version`, `to_version`.
+  - `update.install_failed`, when an update attempt ends without the new version: `from_version`, `reason`
+    (download_failed, unverified, not_unpacked, not_installed, busy, cancelled, app_closed, failed).
 - Crash reports (Sentry): the exception's type and numeric code, never its message; stack frames as function names,
   file names without folders, line numbers, and code offsets; system and engine facts; recent events; and the usage
   ID while usage counts are on, otherwise a fresh random one.

@@ -9,6 +9,7 @@ namespace EnviousWispr.Services.Diagnostics;
 /// <summary>Snapshot of this PC's memory, GPU, CPU cores, architecture, and free storage (content-free).</summary>
 public sealed record HardwareProfile(
     double TotalRamGb,
+    double InstalledRamGb,
     bool HasNvidiaGpu,
     string SummaryText,
     string RecommendedEgOneModelId,
@@ -26,6 +27,7 @@ public static class HardwareProfileSummary
     public const string UatHardwareProfileEnvVar = "ENVIOUSWISPR_UAT_HARDWARE_PROFILE";
 
     private const double BytesPerGigabyte = 1024d * 1024d * 1024d;
+    private const double KilobytesPerGigabyte = 1024d * 1024d;
     private const int CpuSetInformation = 0;
     private const uint VkStructureTypeInstanceCreateInfo = 1;
     private const uint VkPhysicalDeviceTypeIntegratedGpu = 1;
@@ -51,6 +53,7 @@ public static class HardwareProfileSummary
         }
 
         var totalRamGb = GetTotalRamGb();
+        var installedRamGb = ChooseInstalledRamGb(ReadInstalledRamGb(), totalRamGb);
         var (hasNvidiaGpu, cudaVramGb) = TryDetectNvidiaCuda();
         var vulkan = TryDetectVulkanCapabilities();
         var hasVulkanGpu = vulkan.HasAnyGpu;
@@ -76,9 +79,10 @@ public static class HardwareProfileSummary
 
         return new HardwareProfile(
             TotalRamGb: totalRamGb,
+            InstalledRamGb: installedRamGb,
             HasNvidiaGpu: hasNvidiaGpu,
-            SummaryText: FormatSummary(totalRamGb, gpuKind, dedicatedVramGb, physicalCores),
-            RecommendedEgOneModelId: RecommendEgOneModelId(totalRamGb, gpuKind, dedicatedVramGb, physicalCores),
+            SummaryText: FormatSummary(installedRamGb, gpuKind, dedicatedVramGb, physicalCores),
+            RecommendedEgOneModelId: RecommendEgOneModelId(installedRamGb, gpuKind, dedicatedVramGb, physicalCores),
             HasVulkanGpu: hasVulkanGpu,
             GpuKind: gpuKind,
             DedicatedVramGb: dedicatedVramGb,
@@ -99,6 +103,25 @@ public static class HardwareProfileSummary
         var fallbackBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
         return fallbackBytes > 0 ? fallbackBytes / BytesPerGigabyte : 0d;
     }
+
+    /// <summary>
+    /// The memory fitted in this PC, which the setup rules are written in. Windows can use a little
+    /// less, so without a believable installed figure the usable one is rounded to whole GB.
+    /// </summary>
+    internal static double ChooseInstalledRamGb(double? installedRamGb, double usableRamGb)
+    {
+        var usable = double.IsFinite(usableRamGb) && usableRamGb > 0d ? usableRamGb : 0d;
+        if (installedRamGb is { } installed && double.IsFinite(installed) && installed > 0d && installed >= usable)
+        {
+            return installed;
+        }
+
+        var rounded = Math.Round(usable, MidpointRounding.AwayFromZero);
+        return rounded >= 1d ? rounded : usable;
+    }
+
+    private static double? ReadInstalledRamGb() =>
+        GetPhysicallyInstalledSystemMemory(out var kilobytes) ? kilobytes / KilobytesPerGigabyte : null;
 
     public static string FormatSummary(double totalRamGb, bool hasNvidiaGpu) =>
         FormatSummary(totalRamGb, hasNvidiaGpu, hasVulkanGpu: false);
@@ -339,8 +362,10 @@ public static class HardwareProfileSummary
         var hasNvidiaGpu = gpuKind == GpuAccelerationKind.NvidiaCuda;
         var hasVulkanGpu = gpuKind != GpuAccelerationKind.None;
 
+        // The override names the memory fitted in the PC.
         profile = new HardwareProfile(
             TotalRamGb: totalRamGb,
+            InstalledRamGb: totalRamGb,
             HasNvidiaGpu: hasNvidiaGpu,
             SummaryText: FormatSummary(totalRamGb, gpuKind, dedicatedVramGb, physicalCores),
             RecommendedEgOneModelId: RecommendEgOneModelId(totalRamGb, gpuKind, dedicatedVramGb, physicalCores),
@@ -674,6 +699,10 @@ public static class HardwareProfileSummary
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetPhysicallyInstalledSystemMemory(out ulong totalMemoryInKilobytes);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

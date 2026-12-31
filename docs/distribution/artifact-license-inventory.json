@@ -80,12 +80,10 @@
       "observedLicense": "MIT",
       "sourceUrl": "https://github.com/saurabhav88/transcribe.cpp/blob/ew-547-win-v0.6.0.1/LICENSE",
       "sourceRevision": "ew-547-win-v0.6.0.1 release asset (built from source commit 1231c415ee799beb3ad66515a206fc18b341dfcd) transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz, 18071606 bytes, SHA-256 e15edce6df7fc2c258d3bc0706dad20e3515adf29856eb039b00a4a3aa3964cc (pinned in scripts/transcribe-runtime.json)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Founder approval of the pinned build and its notices (transcribe.cpp, ggml, miniz, Silero VAD, Unicode data, and the openai-whisper and whisper.cpp word timing) before a Store upload."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-31",
+      "openRequirements": []
     },
     {
       "id": "cohere-transcribe-models",
@@ -95,12 +93,10 @@
       "observedLicense": "Apache-2.0",
       "sourceUrl": "https://www.apache.org/licenses/LICENSE-2.0",
       "sourceRevision": "handy-computer/cohere-transcribe-2.0-gguf c5ee570b152bafdede71a08da15a10526d889209 and cohere-transcribe-2.0-nano-gguf e964315c3683c5c767418452ccce0819f455ac11 (pinned by size and SHA-256 in models/manifests/cohere-transcribe-*.json)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Founder approval of the two model downloads and their attribution before a Store upload."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-31",
+      "openRequirements": []
     },
     {
       "id": "silero-vad-speech-check",
@@ -110,12 +106,10 @@
       "observedLicense": "MIT",
       "sourceUrl": "https://github.com/snakers4/silero-vad/blob/v6.0/LICENSE",
       "sourceRevision": "snakers4/silero-vad tag v6.0, src/silero_vad/data/silero_vad.onnx, 2327524 bytes, SHA-256 597d30b3ec076608d059477bb14cfeffdf951bf5cae370d38f65d33bbfe82004 (also pinned in SpeechPresenceCheck)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Founder approval of the speech check model and its MIT notice before a Store upload."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-31",
+      "openRequirements": []
     },
     {
       "id": "dictionary-model",
@@ -125,12 +119,10 @@
       "observedLicense": "MIT AND CC-BY-SA-4.0",
       "sourceUrl": "https://huggingface.co/intfloat/multilingual-e5-small",
       "sourceRevision": "dj-1: dictionary-dj1.onnx 42443575 bytes, SHA-256 002a810a3374df1856f7ce7879602ee079f6e07d61ca7f08b1ab7418df61acba; dictionary-dj1.pieces.unigram 1323590 bytes, SHA-256 75f6956a760bd924a8102e6bf66963816887703e85dc6ecd9e2d189beb4ef924; dictionary-dj1.words.bin 6881893 bytes, SHA-256 c5108490dbdab87fff4c48375a094645345fc6957d68e358077b08740d8b8148 (kept in src/Production/EnviousWispr.LLM/SmallModels/Files and pinned in DictionaryModelPin)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Founder approval of the dictionary model, its word list and their notices before a Store upload."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-31",
+      "openRequirements": []
     },
     {
       "id": "nvidia-cuda-runtime",
@@ -192,12 +184,10 @@
       "observedLicense": "LicenseRef-SCOWL",
       "sourceUrl": "https://wordlist.aspell.net/",
       "sourceRevision": "2020.12.07 (tarball SHA-256 5587667caa20c4891390c2d42dbb4d5c4c3f41bee77af1457ece3ba23fb859cc)",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Founder approval of the word list and its notice before a Store upload."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-31",
+      "openRequirements": []
     },
     {
       "id": "spoken-number-words",
@@ -207,12 +197,10 @@
       "observedLicense": "Unicode-3.0 AND Apache-2.0",
       "sourceUrl": "https://github.com/NVIDIA/NeMo-text-processing",
       "sourceRevision": "unicode-org/cldr release-48-2 commit 11299982335beb974c1c63c45265184e759c0f41; NVIDIA/NeMo-text-processing r1.2.0 commit 7efa127d968c081793ebf11fa94dfb4257302d48; macOS repository commit 1fc8519adf9229d1f10bcd7a1645f9fd43250cb1",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Founder approval of the word lists and their notices before a Store upload."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-31",
+      "openRequirements": []
     },
     {
       "id": "phone-number-data",
@@ -222,12 +210,10 @@
       "observedLicense": "Apache-2.0",
       "sourceUrl": "https://github.com/google/libphonenumber",
       "sourceRevision": "libphonenumber v9.0.40; NuGet libphonenumber-csharp 9.0.40",
-      "shipDisposition": "pending-review",
-      "approvedBy": null,
-      "approvedAt": null,
-      "openRequirements": [
-        "Founder approval of the phone number library and its notice before a Store upload."
-      ]
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2026-12-31",
+      "openRequirements": []
     },
     {
       "id": "seam-casing-hunspell-dictionaries",

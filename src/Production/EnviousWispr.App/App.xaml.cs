@@ -19,6 +19,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
+using EnviousWispr.Services.AppImport;
 using EnviousWispr.Services.Audio;
 using EnviousWispr.Services.Credentials;
 using EnviousWispr.Services.Diagnostics;
@@ -134,6 +135,7 @@ public partial class App : Application, IAsyncDisposable
         }
 
         _dataDirectory = Path.GetFullPath(dataDirectory);
+        AppImportScratch.UseDataDirectory(_dataDirectory);
         var diagnosticPath = Path.Combine(_dataDirectory, "diagnostics", "app.jsonl");
         IPrivacySafeTelemetryTransport? telemetryTransport = null;
         if (TelemetryEndpointPolicy.TryResolveConfiguredEndpoint(out var telemetryEndpoint))

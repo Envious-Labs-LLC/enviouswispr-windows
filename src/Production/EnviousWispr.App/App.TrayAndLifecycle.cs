@@ -11,6 +11,7 @@ using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
+using EnviousWispr.Services.Diagnostics;
 using EnviousWispr.Services.Distribution;
 using EnviousWispr.Services.Input;
 using EnviousWispr.Services.Lifecycle;
@@ -488,6 +489,7 @@ public partial class App
         {
             if (!isAutomatic)
             {
+                _observabilityService?.RecordUpdateInstallFailed(UsageUpdateFailure.Busy);
                 _window?.SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.BusyRecordingMeeting));
             }
 
@@ -507,6 +509,7 @@ public partial class App
         {
             if (!isAutomatic)
             {
+                _observabilityService?.RecordUpdateInstallFailed(UsageUpdateFailure.Busy);
                 _window?.SetUpdateStatus(new UpdateOperationResult(UpdateBusyStatus(attempt)));
             }
 
@@ -520,6 +523,7 @@ public partial class App
             hold.Dispose();
             if (!isAutomatic)
             {
+                _observabilityService?.RecordUpdateInstallFailed(UsageUpdateFailure.Busy);
                 _window?.SetUpdateStatus(new UpdateOperationResult(UpdateOperationStatus.BusyRecordingMeeting));
             }
 
@@ -549,6 +553,7 @@ public partial class App
         }
         finally
         {
+            ReportUpdateEnded(status);
             Volatile.Write(ref _autoUpdateInstallInFlight, false);
             // GIVEN BACK UNLESS THE STORE IS INSTALLING: a declined or failed request lets dictation
             // resume at once. Taken atomically, because an exit may already have taken it.
@@ -665,7 +670,7 @@ public partial class App
     private string CurrentAppVersion() =>
         InstalledVersion()
         ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
-        ?? "0.19.0";
+        ?? "1.0.0";
 
     private void ConfigureTrayIcon()
     {
@@ -1125,6 +1130,7 @@ public partial class App
             ? DictationScope.Begin(recording.Id.Value)
             : NoScope.Instance;
         FlushFileImportJourneyForExit();
+        _observabilityService?.RecordUpdateInstallFailed(UsageUpdateFailure.AppClosed);
         _disposed = true;
         return Lifetime().ExitAsync();
     }
