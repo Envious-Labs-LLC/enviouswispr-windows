@@ -27,7 +27,7 @@ public static class DesktopWebLink
     public static Task<WebLinkResult> OpenAsync(Uri address) =>
         OpenAsync(address, OpenThroughDesktopShell, OpenFromThisProcess, AnswerLimit);
 
-    internal static async Task<WebLinkResult> OpenAsync(
+    internal static Task<WebLinkResult> OpenAsync(
         Uri address,
         Func<string, bool> desktopShell,
         Func<string, bool> fromThisProcess,
@@ -36,10 +36,60 @@ public static class DesktopWebLink
         ArgumentNullException.ThrowIfNull(address);
         if (!address.IsAbsoluteUri || (address.Scheme != Uri.UriSchemeHttps && address.Scheme != Uri.UriSchemeHttp))
         {
-            return WebLinkResult.NotOpened;
+            return Task.FromResult(WebLinkResult.NotOpened);
         }
 
-        var url = address.AbsoluteUri;
+        return LaunchAsync(address.AbsoluteUri, desktopShell, fromThisProcess, answerLimit);
+    }
+
+    /// <summary>
+    /// The one other kind of link the app opens: Obsidian's own, to a note. Nothing is asked to open it
+    /// unless Windows has a program registered for it, so a PC without Obsidian gets no "find an app" box.
+    /// </summary>
+    public static Task<WebLinkResult> OpenObsidianAsync(Uri address) =>
+        OpenObsidianAsync(address, ObsidianLinkRegistered, OpenThroughDesktopShell, OpenFromThisProcess, AnswerLimit);
+
+    internal static Task<WebLinkResult> OpenObsidianAsync(
+        Uri address,
+        Func<bool> handlerRegistered,
+        Func<string, bool> desktopShell,
+        Func<string, bool> fromThisProcess,
+        TimeSpan answerLimit)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        if (!address.IsAbsoluteUri || address.Scheme != "obsidian" || !handlerRegistered())
+        {
+            return Task.FromResult(WebLinkResult.NotOpened);
+        }
+
+        // As written: the rebuilt form adds a slash after "open".
+        return LaunchAsync(address.OriginalString, desktopShell, fromThisProcess, answerLimit);
+    }
+
+    private static bool ObsidianLinkRegistered()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        try
+        {
+            using var command = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"obsidian\shell\open\command");
+            return command is not null;
+        }
+        catch (Exception exception) when (exception is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<WebLinkResult> LaunchAsync(
+        string url,
+        Func<string, bool> desktopShell,
+        Func<string, bool> fromThisProcess,
+        TimeSpan answerLimit)
+    {
         var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         // Its own thread: the call goes into another program, which may not come back.
         var thread = new Thread(() => answer.TrySetResult(Attempt(desktopShell, url)))

@@ -261,7 +261,7 @@ public sealed class UatRegressionGuardsTests
             })
             .ToArray();
 
-        Assert.Equal(21, tabButtons.Length);
+        Assert.Equal(22, tabButtons.Length);
 
         foreach (var button in tabButtons)
         {

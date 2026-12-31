@@ -8,6 +8,9 @@ using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Pipeline.Meetings;
 
+/// <param name="Clock">When the block starts, as it is printed.</param>
+public sealed record MeetingTranscriptBlock(string Clock, string Speaker, string Text);
+
 /// <summary>
 /// Formatting, Custom Words application, and timing sidecar helpers shared across EnviousMeet
 /// transcription and export pipelines.
@@ -145,15 +148,19 @@ public static class MeetingTextUtilities
     /// <param name="names">The names typed for this meeting's voices; see <see cref="MeetingSpeakerLabel"/>.</param>
     public static string ComposePlainTranscript(
         IReadOnlyList<MeetingTranscriptTurn> turns,
+        IReadOnlyDictionary<int, string>? names = null) =>
+        string.Join(
+            Environment.NewLine,
+            ComposeTranscriptBlocks(turns, names).Select(block => $"[{block.Clock}] {block.Speaker}: {block.Text}"));
+
+    /// <summary>The transcript as it is read, one block at a time: the export and a sent note both print these.</summary>
+    public static IReadOnlyList<MeetingTranscriptBlock> ComposeTranscriptBlocks(
+        IReadOnlyList<MeetingTranscriptTurn> turns,
         IReadOnlyDictionary<int, string>? names = null)
     {
         ArgumentNullException.ThrowIfNull(turns);
-        if (turns.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var sb = new StringBuilder();
+        var blocks = new List<MeetingTranscriptBlock>();
+        var words = new StringBuilder();
         MeetingTranscriptTurn? block = null;
         foreach (var turn in turns)
         {
@@ -165,33 +172,33 @@ public static class MeetingTextUtilities
             // One speaker's neighbouring stretches of speech read as one block. Past a minute it may end, but only at
             // a sentence's end. Turns without word times were not split at pauses and are printed as they are.
             if (block is { TextTimings: not null } && turn.TextTimings is not null && turn.Track == block.Track && turn.Voice == block.Voice &&
-                (turn.EndMs - block.StartMs <= MeetingAudioFormat.SegmentSeconds * 1000L || !".?!…。？！".Contains(sb[^1])))
+                (turn.EndMs - block.StartMs <= MeetingAudioFormat.SegmentSeconds * 1000L || !".?!…。？！".Contains(words[^1])))
             {
                 var next = turn.Text.Trim();
-                if (!JoinsWithoutSpace(sb[^1], next[0]))
+                if (!JoinsWithoutSpace(words[^1], next[0]))
                 {
-                    sb.Append(' ');
+                    words.Append(' ');
                 }
 
-                sb.Append(next);
+                words.Append(next);
                 continue;
             }
 
-            if (sb.Length > 0)
-            {
-                sb.AppendLine();
-            }
-
+            Close();
             block = turn;
-            sb.Append('[')
-                .Append(FormatClock(turn.StartMs))
-                .Append("] ")
-                .Append(MeetingSpeakerLabel.Of(turn.Track, turn.Voice, names))
-                .Append(": ")
-                .Append(turn.Text.Trim());
+            words.Clear().Append(turn.Text.Trim());
         }
 
-        return sb.ToString();
+        Close();
+        return blocks;
+
+        void Close()
+        {
+            if (block is not null)
+            {
+                blocks.Add(new(FormatClock(block.StartMs), MeetingSpeakerLabel.Of(block.Track, block.Voice, names), words.ToString()));
+            }
+        }
     }
 
     // A turn's stored timings, as the engine timings the subtitle timing is built from.

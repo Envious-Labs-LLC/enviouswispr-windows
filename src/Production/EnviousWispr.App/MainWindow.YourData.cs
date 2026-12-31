@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         "This permanently removes, from this PC:\n\n"
         + "• Your dictation history, saved dictation recordings, and any recovered text\n"
         + "• Your saved meetings: audio, transcripts, notes, and summaries\n"
-        + "• Your settings, words, snippets, the copies kept before an import, and what was learned from your corrections\n"
+        + "• Your settings, note app settings, words, snippets, the copies kept before an import, and what was learned from your corrections\n"
         + "• Downloaded speech and polish models (models kept by Ollama stay in Ollama)\n"
         + "• Diagnostic logs, and feedback you have not sent\n"
         + "• API keys stored for AI Polish, and your ChatGPT sign-in\n"
@@ -125,10 +125,14 @@ public sealed partial class MainWindow
             return;
         }
 
+        // A note on its way to a notes app is let finish, and no new one starts.
+        var notes = await HoldNoteSendsAsync(null).ConfigureAwait(true);
+
         // ASKED ONLY AFTER THE CONFIRMATION, so a dictation that started while the dialog was open is
         // what the answer is about.
         if (delete() is { } refusal)
         {
+            notes?.Dispose();
             ShowMessage("Nothing was deleted", DeletionRefusalSentence(refusal), InfoBarSeverity.Warning);
             return;
         }
