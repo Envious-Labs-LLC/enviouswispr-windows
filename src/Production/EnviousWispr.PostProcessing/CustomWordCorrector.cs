@@ -141,9 +141,22 @@ public static partial class CustomWordCorrector
         // pool, hundreds of names made a typed word's near match look ambiguous or took over its spelling.
         if (index.ImportedNames is { } names)
         {
-            tokens ??= WordTokenRegex().Matches(text).ToArray();
-            ClaimKnownSurfaces(text, tokens, index, claimed);
+            var settled = proposals.Count;
             SettleWords(text, names, claimed, proposals, ref tokens, languageCode);
+            if (proposals.Count > settled)
+            {
+                tokens ??= WordTokenRegex().Matches(text).ToArray();
+                var kept = settled;
+                for (var i = settled; i < proposals.Count; i++)
+                {
+                    if (!TouchesKnownSurface(text, tokens, index, proposals[i]))
+                    {
+                        proposals[kept++] = proposals[i];
+                    }
+                }
+
+                proposals.RemoveRange(kept, proposals.Count - kept);
+            }
         }
 
         if (proposals.Count == 0)
@@ -213,24 +226,52 @@ public static partial class CustomWordCorrector
     }
 
     /// <summary>What the other words recognise is theirs, even where it was already written right.</summary>
-    private static void ClaimKnownSurfaces(string text, Match[] tokens, CompiledWordIndex index, List<Span> claimed)
+    /// <remarks>
+    /// Asked about each change an imported name wants to make, never about the whole text: marking every known
+    /// word first made a very long transcript many times slower.
+    /// </remarks>
+    private static bool TouchesKnownSurface(string text, Match[] tokens, CompiledWordIndex index, Proposal proposal)
     {
-        for (var first = 0; first < tokens.Length; first++)
+        // The first word that ends after the change starts.
+        var low = 0;
+        var high = tokens.Length;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (tokens[middle].Index + tokens[middle].Length <= proposal.Start)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        var end = proposal.Start + proposal.Length;
+        var from = Math.Max(0, low - index.KnownSurfaceWordCount + 1);
+        for (var first = from; first < tokens.Length && tokens[first].Index < end; first++)
         {
             var maxRun = Math.Min(index.KnownSurfaceWordCount, tokens.Length - first);
             for (var run = 1; run <= maxRun; run++)
             {
-                var last = tokens[first + run - 1];
                 var start = tokens[first].Index;
-                var length = last.Index + last.Length - start;
-                var surface = CollapseSpaces(text.Substring(start, length));
+                var stop = tokens[first + run - 1].Index + tokens[first + run - 1].Length;
+                if (stop <= proposal.Start)
+                {
+                    continue;
+                }
+
+                var surface = CollapseSpaces(text.Substring(start, stop - start));
                 if (index.KnownSurfaces.Contains(surface) ||
                     (EditAlignment.PossessiveStem(surface) is { } stem && index.KnownSurfaces.Contains(stem)))
                 {
-                    claimed.Add(new Span(start, length));
+                    return true;
                 }
             }
         }
+
+        return false;
     }
 
     private static void RunCorrectionPasses(
