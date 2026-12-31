@@ -115,7 +115,7 @@ public sealed partial class SpeakerNameCard : UserControl
         if (args.Element is Grid { Children: [Border dot, TextBlock, TextBox box] } &&
             sender.ItemsSourceView.GetAt(args.Index) is SpeakerPersonRow person)
         {
-            dot.Style = (Style)Application.Current.Resources[$"BrandSpeakerBar{person.Colour + 1 ?? 0}Style"];
+            dot.Style = (Style)Application.Current.Resources[person.Colour is int colour ? $"BrandSpeakerBar{colour + 1}Style" : "BrandSpeakerBarYouStyle"];
             box.Tag = person;
             box.Text = person.Typed;
             AutomationProperties.SetName(box, $"{SpeakerTranscriptPresentation.NamePlaceholder}, {person.DefaultName}");

@@ -172,7 +172,15 @@ public sealed class MeetingSpeakerTests : IDisposable
 
         Assert.Contains("\"Sam\" is the user.", instructions, StringComparison.Ordinal);
         Assert.Contains("\"Alex\" and \"Speaker 2\" are people on the call, not the user.", instructions, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"You\"", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"You\" is the user.", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithNoTypedNameTheSummaryInstructionsAreThoseEveryMeetingHas()
+    {
+        var untold = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet);
+
+        Assert.Equal(MeetingSummaryService.Instructions(untold), MeetingSummaryService.Instructions(Divided()));
     }
 
     [Fact]

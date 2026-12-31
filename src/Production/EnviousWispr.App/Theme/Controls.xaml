@@ -9,6 +9,8 @@
     </Style>
     <!-- One bar or dot colour per speaker of a transcript; 0 is words nobody in particular is given. -->
     <Style x:Key="BrandSpeakerBar0Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandDividerBrush}" /></Style>
+    <!-- "You" in a meeting's card: a real person with no voice colour, so a dot that can still be seen. -->
+    <Style x:Key="BrandSpeakerBarYouStyle" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandTextSecondaryBrush}" /></Style>
     <Style x:Key="BrandSpeakerBar1Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker1Brush}" /></Style>
     <Style x:Key="BrandSpeakerBar2Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker2Brush}" /></Style>
     <Style x:Key="BrandSpeakerBar3Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker3Brush}" /></Style>

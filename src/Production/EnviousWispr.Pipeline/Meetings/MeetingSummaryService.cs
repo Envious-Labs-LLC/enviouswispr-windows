@@ -234,9 +234,9 @@ public sealed class MeetingSummaryService
             cancellationToken);
 
     /// <summary>
-    /// The instructions, saying from the meeting's own lines which label is the user and which are other people,
-    /// whatever they are called now: a summary must not give the user's promises to somebody else. A meeting whose
-    /// speakers were never told apart reads as before. Ref: #837.
+    /// The instructions. Where a name was typed, or several people spoke at the user's microphone, they say from the
+    /// meeting's own lines which label is the user and which are other people: a summary must not give the user's
+    /// promises to somebody else. Every other meeting reads as before. Ref: #837.
     /// </summary>
     public static string Instructions(MeetingRecord record)
     {
@@ -263,25 +263,36 @@ public sealed class MeetingSummaryService
             : labels.Length == 1 ? $"{labels[0]} {one} "
             : $"{string.Join(", ", labels[..^1])} and {labels[^1]} {several} ";
 
+        string CallPeople() =>
+            Listed(
+                Of(MeetingTrackKind.System, voiced: true),
+                "is a person on the call, not the user.",
+                "are people on the call, not the user.") +
+            Listed(Of(MeetingTrackKind.System, voiced: false), "is the remote participants.", "are the remote participants.");
+
         var sb = new StringBuilder();
         var room = Of(MeetingTrackKind.Microphone, voiced: true);
-        if (room.Length == 0)
-        {
-            sb.Append(Listed(Of(MeetingTrackKind.Microphone, voiced: false), "is the user.", "are the user."));
-        }
-        else
+        if (room.Length > 0)
         {
             sb.Append(Listed(
                 room,
                 "is a person speaking at the user's microphone, who may or may not be the user.",
                 "are people speaking at the user's microphone; which of them is the user is not known."));
+            sb.Append(CallPeople());
+        }
+        else
+        {
+            // Only a typed name is spelled out. With just the labels the app gave, a sentence naming "Speaker 1" made
+            // the summary of a short meeting drop its Key points section in most answers; the sentence a meeting
+            // always had does not, and each action item still goes to the right person. Ref: #837.
+            sb.Append(UntoldLabels);
+            if (record.SpeakerNames is { Count: > 0 })
+            {
+                sb.Append(Listed(Of(MeetingTrackKind.Microphone, voiced: false), "is the user.", "are the user."));
+                sb.Append(CallPeople());
+            }
         }
 
-        sb.Append(Listed(
-            Of(MeetingTrackKind.System, voiced: true),
-            "is a person on the call, not the user.",
-            "are people on the call, not the user."));
-        sb.Append(Listed(Of(MeetingTrackKind.System, voiced: false), "is the remote participants.", "are the remote participants."));
         if (record.Turns.Any(turn => turn.Voice == SpeakerTurn.Both))
         {
             sb.Append("\"Both\" marks words said by several people at once. ");
