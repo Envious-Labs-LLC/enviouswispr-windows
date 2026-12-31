@@ -361,6 +361,19 @@ public static class MeetingNoteAppsText
         public const string NothingFound = "No page was found.";
         public const string PagesUnreadable = "We could not read your pages.";
         public const string Unconfirmed = "We could not confirm the new page. Try again.";
+        public const string ReadOnlyPage = "You cannot add notes to this page";
+
+        /// <summary>Why the chosen page did not get our page under it; no reason counts as not confirmed.</summary>
+        public static string PageProblem(NoteSendReason? reason, string? page) => reason switch
+        {
+            NoteSendReason.PlaceReadOnly => "Choose a page you can add notes to.",
+            NoteSendReason.WriteFailed => "We could not make this page.",
+            NoteSendReason.FolderMissing => $"The page {PageTitle(page)} is gone.",
+            NoteSendReason.TimedOut => "Notion could not be reached.",
+            NoteSendReason.NotAllowed => "Your Notion admin must allow EnviousWispr.",
+            NoteSendReason.SignedOut => "Sign in to Notion again to send notes.",
+            _ => Unconfirmed,
+        };
 
         public const string SendTitle = "Send to Notion";
         public const string Send = "Send";
