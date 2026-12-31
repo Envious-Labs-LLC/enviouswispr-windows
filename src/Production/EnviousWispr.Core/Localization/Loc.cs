@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace EnviousWispr.Core.Localization;
 
 /// <summary>The text a person reads or hears, in the app's language (#834).</summary>
@@ -14,12 +16,21 @@ public static class Loc
 {
     private static volatile LocCatalog s_current = LocCatalog.English;
 
+    private static volatile CultureInfo? s_dates;
+
     public static string Language => s_current.Language;
+
+    /// <summary>For a date a person reads; Windows' own culture until a language is set (<see cref="ScreenDates"/>).</summary>
+    public static CultureInfo Dates => s_dates ?? CultureInfo.CurrentCulture;
 
     /// <summary>For a lookup whose key is data, like a language name, which the literal rule cannot take.</summary>
     internal static LocCatalog Current => s_current;
 
-    public static void Use(string language) => s_current = LocCatalog.Load(language);
+    public static void Use(string language)
+    {
+        s_current = LocCatalog.Load(language);
+        s_dates = ScreenDates.For(CultureInfo.CurrentCulture, s_current.Language);
+    }
 
     /// <param name="english">The sentence as English shows it.</param>
     /// <param name="context">Only where one English word needs two translations; then it names the use.</param>

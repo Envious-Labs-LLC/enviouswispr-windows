@@ -26,8 +26,13 @@ public static class Program
             .Run();
 #endif
 
+        // A copy started by "Relaunch to apply" waits here for the one it replaces.
+        args = AppRelaunch.WaitForTheOldCopy(args);
+
         // Before anything draws or a type keeps a sentence: the language is fixed for the whole run.
-        InterfaceLanguageStartup.Apply(Environment.GetEnvironmentVariable(InterfaceLanguageStartup.TestVariable));
+        InterfaceLanguageStartup.Apply(
+            Environment.GetEnvironmentVariable(InterfaceLanguageStartup.TestVariable),
+            App.ResolveDataDirectory);
 
         var initialMediaPath = MediaFileHandoffPolicy.ExtractLaunchTarget(args);
         WinRT.ComWrappersSupport.InitializeComWrappers();

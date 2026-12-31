@@ -146,8 +146,8 @@ public sealed partial class MainWindow
             CardText = HistoryDiaryPresentation.ShownText(_spokenText ?? Text);
             CardOriginalText = HistoryDiaryPresentation.ShownText(_spokenOriginalText ?? OriginalText);
             var localCreated = entry.CreatedAt.ToLocalTime();
-            CreatedDisplay = localCreated.ToString("f", CultureInfo.CurrentCulture);
-            TimeDisplay = localCreated.ToString("t", CultureInfo.CurrentCulture);
+            CreatedDisplay = localCreated.ToString("f", Core.Localization.Loc.Dates);
+            TimeDisplay = localCreated.ToString("t", Core.Localization.Loc.Dates);
             IsTemporary = entry.ExpiresAt is not null;
             HasPolishEdits = HistoryDiaryPresentation.HasPolishEdits(entry);
 
@@ -774,7 +774,7 @@ public sealed partial class MainWindow
             var pattern = DateOnly.FromDateTime(localExpiry.DateTime) == DateOnly.FromDateTime(DateTime.Now)
                 ? "t"
                 : "g";
-            return $"Recovery · expires {localExpiry.ToString(pattern, CultureInfo.CurrentCulture)}";
+            return $"Recovery · expires {localExpiry.ToString(pattern, Core.Localization.Loc.Dates)}";
         }
 
         private static string BuildProvenanceText(

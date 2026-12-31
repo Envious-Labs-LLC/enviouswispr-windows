@@ -155,6 +155,7 @@ public sealed partial class MainWindow
         { HeldBy: SessionHolder.DataDeletion } => "EnviousWispr is already deleting your data.",
         { HeldBy: SessionHolder.SpeechEngineSwitch } => "EnviousWispr is updating its speech engine. Try again in a moment.",
         { HeldBy: SessionHolder.SavedDictationPaste } => "EnviousWispr is pasting your dictation. Try again in a moment.",
+        { HeldBy: SessionHolder.AppRelaunch } => "EnviousWispr is relaunching. Try again when it is back.",
         _ => "EnviousWispr is closing.",
     };
 

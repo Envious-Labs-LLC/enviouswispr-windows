@@ -125,16 +125,7 @@ public partial class App : Application, IAsyncDisposable
             ? new WindowsCredentialApiKeyStore()
             : WindowsCredentialApiKeyStore.CreateForIsolatedUat(uatCredentialSuffix);
 
-        var dataDirectory = Environment.GetEnvironmentVariable("ENVIOUSWISPR_DATA_DIRECTORY");
-        if (string.IsNullOrWhiteSpace(dataDirectory))
-        {
-            dataDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Envious Labs",
-                _releaseIdentity.DataDirectoryName);
-        }
-
-        _dataDirectory = Path.GetFullPath(dataDirectory);
+        _dataDirectory = DataDirectoryOf(_releaseIdentity);
         AppImportScratch.UseDataDirectory(_dataDirectory);
         var diagnosticPath = Path.Combine(_dataDirectory, "diagnostics", "app.jsonl");
         IPrivacySafeTelemetryTransport? telemetryTransport = null;
@@ -755,6 +746,7 @@ public partial class App : Application, IAsyncDisposable
                 LoadStartupRegistration: () => _startupRegistration.GetStatusAsync(_startupCancellation.Token),
                 ExportUserData: ExportUserDataAsync,
                 DeleteAllData: DeleteAllData,
+                RelaunchForLanguage: RelaunchForLanguageAsync,
                 SpeedCheckRequested: OnSpeedCheckRequested,
                 FeedbackDataDirectory: _dataDirectory,
                 FeedbackDraftStore: _feedbackCoordinator!.DraftStore,
@@ -1096,6 +1088,23 @@ public partial class App : Application, IAsyncDisposable
             .GetCustomAttributes<AssemblyMetadataAttribute>()
             .SingleOrDefault(attribute => string.Equals(attribute.Key, key, StringComparison.Ordinal))
             ?.Value;
+
+    /// <summary>The folder this copy keeps its data in.</summary>
+    internal static string ResolveDataDirectory() => DataDirectoryOf(ResolveReleaseIdentity());
+
+    private static string DataDirectoryOf(ReleaseIdentity releaseIdentity)
+    {
+        var dataDirectory = Environment.GetEnvironmentVariable("ENVIOUSWISPR_DATA_DIRECTORY");
+        if (string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            dataDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Envious Labs",
+                releaseIdentity.DataDirectoryName);
+        }
+
+        return Path.GetFullPath(dataDirectory);
+    }
 
     private static ReleaseIdentity ResolveReleaseIdentity()
     {

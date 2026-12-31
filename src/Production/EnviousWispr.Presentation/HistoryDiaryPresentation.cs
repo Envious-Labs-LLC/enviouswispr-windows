@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -341,8 +342,8 @@ public static class HistoryDiaryPresentation
         DateOnly today,
         CultureInfo? culture = null)
     {
-        var activeCulture = culture ?? CultureInfo.CurrentCulture;
-        // The PC language's own order of day and month: "Monday, November 24", "Montag, 24. November".
+        var activeCulture = culture ?? Loc.Dates;
+        // The PC's own order of day and month: "Monday, November 24", "Montag, 24. November".
         var format = day.Year == today.Year
             ? "dddd, " + activeCulture.DateTimeFormat.MonthDayPattern
             : activeCulture.DateTimeFormat.LongDatePattern;
