@@ -67,6 +67,12 @@ public static class ContactNameFilter
     /// <summary>The name as it would be saved, or null when it is not one.</summary>
     private static string? Clean(string raw)
     {
+        // A card with no name fields can carry only an address as its display name.
+        if (raw.Contains('@'))
+        {
+            return null;
+        }
+
         // "Ann (work)" and "Smith, Jr." carry notes after the name.
         var cut = raw.AsSpan().IndexOfAny('(', ',');
         var text = (cut < 0 ? raw : raw[..cut]).Normalize(NormalizationForm.FormC);

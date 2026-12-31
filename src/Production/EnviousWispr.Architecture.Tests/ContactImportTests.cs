@@ -77,7 +77,7 @@ public sealed class ContactImportTests
         ContactName[] contacts =
         [
             new("Priya", "Young"), new("Will", "Ramachandran (work)"), new("priya", "van der Berg"),
-            new("J", "+1 555 0100"), new("Siobhan,", "Nguyen, Jr."),
+            new("J", "+1 555 0100"), new("Siobhan,", "Nguyen, Jr."), new("a.person@example.com", ""),
         ];
 
         var shaped = ContactNameFilter.Shape(contacts, "en");
