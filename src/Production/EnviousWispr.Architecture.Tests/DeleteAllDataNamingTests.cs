@@ -37,6 +37,7 @@ public sealed class DeleteAllDataNamingTests
         ["EgOneRuntimeLocator.ResolveModelFile"] = "speech and polish models",
         ["EgOneRuntimeLocator.ResolveServerExecutable"] = "speech and polish models",
         ["Path.Combine \"diagnostics\" \"app.jsonl\""] = "Diagnostic logs",
+        ["new NoteSendOptions"] = "note app settings",
         ["new FeedbackDraftStore"] = "feedback you have not sent",
         ["new FeedbackOutbox"] = "feedback you have not sent",
         ["Path.Combine ChatGptSessionFileName"] = "ChatGPT sign-in",

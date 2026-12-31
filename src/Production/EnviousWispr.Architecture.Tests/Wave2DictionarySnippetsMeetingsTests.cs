@@ -12,8 +12,8 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
     private static readonly string[] ExpectedDictionaryTitles = ["Dictionary"];
     private static readonly string[] ExpectedDictionaryTabTags = ["your-words", "packs", "learn-from", "quick-add"];
     private static readonly string[] ExpectedDictionaryTabLabels = ["Your Words", "Vocabulary Packs", "Learn from...", "Quick Add"];
-    private static readonly string[] ExpectedMeetingTabTags = ["general", "models", "summaries", "call-apps", "permissions"];
-    private static readonly string[] ExpectedMeetingTabLabels = ["General", "Models", "Summaries", "Call Apps", "Permissions"];
+    private static readonly string[] ExpectedMeetingTabTags = ["general", "models", "summaries", "call-apps", "note-apps", "permissions"];
+    private static readonly string[] ExpectedMeetingTabLabels = ["General", "Models", "Summaries", "Call Apps", "Note Apps", "Permissions"];
     private static readonly string[] ExpectedQuickAddAlias = ["envy wisper"];
     private static readonly string[] ExpectedMergedAliases = ["nvs wispr", "envy wisper"];
     private static readonly string[] ExpectedBuiltinAlias = ["air podz"];
@@ -110,7 +110,7 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
     }
 
     [Fact]
-    public void EnviousMeetUsesFiveSegmentedTabsBetaBadgeIconsHelpFlyoutsDividersAndIdleCollapsedLiveBanner()
+    public void EnviousMeetUsesSixSegmentedTabsBetaBadgeIconsHelpFlyoutsDividersAndIdleCollapsedLiveBanner()
     {
         var root = FindRepositoryRoot();
         var appRoot = Path.Combine(root, "src", "Production", "EnviousWispr.App");
@@ -129,7 +129,7 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         var tabStrip = FindNamed(meetingsDoc, "MeetingsTabStrip");
         Assert.NotNull(tabStrip);
         var tabButtons = tabStrip!.Elements(PresentationNamespace + "Button").ToArray();
-        Assert.Equal(5, tabButtons.Length);
+        Assert.Equal(6, tabButtons.Length);
         Assert.Equal(
             ExpectedMeetingTabTags,
             tabButtons.Select(b => (string?)b.Attribute("Tag") ?? string.Empty).ToArray());
@@ -143,6 +143,7 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
                      "MeetingsPanelModels",
                      "MeetingsPanelSummaries",
                      "MeetingsPanelCallApps",
+                     "MeetingsPanelNoteApps",
                      "MeetingsPanelPermissions",
                  })
         {

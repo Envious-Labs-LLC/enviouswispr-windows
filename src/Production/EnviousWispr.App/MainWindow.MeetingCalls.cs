@@ -405,7 +405,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var normalized = tabKey is "general" or "models" or "summaries" or "call-apps" or "permissions"
+        var normalized = tabKey is "general" or "models" or "summaries" or "call-apps" or "note-apps" or "permissions"
             ? tabKey
             : "general";
 
@@ -415,12 +415,14 @@ public sealed partial class MainWindow
         ApplyChosenState(view.MeetingsTabModels, normalized == "models", active, normal);
         ApplyChosenState(view.MeetingsTabSummaries, normalized == "summaries", active, normal);
         ApplyChosenState(view.MeetingsTabCallApps, normalized == "call-apps", active, normal);
+        ApplyChosenState(view.MeetingsTabNoteApps, normalized == "note-apps", active, normal);
         ApplyChosenState(view.MeetingsTabPermissions, normalized == "permissions", active, normal);
 
         view.MeetingsPanelGeneral.Visibility = normalized == "general" ? Visibility.Visible : Visibility.Collapsed;
         view.MeetingsPanelModels.Visibility = normalized == "models" ? Visibility.Visible : Visibility.Collapsed;
         view.MeetingsPanelSummaries.Visibility = normalized == "summaries" ? Visibility.Visible : Visibility.Collapsed;
         view.MeetingsPanelCallApps.Visibility = normalized == "call-apps" ? Visibility.Visible : Visibility.Collapsed;
+        view.MeetingsPanelNoteApps.Visibility = normalized == "note-apps" ? Visibility.Visible : Visibility.Collapsed;
         view.MeetingsPanelPermissions.Visibility = normalized == "permissions" ? Visibility.Visible : Visibility.Collapsed;
 
         ApplyResponsiveTabStripLayout(view.MeetingsTabStrip);
@@ -428,6 +430,10 @@ public sealed partial class MainWindow
         if (normalized == "permissions")
         {
             RefreshMeetingsPermissionsUi();
+        }
+        else if (normalized == "note-apps")
+        {
+            RefreshNoteAppsTab();
         }
     }
 

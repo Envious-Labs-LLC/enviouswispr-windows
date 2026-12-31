@@ -94,6 +94,11 @@ person said or typed.
   - `update.install_completed`, on the first start of the new version: `from_version`, `to_version`.
   - `update.install_failed`, when an update attempt ends without the new version: `from_version`, `reason`
     (download_failed, unverified, not_unpacked, not_installed, busy, cancelled, app_closed, failed).
+- Sending a meeting note to a notes app adds one usage count, `meeting.note_sent`, for each finished send or update:
+  `note_app` (obsidian), `action` (sent, updated) and `result` (done, or one of not_set_up, nothing_to_send,
+  vault_missing, folder_missing, place_read_only, note_locked, write_failed, note_missing, timed_out, unsure,
+  record_not_saved, newer_version, conflict, failed). Never a vault or folder name, a path, a title, or any word of
+  the note.
 - Crash reports (Sentry): the exception's type and numeric code, never its message; stack frames as function names,
   file names without folders, line numbers, and code offsets; system and engine facts; recent events; and the usage
   ID while usage counts are on, otherwise a fresh random one.

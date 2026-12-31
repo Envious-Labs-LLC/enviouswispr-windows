@@ -1,8 +1,10 @@
+using EnviousWispr.Presentation;
 using EnviousWispr.Services.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Windows.Foundation;
 
 namespace EnviousWispr.App.Pages;
 
@@ -14,6 +16,8 @@ public sealed partial class MeetingDetailView : UserControl
     /// <summary>The saved summary as written, which is what "Copy" puts on the clipboard.</summary>
     private string _summary = string.Empty;
     private int _summaryCopyVersion;
+
+    private NoteLine? _noteLine;
 
     /// <summary>What the busy message covered on the status line, such as a failed new summary.</summary>
     private (string Text, Visibility Visibility)? _coveredSummaryStatus;
@@ -149,6 +153,51 @@ public sealed partial class MeetingDetailView : UserControl
     private void MeetingExportMarkdownMenuItem_Click(object sender, RoutedEventArgs e) =>
         Host.MeetingExportMenuItem_Click(sender, e, Core.Meetings.MeetingExportFormat.Markdown);
 
+    private void MeetingSendNotesFlyout_Opening(object sender, object e) =>
+        Host.MeetingSendNotesFlyout_Opening(sender, e);
+
+    /// <summary>Draws the line about the meeting's note; null hides it. True when its words changed.</summary>
+    internal bool ShowNoteLine(NoteLine? line)
+    {
+        if (line is null ? _noteLine is null : _noteLine is { } shown && shown.Kind == line.Kind
+            && shown.Text == line.Text && shown.Buttons.SequenceEqual(line.Buttons))
+        {
+            // Redrawing the same buttons would take the keyboard's place from them.
+            return false;
+        }
+
+        var wordsChanged = line?.Text != _noteLine?.Text;
+        _noteLine = line;
+        MeetingNoteLine.Visibility = line is null ? Visibility.Collapsed : Visibility.Visible;
+        MeetingNoteLineRing.IsActive = line?.Kind == NoteLineKind.Sending;
+        MeetingNoteLineRing.Visibility = MeetingNoteLineRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
+        MeetingNoteLineSavedGlyph.Visibility = line?.Kind == NoteLineKind.Saved ? Visibility.Visible : Visibility.Collapsed;
+        MeetingNoteLineWarningGlyph.Visibility = line?.Kind == NoteLineKind.Warning ? Visibility.Visible : Visibility.Collapsed;
+        MeetingNoteLineText.Text = line?.Text ?? string.Empty;
+        MeetingNoteLineButtons.Children.Clear();
+        foreach (var choice in line?.Buttons ?? [])
+        {
+            var button = new Button
+            {
+                Content = choice.Label,
+                Tag = choice.Action,
+                Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
+            };
+            button.Click += MeetingNoteLineButton_Click;
+            MeetingNoteLineButtons.Children.Add(button);
+        }
+
+        return wordsChanged;
+    }
+
+    private void MeetingNoteLineButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: NoteLineAction action })
+        {
+            Host.MeetingNoteLineButton_Click(action);
+        }
+    }
+
     private void MeetingTranscribeAgainFlyout_Opening(object sender, object e) =>
         Host.MeetingTranscribeAgainFlyout_Opening(sender, e);
 
@@ -178,4 +227,51 @@ public sealed partial class MeetingDetailView : UserControl
 
     private void MeetingDetailNotesBox_LostFocus(object sender, RoutedEventArgs e) =>
         Host.MeetingDetailNotesBox_LostFocus(sender, e);
+}
+
+/// <summary>Buttons side by side at their own widths, onto further lines when one line cannot hold them.</summary>
+public sealed class WrapRow : Panel
+{
+    public double Spacing { get; set; }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        foreach (var child in Children)
+        {
+            child.Measure(new Size(availableSize.Width, double.PositiveInfinity));
+        }
+
+        return Lay(availableSize.Width, arrange: false);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        Lay(finalSize.Width, arrange: true);
+        return finalSize;
+    }
+
+    private Size Lay(double width, bool arrange)
+    {
+        double x = 0, y = 0, lineHeight = 0, widest = 0;
+        foreach (var child in Children.Where(child => child.Visibility == Visibility.Visible))
+        {
+            var size = child.DesiredSize;
+            if (x > 0 && x + size.Width > width)
+            {
+                y += lineHeight + Spacing;
+                x = lineHeight = 0;
+            }
+
+            if (arrange)
+            {
+                child.Arrange(new Rect(x, y, size.Width, size.Height));
+            }
+
+            widest = Math.Max(widest, x + size.Width);
+            x += size.Width + Spacing;
+            lineHeight = Math.Max(lineHeight, size.Height);
+        }
+
+        return new Size(widest, y + lineHeight);
+    }
 }
