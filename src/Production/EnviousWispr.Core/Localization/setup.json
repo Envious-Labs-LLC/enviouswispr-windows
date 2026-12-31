@@ -483,5 +483,15 @@
   {"en": "Language", "de": "Sprache", "es": "Idioma", "fr": "Langue"},
   {"en": "Permissions", "de": "Berechtigungen", "es": "Permisos", "fr": "Autorisations"},
   {"en": "Your key", "de": "Deine Diktiertaste", "es": "Tu tecla", "fr": "Votre touche"},
-  {"en": "First dictation", "de": "Erstes Diktat", "es": "Primer dictado", "fr": "Première dictée"}
+  {"en": "First dictation", "de": "Erstes Diktat", "es": "Primer dictado", "fr": "Première dictée"},
+  {"en": "Spoken", "de": "Gesprochen", "es": "Hablado", "fr": "Dicté"},
+  {"en": "AI polished", "de": "KI-nachbearbeitet", "es": "Pulido con IA", "fr": "Retouché par IA"},
+  {"en": "Raw speech", "de": "Unbearbeitet", "es": "Sin pulir", "fr": "Texte brut"},
+  {"en": "Show raw spoken dictation", "de": "Unbearbeitetes Diktat anzeigen", "es": "Mostrar el dictado sin pulir", "fr": "Afficher la dictée brute"},
+  {"en": "Show AI polished writing", "de": "KI-nachbearbeiteten Text anzeigen", "es": "Mostrar el texto pulido con IA", "fr": "Afficher le texte retouché par IA"},
+  {"en": "\"Um, hey Sarah, uh, can we like move the, wait no, push the Thursday design review to Friday at two thirty? And, um, let's also add the Q3 budget slides.\"", "de": "„Ähm, hey Sarah, äh, können wir das Design-Review am Donnerstag irgendwie vorziehen, nein, warte, auf Freitag um halb drei verschieben? Und, ähm, lass uns noch die Folien zum Q3-Budget dazunehmen.“", "es": "«Eh, hola, Sarah, em, ¿podemos como mover la, espera, no, pasar la revisión de diseño del jueves al viernes a las dos y media? Y, eh, añadamos también las diapositivas del presupuesto del tercer trimestre.»", "fr": "« Euh, salut Sarah, heu, est-ce qu’on peut genre déplacer la, attends, non, repousser la revue de design de jeudi à vendredi à deux heures et demie ? Et, euh, ajoutons aussi les diapos du budget du troisième trimestre. »"},
+  {"en": "Hi Sarah,", "de": "Hallo Sarah,", "es": "Hola, Sarah:", "fr": "Bonjour Sarah,"},
+  {"en": "Can we move the Thursday design review to Friday at 2:30 PM and add the Q3 budget slides?", "de": "Können wir das Design-Review von Donnerstag auf Freitag um 14:30 Uhr verschieben und die Folien zum Q3-Budget ergänzen?", "es": "¿Podemos pasar la revisión de diseño del jueves al viernes a las 14:30 y añadir las diapositivas del presupuesto del tercer trimestre?", "fr": "Pouvons-nous repousser la revue de design de jeudi à vendredi à 14 h 30 et ajouter les diapos du budget du troisième trimestre ?"},
+  {"en": "Removed fillers, fixed a self-correction, and formatted the greeting and time.", "de": "Füllwörter entfernt, eine Selbstkorrektur übernommen und Anrede und Uhrzeit formatiert.", "es": "Se quitaron las muletillas, se aplicó una corrección sobre la marcha y se dio formato al saludo y a la hora.", "fr": "Mots de remplissage supprimés, autocorrection appliquée, salutation et heure mises en forme."},
+  {"en": "Natural spoken words with filler sounds and a mid-sentence correction.", "de": "Natürlich gesprochen, mit Fülllauten und einer Korrektur mitten im Satz.", "es": "Habla natural, con muletillas y una corrección a mitad de frase.", "fr": "Paroles spontanées, avec des hésitations et une correction au milieu d’une phrase."}
 ]

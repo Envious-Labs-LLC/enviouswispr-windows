@@ -2,7 +2,8 @@
 <UserControl
     x:Class="EnviousWispr.App.Controls.PolishBeforeAfterDemoControl"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:EnviousWispr.App.Localization">
     <Border
         x:Name="DemoCardBorder"
         Padding="18"
@@ -27,16 +28,16 @@
                         <Button
                             x:Name="SpokenToggleButton"
                             AutomationProperties.AutomationId="PolishDemoSpokenButton"
-                            AutomationProperties.Name="Show raw spoken dictation"
+                            AutomationProperties.Name="{l:T Text='Show raw spoken dictation'}"
                             Click="SpokenToggleButton_Click"
-                            Content="Spoken"
+                            Content="{l:T Text='Spoken'}"
                             Style="{StaticResource BrandSegmentedButtonStyle}" />
                         <Button
                             x:Name="PolishedToggleButton"
                             AutomationProperties.AutomationId="PolishDemoPolishedButton"
-                            AutomationProperties.Name="Show AI polished writing"
+                            AutomationProperties.Name="{l:T Text='Show AI polished writing'}"
                             Click="PolishedToggleButton_Click"
-                            Content="Polished"
+                            Content="{l:T Text='Polished'}"
                             AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}" />
                     </StackPanel>
                 </Border>
@@ -47,7 +48,7 @@
                     <TextBlock
                         x:Name="ModeBadgeText"
                         Style="{StaticResource BrandAccentChipTextStyle}"
-                        Text="AI polished" />
+                        Text="{l:T Text='AI polished'}" />
                 </Border>
             </Grid>
 
@@ -72,7 +73,7 @@
                             FontSize="15"
                             LineHeight="22"
                             Style="{StaticResource BrandBodyStyle}"
-                            Text="&quot;Um, hey Sarah, uh, can we like move the, wait no, push the Thursday design review to Friday at two thirty? And, um, let's also add the Q3 budget slides.&quot;"
+                            x:Name="SpokenSampleText"
                             TextWrapping="Wrap" />
                     </StackPanel>
 
@@ -90,14 +91,14 @@
                             Foreground="{ThemeResource BrandTextPrimaryBrush}"
                             LineHeight="22"
                             Style="{StaticResource BrandBodyStyle}"
-                            Text="Hi Sarah,"
+                            x:Name="PolishedGreetingText"
                             TextWrapping="Wrap" />
                         <TextBlock
                             FontSize="15"
                             Foreground="{ThemeResource BrandTextPrimaryBrush}"
                             LineHeight="22"
                             Style="{StaticResource BrandBodyStyle}"
-                            Text="Can we move the Thursday design review to Friday at 2:30 PM and add the Q3 budget slides?"
+                            x:Name="PolishedBodyText"
                             TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
@@ -121,7 +122,7 @@
                     x:Name="DemoCaptionText"
                     Grid.Column="1"
                     Style="{StaticResource BrandHelperStyle}"
-                    Text="Removed fillers, fixed a self-correction, and formatted the greeting and time."
+                    Text="{l:T Text='Removed fillers, fixed a self-correction, and formatted the greeting and time.'}"
                     TextWrapping="Wrap" />
             </Grid>
         </StackPanel>
