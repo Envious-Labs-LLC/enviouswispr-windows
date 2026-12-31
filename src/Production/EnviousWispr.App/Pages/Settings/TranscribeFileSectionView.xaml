@@ -5,7 +5,25 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:settings="using:EnviousWispr.Core.Settings"
     xmlns:local="using:EnviousWispr.App"
-    xmlns:controls="using:EnviousWispr.App.Controls">
+    xmlns:controls="using:EnviousWispr.App.Controls"
+    xmlns:presentation="using:EnviousWispr.Presentation">
+    <UserControl.Resources>
+        <!-- One bar and one name colour per speaker; 0 is words nobody in particular is given. -->
+        <Style x:Key="SpeakerBar0Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandDividerBrush}" /></Style>
+        <Style x:Key="SpeakerBar1Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker1Brush}" /></Style>
+        <Style x:Key="SpeakerBar2Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker2Brush}" /></Style>
+        <Style x:Key="SpeakerBar3Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker3Brush}" /></Style>
+        <Style x:Key="SpeakerBar4Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker4Brush}" /></Style>
+        <Style x:Key="SpeakerBar5Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker5Brush}" /></Style>
+        <Style x:Key="SpeakerBar6Style" TargetType="Border"><Setter Property="Background" Value="{ThemeResource BrandSpeaker6Brush}" /></Style>
+        <Style x:Key="SpeakerName0Style" TargetType="TextBlock" BasedOn="{StaticResource BrandRowLabelStyle}" />
+        <Style x:Key="SpeakerName1Style" TargetType="TextBlock" BasedOn="{StaticResource BrandRowLabelStyle}"><Setter Property="Foreground" Value="{ThemeResource BrandSpeaker1Brush}" /></Style>
+        <Style x:Key="SpeakerName2Style" TargetType="TextBlock" BasedOn="{StaticResource BrandRowLabelStyle}"><Setter Property="Foreground" Value="{ThemeResource BrandSpeaker2Brush}" /></Style>
+        <Style x:Key="SpeakerName3Style" TargetType="TextBlock" BasedOn="{StaticResource BrandRowLabelStyle}"><Setter Property="Foreground" Value="{ThemeResource BrandSpeaker3Brush}" /></Style>
+        <Style x:Key="SpeakerName4Style" TargetType="TextBlock" BasedOn="{StaticResource BrandRowLabelStyle}"><Setter Property="Foreground" Value="{ThemeResource BrandSpeaker4Brush}" /></Style>
+        <Style x:Key="SpeakerName5Style" TargetType="TextBlock" BasedOn="{StaticResource BrandRowLabelStyle}"><Setter Property="Foreground" Value="{ThemeResource BrandSpeaker5Brush}" /></Style>
+        <Style x:Key="SpeakerName6Style" TargetType="TextBlock" BasedOn="{StaticResource BrandRowLabelStyle}"><Setter Property="Foreground" Value="{ThemeResource BrandSpeaker6Brush}" /></Style>
+    </UserControl.Resources>
     <StackPanel Spacing="{StaticResource BrandSpacingL}">
 <Border x:Name="TranscribeFileSection" x:FieldModifier="internal" Style="{StaticResource BrandSettingsSectionStyle}">
     <StackPanel Spacing="{StaticResource BrandSpacingM}">
@@ -168,8 +186,34 @@
                                 <TextBlock Grid.Column="1" x:Name="TranscribeFilePolishNoticeText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
                             </Grid>
                         </Border>
+                        <TextBlock x:Name="TranscribeFileSpeakerNoticeText" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                         <ScrollViewer x:Name="TranscribeFileResultScrollViewer" x:FieldModifier="internal" MaxHeight="360" VerticalScrollBarVisibility="Auto">
-                            <TextBlock x:Name="TranscribeFileResultText" x:FieldModifier="internal" AutomationProperties.Name="Transcript" IsTextSelectionEnabled="True" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+                            <StackPanel>
+                                <TextBlock x:Name="TranscribeFileResultText" x:FieldModifier="internal" AutomationProperties.Name="Transcript" IsTextSelectionEnabled="True" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+                                <ItemsRepeater x:Name="TranscribeFileResultTurns" x:FieldModifier="internal" Visibility="Collapsed" ElementPrepared="TranscribeFileResultTurns_ElementPrepared">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Spacing="{StaticResource BrandSpacingM}" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="presentation:SpeakerTurnRow">
+                                            <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Width="3" />
+                                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                                        <TextBlock Text="{x:Bind Name}" />
+                                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{x:Bind Time}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BrandBodyStyle}" Text="{x:Bind Text}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </StackPanel>
                         </ScrollViewer>
                         <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}">
                             <Button x:Name="TranscribeFileCopyButton" x:FieldModifier="internal" Click="TranscribeFileCopyButton_Click" Style="{StaticResource BrandPrimaryButtonStyle}" AutomationProperties.Name="Copy transcript">
@@ -189,6 +233,7 @@
                             </Button>
                             <Button x:Name="TranscribeFileNewButton" x:FieldModifier="internal" Click="TranscribeFileNewButton_Click" Content="New transcription" Style="{StaticResource BrandQuietButtonStyle}" />
                         </controls:WrapPanel>
+                        <CheckBox x:Name="TranscribeFileSpeakerNamesCheck" x:FieldModifier="internal" Visibility="Collapsed" IsChecked="True" Content="Include speaker names" />
                     </StackPanel>
                 </Border>
             </StackPanel>

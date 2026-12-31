@@ -45,6 +45,19 @@
             <SolidColorBrush x:Key="BrandWarningSoftBrush" Color="#1ACC7000" />
             <Color x:Key="BrandErrorColor">#A43125</Color>
             <SolidColorBrush x:Key="BrandErrorBrush" Color="#A43125" />
+            <!-- One per speaker in a transcript, for the name and the bar beside it; a name is text, so the light ones are dark enough to read (#836). -->
+            <Color x:Key="BrandSpeaker1Color">#2F6FD0</Color>
+            <SolidColorBrush x:Key="BrandSpeaker1Brush" Color="#2F6FD0" />
+            <Color x:Key="BrandSpeaker2Color">#8F6100</Color>
+            <SolidColorBrush x:Key="BrandSpeaker2Brush" Color="#8F6100" />
+            <Color x:Key="BrandSpeaker3Color">#0B776B</Color>
+            <SolidColorBrush x:Key="BrandSpeaker3Brush" Color="#0B776B" />
+            <Color x:Key="BrandSpeaker4Color">#C23C82</Color>
+            <SolidColorBrush x:Key="BrandSpeaker4Brush" Color="#C23C82" />
+            <Color x:Key="BrandSpeaker5Color">#A84A16</Color>
+            <SolidColorBrush x:Key="BrandSpeaker5Brush" Color="#A84A16" />
+            <Color x:Key="BrandSpeaker6Color">#5B4BD6</Color>
+            <SolidColorBrush x:Key="BrandSpeaker6Brush" Color="#5B4BD6" />
             <!-- Bars, dots and icon discs, never text: they keep the lighter value the text colour had (macOS stGraphic*). -->
             <Color x:Key="BrandGraphicQuietColor">#6B5E86</Color>
             <SolidColorBrush x:Key="BrandGraphicQuietBrush" Color="#6B5E86" />
@@ -225,6 +238,18 @@
             <SolidColorBrush x:Key="BrandWarningSoftBrush" Color="#24E6B766" />
             <Color x:Key="BrandErrorColor">#EF7C89</Color>
             <SolidColorBrush x:Key="BrandErrorBrush" Color="#EF7C89" />
+            <Color x:Key="BrandSpeaker1Color">#6FA8F7</Color>
+            <SolidColorBrush x:Key="BrandSpeaker1Brush" Color="#6FA8F7" />
+            <Color x:Key="BrandSpeaker2Color">#E9B54E</Color>
+            <SolidColorBrush x:Key="BrandSpeaker2Brush" Color="#E9B54E" />
+            <Color x:Key="BrandSpeaker3Color">#45CDBB</Color>
+            <SolidColorBrush x:Key="BrandSpeaker3Brush" Color="#45CDBB" />
+            <Color x:Key="BrandSpeaker4Color">#F27DB7</Color>
+            <SolidColorBrush x:Key="BrandSpeaker4Brush" Color="#F27DB7" />
+            <Color x:Key="BrandSpeaker5Color">#F29A64</Color>
+            <SolidColorBrush x:Key="BrandSpeaker5Brush" Color="#F29A64" />
+            <Color x:Key="BrandSpeaker6Color">#A99BFA</Color>
+            <SolidColorBrush x:Key="BrandSpeaker6Brush" Color="#A99BFA" />
             <!-- Bars, dots and icon discs, never text: they keep the lighter value the text colour had (macOS stGraphic*). -->
             <Color x:Key="BrandGraphicQuietColor">#9289AD</Color>
             <SolidColorBrush x:Key="BrandGraphicQuietBrush" Color="#9289AD" />
@@ -376,6 +401,18 @@
             <SolidColorBrush x:Key="BrandErrorSoftBrush" Color="Transparent" />
             <StaticResource x:Key="BrandErrorColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="BrandErrorBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="BrandSpeaker1Color" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="BrandSpeaker1Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="BrandSpeaker2Color" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="BrandSpeaker2Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="BrandSpeaker3Color" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="BrandSpeaker3Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="BrandSpeaker4Color" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="BrandSpeaker4Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="BrandSpeaker5Color" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="BrandSpeaker5Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="BrandSpeaker6Color" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="BrandSpeaker6Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <!-- Bars, dots and icon discs, never text: they keep the lighter value the text colour had (macOS stGraphic*). -->
             <StaticResource x:Key="BrandGraphicQuietColor" ResourceKey="SystemColorGrayTextColor" />
             <SolidColorBrush x:Key="BrandGraphicQuietBrush" Color="{ThemeResource SystemColorGrayTextColor}" />

@@ -115,7 +115,10 @@ internal static class WindowsHistoryExportService
                     cleanedText,
                     sidecar,
                     latestEntry.WasPolished ? SubtitleTextMode.Cleaned : SubtitleTextMode.Original,
-                    format);
+                    format,
+                    speakers: latestEntry.Speakers is { } labels
+                        ? SpeakerSubtitles.Segments(labels, cleaned: latestEntry.WasPolished)
+                        : null);
             },
             cancellationToken);
     }

@@ -28,6 +28,12 @@ public sealed record SpeakerLabels(
     /// <summary>What stands between two turns in the transcript's text.</summary>
     public const string TurnSeparator = "\n\n";
 
+    /// <summary>The typed name for a voice, or "Speaker N", or "Both".</summary>
+    public string NameOf(int voice) =>
+        voice == SpeakerTurn.Both ? "Both"
+        : Names.TryGetValue(voice, out var typed) && !string.IsNullOrWhiteSpace(typed) ? typed
+        : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Speaker {voice}");
+
     /// <summary>The transcript's text: the turns as shown, without names.</summary>
     public static string Join(IEnumerable<SpeakerTurn> turns) =>
         string.Join(TurnSeparator, turns.Select(turn => turn.Text));

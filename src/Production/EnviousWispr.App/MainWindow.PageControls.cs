@@ -465,6 +465,9 @@ public sealed partial class MainWindow
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFilePolishNoticeText => _settingsPageView?.TranscribeFileSectionView?.TranscribeFilePolishNoticeText;
     private global::Microsoft.UI.Xaml.Controls.ScrollViewer TranscribeFileResultScrollViewer => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileResultScrollViewer;
     private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileResultText => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileResultText;
+    private global::Microsoft.UI.Xaml.Controls.ItemsRepeater TranscribeFileResultTurns => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileResultTurns;
+    private global::Microsoft.UI.Xaml.Controls.TextBlock TranscribeFileSpeakerNoticeText => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakerNoticeText;
+    private global::Microsoft.UI.Xaml.Controls.CheckBox TranscribeFileSpeakerNamesCheck => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileSpeakerNamesCheck;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileCopyButton => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileCopyButton;
     private global::Microsoft.UI.Xaml.Controls.Button TranscribeFileExportSubtitlesButton => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileExportSubtitlesButton;
     private global::Microsoft.UI.Xaml.Controls.FontIcon TranscribeFileCopyIcon => _settingsPageView?.TranscribeFileSectionView?.TranscribeFileCopyIcon;
