@@ -186,15 +186,18 @@ public sealed class WasapiAudioCapture :
         var effectiveBackstop = hardCaptureBackstop ?? DefaultHardCaptureBackstop;
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(effectiveBackstop, TimeSpan.Zero);
 
+        _timeProvider = timeProvider ?? TimeProvider.System;
         // Five seconds, the Mac's limit: a sleeping headset opens inside it, a stuck driver never does (#724).
         _recorderFactory = new TimeLimitedRecorderFactory(
-            recorderFactory, deviceCallLimit ?? TimeSpan.FromSeconds(5), defaultDeviceId ?? (static () => null));
+            recorderFactory,
+            deviceCallLimit ?? TimeSpan.FromSeconds(5),
+            defaultDeviceId ?? (static () => null),
+            _timeProvider);
         _isBluetoothDevice = isBluetoothDevice ?? (static _ => false);
         // Nobody to ask means nobody can say it is quiet, and a headset that cannot be vouched for is let go.
         _isHeadsetQuiet = isHeadsetQuiet ?? (static _ => false);
         _readConsent = readConsent ?? WindowsMicrophoneConsent.Read;
         _stopTimeout = stopTimeout;
-        _timeProvider = timeProvider ?? TimeProvider.System;
         var requestedSamples = effectiveBackstop.TotalSeconds * AudioSampleConverter.TargetSampleRate;
         var maxSamples = requestedSamples >= (int.MaxValue / sizeof(float))
             ? int.MaxValue / sizeof(float)

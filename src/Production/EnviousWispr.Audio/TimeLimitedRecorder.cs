@@ -13,16 +13,20 @@ internal sealed class AudioDriverTimeoutException()
 /// <summary>Runs every call into the microphone driver on a thread of its own, with a time limit (#724).</summary>
 /// <remarks>
 /// A driver call that does not return cannot be stopped from outside. It is left on its thread, the caller is
-/// told, and whatever it later produces is closed. While it is still out, the same microphone is refused at
-/// once instead of being given another thread to hang. The limit is real time, not the capture's clock: it
-/// is about the machine's own driver.
+/// told, and whatever it later produces is closed. For the next ten seconds the same microphone is refused at
+/// once instead of being given another thread to hang. After that a press tries it again, even if the call is
+/// still out: one that never returns must not cost the microphone until the app is restarted (#868). The limit
+/// on one call is real time, not the capture's clock: it is about the machine's own driver.
 /// </remarks>
 internal sealed class TimeLimitedRecorderFactory(
     IAudioRecorderFactory inner,
     TimeSpan limit,
-    Func<string?> defaultDeviceId) : IAudioRecorderFactory
+    Func<string?> defaultDeviceId,
+    TimeProvider clock) : IAudioRecorderFactory
 {
-    private readonly ConcurrentDictionary<string, Task> _stillOut = new(StringComparer.Ordinal);
+    private static readonly TimeSpan RefusedFor = TimeSpan.FromSeconds(10);
+
+    private readonly ConcurrentDictionary<string, (Task Call, long Since)> _stillOut = new(StringComparer.Ordinal);
 
     private TimeSpan Limit => limit;
 
@@ -72,14 +76,25 @@ internal sealed class TimeLimitedRecorderFactory(
 
     private void RefuseWhileStillOut(string device)
     {
-        if (_stillOut.TryGetValue(device, out var call) && !call.IsCompleted)
+        if (_stillOut.TryGetValue(device, out var left) &&
+            !left.Call.IsCompleted &&
+            clock.GetElapsedTime(left.Since) < RefusedFor)
         {
             throw new AudioDriverTimeoutException();
         }
     }
 
-    private void LeftBehind(string device, Task call) =>
-        _stillOut.AddOrUpdate(device, call, (_, earlier) => Task.WhenAll(earlier, call));
+    private void LeftBehind(string device, Task call)
+    {
+        // The caller was already told, so a failure that arrives later is read here and is not a fault of the app.
+        var ended = call.ContinueWith(
+            static late => _ = late.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        var now = clock.GetTimestamp();
+        _stillOut.AddOrUpdate(device, (ended, now), (_, earlier) => (Task.WhenAll(earlier.Call, ended), now));
+    }
 
     private static Task<T> OnItsOwnThread<T>(Func<T> call) => Task.Factory.StartNew(
         call, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);

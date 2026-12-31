@@ -910,6 +910,34 @@ public sealed class WasapiAudioCaptureTests
         }).WaitAsync(TimeSpan.FromSeconds(15));
     }
 
+    [Fact]
+    public async Task AMicrophoneWhoseDriverNeverAnswersIsTriedAgainWithoutARestart()
+    {
+        // The first call stays out for ever, as a close that waits for a lost stop does (#868).
+        var never = new TaskCompletionSource<IAudioRecorderSession>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var opens = 0;
+        var factory = new HeldRecorderFactory(_ => Interlocked.Increment(ref opens) == 1
+            ? never.Task
+            : Task.FromResult<IAudioRecorderSession>(new FakeRecorderSession()));
+        var clock = new Deterministic.ManualClock();
+        await using var capture = new WasapiAudioCapture(
+            factory, TestTimeout, timeProvider: clock, deviceCallLimit: CallLimit);
+        Task<AudioOperationResult> Press() =>
+            capture.StartAsync(new AudioCaptureRequest(DictationSessionId.Create(), new AudioDeviceId("stuck")));
+
+        Assert.Equal(AppErrorCode.AudioDeviceNotResponding, (await Press()).Error?.Code);
+        clock.Advance(TimeSpan.FromSeconds(9));
+        Assert.Equal(AppErrorCode.AudioDeviceNotResponding, (await Press()).Error?.Code);
+        Assert.Equal(1, factory.CreateCount);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True((await Press()).Succeeded);
+        await capture.CancelAsync();
+
+        // One that works again stays in use, although the first call is still out.
+        Assert.True((await Press()).Succeeded);
+    }
+
     private sealed class HeldRecorderFactory(Func<AudioDeviceId?, Task<IAudioRecorderSession>> open) : IAudioRecorderFactory
     {
         public int CreateCount { get; private set; }

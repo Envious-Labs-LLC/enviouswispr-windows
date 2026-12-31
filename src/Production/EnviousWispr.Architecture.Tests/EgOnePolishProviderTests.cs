@@ -709,6 +709,26 @@ public sealed class EgOnePolishProviderTests
         public void TerminateImmediately() => TerminatedImmediately = true;
     }
 
+    [Fact]
+    public async Task AQuestionToThePolishServerEndsAtItsLimitInsteadOfFailingLaterUnseen()
+    {
+        Task<HttpResponseMessage>? asked = null;
+        using var client = new HttpClient(new StubHandler((_, token) => asked = NeverAnswersAsync(token)));
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://127.0.0.1:18090/health");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => EgOneServerManager.SendWithinAsync(
+            client, request, TimeSpan.FromMilliseconds(50), CancellationToken.None));
+
+        // Ended, not left running: one left running failed later and was reported as an error (#868).
+        Assert.True(asked!.IsCanceled);
+
+        static async Task<HttpResponseMessage> NeverAnswersAsync(CancellationToken token)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            throw new InvalidOperationException();
+        }
+    }
+
     private sealed class StubHandler(
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responseFactory)
         : HttpMessageHandler
