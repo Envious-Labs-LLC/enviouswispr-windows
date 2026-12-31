@@ -3,6 +3,7 @@
     x:Class="EnviousWispr.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:EnviousWispr.App.Localization"
     xmlns:settings="using:EnviousWispr.Core.Settings"
     xmlns:local="using:EnviousWispr.App"
     xmlns:controls="using:EnviousWispr.App.Controls"
@@ -30,7 +31,7 @@
             The top bar keeps a crisp centered 16px brand mark in the drag region alongside right-aligned
             What's New popover, Feedback popover, active StatusBadge, and Dictate controls.
         -->
-        <TitleBar x:Name="AppTitleBar" AutomationProperties.Name="EnviousWispr window title" IsTabStop="False">
+        <TitleBar x:Name="AppTitleBar" AutomationProperties.Name="{l:T Text='EnviousWispr window title'}" IsTabStop="False">
             <TitleBar.Content>
                 <StackPanel x:Name="AppTitleBarBrandCenter" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Image Width="{StaticResource BrandTitleBarCompactLogoSize}" Height="{StaticResource BrandTitleBarCompactLogoSize}" AutomationProperties.AccessibilityView="Raw" Source="Assets/Brand/EnviousWisprMark.svg" VerticalAlignment="Center" />
@@ -39,26 +40,26 @@
             </TitleBar.Content>
             <TitleBar.RightHeader>
                 <StackPanel x:Name="AppTitleBarRightActions" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <Button x:Name="WhatsNewToolbarButton" AutomationProperties.Name="What’s New" ToolTipService.ToolTip="What’s New" Click="WhatsNewToolbarButton_Click" Style="{StaticResource BrandToolbarIconButtonStyle}">
+                    <Button x:Name="WhatsNewToolbarButton" AutomationProperties.Name="{l:T Text='What’s New'}" ToolTipService.ToolTip="{l:T Text='What’s New'}" Click="WhatsNewToolbarButton_Click" Style="{StaticResource BrandToolbarIconButtonStyle}">
                         <Grid Width="22" Height="22">
                             <Border x:Name="WhatsNewBadge" Canvas.ZIndex="1" Width="7" Height="7" CornerRadius="4" Background="{ThemeResource BrandAccentBrush}" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,-1,-1,0" Visibility="Collapsed" />
                             <FontIcon Glyph="&#xE789;" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
                     </Button>
-                    <Button x:Name="FeedbackToolbarButton" AutomationProperties.Name="Feedback" ToolTipService.ToolTip="Send Feedback" Click="FeedbackToolbarButton_Click" Style="{StaticResource BrandToolbarIconButtonStyle}">
+                    <Button x:Name="FeedbackToolbarButton" AutomationProperties.Name="{l:T Text='Feedback'}" ToolTipService.ToolTip="{l:T Text='Send Feedback'}" Click="FeedbackToolbarButton_Click" Style="{StaticResource BrandToolbarIconButtonStyle}">
                         <FontIcon Glyph="&#xED15;" FontSize="15" />
                     </Button>
-                    <Border x:Name="ToolbarStatusBadge" Style="{StaticResource BrandToolbarStatusBadgeStyle}" Visibility="Collapsed" AutomationProperties.Name="Dictation status">
+                    <Border x:Name="ToolbarStatusBadge" Style="{StaticResource BrandToolbarStatusBadgeStyle}" Visibility="Collapsed" AutomationProperties.Name="{l:T Text='Dictation status'}">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                             <ProgressRing x:Name="ToolbarStatusRing" Width="12" Height="12" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center" />
                             <FontIcon x:Name="ToolbarStatusIcon" Glyph="&#xE720;" FontSize="12" Foreground="{ThemeResource BrandErrorBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
                             <TextBlock x:Name="ToolbarStatusBadgeText" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
-                    <Button x:Name="RecordToolbarButton" AutomationProperties.Name="Dictate" ToolTipService.ToolTip="Start dictation recording" Click="RecordToolbarButton_Click" Style="{StaticResource BrandRecordToolbarButtonStyle}">
+                    <Button x:Name="RecordToolbarButton" AutomationProperties.Name="{l:T Text='Dictate'}" ToolTipService.ToolTip="{l:T Text='Start dictation recording'}" Click="RecordToolbarButton_Click" Style="{StaticResource BrandRecordToolbarButtonStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                             <FontIcon x:Name="RecordToolbarButtonIcon" Glyph="&#xE720;" FontSize="14" />
-                            <TextBlock x:Name="RecordToolbarButtonText" Text="Dictate" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandOnAccentBrush}" />
+                            <TextBlock x:Name="RecordToolbarButtonText" Text="{l:T Text='Dictate'}" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandOnAccentBrush}" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -81,7 +82,7 @@
             <Grid x:Name="TwoCardShellGrid" Margin="{StaticResource BrandWindowFrameInset}">
             <Border x:Name="SidebarFloatingCard" Style="{StaticResource BrandWindowCardStyle}" Background="{ThemeResource BrandSidebarBgBrush}" HorizontalAlignment="Left" Width="{Binding OpenPaneLength, ElementName=ProductNavigation}" Visibility="{x:Bind ProductNavigation.Visibility, Mode=OneWay}" IsHitTestVisible="False" />
 
-            <NavigationView x:Name="ProductNavigation" KeyboardAcceleratorPlacementMode="Hidden" AutomationProperties.Name="EnviousWispr navigation" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsSettingsVisible="False" IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="220" PaneDisplayMode="Left" SelectionChanged="ProductNavigation_SelectionChanged" ItemInvoked="ProductNavigation_ItemInvoked">
+            <NavigationView x:Name="ProductNavigation" KeyboardAcceleratorPlacementMode="Hidden" AutomationProperties.Name="{l:T Text='EnviousWispr navigation'}" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsSettingsVisible="False" IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="220" PaneDisplayMode="Left" SelectionChanged="ProductNavigation_SelectionChanged" ItemInvoked="ProductNavigation_ItemInvoked">
                 <NavigationView.KeyboardAccelerators>
                     <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SettingsSearchAccelerator_Invoked" />
                 </NavigationView.KeyboardAccelerators>
@@ -134,7 +135,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             <Border Grid.Column="1" Tag="BetaBadge" Background="{ThemeResource BrandBetaChipBgBrush}" CornerRadius="6" Padding="{StaticResource BrandNavBetaPadding}" VerticalAlignment="Center">
-                                <TextBlock FontSize="14" FontWeight="Bold" Foreground="{ThemeResource BrandBetaChipFgBrush}" Text="BETA" VerticalAlignment="Center" />
+                                <TextBlock FontSize="14" FontWeight="Bold" Foreground="{ThemeResource BrandBetaChipFgBrush}" Text="{l:T Text='BETA'}" VerticalAlignment="Center" />
                             </Border>
                         </Grid>
                     </DataTemplate>
@@ -146,7 +147,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             <Border Grid.Column="1" Tag="SetupBadge" Background="{ThemeResource BrandWarningSoftBrush}" CornerRadius="6" Padding="{StaticResource BrandNavSetupPadding}" VerticalAlignment="Center" Visibility="Collapsed">
-                                <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource BrandWarningBrush}" Text="Set up" VerticalAlignment="Center" />
+                                <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource BrandWarningBrush}" Text="{l:T Text='Set up'}" VerticalAlignment="Center" />
                             </Border>
                         </Grid>
                     </DataTemplate>
@@ -173,42 +174,42 @@
                                 </Border>
                             </StackPanel>
                         </StackPanel>
-                        <AutoSuggestBox x:Name="SidebarSearchBox" AutomationProperties.Name="Search settings" PlaceholderText="Search settings" ToolTipService.ToolTip="Search settings (Ctrl+F)" QueryIcon="Find" TextMemberPath="DisplayName" ItemTemplate="{StaticResource SettingsSearchSuggestionTemplate}" TextChanged="SidebarSearchBox_TextChanged" QuerySubmitted="SidebarSearchBox_QuerySubmitted" Margin="0,2,0,4" />
+                        <AutoSuggestBox x:Name="SidebarSearchBox" AutomationProperties.Name="{l:T Text='Search settings'}" PlaceholderText="{l:T Text='Search settings'}" ToolTipService.ToolTip="{l:T Text='Search settings (Ctrl+F)'}" QueryIcon="Find" TextMemberPath="DisplayName" ItemTemplate="{StaticResource SettingsSearchSuggestionTemplate}" TextChanged="SidebarSearchBox_TextChanged" QuerySubmitted="SidebarSearchBox_QuerySubmitted" Margin="0,2,0,4" />
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" Margin="2,0,2,2" IsHitTestVisible="False" />
                     </StackPanel>
                 </NavigationView.PaneHeader>
                 <NavigationView.MenuItems>
-                    <NavigationViewItem x:Name="HistoryNavItem" x:Uid="HistoryNavItem" AccessKey="Y" Content="History" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="history">
+                    <NavigationViewItem x:Name="HistoryNavItem" AccessKey="Y" Content="{l:T Text='History'}" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="history">
                         <NavigationViewItem.Icon><FontIcon x:Name="HistoryNavGlyph" Glyph="&#xE81C;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItemHeader Content="RECORD" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
-                    <NavigationViewItem x:Name="DictationSettingsNavItem" Content="Dictation Settings" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-dictation">
+                    <NavigationViewItemHeader Content="{l:T Text='RECORD'}" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
+                    <NavigationViewItem x:Name="DictationSettingsNavItem" Content="{l:T Text='Dictation Settings'}" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-dictation">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsDictationNavGlyph" Glyph="&#xE8BD;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItem x:Name="KeybindsNavItem" Content="Keybinds" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-keybinds">
+                    <NavigationViewItem x:Name="KeybindsNavItem" Content="{l:T Text='Keybinds'}" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-keybinds">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsKeybindsNavGlyph" x:FieldModifier="internal" Glyph="&#xE765;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItem x:Name="TranscribeFileNavItem" Content="Transcribe a File" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-transcribe-file">
+                    <NavigationViewItem x:Name="TranscribeFileNavItem" Content="{l:T Text='Transcribe a File'}" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-transcribe-file">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsTranscribeFileNavGlyph" x:FieldModifier="internal" Glyph="&#xE8E5;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem x:Name="MeetingsNavItem" AccessKey="M" Content="EnviousMeet" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="meetings">
                         <NavigationViewItem.Icon><FontIcon x:Name="MeetingsNavGlyph" x:FieldModifier="internal" Glyph="&#xE716;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItemHeader Content="PROCESS" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
-                    <NavigationViewItem x:Name="AiPolishNavItem" Content="AI Polish" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-ai-polish">
+                    <NavigationViewItemHeader Content="{l:T Text='PROCESS'}" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
+                    <NavigationViewItem x:Name="AiPolishNavItem" Content="{l:T Text='AI Polish'}" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-ai-polish">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsAiPolishNavGlyph" x:FieldModifier="internal" Glyph="&#xE70F;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItem x:Name="DictionaryNavItem" x:Uid="DictionaryNavItem" AccessKey="D" Content="Dictionary" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="dictionary">
+                    <NavigationViewItem x:Name="DictionaryNavItem" AccessKey="D" Content="{l:T Text='Dictionary'}" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="dictionary">
                         <NavigationViewItem.Icon><FontIcon x:Name="DictionaryNavGlyph" x:FieldModifier="internal" Glyph="&#xE736;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItem x:Name="SnippetsNavItem" x:Uid="SnippetsNavItem" AccessKey="S" Content="Snippets" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="snippets">
+                    <NavigationViewItem x:Name="SnippetsNavItem" AccessKey="S" Content="{l:T Text='Snippets'}" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="snippets">
                         <NavigationViewItem.Icon><FontIcon x:Name="SnippetsNavGlyph" Glyph="&#xE70B;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItemHeader Content="SYSTEM" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
-                    <NavigationViewItem x:Name="AppSettingsNavItem" Content="App Settings" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-app">
+                    <NavigationViewItemHeader Content="{l:T Text='SYSTEM'}" ContentTemplate="{StaticResource BrandNavigationGroupHeaderTemplate}" />
+                    <NavigationViewItem x:Name="AppSettingsNavItem" Content="{l:T Text='App Settings'}" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-app">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsAppNavGlyph" Glyph="&#xE713;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItem x:Name="DiagnosticsNavItem" Content="Diagnostics" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-diagnostics">
+                    <NavigationViewItem x:Name="DiagnosticsNavItem" Content="{l:T Text='Diagnostics'}" FocusVisualPrimaryBrush="{ThemeResource BrandOnAccentBrush}" FocusVisualSecondaryBrush="{ThemeResource BrandTextPrimaryBrush}" Tag="settings-diagnostics">
                         <NavigationViewItem.Icon><FontIcon x:Name="SettingsDiagnosticsNavGlyph" x:FieldModifier="internal" Glyph="&#xE9D9;" /></NavigationViewItem.Icon>
                     </NavigationViewItem>
                 </NavigationView.MenuItems>
@@ -219,7 +220,7 @@
                     <Grid.ColumnDefinitions><ColumnDefinition x:Name="MeetingNoticeBannerColumn" Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
                     <InfoBar x:Name="MeetingNoticeBanner" Margin="0,0,16,0" Severity="Warning" IsOpen="False" IsClosable="False">
                         <InfoBar.ActionButton>
-                            <Button x:Name="MeetingNoticeBannerButton" Content="Open EnviousMeet" Click="MeetingNoticeBannerButton_Click" />
+                            <Button x:Name="MeetingNoticeBannerButton" Content="{l:T Text='Open EnviousMeet'}" Click="MeetingNoticeBannerButton_Click" />
                         </InfoBar.ActionButton>
                     </InfoBar>
                     </Grid>
@@ -228,7 +229,7 @@
                     <InfoBar Grid.Row="0" x:Name="OperationInfoBar" Margin="0,0,0,12" IsOpen="False" IsClosable="True" VerticalAlignment="Top" />
 
 
-                    <Grid Grid.Row="1" x:Name="HistoryPage" AutomationProperties.Name="History page" Background="{ThemeResource BrandPageBgBrush}" Visibility="Collapsed">
+                    <Grid Grid.Row="1" x:Name="HistoryPage" AutomationProperties.Name="{l:T Text='History page'}" Background="{ThemeResource BrandPageBgBrush}" Visibility="Collapsed">
                         <Grid HorizontalAlignment="Stretch" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" Margin="24,18,24,0">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -237,7 +238,7 @@
 
                             <!-- Header: Compact recovery row, tabs, search, filter controls, and bulk selection toolbar -->
                             <StackPanel Grid.Row="0" Spacing="{StaticResource BrandSpacingM}" Margin="0,0,0,12">
-                                <Border x:Name="RecoveryCard" AutomationProperties.Name="Recovered unfinished dictation" Margin="0" Padding="14,10" Style="{StaticResource BrandSectionCardStyle}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Visibility="Collapsed">
+                                <Border x:Name="RecoveryCard" AutomationProperties.Name="{l:T Text='Recovered unfinished dictation'}" Margin="0" Padding="14,10" Style="{StaticResource BrandSectionCardStyle}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Visibility="Collapsed">
                                     <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
@@ -251,22 +252,22 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                                    <TextBlock x:Name="RecoveryTitleText" Style="{StaticResource BrandRowLabelStyle}" Text="Recovered unfinished dictation" />
-                                                    <TextBlock x:Name="RecoveryBodyText" Style="{StaticResource BrandHelperStyle}" Text="Review it here; it will never be pasted automatically." TextWrapping="Wrap" />
+                                                    <TextBlock x:Name="RecoveryTitleText" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Recovered unfinished dictation'}" />
+                                                    <TextBlock x:Name="RecoveryBodyText" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Review it here; it will never be pasted automatically.'}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                                    <Button x:Name="UndoRecoveryButton" AutomationProperties.AutomationId="UndoRecoveryButton" AutomationProperties.HelpText="Pastes the cancelled dictation back where you were dictating." Click="UndoRecoveryButton_Click" Content="Undo" Padding="10,4" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
-                                                    <Button x:Name="CopyRecoveryButton" Click="CopyRecoveryButton_Click" Padding="10,4" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="Copy recovered text">
+                                                    <Button x:Name="UndoRecoveryButton" AutomationProperties.AutomationId="UndoRecoveryButton" AutomationProperties.HelpText="{l:T Text='Pastes the cancelled dictation back where you were dictating.'}" Click="UndoRecoveryButton_Click" Content="{l:T Text='Undo'}" Padding="10,4" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                                                    <Button x:Name="CopyRecoveryButton" Click="CopyRecoveryButton_Click" Padding="10,4" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Copy recovered text'}">
                                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                                             <FontIcon x:Name="CopyRecoveryIcon" FontSize="14" Glyph="&#xE8C8;" />
-                                                            <TextBlock x:Name="CopyRecoveryLabel" Text="Copy recovered text" VerticalAlignment="Center" />
+                                                            <TextBlock x:Name="CopyRecoveryLabel" Text="{l:T Text='Copy recovered text'}" VerticalAlignment="Center" />
                                                         </StackPanel>
                                                     </Button>
-                                                    <Button Click="DeleteRecoveryButton_Click" Content="Delete" Padding="10,4" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="Delete recovery copy" />
+                                                    <Button Click="DeleteRecoveryButton_Click" Content="{l:T Text='Delete'}" Padding="10,4" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Delete recovery copy'}" />
                                                 </StackPanel>
                                             </Grid>
                                             <ScrollViewer MaxHeight="72" VerticalScrollBarVisibility="Auto">
-                                                <TextBlock x:Name="RecoveryTextBox" AutomationProperties.Name="Recovered dictation text" IsTextSelectionEnabled="True" Foreground="{ThemeResource BrandTextPrimaryBrush}" Style="{StaticResource BrandBodyStyle}" TextAlignment="DetectFromContent" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="RecoveryTextBox" AutomationProperties.Name="{l:T Text='Recovered dictation text'}" IsTextSelectionEnabled="True" Foreground="{ThemeResource BrandTextPrimaryBrush}" Style="{StaticResource BrandBodyStyle}" TextAlignment="DetectFromContent" TextWrapping="Wrap" />
                                             </ScrollViewer>
                                         </StackPanel>
                                     </Grid>
@@ -284,24 +285,24 @@
                                     </Grid.ColumnDefinitions>
                                     <Border x:Name="HistoryFilterTabsContainer" Style="{StaticResource BrandTabStripContainerStyle}" Padding="3" HorizontalAlignment="Left" VerticalAlignment="Center">
                                         <StackPanel x:Name="HistoryFilterButtonsPanel" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                            <Button x:Name="HistoryFilterDictationButton" Content="Dictations" Click="HistoryFilterButton_Click" Tag="Dictation" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="12,6" />
-                                            <Button x:Name="HistoryFilterTranscribeButton" Content="Transcribed Files" Click="HistoryFilterButton_Click" Tag="TranscribeFile" Style="{StaticResource BrandTabStripButtonStyle}" Padding="12,6" />
-                                            <Button x:Name="HistoryFilterMeetingButton" Content="Meetings" Click="HistoryFilterButton_Click" Tag="Meeting" Style="{StaticResource BrandTabStripButtonStyle}" Padding="12,6" />
+                                            <Button x:Name="HistoryFilterDictationButton" Content="{l:T Text='Dictations'}" Click="HistoryFilterButton_Click" Tag="Dictation" AutomationProperties.ItemStatus="{l:T Text='Selected'}" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="12,6" />
+                                            <Button x:Name="HistoryFilterTranscribeButton" Content="{l:T Text='Transcribed Files'}" Click="HistoryFilterButton_Click" Tag="TranscribeFile" Style="{StaticResource BrandTabStripButtonStyle}" Padding="12,6" />
+                                            <Button x:Name="HistoryFilterMeetingButton" Content="{l:T Text='Meetings'}" Click="HistoryFilterButton_Click" Tag="Meeting" Style="{StaticResource BrandTabStripButtonStyle}" Padding="12,6" />
                                         </StackPanel>
                                     </Border>
                                     <StackPanel x:Name="HistoryStatusChipsPanel" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                         <Border Style="{StaticResource BrandNeutralChipStyle}">
-                                            <TextBlock x:Name="HistoryCountText" Style="{StaticResource BrandNeutralChipTextStyle}" Text="0 items" AutomationProperties.Name="Matching history count" />
+                                            <TextBlock x:Name="HistoryCountText" Style="{StaticResource BrandNeutralChipTextStyle}" Text="{l:T Text='0 items'}" AutomationProperties.Name="{l:T Text='Matching history count'}" />
                                         </Border>
-                                        <Button x:Name="HistoryRecordMeetingButton" Content="Record a meeting" Click="HistoryRecordMeetingButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" Visibility="Collapsed" AutomationProperties.Name="Record a meeting" />
+                                        <Button x:Name="HistoryRecordMeetingButton" Content="{l:T Text='Record a meeting'}" Click="HistoryRecordMeetingButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" Visibility="Collapsed" AutomationProperties.Name="{l:T Text='Record a meeting'}" />
                                     </StackPanel>
                                 </Grid>
 
                                 <!-- Search row -->
                                 <Grid>
                                     <FontIcon Glyph="&#xE721;" FontSize="14" Foreground="{ThemeResource BrandTextTertiaryBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False" Canvas.ZIndex="1" AutomationProperties.AccessibilityView="Raw" />
-                                    <TextBox x:Name="HistorySearchBox" AutomationProperties.Name="Search history" PlaceholderText="Search history" Padding="36,8,44,8" TextChanged="HistorySearchBox_TextChanged" />
-                                    <Button x:Name="InlineClearHistorySearchButton" HorizontalAlignment="Right" VerticalAlignment="Center" Width="32" Height="28" Margin="0,0,6,0" Padding="4" Opacity="0" IsEnabled="False" IsHitTestVisible="False" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" Click="ClearHistorySearchButton_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="Clear search" ToolTipService.ToolTip="Clear search">
+                                    <TextBox x:Name="HistorySearchBox" AutomationProperties.Name="{l:T Text='Search history'}" PlaceholderText="{l:T Text='Search history'}" Padding="36,8,44,8" TextChanged="HistorySearchBox_TextChanged" />
+                                    <Button x:Name="InlineClearHistorySearchButton" HorizontalAlignment="Right" VerticalAlignment="Center" Width="32" Height="28" Margin="0,0,6,0" Padding="4" Opacity="0" IsEnabled="False" IsHitTestVisible="False" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" Click="ClearHistorySearchButton_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Clear search'}" ToolTipService.ToolTip="{l:T Text='Clear search'}">
                                         <FontIcon FontSize="14" Glyph="&#xE711;" />
                                     </Button>
                                 </Grid>
@@ -313,47 +314,47 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <controls:WrapPanel Grid.Column="0" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                        <Button x:Name="HistoryDateFilterButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" AutomationProperties.Name="Filter by date">
+                                        <Button x:Name="HistoryDateFilterButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" AutomationProperties.Name="{l:T Text='Filter by date'}">
                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                                 <FontIcon FontSize="14" Glyph="&#xE787;" />
-                                                <TextBlock x:Name="HistoryDateFilterText" Text="Any time" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="HistoryDateFilterText" Text="{l:T Text='Any time'}" VerticalAlignment="Center" />
                                                 <FontIcon FontSize="14" Glyph="&#xE70D;" />
                                             </StackPanel>
                                             <Button.Flyout>
                                                 <MenuFlyout x:Name="HistoryDateFilterFlyout" Placement="BottomEdgeAlignedLeft">
-                                                    <MenuFlyoutItem Text="Any time" Tag="AnyTime" Click="HistoryDateFilterItem_Click" />
-                                                    <MenuFlyoutItem Text="Today" Tag="Today" Click="HistoryDateFilterItem_Click" />
-                                                    <MenuFlyoutItem Text="Yesterday" Tag="Yesterday" Click="HistoryDateFilterItem_Click" />
-                                                    <MenuFlyoutItem Text="Last 7 days" Tag="Last7Days" Click="HistoryDateFilterItem_Click" />
-                                                    <MenuFlyoutItem Text="Last 30 days" Tag="Last30Days" Click="HistoryDateFilterItem_Click" />
+                                                    <MenuFlyoutItem Text="{l:T Text='Any time'}" Tag="AnyTime" Click="HistoryDateFilterItem_Click" />
+                                                    <MenuFlyoutItem Text="{l:T Text='Today'}" Tag="Today" Click="HistoryDateFilterItem_Click" />
+                                                    <MenuFlyoutItem Text="{l:T Text='Yesterday'}" Tag="Yesterday" Click="HistoryDateFilterItem_Click" />
+                                                    <MenuFlyoutItem Text="{l:T Text='Last 7 days'}" Tag="Last7Days" Click="HistoryDateFilterItem_Click" />
+                                                    <MenuFlyoutItem Text="{l:T Text='Last 30 days'}" Tag="Last30Days" Click="HistoryDateFilterItem_Click" />
                                                 </MenuFlyout>
                                             </Button.Flyout>
                                         </Button>
-                                        <Button x:Name="HistoryAppFilterButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" AutomationProperties.Name="Filter by app">
+                                        <Button x:Name="HistoryAppFilterButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" AutomationProperties.Name="{l:T Text='Filter by app'}">
                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                                 <FontIcon FontSize="14" Glyph="&#xE737;" />
-                                                <TextBlock x:Name="HistoryAppFilterText" Text="Any app" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="HistoryAppFilterText" Text="{l:T Text='Any app'}" VerticalAlignment="Center" />
                                                 <FontIcon FontSize="14" Glyph="&#xE70D;" />
                                             </StackPanel>
                                             <Button.Flyout>
                                                 <MenuFlyout x:Name="HistoryAppFilterFlyout" Placement="BottomEdgeAlignedLeft" Opening="HistoryAppFilterFlyout_Opening" />
                                             </Button.Flyout>
                                         </Button>
-                                        <Button x:Name="ResetHistoryFiltersBarButton" Content="Clear filters" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,6" Click="ClearHistoryFiltersButton_Click" Visibility="Collapsed" />
+                                        <Button x:Name="ResetHistoryFiltersBarButton" Content="{l:T Text='Clear filters'}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,6" Click="ClearHistoryFiltersButton_Click" Visibility="Collapsed" />
                                     </controls:WrapPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                        <Button x:Name="HistorySelectToggleButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" Click="HistorySelectToggleButton_Click" AutomationProperties.Name="Select dictations">
+                                        <Button x:Name="HistorySelectToggleButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" Click="HistorySelectToggleButton_Click" AutomationProperties.Name="{l:T Text='Select dictations'}">
                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                                 <FontIcon FontSize="14" Glyph="&#xE762;" />
-                                                <TextBlock x:Name="HistorySelectToggleText" Text="Select" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="HistorySelectToggleText" Text="{l:T Text='Select'}" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Button>
-                                        <Button x:Name="HistoryHelpButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,6" Click="HistoryHelpButton_Click" AutomationProperties.Name="How History works" ToolTipService.ToolTip="How History works">
+                                        <Button x:Name="HistoryHelpButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,6" Click="HistoryHelpButton_Click" AutomationProperties.Name="{l:T Text='How History works'}" ToolTipService.ToolTip="{l:T Text='How History works'}">
                                             <FontIcon FontSize="14" Glyph="&#xE897;" />
                                             <Button.Flyout>
                                                 <Flyout x:Name="HistoryHelpFlyout" Placement="BottomEdgeAlignedRight">
                                                     <StackPanel Width="340" Spacing="{StaticResource BrandSpacingM}">
-                                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="How History works" />
+                                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='How History works'}" />
                                                         <ItemsControl x:Name="HistoryHelpItemsControl">
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
@@ -375,11 +376,11 @@
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
-                                        <Button x:Name="HistoryMoreButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,6" AutomationProperties.Name="More history actions" ToolTipService.ToolTip="More history actions">
+                                        <Button x:Name="HistoryMoreButton" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,6" AutomationProperties.Name="{l:T Text='More history actions'}" ToolTipService.ToolTip="{l:T Text='More history actions'}">
                                             <FontIcon FontSize="14" Glyph="&#xE712;" />
                                             <Button.Flyout>
                                                 <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                                    <MenuFlyoutItem x:Name="HistoryMoreDeleteAllItem" Text="Delete all history" Click="ClearHistoryButton_Click">
+                                                    <MenuFlyoutItem x:Name="HistoryMoreDeleteAllItem" Text="{l:T Text='Delete all history'}" Click="ClearHistoryButton_Click">
                                                         <MenuFlyoutItem.Icon>
                                                             <FontIcon Glyph="&#xE74D;" />
                                                         </MenuFlyoutItem.Icon>
@@ -399,18 +400,18 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Spacing="{StaticResource BrandSpacingXs}">
-                                                <TextBlock x:Name="HistorySelectionCountText" Style="{StaticResource BrandRowLabelStyle}" Text="0 selected" />
-                                                <TextBlock x:Name="HistorySelectionDetailText" Style="{StaticResource BrandHelperStyle}" Text="Tick cards below, or use Select all matching." TextWrapping="Wrap" />
+                                                <TextBlock x:Name="HistorySelectionCountText" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='0 selected'}" />
+                                                <TextBlock x:Name="HistorySelectionDetailText" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Tick cards below, or use Select all matching.'}" TextWrapping="Wrap" />
                                             </StackPanel>
                                             <ProgressRing x:Name="BulkDeleteHistoryProgress" Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center" IsActive="False" Visibility="Collapsed" />
                                         </Grid>
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                            <Button x:Name="HistorySelectAllButton" Content="Select all matching" Click="SelectAllMatchingButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" />
-                                            <Button x:Name="DeleteSelectedHistoryButton" Content="Delete selected" Click="DeleteSelectedHistoryButton_Click" Style="{StaticResource BrandDestructiveButtonStyle}" Padding="12,6" IsEnabled="False" />
-                                            <Button x:Name="ClearHistoryButton" Click="ClearHistoryButton_Click" AutomationProperties.Name="Delete all history" Style="{StaticResource BrandDestructiveButtonStyle}" Padding="12,6">
+                                            <Button x:Name="HistorySelectAllButton" Content="{l:T Text='Select all matching'}" Click="SelectAllMatchingButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" />
+                                            <Button x:Name="DeleteSelectedHistoryButton" Content="{l:T Text='Delete selected'}" Click="DeleteSelectedHistoryButton_Click" Style="{StaticResource BrandDestructiveButtonStyle}" Padding="12,6" IsEnabled="False" />
+                                            <Button x:Name="ClearHistoryButton" Click="ClearHistoryButton_Click" AutomationProperties.Name="{l:T Text='Delete all history'}" Style="{StaticResource BrandDestructiveButtonStyle}" Padding="12,6">
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                                     <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                                                    <TextBlock Text="Delete all history" />
+                                                    <TextBlock Text="{l:T Text='Delete all history'}" />
                                                 </StackPanel>
                                             </Button>
                                         </StackPanel>
@@ -422,7 +423,7 @@
 
                             <!-- Chronological Day-Grouped Card Diary & Empty/Error States -->
                             <Grid Grid.Row="1">
-                                <ListView x:Name="HistoryList" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Local dictation history" SelectionMode="None" IsItemClickEnabled="False" ItemContainerStyle="{StaticResource BrandHistoryListItemStyle}" Padding="0,0,16,32">
+                                <ListView x:Name="HistoryList" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{l:T Text='Local dictation history'}" SelectionMode="None" IsItemClickEnabled="False" ItemContainerStyle="{StaticResource BrandHistoryListItemStyle}" Padding="0,0,16,32">
                                     <ListView.ItemContainerTransitions>
                                         <TransitionCollection><AddDeleteThemeTransition /><ContentThemeTransition /><ReorderThemeTransition /></TransitionCollection>
                                     </ListView.ItemContainerTransitions>
@@ -472,27 +473,27 @@
                                                                         <Border Visibility="{Binding SelectedAccentVisibility}" Width="4" Height="16" CornerRadius="2" Background="{ThemeResource BrandAccentBrush}" VerticalAlignment="Center" />
                                                                         <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{Binding TimeDisplay}" VerticalAlignment="Center" />
                                                                         <Border Visibility="{Binding FileChipVisibility}" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">
-                                                                            <TextBlock Style="{StaticResource BrandNeutralChipTextStyle}" Text="File" />
+                                                                            <TextBlock Style="{StaticResource BrandNeutralChipTextStyle}" Text="{l:T Text='File'}" />
                                                                         </Border>
                                                                         <Border Visibility="{Binding MeetingChipVisibility}" Style="{StaticResource BrandAccentChipStyle}" VerticalAlignment="Center">
-                                                                            <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Meeting" />
+                                                                            <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="{l:T Text='Meeting'}" />
                                                                         </Border>
                                                                         <Border Visibility="{Binding RecoveryChipVisibility}" Style="{StaticResource BrandWarningChipStyle}" VerticalAlignment="Center">
                                                                             <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandWarningBrush}" Text="{Binding RecoveryChipText}" />
                                                                         </Border>
                                                                         <Border Visibility="{Binding HeldSafelyChipVisibility}" Style="{StaticResource BrandAccentChipStyle}" VerticalAlignment="Center">
-                                                                            <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="Held safely" />
+                                                                            <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="{l:T Text='Held safely'}" />
                                                                         </Border>
                                                                         <Border Visibility="{Binding InterruptedChipVisibility}" Style="{StaticResource BrandWarningChipStyle}" VerticalAlignment="Center">
                                                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                                                                 <FontIcon Glyph="&#xF781;" FontSize="12" Foreground="{ThemeResource BrandWarningBrush}" AutomationProperties.AccessibilityView="Raw" />
-                                                                                <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandWarningBrush}" Text="Interrupted" AutomationProperties.Name="Interrupted recording" />
+                                                                                <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandWarningBrush}" Text="{l:T Text='Interrupted'}" AutomationProperties.Name="{l:T Text='Interrupted recording'}" />
                                                                             </StackPanel>
                                                                         </Border>
                                                                     </StackPanel>
                                                                     <StackPanel Grid.Column="2" Margin="8,0,0,0" Visibility="{Binding HasPolishEditsVisibility}" Orientation="Horizontal" VerticalAlignment="Center">
-                                                                        <Button Content="Show edits" Visibility="{Binding ShowEditsInactiveVisibility}" Click="CardShowEditsToggle_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" VerticalAlignment="Center" AutomationProperties.Name="Show AI polish edits" />
-                                                                        <Button Content="Hide edits" Visibility="{Binding ShowEditsActiveVisibility}" Click="CardShowEditsToggle_Click" Style="{StaticResource BrandQuietActiveButtonStyle}" Padding="10,4" VerticalAlignment="Center" AutomationProperties.Name="Hide AI polish edits" />
+                                                                        <Button Content="{l:T Text='Show edits'}" Visibility="{Binding ShowEditsInactiveVisibility}" Click="CardShowEditsToggle_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" VerticalAlignment="Center" AutomationProperties.Name="{l:T Text='Show AI polish edits'}" />
+                                                                        <Button Content="{l:T Text='Hide edits'}" Visibility="{Binding ShowEditsActiveVisibility}" Click="CardShowEditsToggle_Click" Style="{StaticResource BrandQuietActiveButtonStyle}" Padding="10,4" VerticalAlignment="Center" AutomationProperties.Name="{l:T Text='Hide AI polish edits'}" />
                                                                     </StackPanel>
                                                                 </Grid>
 
@@ -510,11 +511,15 @@
                                                                     </Grid>
                                                                 </Button>
                                                                 <StackPanel Visibility="{Binding MeetingTitleEditorVisibility}" Spacing="{StaticResource BrandSpacingXs}">
-                                                                    <TextBox x:Name="MeetingTitleBox" Text="{Binding TitleDraft}" PlaceholderText="{Binding MeetingTitle}" IsReadOnly="{Binding IsSavingTitle}" TextChanged="CardMeetingTitleBox_TextChanged" KeyDown="CardMeetingTitleBox_KeyDown" LostFocus="CardMeetingTitleBox_LostFocus" AutomationProperties.Name="Rename meeting" />
+                                                                    <TextBox x:Name="MeetingTitleBox" Text="{Binding TitleDraft}" PlaceholderText="{Binding MeetingTitle}" IsReadOnly="{Binding IsSavingTitle}" TextChanged="CardMeetingTitleBox_TextChanged" KeyDown="CardMeetingTitleBox_KeyDown" LostFocus="CardMeetingTitleBox_LostFocus" AutomationProperties.Name="{l:T Text='Rename meeting'}" />
                                                                     <StackPanel Visibility="{Binding RenameFailedVisibility}" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandErrorBrush}" Text="The new name couldn't be saved." TextWrapping="Wrap" VerticalAlignment="Center" />
-                                                                        <Button Content="Try again" Click="CardMeetingTitleRetry_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" />
-                                                                        <Button Content="Cancel" Click="CardMeetingTitleCancel_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" />
+                                                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandErrorBrush}" TextWrapping="Wrap" VerticalAlignment="Center">
+                                                                            <TextBlock.Text>
+                                                                                <l:T Text="The new name couldn't be saved." />
+                                                                            </TextBlock.Text>
+                                                                        </TextBlock>
+                                                                        <Button Content="{l:T Text='Try again'}" Click="CardMeetingTitleRetry_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" />
+                                                                        <Button Content="{l:T Text='Cancel'}" Click="CardMeetingTitleCancel_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" />
                                                                     </StackPanel>
                                                                 </StackPanel>
 
@@ -526,12 +531,12 @@
                                                                     </Grid.RowDefinitions>
                                                                     <Border Grid.Row="0" HorizontalAlignment="Left" CornerRadius="9" Background="{ThemeResource BrandAccentLightBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3">
                                                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                                                            <Button Content="Polished" Visibility="{Binding PolishedActiveVisibility}" Click="CardShowPolished_Click" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}" Padding="10,4" />
-                                                                            <Button Content="Polished" Visibility="{Binding PolishedInactiveVisibility}" Click="CardShowPolished_Click" Style="{StaticResource BrandSegmentedButtonStyle}" Padding="10,4" />
-                                                                            <Button Content="Marked up" Visibility="{Binding MarkedUpActiveVisibility}" Click="CardShowMarkedUp_Click" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}" Padding="10,4" />
-                                                                            <Button Content="Marked up" Visibility="{Binding MarkedUpInactiveVisibility}" Click="CardShowMarkedUp_Click" Style="{StaticResource BrandSegmentedButtonStyle}" Padding="10,4" />
-                                                                            <Button Content="Original" Visibility="{Binding OriginalActiveVisibility}" Click="CardShowOriginal_Click" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandSegmentedActiveButtonStyle}" Padding="10,4" />
-                                                                            <Button Content="Original" Visibility="{Binding OriginalInactiveVisibility}" Click="CardShowOriginal_Click" Style="{StaticResource BrandSegmentedButtonStyle}" Padding="10,4" />
+                                                                            <Button Content="{l:T Text='Polished'}" Visibility="{Binding PolishedActiveVisibility}" Click="CardShowPolished_Click" AutomationProperties.ItemStatus="{l:T Text='Selected'}" Style="{StaticResource BrandSegmentedActiveButtonStyle}" Padding="10,4" />
+                                                                            <Button Content="{l:T Text='Polished'}" Visibility="{Binding PolishedInactiveVisibility}" Click="CardShowPolished_Click" Style="{StaticResource BrandSegmentedButtonStyle}" Padding="10,4" />
+                                                                            <Button Content="{l:T Text='Marked up'}" Visibility="{Binding MarkedUpActiveVisibility}" Click="CardShowMarkedUp_Click" AutomationProperties.ItemStatus="{l:T Text='Selected'}" Style="{StaticResource BrandSegmentedActiveButtonStyle}" Padding="10,4" />
+                                                                            <Button Content="{l:T Text='Marked up'}" Visibility="{Binding MarkedUpInactiveVisibility}" Click="CardShowMarkedUp_Click" Style="{StaticResource BrandSegmentedButtonStyle}" Padding="10,4" />
+                                                                            <Button Content="{l:T Text='Original'}" Visibility="{Binding OriginalActiveVisibility}" Click="CardShowOriginal_Click" AutomationProperties.ItemStatus="{l:T Text='Selected'}" Style="{StaticResource BrandSegmentedActiveButtonStyle}" Padding="10,4" />
+                                                                            <Button Content="{l:T Text='Original'}" Visibility="{Binding OriginalInactiveVisibility}" Click="CardShowOriginal_Click" Style="{StaticResource BrandSegmentedButtonStyle}" Padding="10,4" />
                                                                         </StackPanel>
                                                                     </Border>
                                                                     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingM}" Margin="0,6,0,0" VerticalAlignment="Center">
@@ -539,11 +544,11 @@
                                                                         <StackPanel Visibility="{Binding MarkedUpLegendVisibility}" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                                                                 <Border Width="10" Height="3" CornerRadius="1" Background="{ThemeResource BrandErrorBrush}" VerticalAlignment="Center" />
-                                                                                <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandErrorBrush}" Text="Removed" VerticalAlignment="Center" />
+                                                                                <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandErrorBrush}" Text="{l:T Text='Removed'}" VerticalAlignment="Center" />
                                                                             </StackPanel>
                                                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                                                                 <Border Width="10" Height="10" CornerRadius="3" Background="{ThemeResource BrandSuccessSoftBrush}" BorderBrush="{ThemeResource BrandSuccessBrush}" BorderThickness="1" VerticalAlignment="Center" />
-                                                                                <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="Added" VerticalAlignment="Center" />
+                                                                                <TextBlock Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{l:T Text='Added'}" VerticalAlignment="Center" />
                                                                             </StackPanel>
                                                                         </StackPanel>
                                                                     </StackPanel>
@@ -562,7 +567,7 @@
                                                                         AddedHighlightBrush="{ThemeResource BrandSuccessSoftBrush}"
                                                                         RemovedBrush="{ThemeResource BrandErrorBrush}"
                                                                         IsTextTrimmedChanged="CardTranscriptText_IsTextTrimmedChanged" />
-                                                                    <TextBlock Visibility="{Binding CutNoteVisibility}" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="Only the first part is shown here. Copy gives the whole text." TextWrapping="Wrap" />
+                                                                    <TextBlock Visibility="{Binding CutNoteVisibility}" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{l:T Text='Only the first part is shown here. Copy gives the whole text.'}" TextWrapping="Wrap" />
                                                                     <HyperlinkButton Visibility="{Binding ShowMoreToggleVisibility}" Content="{Binding ShowMoreButtonText}" Click="CardShowMoreToggle_Click" Style="{StaticResource BrandHyperlinkButtonStyle}" HorizontalAlignment="Left" Padding="0,2" />
                                                                 </StackPanel>
 
@@ -572,7 +577,7 @@
                                                                         <FontIcon FontSize="12" Glyph="{Binding PlaybackButtonGlyph}" />
                                                                     </Button>
                                                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{Binding PlaybackTotalClockText}" VerticalAlignment="Center" />
-                                                                    <Button Style="{StaticResource BrandQuietButtonStyle}" Padding="8,3" Click="CardToggleWaveformButton_Click" IsEnabled="{Binding CanRunCardActions}" AutomationProperties.Name="Show audio waveform" ToolTipService.ToolTip="Show audio waveform">
+                                                                    <Button Style="{StaticResource BrandQuietButtonStyle}" Padding="8,3" Click="CardToggleWaveformButton_Click" IsEnabled="{Binding CanRunCardActions}" AutomationProperties.Name="{l:T Text='Show audio waveform'}" ToolTipService.ToolTip="{l:T Text='Show audio waveform'}">
                                                                         <FontIcon FontSize="12" Glyph="&#xE70D;" />
                                                                     </Button>
                                                                 </StackPanel>
@@ -589,9 +594,9 @@
                                                                         <FontIcon FontSize="12" Glyph="{Binding PlaybackButtonGlyph}" />
                                                                     </Button>
                                                                     <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{Binding PlaybackCurrentClockText}" VerticalAlignment="Center" />
-                                                                    <controls:HistoryWaveformScrubber Grid.Column="2" Height="24" MinWidth="100" VerticalAlignment="Center" Peaks="{Binding WaveformPeaks}" ProgressFraction="{Binding PlaybackProgress}" IsPlaybackActive="{Binding IsPlaybackActive}" PlayedBrush="{ThemeResource BrandAccentBrush}" UnplayedBrush="{ThemeResource BrandGraphicQuietBrush}" NeedleBrush="{ThemeResource BrandAccentSolidBrush}" SeekRequested="CardWaveform_SeekRequested" AutomationProperties.Name="{Binding PlaybackScrubberLabel}" ToolTipService.ToolTip="Click or drag to jump in recording" />
+                                                                    <controls:HistoryWaveformScrubber Grid.Column="2" Height="24" MinWidth="100" VerticalAlignment="Center" Peaks="{Binding WaveformPeaks}" ProgressFraction="{Binding PlaybackProgress}" IsPlaybackActive="{Binding IsPlaybackActive}" PlayedBrush="{ThemeResource BrandAccentBrush}" UnplayedBrush="{ThemeResource BrandGraphicQuietBrush}" NeedleBrush="{ThemeResource BrandAccentSolidBrush}" SeekRequested="CardWaveform_SeekRequested" AutomationProperties.Name="{Binding PlaybackScrubberLabel}" ToolTipService.ToolTip="{l:T Text='Click or drag to jump in recording'}" />
                                                                     <TextBlock Grid.Column="3" Style="{StaticResource BrandHelperStyle}" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource BrandTextTertiaryBrush}" Text="{Binding PlaybackTotalClockText}" VerticalAlignment="Center" />
-                                                                    <Button Grid.Column="4" Style="{StaticResource BrandQuietButtonStyle}" Padding="6,3" Click="CardToggleWaveformButton_Click" IsEnabled="{Binding CanTogglePlaybackCollapse}" Visibility="{Binding WaveformCollapseButtonVisibility}" AutomationProperties.Name="Hide audio waveform" ToolTipService.ToolTip="Hide audio waveform">
+                                                                    <Button Grid.Column="4" Style="{StaticResource BrandQuietButtonStyle}" Padding="6,3" Click="CardToggleWaveformButton_Click" IsEnabled="{Binding CanTogglePlaybackCollapse}" Visibility="{Binding WaveformCollapseButtonVisibility}" AutomationProperties.Name="{l:T Text='Hide audio waveform'}" ToolTipService.ToolTip="{l:T Text='Hide audio waveform'}">
                                                                         <FontIcon FontSize="12" Glyph="&#xE70E;" />
                                                                     </Button>
                                                                 </Grid>
@@ -610,39 +615,39 @@
                                                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{Binding ProvenanceText}" TextWrapping="Wrap" />
                                                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center" HorizontalAlignment="Right">
                                                                         <ProgressRing Width="16" Height="16" IsActive="{Binding IsRepolishing}" Visibility="{Binding RepolishingVisibility}" VerticalAlignment="Center" />
-                                                                        <Button Content="Open meeting" Click="CardOpenMeetingButton_Click" IsEnabled="{Binding CanRunCardActions}" Visibility="{Binding MeetingOpenButtonVisibility}" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="10,4" AutomationProperties.Name="{Binding OpenMeetingName}" />
+                                                                        <Button Content="{l:T Text='Open meeting'}" Click="CardOpenMeetingButton_Click" IsEnabled="{Binding CanRunCardActions}" Visibility="{Binding MeetingOpenButtonVisibility}" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="10,4" AutomationProperties.Name="{Binding OpenMeetingName}" />
                                                                         <Button Click="CardCopyButton_Click" IsEnabled="{Binding CanCopy}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" AutomationProperties.Name="{Binding CopyButtonName}">
                                                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                                                                 <FontIcon FontSize="14" Glyph="{Binding CopyButtonGlyph}" />
                                                                                 <TextBlock Text="{Binding CopyButtonText}" VerticalAlignment="Center" />
                                                                             </StackPanel>
                                                                         </Button>
-                                                                        <Button Content="Keep" Click="CardKeepButton_Click" IsEnabled="{Binding CanRunCardActions}" Visibility="{Binding KeepButtonVisibility}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" AutomationProperties.Name="Keep recovery entry" />
-                                                                        <Button IsEnabled="{Binding CanRunCardActions}" Style="{StaticResource BrandQuietButtonStyle}" Padding="8,4" AutomationProperties.Name="{Binding MoreActionsName}" ToolTipService.ToolTip="More actions">
+                                                                        <Button Content="{l:T Text='Keep'}" Click="CardKeepButton_Click" IsEnabled="{Binding CanRunCardActions}" Visibility="{Binding KeepButtonVisibility}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" AutomationProperties.Name="{l:T Text='Keep recovery entry'}" />
+                                                                        <Button IsEnabled="{Binding CanRunCardActions}" Style="{StaticResource BrandQuietButtonStyle}" Padding="8,4" AutomationProperties.Name="{Binding MoreActionsName}" ToolTipService.ToolTip="{l:T Text='More actions'}">
                                                                             <FontIcon FontSize="14" Glyph="&#xE712;" />
                                                                             <Button.Flyout>
                                                                                 <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="CardActionsFlyout_Opening">
-                                                                                    <MenuFlyoutItem Text="Paste" Tag="{Binding}" Visibility="{Binding NonMeetingCardActionVisibility}" AutomationProperties.AutomationId="{Binding PasteButtonAutomationId}" Click="CardPasteButton_Click">
+                                                                                    <MenuFlyoutItem Text="{l:T Text='Paste'}" Tag="{Binding}" Visibility="{Binding NonMeetingCardActionVisibility}" AutomationProperties.AutomationId="{Binding PasteButtonAutomationId}" Click="CardPasteButton_Click">
                                                                                         <MenuFlyoutItem.Icon>
                                                                                             <FontIcon Glyph="&#xE77F;" />
                                                                                         </MenuFlyoutItem.Icon>
                                                                                     </MenuFlyoutItem>
-                                                                                    <MenuFlyoutItem Text="Re-polish" Tag="{Binding}" Visibility="{Binding RepolishButtonVisibility}" IsEnabled="{Binding CanRepolish}" Click="CardRepolishButton_Click">
+                                                                                    <MenuFlyoutItem Text="{l:T Text='Re-polish'}" Tag="{Binding}" Visibility="{Binding RepolishButtonVisibility}" IsEnabled="{Binding CanRepolish}" Click="CardRepolishButton_Click">
                                                                                         <MenuFlyoutItem.Icon>
                                                                                             <FontIcon Glyph="&#xE945;" />
                                                                                         </MenuFlyoutItem.Icon>
                                                                                     </MenuFlyoutItem>
-                                                                                    <MenuFlyoutSubItem Text="Transcribe again with" Visibility="Collapsed">
+                                                                                    <MenuFlyoutSubItem Text="{l:T Text='Transcribe again with'}" Visibility="Collapsed">
                                                                                         <MenuFlyoutSubItem.Icon>
                                                                                             <FontIcon Glyph="&#xE72C;" />
                                                                                         </MenuFlyoutSubItem.Icon>
                                                                                     </MenuFlyoutSubItem>
-                                                                                    <MenuFlyoutItem Text="Copy original" Tag="{Binding}" Visibility="{Binding HasPolishEditsVisibility}" Click="CardCopyOriginalMenuItem_Click">
+                                                                                    <MenuFlyoutItem Text="{l:T Text='Copy original'}" Tag="{Binding}" Visibility="{Binding HasPolishEditsVisibility}" Click="CardCopyOriginalMenuItem_Click">
                                                                                         <MenuFlyoutItem.Icon>
                                                                                             <FontIcon Glyph="&#xE8C8;" />
                                                                                         </MenuFlyoutItem.Icon>
                                                                                     </MenuFlyoutItem>
-                                                                                    <MenuFlyoutItem Text="Save as text..." Tag="{Binding}" Click="CardSaveAsTextMenuItem_Click">
+                                                                                    <MenuFlyoutItem Text="{l:T Text='Save as text...'}" Tag="{Binding}" Click="CardSaveAsTextMenuItem_Click">
                                                                                         <MenuFlyoutItem.Icon>
                                                                                             <FontIcon Glyph="&#xE74E;" />
                                                                                         </MenuFlyoutItem.Icon>
@@ -652,17 +657,17 @@
                                                                                             <FontIcon Glyph="&#xE8D6;" />
                                                                                         </MenuFlyoutItem.Icon>
                                                                                     </MenuFlyoutItem>
-                                                                                    <MenuFlyoutItem Text="Show in Explorer" Tag="{Binding}" Visibility="{Binding ShowInExplorerVisibility}" Click="CardShowInExplorerMenuItem_Click">
+                                                                                    <MenuFlyoutItem Text="{l:T Text='Show in Explorer'}" Tag="{Binding}" Visibility="{Binding ShowInExplorerVisibility}" Click="CardShowInExplorerMenuItem_Click">
                                                                                         <MenuFlyoutItem.Icon>
                                                                                             <FontIcon Glyph="&#xE8E5;" />
                                                                                         </MenuFlyoutItem.Icon>
                                                                                     </MenuFlyoutItem>
-                                                                                    <MenuFlyoutSubItem Text="Export subtitles" Visibility="{Binding ExportSubtitlesVisibility}" IsEnabled="{Binding CanExportSubtitles}">
+                                                                                    <MenuFlyoutSubItem Text="{l:T Text='Export subtitles'}" Visibility="{Binding ExportSubtitlesVisibility}" IsEnabled="{Binding CanExportSubtitles}">
                                                                                         <MenuFlyoutSubItem.Icon>
                                                                                             <FontIcon Glyph="&#xE7F0;" />
                                                                                         </MenuFlyoutSubItem.Icon>
-                                                                                        <MenuFlyoutItem Text="SRT (.srt) · Video editors" Tag="{Binding}" Click="CardExportSrtMenuItem_Click" />
-                                                                                        <MenuFlyoutItem Text="WebVTT (.vtt) · Web players" Tag="{Binding}" Click="CardExportVttMenuItem_Click" />
+                                                                                        <MenuFlyoutItem Text="{l:T Text='SRT (.srt) · Video editors'}" Tag="{Binding}" Click="CardExportSrtMenuItem_Click" />
+                                                                                        <MenuFlyoutItem Text="{l:T Text='WebVTT (.vtt) · Web players'}" Tag="{Binding}" Click="CardExportVttMenuItem_Click" />
                                                                                     </MenuFlyoutSubItem>
                                                                                     <MenuFlyoutSeparator />
                                                                                     <MenuFlyoutItem Text="{Binding DeleteMenuText}" Tag="{Binding}" Foreground="{ThemeResource BrandErrorBrush}" Click="CardDeleteButton_Click">
@@ -686,37 +691,37 @@
                                     </ListView.ItemTemplateSelector>
                                     <ListView.Footer>
                                         <Border x:Name="HistoryLoadMoreContainer" Padding="0,6,0,18" Visibility="Collapsed">
-                                            <Button x:Name="LoadMoreHistoryButton" HorizontalAlignment="Center" Click="LoadMoreHistoryButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Content="Show older dictations" />
+                                            <Button x:Name="LoadMoreHistoryButton" HorizontalAlignment="Center" Click="LoadMoreHistoryButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Content="{l:T Text='Show older dictations'}" />
                                         </Border>
                                     </ListView.Footer>
                                 </ListView>
 
-                                <StackPanel x:Name="HistoryLoadingState" AutomationProperties.Name="Loading local history" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20" Spacing="{StaticResource BrandSpacingS}">
+                                <StackPanel x:Name="HistoryLoadingState" AutomationProperties.Name="{l:T Text='Loading local history'}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20" Spacing="{StaticResource BrandSpacingS}">
                                     <FontIcon FontSize="24" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE895;" HorizontalAlignment="Center" />
-                                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Loading local history…" TextAlignment="Center" />
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Your saved dictations will appear here when the local history file is ready." TextAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Loading local history…'}" TextAlignment="Center" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Your saved dictations will appear here when the local history file is ready.'}" TextAlignment="Center" TextWrapping="Wrap" />
                                 </StackPanel>
 
-                                <StackPanel x:Name="HistoryEmptyState" AutomationProperties.Name="No dictation history yet" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                                <StackPanel x:Name="HistoryEmptyState" AutomationProperties.Name="{l:T Text='No dictation history yet'}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
                                     <FontIcon FontSize="32" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE720;" HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="HistoryEmptyTitle" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandRowTitleStyle}" Text="Ready to Transcribe" TextAlignment="Center" />
-                                    <TextBlock x:Name="HistoryEmptyDescription" Style="{StaticResource BrandBodyStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="Press the record button or hold your shortcut to start dictating. Saved transcripts will appear here chronologically." TextAlignment="Center" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="HistoryDetailReadyHotkeyText" Style="{StaticResource BrandHelperStyle}" Text="Keybind: Ctrl+Win" TextAlignment="Center" />
+                                    <TextBlock x:Name="HistoryEmptyTitle" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='Ready to Transcribe'}" TextAlignment="Center" />
+                                    <TextBlock x:Name="HistoryEmptyDescription" Style="{StaticResource BrandBodyStyle}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Text="{l:T Text='Press the record button or hold your shortcut to start dictating. Saved transcripts will appear here chronologically.'}" TextAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="HistoryDetailReadyHotkeyText" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Keybind: Ctrl+Win'}" TextAlignment="Center" />
                                 </StackPanel>
 
-                                <StackPanel x:Name="HistorySearchEmptyState" AutomationProperties.Name="No matching dictations" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" Spacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
+                                <StackPanel x:Name="HistorySearchEmptyState" AutomationProperties.Name="{l:T Text='No matching dictations'}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" Spacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
                                     <FontIcon FontSize="24" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE721;" HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="HistorySearchEmptyTitle" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandRowLabelStyle}" Text="No matching dictations" TextAlignment="Center" />
+                                    <TextBlock x:Name="HistorySearchEmptyTitle" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='No matching dictations'}" TextAlignment="Center" />
                                     <TextBlock x:Name="HistorySearchEmptyDescription" Style="{StaticResource BrandHelperStyle}" TextAlignment="Center" TextWrapping="Wrap" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
-                                        <Button x:Name="HistoryEmptyClearSearchButton" Click="ClearHistorySearchButton_Click" Content="Clear search" Style="{StaticResource BrandQuietButtonStyle}" />
-                                        <Button x:Name="HistoryEmptyClearFiltersButton" Click="ClearHistoryFiltersButton_Click" Content="Clear filters" Style="{StaticResource BrandQuietButtonStyle}" />
+                                        <Button x:Name="HistoryEmptyClearSearchButton" Click="ClearHistorySearchButton_Click" Content="{l:T Text='Clear search'}" Style="{StaticResource BrandQuietButtonStyle}" />
+                                        <Button x:Name="HistoryEmptyClearFiltersButton" Click="ClearHistoryFiltersButton_Click" Content="{l:T Text='Clear filters'}" Style="{StaticResource BrandQuietButtonStyle}" />
                                     </StackPanel>
                                 </StackPanel>
 
-                                <StackPanel x:Name="HistoryUnavailableState" AutomationProperties.Name="History is unavailable" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" Spacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
+                                <StackPanel x:Name="HistoryUnavailableState" AutomationProperties.Name="{l:T Text='History is unavailable'}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" Spacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
                                     <FontIcon FontSize="24" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE783;" HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="HistoryUnavailableTitle" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandRowLabelStyle}" Text="History is unavailable" TextAlignment="Center" />
+                                    <TextBlock x:Name="HistoryUnavailableTitle" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='History is unavailable'}" TextAlignment="Center" />
                                     <TextBlock x:Name="HistoryUnavailableDescription" Style="{StaticResource BrandHelperStyle}" TextAlignment="Center" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
@@ -742,7 +747,7 @@
                 limits; double-click puts it back to its starting width. It follows the navigation's visibility so
                 it never floats over the first-run screens.
             -->
-            <local:SidebarResizeHandle x:Name="SidebarResizeHandle" AutomationProperties.Name="Resize sidebar" AutomationProperties.HelpText="Drag, or press the Left and Right arrow keys, to make the sidebar narrower or wider. Double-click to restore its starting width." Background="{ThemeResource BrandHitTestBrush}" Canvas.ZIndex="10" Width="{StaticResource BrandSidebarResizeHandleWidth}" HorizontalAlignment="Left" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="True" UseSystemFocusVisuals="True" Visibility="{x:Bind ProductNavigation.Visibility, Mode=OneWay}" Loaded="SidebarResizeHandle_Loaded" PointerEntered="SidebarResizeHandle_PointerEntered" PointerExited="SidebarResizeHandle_PointerExited" PointerPressed="SidebarResizeHandle_PointerPressed" PointerMoved="SidebarResizeHandle_PointerMoved" PointerReleased="SidebarResizeHandle_PointerReleased" PointerCaptureLost="SidebarResizeHandle_PointerCaptureLost" DoubleTapped="SidebarResizeHandle_DoubleTapped" KeyDown="SidebarResizeHandle_KeyDown" GettingFocus="SidebarResizeHandle_GettingFocus">
+            <local:SidebarResizeHandle x:Name="SidebarResizeHandle" AutomationProperties.Name="{l:T Text='Resize sidebar'}" AutomationProperties.HelpText="{l:T Text='Drag, or press the Left and Right arrow keys, to make the sidebar narrower or wider. Double-click to restore its starting width.'}" Background="{ThemeResource BrandHitTestBrush}" Canvas.ZIndex="10" Width="{StaticResource BrandSidebarResizeHandleWidth}" HorizontalAlignment="Left" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="True" UseSystemFocusVisuals="True" Visibility="{x:Bind ProductNavigation.Visibility, Mode=OneWay}" Loaded="SidebarResizeHandle_Loaded" PointerEntered="SidebarResizeHandle_PointerEntered" PointerExited="SidebarResizeHandle_PointerExited" PointerPressed="SidebarResizeHandle_PointerPressed" PointerMoved="SidebarResizeHandle_PointerMoved" PointerReleased="SidebarResizeHandle_PointerReleased" PointerCaptureLost="SidebarResizeHandle_PointerCaptureLost" DoubleTapped="SidebarResizeHandle_DoubleTapped" KeyDown="SidebarResizeHandle_KeyDown" GettingFocus="SidebarResizeHandle_GettingFocus">
                 <Border Background="{ThemeResource BrandHitTestBrush}">
                     <Border x:Name="SidebarResizeGrip" Width="2" HorizontalAlignment="Center" Background="{ThemeResource BrandAccentBrush}" Opacity="0" />
                 </Border>

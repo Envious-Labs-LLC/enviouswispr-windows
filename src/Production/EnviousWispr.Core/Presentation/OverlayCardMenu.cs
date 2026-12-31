@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Presentation;
 
 /// <summary>One choice surfaced at the top of the Windows tray menu for an active persistent overlay card.</summary>
@@ -15,7 +17,7 @@ public sealed record OverlayCardMenu(
     IReadOnlyList<OverlayCardMenuChoice> Choices)
 {
     /// <summary>Sentence appended to persistent overlay card screen-reader announcements.</summary>
-    public const string MenuHint = "Its choices are also in the EnviousWispr tray menu.";
+    public static string MenuHint => Loc.T("Its choices are also in the EnviousWispr tray menu.");
 
     public static OverlayCardMenu? Make(DictationStatus? status)
     {

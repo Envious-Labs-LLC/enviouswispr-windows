@@ -3,6 +3,7 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Reliability;
 using EnviousWispr.Core.Settings;
@@ -24,14 +25,14 @@ public sealed record RecoveryReplayStatusCallbacks(
             ShowRecovering: () => sink(DictationStatus.Recovering()),
             ShowRecovered: count => sink(DictationStatus.Success(
                 count == 1
-                    ? "Recovered last recording to History"
-                    : $"Recovered {count} recordings to History")),
-            ShowDiscarded: () => sink(DictationStatus.Quiet("Last recording recovery discarded")),
-            ShowReady: () => sink(DictationStatus.Quiet("Ready")),
+                    ? Loc.T("Recovered last recording to History")
+                    : Loc.Format("Recovered {0} recordings to History", count))),
+            ShowDiscarded: () => sink(DictationStatus.Quiet(Loc.T("Last recording recovery discarded"))),
+            ShowReady: () => sink(DictationStatus.Quiet(Loc.T("Ready"))),
             ShowRecoveredOnCard: () => sink(DictationStatus.Success(
-                "Recovered your last recording. Copy it on the History page.") with { DwellSeconds = 6.0 }),
+                Loc.T("Recovered your last recording. Copy it on the History page.")) with { DwellSeconds = 6.0 }),
             ShowKept: () => sink(DictationStatus.Advisory(
-                "Could not recover your last recording. It is kept and tried again after an update or with another speech model.")));
+                Loc.T("Could not recover your last recording. It is kept and tried again after an update or with another speech model."))));
     }
 }
 

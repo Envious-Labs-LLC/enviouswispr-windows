@@ -3,6 +3,7 @@
     x:Class="EnviousWispr.App.DictationOverlayWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:EnviousWispr.App.Localization"
     Title="EnviousWispr dictation status">
     <!--
         The window is larger than the pill and transparent (OverlayWin32Host). PillHost is exactly the
@@ -333,10 +334,10 @@
                                     </StackPanel>
 
                                     <Border x:Name="RailHandsFreeBadge" Padding="9,3" CornerRadius="9" Style="{StaticResource PillCapsuleBadgeStyle}" VerticalAlignment="Center" Visibility="Collapsed">
-                                        <TextBlock x:Name="RailHandsFreeText" FontSize="11" FontWeight="SemiBold" Style="{StaticResource PillCapsuleBadgeTextStyle}" Text="Hands-free" />
+                                        <TextBlock x:Name="RailHandsFreeText" FontSize="11" FontWeight="SemiBold" Style="{StaticResource PillCapsuleBadgeTextStyle}" Text="{l:T Text='Hands-free'}" />
                                     </Border>
 
-                                    <TextBlock x:Name="ProcessingLabel" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource PillCapsuleTextBrush}" MaxLines="1" Text="Transcribing..." VerticalAlignment="Center" Visibility="Collapsed" />
+                                    <TextBlock x:Name="ProcessingLabel" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource PillCapsuleTextBrush}" MaxLines="1" Text="{l:T Text='Transcribing...'}" VerticalAlignment="Center" Visibility="Collapsed" />
                                 </StackPanel>
 
                                 <StackPanel x:Name="NoticeCopyStack" Grid.Column="1" Spacing="{StaticResource PillLearnedTextSpacing}" VerticalAlignment="Center">
@@ -346,7 +347,7 @@
                                         FontSize="14"
                                         FontWeight="SemiBold"
                                         Style="{StaticResource PillNoticeTextStyle}"
-                                        Text="Ready"
+                                        Text="{l:T Text='Ready'}"
                                         TextWrapping="Wrap"
                                         Visibility="Collapsed" />
                                     <TextBlock
@@ -357,11 +358,11 @@
                                         Visibility="Collapsed" />
                                 </StackPanel>
 
-                                <TextBlock x:Name="ModeLabel" Grid.Column="2" FontSize="11" FontWeight="SemiBold" Style="{StaticResource PillWellModeTextStyle}" Text="LISTENING" VerticalAlignment="Center" Visibility="Collapsed" />
+                                <TextBlock x:Name="ModeLabel" Grid.Column="2" FontSize="11" FontWeight="SemiBold" Style="{StaticResource PillWellModeTextStyle}" Text="{l:T Text='LISTENING'}" VerticalAlignment="Center" Visibility="Collapsed" />
                                 <Border x:Name="WellHandsFreeBadge" Grid.Column="2" Padding="8,2" CornerRadius="9" Style="{StaticResource PillWellBadgeStyle}" VerticalAlignment="Center" Visibility="Collapsed">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource PillBadgeDotSpacing}">
                                         <Ellipse Width="5" Height="5" Style="{StaticResource PillWellBadgeDotStyle}" VerticalAlignment="Center" />
-                                        <TextBlock x:Name="WellHandsFreeText" FontSize="11" FontWeight="SemiBold" Style="{StaticResource PillWellBadgeTextStyle}" Text="HANDS-FREE" />
+                                        <TextBlock x:Name="WellHandsFreeText" FontSize="11" FontWeight="SemiBold" Style="{StaticResource PillWellBadgeTextStyle}" Text="{l:T Text='HANDS-FREE'}" />
                                     </StackPanel>
                                 </Border>
 
@@ -383,7 +384,7 @@
                                     <Button
                                         x:Name="InlineDismissButton"
                                         Click="InlineDismissButton_Click"
-                                        Content="Dismiss"
+                                        Content="{l:T Text='Dismiss'}"
                                         FontSize="14"
                                         Style="{StaticResource PillInlineActionButtonStyle}"
                                         VerticalAlignment="Center"
@@ -393,7 +394,7 @@
 
                             <Border x:Name="PreviewWell" BorderBrush="{ThemeResource PillWellDividerBrush}" BorderThickness="0,1,0,0" Padding="16,12,16,15" Visibility="Collapsed">
                                 <Canvas x:Name="PreviewViewport" Height="0">
-                                    <TextBlock x:Name="PreviewText" AutomationProperties.Name="Live transcription preview" FontSize="14" LineHeight="21" LineStackingStrategy="BlockLineHeight" Style="{StaticResource PillWellTextStyle}" TextAlignment="DetectFromContent" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="PreviewText" AutomationProperties.Name="{l:T Text='Live transcription preview'}" FontSize="14" LineHeight="21" LineStackingStrategy="BlockLineHeight" Style="{StaticResource PillWellTextStyle}" TextAlignment="DetectFromContent" TextWrapping="Wrap" />
                                     <Border x:Name="PreviewFade" IsHitTestVisible="False" Style="{StaticResource PillWellFadeStyle}" Visibility="Collapsed" />
                                 </Canvas>
                             </Border>

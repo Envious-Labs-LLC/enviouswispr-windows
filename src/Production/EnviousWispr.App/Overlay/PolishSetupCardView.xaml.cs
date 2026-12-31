@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -56,7 +57,7 @@ public sealed partial class PolishSetupCardView : UserControl
     {
         var label = sender is Button { Content: string text } && !string.IsNullOrWhiteSpace(text)
             ? text
-            : "Not now";
+            : Loc.T("Not now");
         DismissClicked?.Invoke(label);
     }
 }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Lifecycle;
 using Microsoft.UI.Windowing;
@@ -148,13 +149,13 @@ public sealed partial class MainWindow
         FrameworkElement? chooserPanel,
         Button? toggleButton,
         bool isPointerOver,
-        string closedToggleLabel = "Change",
-        string openToggleLabel = "Close")
+        string? closedToggleLabel = null,
+        string? openToggleLabel = null)
     {
         var isOpen = chooserPanel?.Visibility == Visibility.Visible;
         if (toggleButton is not null)
         {
-            toggleButton.Content = isOpen ? openToggleLabel : closedToggleLabel;
+            toggleButton.Content = isOpen ? openToggleLabel ?? Loc.T("Close") : closedToggleLabel ?? Loc.T("Change");
         }
 
         if (card is null)

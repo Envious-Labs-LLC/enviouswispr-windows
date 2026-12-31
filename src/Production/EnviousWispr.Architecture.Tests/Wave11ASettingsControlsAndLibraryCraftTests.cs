@@ -204,7 +204,7 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var searchBox = FindNamed(mainWindowDoc, "HistorySearchBox");
         var inlineClear = FindNamed(mainWindowDoc, "InlineClearHistorySearchButton");
         Assert.NotNull(searchBox);
-        Assert.Equal("Search history", (string?)searchBox!.Attribute("PlaceholderText"));
+        Assert.Equal("{l:T Text='Search history'}", (string?)searchBox!.Attribute("PlaceholderText"));
         Assert.NotNull(inlineClear);
         Assert.Null(inlineClear!.Attribute("Visibility"));
         Assert.Equal("32", (string?)inlineClear.Attribute("Width"));

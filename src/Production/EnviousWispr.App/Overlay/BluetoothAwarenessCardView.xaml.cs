@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -45,7 +46,7 @@ public sealed partial class BluetoothAwarenessCardView : UserControl
     {
         var label = sender is Button { Content: string text } && !string.IsNullOrWhiteSpace(text)
             ? text
-            : "Close";
+            : Loc.T("Close");
         DismissClicked?.Invoke(label);
     }
 

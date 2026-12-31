@@ -1,6 +1,7 @@
 using EnviousWispr.App.Overlay;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Learning;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using Microsoft.UI.Xaml;
@@ -705,8 +706,8 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
             return;
         }
 
-        var word = string.IsNullOrWhiteSpace(canonical) ? "word" : canonical.Trim();
-        var message = $"Couldn\u2019t save \u201C{word}\u201D";
+        var word = string.IsNullOrWhiteSpace(canonical) ? Loc.T("word") : canonical.Trim();
+        var message = Loc.Format("Couldn\u2019t save \u201C{0}\u201D", word);
         _expiryDriver.Cancel();
         FinishLearnedPresentation(notifyEnded: !isPreview && _learnedModel is not null);
         _elapsedTimer.Stop();
@@ -1010,9 +1011,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
                 string.IsNullOrWhiteSpace(status.Text) ? RemoteDesktopDiscoveryCopy.Title(null) : status.Text,
                 string.IsNullOrWhiteSpace(status.Subtitle) ? RemoteDesktopDiscoveryCopy.Body : status.Subtitle,
                 status.Action?.Label ?? RemoteDesktopDiscoveryCopy.OpenSettingsLabel,
-                status.Action?.SpokenLabel ?? "Open Clipboard settings",
+                status.Action?.SpokenLabel ?? Loc.T("Open Clipboard settings"),
                 status.SecondaryAction?.Label ?? RemoteDesktopDiscoveryCopy.DontShowAgainLabel,
-                status.SecondaryAction?.SpokenLabel ?? "Don't show remote desktop discovery card again");
+                status.SecondaryAction?.SpokenLabel ?? Loc.T("Don't show remote desktop discovery card again"));
             measuredH = card.MeasureDesiredHeight(FloatingCardWidth);
         }
         else if (isMeetingCall)
@@ -1442,11 +1443,11 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         var showDismiss = _state == DictationOverlayState.Suggestion || secondaryAction is not null;
         if (showDismiss)
         {
-            var dismissLabel = secondaryAction?.Label ?? "Dismiss";
+            var dismissLabel = secondaryAction?.Label ?? Loc.T("Dismiss");
             InlineDismissButton.Content = dismissLabel;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
                 InlineDismissButton,
-                secondaryAction?.SpokenLabel ?? "Dismiss suggestion");
+                secondaryAction?.SpokenLabel ?? Loc.T("Dismiss suggestion"));
             InlineDismissButton.Visibility = Visibility.Visible;
             InlineDismissButton.ApplyTemplate();
         }
@@ -1545,8 +1546,9 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
         _recordingSurface.ResetLevelVisuals(_levelHistory);
     }
 
-    private string RecordingSpokenName() =>
-        $"{RecordingPillCatalog.DisplayName(_activeDesign)} recording pill. {(_handsFree ? "Hands-free." : "Listening.")}";
+    private string RecordingSpokenName() => _handsFree
+        ? Loc.Format("{0} recording pill. Hands-free.", RecordingPillCatalog.DisplayName(_activeDesign))
+        : Loc.Format("{0} recording pill. Listening.", RecordingPillCatalog.DisplayName(_activeDesign));
 
     private void AnnounceRecording(string spokenName)
     {
@@ -1986,7 +1988,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         if (_isPreviewSession)
         {
-            PreviewActionPressed?.Invoke("Action pressed: Undo (preview only)");
+            PreviewActionPressed?.Invoke(Loc.T("Action pressed: Undo (preview only)"));
             return;
         }
 
@@ -2005,7 +2007,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         if (_isPreviewSession)
         {
-            PreviewActionPressed?.Invoke("Action pressed: Close learned pill (preview only)");
+            PreviewActionPressed?.Invoke(Loc.T("Action pressed: Close learned pill (preview only)"));
             return;
         }
 
@@ -2017,7 +2019,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     {
         if (_isPreviewSession)
         {
-            PreviewActionPressed?.Invoke($"Action pressed: {label} (preview only)");
+            PreviewActionPressed?.Invoke(Loc.Format("Action pressed: {0} (preview only)", label));
             return;
         }
 
@@ -2033,7 +2035,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         if (_isPreviewSession)
         {
-            PreviewActionPressed?.Invoke($"Action pressed: {action.Label} (preview only)");
+            PreviewActionPressed?.Invoke(Loc.Format("Action pressed: {0} (preview only)", action.Label));
             return;
         }
 
@@ -2053,7 +2055,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         if (_isPreviewSession)
         {
-            PreviewActionPressed?.Invoke($"Action pressed: {action.Label} (preview only)");
+            PreviewActionPressed?.Invoke(Loc.Format("Action pressed: {0} (preview only)", action.Label));
             return;
         }
 
@@ -2071,7 +2073,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         if (_isPreviewSession)
         {
-            PreviewActionPressed?.Invoke($"Action pressed: {action.Label} (preview only)");
+            PreviewActionPressed?.Invoke(Loc.Format("Action pressed: {0} (preview only)", action.Label));
             return;
         }
 
@@ -2090,7 +2092,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
 
         if (_isPreviewSession)
         {
-            PreviewActionPressed?.Invoke($"Action pressed: {action.Label} (preview only)");
+            PreviewActionPressed?.Invoke(Loc.Format("Action pressed: {0} (preview only)", action.Label));
             return;
         }
 
@@ -2104,7 +2106,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     {
         if (_isPreviewSession)
         {
-            PreviewActionPressed?.Invoke("Action pressed: Dismiss (preview only)");
+            PreviewActionPressed?.Invoke(Loc.T("Action pressed: Dismiss (preview only)"));
             return;
         }
 

@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Core.Presentation;
 
@@ -196,15 +197,15 @@ public readonly record struct DictationStatus(
     /// "paste did not land". The reason is the store's own; one it does not name is "a storage error".
     /// </remarks>
     public static DictationStatus HistoryNotSaved(AppErrorCode reason) =>
-        Warning("Couldn't save to history: " + reason switch
+        Warning(reason switch
         {
-            AppErrorCode.LowDiskSpace => "disk is full",
-            AppErrorCode.AccessDenied => "permission denied",
-            _ => "a storage error",
+            AppErrorCode.LowDiskSpace => Loc.T("Couldn't save to history: disk is full"),
+            AppErrorCode.AccessDenied => Loc.T("Couldn't save to history: permission denied"),
+            _ => Loc.T("Couldn't save to history: a storage error"),
         }) with { OnlyOntoEmptyPill = true };
 
     /// <summary>This take is being transcribed again after the speech engine failed: nothing to discard.</summary>
-    public static DictationStatus RecoveringSpeech() => new("Recovering speech...", DictationOverlayState.Recovering);
+    public static DictationStatus RecoveringSpeech() => new(Loc.T("Recovering speech..."), DictationOverlayState.Recovering);
 
     /// <summary>The same status, drawn only when the pill is empty if <paramref name="only"/>. Ref: #650.</summary>
     public DictationStatus KeepingWhatIsOnThePill(bool only) => this with { OnlyOntoEmptyPill = only };
@@ -228,7 +229,7 @@ public readonly record struct DictationStatus(
     /// <summary>Adds the way to the held words; the notice stays long enough to be pressed. Ref: #646.</summary>
     public DictationStatus OfferingHeldText() => this with
     {
-        Action = new PillAction("Show text", PillActionKind.OpenHistory, "Show the held text in History"),
+        Action = new PillAction(Loc.T("Show text"), PillActionKind.OpenHistory, Loc.T("Show the held text in History")),
         DwellSeconds = 8.0,
     };
 
@@ -256,17 +257,17 @@ public readonly record struct DictationStatus(
 
     /// <summary>The local engine is warming up or downloading before dictation is ready.</summary>
     public static DictationStatus ColdStart(
-        string text = "Getting dictation ready...",
+        string? text = null,
         string? subtitle = null) =>
-        new(text, DictationOverlayState.ColdStart, Subtitle: subtitle);
+        new(text ?? Loc.T("Getting dictation ready..."), DictationOverlayState.ColdStart, Subtitle: subtitle);
 
     /// <summary>The speech engine finished warming up and is ready for dictation.</summary>
-    public static DictationStatus EngineReady(string text = "Ready, press to dictate") =>
-        new(text, DictationOverlayState.EngineReady, DwellSeconds: 1.5);
+    public static DictationStatus EngineReady(string? text = null) =>
+        new(text ?? Loc.T("Ready, press to dictate"), DictationOverlayState.EngineReady, DwellSeconds: 1.5);
 
     /// <summary>Dictation already works while a graphics card is being timed; long enough to read.</summary>
     public static DictationStatus ReadyWhileCheckingGraphics() =>
-        new("Dictation is ready. Checking if your graphics card is faster", DictationOverlayState.EngineReady, DwellSeconds: 4.0);
+        new(Loc.T("Dictation is ready. Checking if your graphics card is faster"), DictationOverlayState.EngineReady, DwellSeconds: 4.0);
 
     /// <summary>A dictionary or profile import notice is shown temporarily.</summary>
     public static DictationStatus ImportStatus(string text) =>
@@ -313,8 +314,8 @@ public readonly record struct DictationStatus(
         Warning(text) with { DwellSeconds = Advisory(text).DwellSeconds, Action = action };
 
     /// <summary>The button that goes to the AI polish page.</summary>
-    public static readonly PillAction OpenPolishAction =
-        new("Open settings", PillActionKind.OpenPolishSettings, "Open AI polish settings");
+    public static PillAction OpenPolishAction =>
+        new(Loc.T("Open settings"), PillActionKind.OpenPolishSettings, Loc.T("Open AI polish settings"));
 
     /// <summary>Polish or translation was asked for and did not happen: the line, why, and the way out. Ref: #652.</summary>
     /// <remarks>The bare polish line keeps a warning's short time; anything more stays long enough to read.</remarks>
@@ -331,8 +332,8 @@ public readonly record struct DictationStatus(
     /// <remarks>IT FOLLOWS THE TAKE'S OWN PILL, so like a late History notice it covers nothing.</remarks>
     public static DictationStatus CutShort(AppErrorCode reason) =>
         LastingWarning(reason == AppErrorCode.AudioDeviceLost
-            ? "Microphone disconnected. Text may be cut short."
-            : "Recording interrupted. Text may be cut short.") with { OnlyOntoEmptyPill = true };
+            ? Loc.T("Microphone disconnected. Text may be cut short.")
+            : Loc.T("Recording interrupted. Text may be cut short.")) with { OnlyOntoEmptyPill = true };
 
     /// <summary>A press was refused because something else has the session, and the pill says what.</summary>
     public static DictationStatus Busy(string text, PillAction? action = null) =>
@@ -370,31 +371,31 @@ public readonly record struct DictationStatus(
         new(
             OverlayCardCopy.BluetoothCardTitle,
             DictationOverlayState.BluetoothCard,
-            Action: new(OverlayCardCopy.BluetoothAdjustSettingsLabel, PillActionKind.OpenMicrophoneSettings, "Adjust microphone settings"),
+            Action: new(OverlayCardCopy.BluetoothAdjustSettingsLabel, PillActionKind.OpenMicrophoneSettings, Loc.T("Adjust microphone settings")),
             Subtitle: OverlayCardCopy.BluetoothCardSubtitle);
 
     /// <summary>Floating prompt card shown when AI polish needs model setup or credentials.</summary>
     public static DictationStatus PolishSetupCard(
-        string title = OverlayCardCopy.PolishSetupDefaultTitle,
-        string buttonLabel = OverlayCardCopy.PolishSetupDefaultPrimaryLabel,
-        string subtitle = OverlayCardCopy.PolishSetupDefaultSubtitle) =>
+        string? title = null,
+        string? buttonLabel = null,
+        string? subtitle = null) =>
         new(
-            title,
+            title ?? OverlayCardCopy.PolishSetupDefaultTitle,
             DictationOverlayState.PolishSetupCard,
-            Action: new(buttonLabel, PillActionKind.OpenPolishSettings, "Open AI polish settings"),
-            Subtitle: subtitle);
+            Action: new(buttonLabel ?? OverlayCardCopy.PolishSetupDefaultPrimaryLabel, PillActionKind.OpenPolishSettings, Loc.T("Open AI polish settings")),
+            Subtitle: subtitle ?? OverlayCardCopy.PolishSetupDefaultSubtitle);
 
     /// <summary>Floating discovery card shown once per launch when dictating into a remote desktop or VM viewer.</summary>
     public static DictationStatus RemoteDesktopDiscovery(string? appName = null) =>
         new(
             RemoteDesktopDiscoveryCopy.Title(appName),
             DictationOverlayState.RemoteDesktopDiscovery,
-            Action: new(RemoteDesktopDiscoveryCopy.OpenSettingsLabel, PillActionKind.OpenClipboardSettings, "Open Clipboard settings"),
+            Action: new(RemoteDesktopDiscoveryCopy.OpenSettingsLabel, PillActionKind.OpenClipboardSettings, Loc.T("Open Clipboard settings")),
             Subtitle: RemoteDesktopDiscoveryCopy.Body,
             SecondaryAction: new(
                 RemoteDesktopDiscoveryCopy.DontShowAgainLabel,
                 PillActionKind.DismissRemoteDesktopDiscovery,
-                "Don't show remote desktop discovery card again"));
+                Loc.T("Don't show remote desktop discovery card again")));
 
     /// <summary>The one-time card that asks for a GitHub star. It stays until answered or the next recording.</summary>
     public static DictationStatus StarCard(long words) =>
@@ -410,47 +411,47 @@ public readonly record struct DictationStatus(
         new(
             MeetingCallCardCopy.AskTitle(appName),
             DictationOverlayState.MeetingCallAsk,
-            Action: new(MeetingCallCardCopy.AskRecordLabel, PillActionKind.StartDetectedMeeting, "Record this call"),
+            Action: new(MeetingCallCardCopy.AskRecordLabel, PillActionKind.StartDetectedMeeting, Loc.T("Record this call")),
             Subtitle: MeetingCallCardCopy.AskBody,
             SecondaryAction: new(
                 MeetingCallCardCopy.AskNotNowLabel,
                 PillActionKind.DismissMeetingCallPrompt,
-                "Dismiss call recording prompt"));
+                Loc.T("Dismiss call recording prompt")));
 
     /// <summary>Card shown once when a recording started by itself. It leaves on its own.</summary>
     public static DictationStatus MeetingCallNote(string? appName = null) =>
         new(
             MeetingCallCardCopy.NoteTitle(appName),
             DictationOverlayState.MeetingCallNote,
-            Action: new(MeetingCallCardCopy.EndStopNowLabel, PillActionKind.StopDetectedMeetingNow, "Stop and save meeting now"),
+            Action: new(MeetingCallCardCopy.EndStopNowLabel, PillActionKind.StopDetectedMeetingNow, Loc.T("Stop and save meeting now")),
             DwellSeconds: MeetingCallCardCopy.NoteSeconds,
-            SecondaryAction: new(MeetingCallCardCopy.NoteCloseLabel, PillActionKind.DismissOverlayCard, "Close recording note"));
+            SecondaryAction: new(MeetingCallCardCopy.NoteCloseLabel, PillActionKind.DismissOverlayCard, Loc.T("Close recording note")));
 
     /// <summary>Floating countdown card offered when a call releases the microphone, or has gone quiet.</summary>
     public static DictationStatus MeetingCallEndCountdown(string? appName = null, int remainingSeconds = 10, bool isQuietCheck = false) =>
         new(
             isQuietCheck ? MeetingCallCardCopy.QuietTitle : MeetingCallCardCopy.EndCountdownTitle(remainingSeconds),
             DictationOverlayState.MeetingCallEndCountdown,
-            Action: new(MeetingCallCardCopy.EndStopNowLabel, PillActionKind.StopDetectedMeetingNow, "Stop and save meeting now"),
+            Action: new(MeetingCallCardCopy.EndStopNowLabel, PillActionKind.StopDetectedMeetingNow, Loc.T("Stop and save meeting now")),
             Subtitle: isQuietCheck
                 ? MeetingCallCardCopy.QuietBody(remainingSeconds)
                 : MeetingCallCardCopy.EndCountdownBody(appName),
             SecondaryAction: new(
                 MeetingCallCardCopy.EndKeepRecordingLabel,
                 PillActionKind.KeepDetectedMeetingRecording,
-                "Keep recording meeting"));
+                Loc.T("Keep recording meeting")));
 
     /// <summary>Replaying an orphaned recovery spool into History on startup, with a Discard action.</summary>
-    public static DictationStatus Recovering(string text = "Recovering last recording...") =>
+    public static DictationStatus Recovering(string? text = null) =>
         new(
-            text,
+            text ?? Loc.T("Recovering last recording..."),
             DictationOverlayState.Recovering,
-            Action: new("Discard", PillActionKind.DiscardRecovery, "Discard last recording recovery"),
+            Action: new(Loc.T("Discard"), PillActionKind.DiscardRecovery, Loc.T("Discard last recording recovery")),
             DwellSeconds: null);
 
     /// <summary>Warning pill shown when a checked paste did not register and the text stayed on the clipboard.</summary>
-    public static DictationStatus RetainedPaste(string text = "Paste did not land. Text kept on clipboard. Press Ctrl+V") =>
-        new(text, DictationOverlayState.RetainedPaste, DwellSeconds: 4.5);
+    public static DictationStatus RetainedPaste(string? text = null) =>
+        new(text ?? Loc.T("Paste did not land. Text kept on clipboard. Press Ctrl+V"), DictationOverlayState.RetainedPaste, DwellSeconds: 4.5);
 
     /// <summary>The sentence, so a status can still be used where only words are wanted.</summary>
     public override string ToString() => Text;
