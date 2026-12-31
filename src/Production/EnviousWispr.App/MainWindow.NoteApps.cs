@@ -14,42 +14,62 @@ namespace EnviousWispr.App;
 /// <summary>Sending a meeting note to a notes app: the menu, the dialogs, the line and the tab. Ref: #842.</summary>
 public sealed partial class MainWindow
 {
-    private const string NoteNotSent = "Not sent to Obsidian.";
-
-    // How this window's last send or update of each meeting stands: running, or how it failed.
-    private readonly Dictionary<Guid, NoteAttempt> _noteAttempts = [];
-    private (Guid MeetingId, NotePageState State)? _noteState;
+    // How this window's last send or update of each meeting to each app stands: running, or how it failed.
+    private readonly Dictionary<(Guid MeetingId, NoteApp App), NoteAttempt> _noteAttempts = [];
+    private readonly Dictionary<NoteApp, (Guid MeetingId, NotePageState State)> _noteStates = [];
     private int _noteRefreshVersion;
     private bool _noteChoiceNotSaved;
 
     /// <param name="Result">How it failed; null while it runs.</param>
     private sealed record NoteAttempt(NoteAsk Ask, string? PathBefore, NoteSendResult? Result);
 
-    private NoteSendService? NoteSend => _meetingHost?.NoteSend;
+    // In the order the page shows them.
+    private static readonly NoteApp[] AllNoteApps = [NoteApp.Obsidian, NoteApp.Notion];
+
+    private NoteSendService? NoteSendTo(NoteApp app) =>
+        app == NoteApp.Notion ? _meetingHost?.NotionSend : _meetingHost?.NoteSend;
 
     private ObsidianDestination? Obsidian => _meetingHost?.Obsidian;
 
+    private NotionDestination? Notion => _meetingHost?.Notion;
+
     private TextBlock? NoteAppsProblemText => _meetingsPageView?.NoteAppsProblemText;
 
-    private bool IsNoteSending(Guid id) => _noteAttempts.TryGetValue(id, out var attempt) && attempt.Result is null;
+    private bool IsNoteSending(Guid id, NoteApp app) =>
+        _noteAttempts.TryGetValue((id, app), out var attempt) && attempt.Result is null;
 
-    private NotePageState? NoteStateOf(Guid id) =>
-        _noteState is { } known && known.MeetingId == id ? known.State : null;
+    private NotePageState? NoteStateOf(Guid id, NoteApp app) =>
+        _noteStates.TryGetValue(app, out var known) && known.MeetingId == id ? known.State : null;
 
     private async Task RefreshNoteSendAsync(Guid meetingId)
     {
-        if (NoteSend is not { } service)
-        {
-            return;
-        }
-
-        if (IsNoteSending(meetingId))
+        if (AllNoteApps.Any(app => IsNoteSending(meetingId, app)))
         {
             DrawNoteSend();
         }
 
         var version = ++_noteRefreshVersion;
-        var state = await service.GetStateAsync(meetingId).ConfigureAwait(true);
+        // Each app is drawn when it answers: looking for a note in Notion can take a while.
+        await Task.WhenAll(AllNoteApps.Select(app => RefreshNoteStateAsync(meetingId, app, version))).ConfigureAwait(true);
+    }
+
+    private async Task RefreshNoteStateAsync(Guid meetingId, NoteApp app, int version)
+    {
+        if (NoteSendTo(app) is not { } service)
+        {
+            return;
+        }
+
+        NotePageState state;
+        try
+        {
+            state = await service.GetStateAsync(meetingId).ConfigureAwait(true);
+        }
+        catch (Exception)
+        {
+            // One app that cannot answer leaves the other's line and menu as they are.
+            return;
+        }
 
         // Only the meeting on screen is drawn, and only from the newest answer.
         if (version != _noteRefreshVersion || _shuttingDownProductWindows || _activeDetailMeetingId != meetingId)
@@ -57,11 +77,11 @@ public sealed partial class MainWindow
             return;
         }
 
-        _noteState = (meetingId, state);
-        if (_noteAttempts.TryGetValue(meetingId, out var last) && last.Result is { } failure &&
+        _noteStates[app] = (meetingId, state);
+        if (_noteAttempts.TryGetValue((meetingId, app), out var last) && last.Result is { } failure &&
             last.Ask.IsAnswered(failure, last.PathBefore, state))
         {
-            _noteAttempts.Remove(meetingId);
+            _noteAttempts.Remove((meetingId, app));
         }
 
         DrawNoteSend();
@@ -74,18 +94,21 @@ public sealed partial class MainWindow
             return;
         }
 
-        var state = NoteStateOf(id);
-        var attempt = _noteAttempts.GetValueOrDefault(id);
-        view.MeetingDetailSendNotesButton.IsEnabled = state is not null;
-        var line = MeetingNoteAppsText.Line(
-            state,
-            attempt?.Result,
-            lastWasUpdate: attempt is { Ask.Send: null },
-            sending: attempt is { Result: null },
-            Obsidian?.ReadSetup().Setup.Obsidian?.VaultName);
-        if (view.ShowNoteLine(line) && line is not null)
+        view.MeetingDetailSendNotesButton.IsEnabled = AllNoteApps.Any(app => NoteStateOf(id, app) is not null);
+        foreach (var app in AllNoteApps)
         {
-            Speak(view.MeetingNoteLineText, line.Text);
+            var attempt = _noteAttempts.GetValueOrDefault((id, app));
+            var line = MeetingNoteAppsText.Line(
+                NoteStateOf(id, app),
+                attempt?.Result,
+                lastWasUpdate: attempt is { Ask.Send: null },
+                sending: attempt is { Result: null },
+                app == NoteApp.Obsidian ? Obsidian?.ReadSetup().Setup.Obsidian?.VaultName : null,
+                app);
+            if (view.ShowNoteLine(app, line) && line is not null)
+            {
+                Speak(view.NoteLineText(app), line.Text);
+            }
         }
     }
 
@@ -97,34 +120,47 @@ public sealed partial class MainWindow
         }
 
         menu.Items.Clear();
-        if (_activeDetailMeetingId is not { } id || NoteStateOf(id) is not { } state)
+        if (_activeDetailMeetingId is not { } id)
         {
             return;
         }
 
-        switch (MeetingNoteAppsText.Menu(state, IsNoteSending(id)))
+        var entries = MeetingNoteAppsText.MenuEntries(
+            AllNoteApps.Select(app => (app, NoteStateOf(id, app), IsNoteSending(id, app))).ToArray());
+        foreach (var (app, entry) in entries)
+        {
+            AddNoteMenuEntry(menu, id, app, entry, NoteStateOf(id, app)!);
+        }
+    }
+
+    private void AddNoteMenuEntry(MenuFlyout menu, Guid id, NoteApp app, NoteMenu entry, NotePageState state)
+    {
+        var notSent = MeetingNoteAppsText.NotSent(app);
+        switch (entry)
         {
             case NoteMenu.SetUp:
                 menu.Items.Add(NoteItem(MeetingNoteAppsText.SetUpItem, () => OpenPage("meetings", "note-apps")));
                 break;
             case NoteMenu.Send:
+                Func<Task> send = app == NoteApp.Notion
+                    ? () => SendToNotionPageAsync(id)
+                    : () => SendToChosenFolderAsync(id);
                 menu.Items.Add(NoteItem(
-                    MeetingNoteAppsText.SendItem,
-                    () => _ = RunNoteClickAsync(() => SendToChosenFolderAsync(id), NoteNotSent),
-                    state.CanSend));
+                    MeetingNoteAppsText.SendItem(app), () => _ = RunNoteClickAsync(send, notSent), state.CanSend));
                 break;
             case NoteMenu.Sending:
-                menu.Items.Add(NoteItem(MeetingNoteAppsText.SendingItem, press: null));
+                menu.Items.Add(NoteItem(MeetingNoteAppsText.SendingItem(app), press: null));
                 break;
-            case NoteMenu.InObsidian:
-                var note = new MenuFlyoutSubItem { Text = MeetingNoteAppsText.InObsidianItem };
+            case NoteMenu.InApp:
+                var note = new MenuFlyoutSubItem { Text = MeetingNoteAppsText.InItem(app) };
                 note.Items.Add(NoteItem(
                     MeetingNoteAppsText.OpenItem,
-                    () => _ = RunNoteClickAsync(() => OpenNoteAsync(id), MeetingNoteAppsText.NoteNotFound),
+                    () => _ = RunNoteClickAsync(() => OpenNoteAsync(id, app), MeetingNoteAppsText.NoteNotFound(app)),
                     state.FilePath is not null));
                 note.Items.Add(NoteItem(
                     MeetingNoteAppsText.UpdateItem,
-                    () => _ = RunNoteClickAsync(() => AttemptNoteAsync(id, new NoteAsk((NoteSendRequest?)null)), NoteNotSent),
+                    () => _ = RunNoteClickAsync(
+                        () => AttemptNoteAsync(id, app, new NoteAsk((NoteSendRequest?)null)), notSent),
                     state.IsOn));
                 menu.Items.Add(note);
                 break;
@@ -134,44 +170,48 @@ public sealed partial class MainWindow
         }
     }
 
-    internal void MeetingNoteLineButton_Click(NoteLineAction action)
+    internal void MeetingNoteLineButton_Click(NoteApp app, NoteLineAction action)
     {
         if (_activeDetailMeetingId is not { } id)
         {
             return;
         }
 
-        var last = _noteAttempts.GetValueOrDefault(id);
-        var state = NoteStateOf(id);
+        var last = _noteAttempts.GetValueOrDefault((id, app));
+        var state = NoteStateOf(id, app);
         var ask = NoteAsk.For(action, id, last?.Ask, state, last?.Result?.Folder);
         Func<Task> press = action switch
         {
-            NoteLineAction.Open => () => OpenNoteAsync(id),
-            NoteLineAction.Keep => () => KeepNoteAsync(id),
+            NoteLineAction.Open => () => OpenNoteAsync(id, app),
+            NoteLineAction.Keep => () => KeepNoteAsync(id, app),
             NoteLineAction.ChooseVault => ShowObsidianSetupAsync,
+            NoteLineAction.ChoosePage => () => ShowNotionSetupAsync(NotionSetupStart.ChoosePage),
+            NoteLineAction.SignIn => () => ShowNotionSetupAsync(NotionSetupStart.SignIn),
             NoteLineAction.ChooseFolder => () => SendToChosenFolderAsync(id, NoteAsk.IsSecondCopy(last?.Ask, state)),
-            _ => () => ask is null ? Task.CompletedTask : AttemptNoteAsync(id, ask),
+            _ => () => ask is null ? Task.CompletedTask : AttemptNoteAsync(id, app, ask),
         };
-        _ = RunNoteClickAsync(press, action == NoteLineAction.Open ? MeetingNoteAppsText.NoteNotFound : NoteNotSent);
+        _ = RunNoteClickAsync(
+            press,
+            action == NoteLineAction.Open ? MeetingNoteAppsText.NoteNotFound(app) : MeetingNoteAppsText.NotSent(app));
     }
 
-    // The note in Obsidian stays as it is; the line goes back to what the record says.
-    private Task KeepNoteAsync(Guid id)
+    // The note in the app stays as it is; the line goes back to what the record says.
+    private Task KeepNoteAsync(Guid id, NoteApp app)
     {
-        _noteAttempts.Remove(id);
+        _noteAttempts.Remove((id, app));
         DrawNoteSend();
         return Task.CompletedTask;
     }
 
-    private async Task AttemptNoteAsync(Guid id, NoteAsk ask)
+    private async Task AttemptNoteAsync(Guid id, NoteApp app, NoteAsk ask)
     {
-        if (NoteSend is not { } service || IsNoteSending(id))
+        if (NoteSendTo(app) is not { } service || IsNoteSending(id, app))
         {
             return;
         }
 
-        var attempt = new NoteAttempt(ask, NoteStateOf(id)?.FilePath, Result: null);
-        _noteAttempts[id] = attempt;
+        var attempt = new NoteAttempt(ask, NoteStateOf(id, app)?.FilePath, Result: null);
+        _noteAttempts[(id, app)] = attempt;
         DrawNoteSend();
         NoteSendResult? result = null;
         var asked = false;
@@ -187,7 +227,7 @@ public sealed partial class MainWindow
             {
                 asked = true;
                 result = ask.Send is null
-                    ? await service.UpdateAsync(id, ask.ReplaceEdits).ConfigureAwait(true)
+                    ? await service.UpdateAsync(id, ask.ReplaceEdits, ask.WithoutTranscript).ConfigureAwait(true)
                     : await service.SendAsync(ask.Send).ConfigureAwait(true);
             }
         }
@@ -206,11 +246,11 @@ public sealed partial class MainWindow
 
         if (result is null or { Outcome: NoteSendOutcome.Done } or { Reason: NoteSendReason.NotSetUp })
         {
-            _noteAttempts.Remove(id);
+            _noteAttempts.Remove((id, app));
         }
         else
         {
-            _noteAttempts[id] = attempt with { Result = result };
+            _noteAttempts[(id, app)] = attempt with { Result = result };
         }
 
         if (_shuttingDownProductWindows)
@@ -235,7 +275,7 @@ public sealed partial class MainWindow
 
     private async Task SendToChosenFolderAsync(Guid id, bool again = false)
     {
-        if (Obsidian is not { } obsidian || IsNoteSending(id))
+        if (Obsidian is not { } obsidian || IsNoteSending(id, NoteApp.Obsidian))
         {
             return;
         }
@@ -277,21 +317,33 @@ public sealed partial class MainWindow
             dialog.IsPrimaryButtonEnabled = true;
         }
 
-        _ = RunNoteClickAsync(FillAsync, NoteNotSent);
+        _ = RunNoteClickAsync(FillAsync, MeetingNoteAppsText.NotSent(NoteApp.Obsidian));
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary &&
             !_shuttingDownProductWindows && list.SelectedIndex >= 0)
         {
-            await AttemptNoteAsync(id, new NoteAsk(new NoteSendRequest(id, folders[list.SelectedIndex], Again: again)))
-                .ConfigureAwait(true);
+            var request = new NoteSendRequest(id, folders[list.SelectedIndex], Again: again);
+            await AttemptNoteAsync(id, NoteApp.Obsidian, new NoteAsk(request)).ConfigureAwait(true);
         }
     }
 
-    private async Task OpenNoteAsync(Guid id)
+    private async Task OpenNoteAsync(Guid id, NoteApp app)
     {
-        // Asked again at the click: the note may have been moved in Obsidian since the page was drawn.
-        if (NoteSend is not { } service ||
+        // Asked again at the click: the note may have been moved in the app since the page was drawn.
+        if (NoteSendTo(app) is not { } service ||
             (await service.GetStateAsync(id).ConfigureAwait(true)).FilePath is not { } path)
         {
+            return;
+        }
+
+        // For Notion the note's address is its page's id.
+        if (app == NoteApp.Notion)
+        {
+            if (await DesktopWebLink.OpenNotionAsync(path).ConfigureAwait(true) == WebLinkResult.NotOpened &&
+                !_shuttingDownProductWindows)
+            {
+                ShowMessage(MeetingNoteAppsText.NoteNotFound(app), string.Empty, InfoBarSeverity.Warning);
+            }
+
             return;
         }
 
@@ -304,7 +356,7 @@ public sealed partial class MainWindow
 
         if (!there)
         {
-            ShowMessage(MeetingNoteAppsText.NoteNotFound, string.Empty, InfoBarSeverity.Warning);
+            ShowMessage(MeetingNoteAppsText.NoteNotFound(app), string.Empty, InfoBarSeverity.Warning);
             return;
         }
 
@@ -317,7 +369,7 @@ public sealed partial class MainWindow
 
         if (!WindowsHistoryExportService.TryRevealInExplorer(path))
         {
-            ShowMessage(MeetingNoteAppsText.NoteNotFound, string.Empty, InfoBarSeverity.Warning);
+            ShowMessage(MeetingNoteAppsText.NoteNotFound(app), string.Empty, InfoBarSeverity.Warning);
         }
     }
 
@@ -341,9 +393,10 @@ public sealed partial class MainWindow
         view.NoteAppsObsidianButton.Content = on is null ? "Set up" : "Change";
         view.NoteAppsObsidianButton.IsEnabled = read.State != NoteAppsStoreState.NewerVersion;
         AutomationProperties.SetName(view.NoteAppsObsidianButton, on is null ? "Set up Obsidian" : "Change Obsidian");
+        var notion = RefreshNotionCard(view);
         var problem = _noteChoiceNotSaved
             ? MeetingNoteAppsText.ChoiceNotSaved
-            : MeetingNoteAppsText.StoreProblem(read.State);
+            : MeetingNoteAppsText.StoreProblem(read.State) ?? MeetingNoteAppsText.StoreProblem(notion);
         SetLiveRegion(
             NoteAppsProblemText,
             problem ?? string.Empty,
@@ -373,18 +426,16 @@ public sealed partial class MainWindow
         var name = NoteText(string.Empty, "BrandRowLabelStyle");
         var choose = new Button { Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"] };
         var notAVault = NoteProblemText();
-        var summary = NotePartBox("AI summary", "With decisions and tasks.", parts.Summary);
-        var ownNotes = NotePartBox("Your notes", "What you typed during the meeting.", parts.OwnNotes);
-        var transcript = NotePartBox("Full transcript", "Every word, with who was speaking.", parts.Transcript);
+        var (summary, ownNotes, transcript) = NotePartBoxes(parts);
         var noPart = NoteProblemText();
-        noPart.Text = "Choose at least one.";
+        noPart.Text = MeetingNoteAppsText.ChooseOnePart;
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
             Title = wasOn ? "Change Obsidian" : "Set up Obsidian",
             Content = NotePanel(
                 NoteText("Your vault", "BrandRowTitleStyle"), hint, name, choose, notAVault,
-                NoteText("What to send", "BrandRowTitleStyle"), summary, ownNotes, transcript, noPart),
+                NoteText(MeetingNoteAppsText.WhatToSend, "BrandRowTitleStyle"), summary, ownNotes, transcript, noPart),
             PrimaryButtonText = wasOn ? "Save" : "Turn on Obsidian",
             SecondaryButtonText = wasOn ? "Turn off" : string.Empty,
             CloseButtonText = "Cancel",
@@ -497,9 +548,15 @@ public sealed partial class MainWindow
             return;
         }
 
-        _noteChoiceNotSaved = !(answer == ContentDialogResult.Secondary
+        var saved = answer == ContentDialogResult.Secondary
             ? obsidian.TurnOffObsidian()
-            : obsidian.SaveObsidian(vault!, Ticked()));
+            : obsidian.SaveObsidian(vault!, Ticked());
+        await NoteSetupChangedAsync(NoteApp.Obsidian, saved).ConfigureAwait(true);
+    }
+
+    private async Task NoteSetupChangedAsync(NoteApp app, bool saved)
+    {
+        _noteChoiceNotSaved = !saved;
         RefreshNoteAppsTab();
         if (_noteChoiceNotSaved && _meetingDetailView?.MeetingDetailPage.Visibility == Visibility.Visible)
         {
@@ -507,9 +564,12 @@ public sealed partial class MainWindow
         }
 
         // A failure from before the change says nothing about the new setup.
-        foreach (var finished in _noteAttempts.Where(pair => pair.Value.Result is not null).Select(pair => pair.Key).ToArray())
+        var finished = _noteAttempts.Where(pair => pair.Key.App == app && pair.Value.Result is not null)
+            .Select(pair => pair.Key)
+            .ToArray();
+        foreach (var key in finished)
         {
-            _noteAttempts.Remove(finished);
+            _noteAttempts.Remove(key);
         }
 
         if (_activeDetailMeetingId is { } shown)
@@ -531,13 +591,34 @@ public sealed partial class MainWindow
             await host.DeleteMeetingAsync(id).ConfigureAwait(true);
         }
 
-        _noteAttempts.Remove(id);
+        foreach (var app in AllNoteApps)
+        {
+            _noteAttempts.Remove((id, app));
+        }
     }
 
     /// <summary>Waits for a note being written and holds off new ones until disposed: used around a delete.</summary>
     private async Task<IDisposable?> HoldNoteSendsAsync(Guid? meetingId)
     {
-        if (NoteSend is not { } service)
+        var holds = await Task.WhenAll(AllNoteApps.Select(app => HoldNoteSendsToAsync(app, meetingId)))
+            .ConfigureAwait(true);
+        return new NoteHolds(holds);
+    }
+
+    private sealed class NoteHolds(IDisposable?[] holds) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var hold in holds)
+            {
+                hold?.Dispose();
+            }
+        }
+    }
+
+    private async Task<IDisposable?> HoldNoteSendsToAsync(NoteApp app, Guid? meetingId)
+    {
+        if (NoteSendTo(app) is not { } service)
         {
             return null;
         }
@@ -605,6 +686,12 @@ public sealed partial class MainWindow
 
         return panel;
     }
+
+    // What a note carries, as each app's setup offers it.
+    private static (CheckBox Summary, CheckBox OwnNotes, CheckBox Transcript) NotePartBoxes(NoteParts parts) => (
+        NotePartBox("AI summary", "With decisions and tasks.", parts.Summary),
+        NotePartBox("Your notes", "What you typed during the meeting.", parts.OwnNotes),
+        NotePartBox("Full transcript", "Every word, with who was speaking.", parts.Transcript));
 
     private static CheckBox NotePartBox(string label, string meaning, bool ticked)
     {
