@@ -396,6 +396,33 @@ public sealed class FocusTargetArchitectureTests
         await controller.CancelAsync();
     }
 
+    [Theory] // PowerPoint's slide, as read with its text cursor in the title: a plain pane that says "not focused".
+    [InlineData("win32:15008D0", 0x15008D0, TextDeliveryRefusalReason.None)]
+    [InlineData("win32:310A3E", 0x15008D0, TextDeliveryRefusalReason.TargetChanged)] // the keys go to the Find box
+    [InlineData(null, 0x15008D0, TextDeliveryRefusalReason.TargetChanged)]
+    [InlineData("win32:0", 0, TextDeliveryRefusalReason.TargetChanged)]
+    public void ASlideThatSaysNotFocusedTakesTheWordsOnlyWhileWindowsSendsItTheKeys(
+        string? win32ChildFocusId, int slideWindow, TextDeliveryRefusalReason expected)
+    {
+        var evaluation = WindowsTextTargetAdapter.EvaluateFocusedElement(
+            new TargetWindowId(0x11F03B4, 4242, FocusedElementId: "42.22022352", ProcessName: "POWERPNT"),
+            new WindowsTextTargetAdapter.FocusedElementFacts(
+                ProcessId: 4242,
+                RuntimeId: "42.22022352",
+                HasKeyboardFocus: false,
+                IsPassword: false,
+                IsEnabled: true,
+                IsKeyboardFocusable: false,
+                IsControlEdit: false,
+                ClassName: string.Empty,
+                NativeWindowHandle: slideWindow),
+            win32ChildFocusId,
+            isExplicitHistoryPaste: false,
+            (_, _) => WindowsPastePolicy.Resolve("POWERPNT", "PPTFrameClass", isControlEdit: false));
+
+        Assert.Equal(expected, evaluation.Failure?.RefusalReason ?? TextDeliveryRefusalReason.None);
+    }
+
     [Fact]
     public void EvaluateFocusedElementRejectsSameWindowReplacementInReleaseModeAcrossUiaAndWin32()
     {
