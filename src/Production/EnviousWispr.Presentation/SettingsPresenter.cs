@@ -584,6 +584,19 @@ public sealed class SettingsPresenter : IDisposable
         });
     }
 
+    /// <summary>Switches Fast Bluetooth Mode on or off for one headset.</summary>
+    public Task<SettingsSaveResult> SaveFastBluetoothHeadsetAsync(string deviceId, string name, bool on) =>
+        SaveAsync(current => current with
+        {
+            FastBluetoothHeadsets = EnviousWispr.Core.Audio.FastBluetoothHeadsetList.With(
+                current.FastBluetoothHeadsets,
+                deviceId,
+                name,
+                on,
+                AppSettings.MaximumFastBluetoothHeadsets,
+                AppSettings.MaximumHeadsetNameLength),
+        });
+
     /// <summary>Adds or removes one app on the list of apps whose windows are never read.</summary>
     public Task<SettingsSaveResult> SaveScreenSkippedAppAsync(string processName, bool skip)
     {

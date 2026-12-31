@@ -507,6 +507,8 @@ public partial class App
         if (audioCapture is IWarmAudioCapture warmCapture)
         {
             _ = ApplyWarmMicrophonePolicyAsync(warmCapture, preferences.WarmMicrophonePolicy);
+            warmCapture.HeldHeadsetChanged += OnHeldHeadsetChanged;
+            _ = ApplyHeldHeadsetsAsync(_settings.FastBluetoothHeadsets);
         }
         audioCapture.LevelChanged += OnAudioLevelChanged;
         if (audioCapture is WasapiAudioCapture wasapiCapture)
@@ -1747,6 +1749,33 @@ public partial class App
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
+        }
+    }
+
+    /// <summary>Tells the capture which headsets Fast Bluetooth Mode keeps ready. Ref: #840.</summary>
+    private async Task ApplyHeldHeadsetsAsync(IReadOnlyDictionary<string, string>? headsets)
+    {
+        if (_audioCapture is not IWarmAudioCapture warm)
+        {
+            return;
+        }
+
+        try
+        {
+            await warm.SetHeldHeadsetsAsync(
+                    [.. (headsets?.Keys ?? []).Select(id => new AudioDeviceId(id))])
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+        {
+        }
+    }
+
+    private void OnHeldHeadsetChanged(object? sender, EventArgs e)
+    {
+        if (sender is IWarmAudioCapture warm)
+        {
+            PostToLiveWindow(window => window.SetHeldHeadset(warm.HeldHeadset));
         }
     }
 

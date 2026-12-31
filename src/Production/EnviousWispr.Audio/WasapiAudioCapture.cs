@@ -43,6 +43,7 @@ public sealed class WasapiAudioCapture :
     private readonly float[] _preRollRing = new float[PreRollCapacitySamples];
     private readonly TimeLimitedRecorderFactory _recorderFactory;
     private readonly Func<AudioDeviceId?, bool> _isBluetoothDevice;
+    private readonly Func<AudioDeviceId, bool> _isHeadsetQuiet;
     private readonly Func<MicrophoneConsent> _readConsent;
     private readonly TimeSpan _stopTimeout;
     private readonly long _maxCapturedBytes;
@@ -53,6 +54,9 @@ public sealed class WasapiAudioCapture :
     private AudioCaptureRequest? _request;
     private AudioDeviceId? _warmDeviceId;
     private ITimer? _warmTeardownTimer;
+    private ITimer? _headsetCheckTimer;
+    // Replaced whole, never changed in place, so a reader needs no lock.
+    private volatile HashSet<AudioDeviceId> _heldHeadsets = [];
     private ITimer? _firstPacketWatchdogTimer;
     private CaptureState _state = CaptureState.Cold;
     private int _warmPolicy = (int)MicrophoneWarmPolicy.Off;
@@ -98,7 +102,8 @@ public sealed class WasapiAudioCapture :
             DefaultHardCaptureBackstop,
             TimeProvider.System,
             WasapiDeviceCatalog.IsBluetoothDevice,
-            defaultDeviceId: WasapiDeviceCatalog.CachedDefaultCaptureId)
+            defaultDeviceId: WasapiDeviceCatalog.CachedDefaultCaptureId,
+            isHeadsetQuiet: new WindowsHeadsetPlaybackProbe().IsQuiet)
     {
     }
 
@@ -172,7 +177,8 @@ public sealed class WasapiAudioCapture :
         Func<AudioDeviceId?, bool>? isBluetoothDevice = null,
         Func<MicrophoneConsent>? readConsent = null,
         TimeSpan? deviceCallLimit = null,
-        Func<string?>? defaultDeviceId = null)
+        Func<string?>? defaultDeviceId = null,
+        Func<AudioDeviceId, bool>? isHeadsetQuiet = null)
     {
         ArgumentNullException.ThrowIfNull(recorderFactory);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(stopTimeout, TimeSpan.Zero);
@@ -183,6 +189,8 @@ public sealed class WasapiAudioCapture :
         _recorderFactory = new TimeLimitedRecorderFactory(
             recorderFactory, deviceCallLimit ?? TimeSpan.FromSeconds(5), defaultDeviceId ?? (static () => null));
         _isBluetoothDevice = isBluetoothDevice ?? (static _ => false);
+        // Nobody to ask means nobody can say it is quiet, and a headset that cannot be vouched for is let go.
+        _isHeadsetQuiet = isHeadsetQuiet ?? (static _ => false);
         _readConsent = readConsent ?? WindowsMicrophoneConsent.Read;
         _stopTimeout = stopTimeout;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -256,7 +264,7 @@ public sealed class WasapiAudioCapture :
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             Volatile.Write(ref _warmPolicy, (int)policy);
-            if (_state != CaptureState.WarmIdle)
+            if (_state != CaptureState.WarmIdle || IsHeldHeadset(_warmDeviceId))
             {
                 return;
             }
@@ -374,7 +382,7 @@ public sealed class WasapiAudioCapture :
                 recorder.Stopped += OnRecordingStopped;
                 recorder.Start();
                 Volatile.Write(ref _isEndpointMuted, SafeIsEndpointMuted(recorder));
-                ScheduleWarmTeardownForPolicyLocked(warmPolicy);
+                ScheduleWarmEndLocked(warmPolicy);
                 recorder = null;
             }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or COMException or OperationCanceledException)
@@ -580,6 +588,10 @@ public sealed class WasapiAudioCapture :
                         _isCapturing = true;
                         warmRecorder = _recorder;
                         reusedWarm = true;
+                        if (IsHeldHeadset(_warmDeviceId))
+                        {
+                            NotifyHeldHeadsetChanged();
+                        }
                     }
                 }
 
@@ -845,7 +857,8 @@ public sealed class WasapiAudioCapture :
             var attemptWarmTransition = false;
             lock (_bufferGate)
             {
-                if (warmPolicy != MicrophoneWarmPolicy.Off && !_backendStopped && !_unexpectedStop)
+                if ((warmPolicy != MicrophoneWarmPolicy.Off || IsHeldHeadset(_warmDeviceId)) &&
+                    !_backendStopped && !_unexpectedStop)
                 {
                     attemptWarmTransition = true;
                     _isCapturing = false;
@@ -909,7 +922,7 @@ public sealed class WasapiAudioCapture :
 
             if (transitionedToWarm)
             {
-                ScheduleWarmTeardownForPolicyLocked(warmPolicy);
+                ScheduleWarmEndLocked(warmPolicy);
                 return new CapturedAudio(
                     request.SessionId,
                     warmSamples!,
@@ -1215,6 +1228,178 @@ public sealed class WasapiAudioCapture :
         }
     }
 
+    public AudioDeviceId? HeldHeadset
+    {
+        get
+        {
+            lock (_bufferGate)
+            {
+                return _state == CaptureState.WarmIdle && IsHeldHeadset(_warmDeviceId) ? _warmDeviceId : null;
+            }
+        }
+    }
+
+    public event EventHandler? HeldHeadsetChanged;
+
+    public async Task SetHeldHeadsetsAsync(
+        IReadOnlyCollection<AudioDeviceId> headsets,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(headsets);
+        DetachedWarmCapture? detached = null;
+        await _transitionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var wasHeld = IsHeldHeadset(_warmDeviceId);
+            _heldHeadsets = [.. headsets];
+            if (_state != CaptureState.WarmIdle)
+            {
+                return;
+            }
+
+            if (IsHeldHeadset(_warmDeviceId))
+            {
+                if (!wasHeld)
+                {
+                    var left = HeadsetHold.Duration - _timeProvider.GetElapsedTime(_warmIdleSinceTimestamp);
+                    if (left <= TimeSpan.Zero)
+                    {
+                        detached = DetachWarmForTeardownLocked();
+                    }
+                    else
+                    {
+                        ScheduleWarmTeardownTimerLocked(left);
+                        ScheduleHeadsetCheckLocked();
+                    }
+                }
+            }
+            else if (wasHeld)
+            {
+                // Switched off: the headset is given back at once, not when readiness would have let it go.
+                detached = DetachWarmForTeardownLocked();
+            }
+        }
+        finally
+        {
+            _transitionGate.Release();
+            NotifyHeldHeadsetChanged();
+        }
+
+        if (detached is not null)
+        {
+            await CompleteDetachedWarmTeardownAsync(detached).ConfigureAwait(false);
+        }
+    }
+
+    private bool IsHeldHeadset(AudioDeviceId? deviceId) =>
+        deviceId is { } id && _heldHeadsets.Contains(id);
+
+    private void NotifyHeldHeadsetChanged()
+    {
+        if (HeldHeadsetChanged is { } handler)
+        {
+            // Off this thread: callers may hold a capture lock.
+            ThreadPool.QueueUserWorkItem(_ => handler(this, EventArgs.Empty));
+        }
+    }
+
+    /// <summary>Decides when the waiting microphone closes: a held headset has its own time.</summary>
+    private void ScheduleWarmEndLocked(MicrophoneWarmPolicy policy)
+    {
+        if (IsHeldHeadset(_warmDeviceId))
+        {
+            ScheduleWarmTeardownTimerLocked(HeadsetHold.Duration);
+            ScheduleHeadsetCheckLocked();
+            NotifyHeldHeadsetChanged();
+            return;
+        }
+
+        ScheduleWarmTeardownForPolicyLocked(policy);
+    }
+
+    private void ScheduleHeadsetCheckLocked()
+    {
+        var generation = _warmGeneration;
+        var timer = _timeProvider.CreateTimer(
+            static state =>
+            {
+                var (self, gen) = ((WasapiAudioCapture, long))state!;
+                _ = self.CheckHeldHeadsetAsync(gen);
+            },
+            (this, generation),
+            HeadsetHold.PlaybackCheckInterval,
+            Timeout.InfiniteTimeSpan);
+        Interlocked.Exchange(ref _headsetCheckTimer, timer)?.Dispose();
+    }
+
+    /// <summary>
+    /// Lets a held headset go when something else plays through it, so it returns to normal sound. One check
+    /// at a time: the next is scheduled only when this one answered. It asks outside the transition lock, so
+    /// a slow answer never delays a press.
+    /// </summary>
+    private async Task CheckHeldHeadsetAsync(long generation)
+    {
+        AudioDeviceId device;
+        lock (_bufferGate)
+        {
+            if (_disposed || _state != CaptureState.WarmIdle || _warmGeneration != generation ||
+                _warmDeviceId is not { } held || !IsHeldHeadset(held))
+            {
+                return;
+            }
+
+            device = held;
+        }
+
+        bool quiet;
+        try
+        {
+            quiet = _isHeadsetQuiet(device);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            quiet = false;
+        }
+
+        DetachedWarmCapture? detached;
+        try
+        {
+            await _transitionGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_disposed || _state != CaptureState.WarmIdle || _warmGeneration != generation)
+            {
+                return;
+            }
+
+            if (quiet)
+            {
+                ScheduleHeadsetCheckLocked();
+                return;
+            }
+
+            detached = DetachWarmForTeardownLocked();
+            TrackDetachedWarmTeardown(detached);
+        }
+        finally
+        {
+            try
+            {
+                _transitionGate.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
     private void ScheduleWarmTeardownForPolicyLocked(MicrophoneWarmPolicy policy)
     {
         CancelWarmTeardownTimer();
@@ -1245,6 +1430,7 @@ public sealed class WasapiAudioCapture :
     {
         var timer = Interlocked.Exchange(ref _warmTeardownTimer, null);
         timer?.Dispose();
+        Interlocked.Exchange(ref _headsetCheckTimer, null)?.Dispose();
     }
 
     private async Task TearDownWarmIfGenerationMatchesAsync(long generation)
@@ -2346,6 +2532,11 @@ public sealed class WasapiAudioCapture :
             _recorder = null;
             _recordingStopped = null;
             _request = null;
+            if (IsHeldHeadset(_warmDeviceId))
+            {
+                NotifyHeldHeadsetChanged();
+            }
+
             _warmDeviceId = null;
             _drainedPreRollSampleCount = 0;
             _pendingWarmPreRollSpoolPacket = null;
