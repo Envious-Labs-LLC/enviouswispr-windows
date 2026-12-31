@@ -1,5 +1,6 @@
 using EnviousWispr.App.Pages;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
@@ -54,7 +55,8 @@ public sealed partial class MainWindow
         view.MeetingDetailNotesBox.IsEnabled = view.MeetingDetailExportButton.IsEnabled = false;
         view.MeetingDetailTranscribeAgainButton.IsEnabled = view.MeetingDetailDeleteAudioButton.IsEnabled = false;
         view.MeetingDetailDeleteMeetingButton.IsEnabled = view.MeetingDetailSendNotesButton.IsEnabled = false;
-        view.ShowNoteLine(null);
+        view.ShowNoteLine(NoteApp.Obsidian, null);
+        view.ShowNoteLine(NoteApp.Notion, null);
         view.MeetingDetailTitleBox.Text = view.MeetingDetailNotesBox.Text = string.Empty;
         view.MeetingDetailMetadataText.Text = view.MeetingDetailTranscriptText.Text = string.Empty;
         view.MeetingNotesSavedText.Text = string.Empty;

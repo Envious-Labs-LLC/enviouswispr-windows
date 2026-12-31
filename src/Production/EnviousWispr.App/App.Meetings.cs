@@ -27,6 +27,8 @@ public partial class App
     private MeetingExportService? _meetingExportService;
     private NoteSendService? _noteSendService;
     private ObsidianDestination? _obsidian;
+    private NoteSendService? _notionSendService;
+    private NotionDestination? _notion;
     private WindowsMeetingUiHost? _meetingUiHost;
     private System.Threading.Timer? _trayMeetingTimer;
     private readonly object _meetingHealthGate = new();
@@ -104,9 +106,10 @@ public partial class App
             _dataDirectory,
             Environment.GetEnvironmentVariable("APPDATA") ?? string.Empty,
             RecycleBin.TryRecycleCopy);
-        _noteSendService = new NoteSendService(
-            new NoteSendOptions(_meetingStore, sent => _observabilityService?.RecordMeetingNoteSent(sent)),
-            _obsidian);
+        _notion = new NotionDestination(_dataDirectory, _credentialStore.NotionSignInStore(), CurrentAppVersion());
+        var noteOptions = new NoteSendOptions(_meetingStore, sent => _observabilityService?.RecordMeetingNoteSent(sent));
+        _noteSendService = new NoteSendService(noteOptions, _obsidian);
+        _notionSendService = new NoteSendService(noteOptions, _notion);
         _meetingUiHost = new WindowsMeetingUiHost(this);
         _meetingCoordinator.StateChanged += OnAppMeetingStateChanged;
         _meetingCoordinator.HistorySaveRefused += OnMeetingHistorySaveRefused;
@@ -167,6 +170,9 @@ public partial class App
     {
         using var held = _noteSendService is { } notes
             ? await notes.HoldAsync(meetingId).ConfigureAwait(false)
+            : null;
+        using var heldNotion = _notionSendService is { } notion
+            ? await notion.HoldAsync(meetingId).ConfigureAwait(false)
             : null;
         await coordinator.DeleteMeetingFromHistoryRemovalAsync(meetingId).ConfigureAwait(false);
     }
@@ -822,6 +828,8 @@ public partial class App
 
         public NoteSendService? NoteSend => _app._noteSendService;
         public ObsidianDestination? Obsidian => _app._obsidian;
+        public NoteSendService? NotionSend => _app._notionSendService;
+        public NotionDestination? Notion => _app._notion;
 
         public WindowsMeetingUiHost(App app)
         {

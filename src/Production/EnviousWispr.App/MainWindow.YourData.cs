@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         + "• Your settings, note app settings, words, snippets, the copies kept before an import, and what was learned from your corrections\n"
         + "• Downloaded speech and polish models (models kept by Ollama stay in Ollama)\n"
         + "• Diagnostic logs, and feedback you have not sent\n"
-        + "• API keys stored for AI Polish, and your ChatGPT sign-in\n"
+        + "• API keys stored for AI Polish, and your ChatGPT and Notion sign-ins\n"
         + "• The start of EnviousWispr when you sign in to Windows\n\n"
         + "EnviousWispr then closes, and starts fresh the next time you open it. Export your data first if you want a copy of the text. That file has no audio and no meeting notes or summaries. To keep all of a meeting, export its text and its audio from its own page first.";
 
