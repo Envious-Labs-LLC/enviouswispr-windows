@@ -29,7 +29,7 @@ public static class FeedbackHelpCatalog
     [
         // Pasting and history.
         new("paste-into-admin-app", "Pasting into apps run as administrator",
-            "Windows blocks pasting into apps that run as administrator. EnviousWispr copies your words instead. Click in that app and press Ctrl+V.",
+            "Windows blocks pasting into apps that run as administrator. EnviousWispr copies your words instead. Click in that app and press Ctrl+V. If your shortcut does nothing while that app is in front, dictate in another window first, then paste there.",
             null,
             ["admin|administrator|elevated+paste*|pasting|type*|text|work*|terminal|powershell|nothing|app|program"]),
         new("text-not-pasted", "My words did not appear",
@@ -54,7 +54,7 @@ public static class FeedbackHelpCatalog
                 "old|past|previous|earlier+dictation*|transcript*",
             ]),
         new("delete-or-keep-history", "Delete history, or choose how long to keep it",
-            "To delete one dictation, open its three dots and choose \"Delete dictation\". \"Delete all history\" is in the three dots menu at the top and includes meetings. To set how long history and recordings are kept, go to App Settings, then Recordings. \"Free up space\" there removes the audio and keeps the text.",
+            "To delete one dictation, open History, open its three dots and choose \"Delete dictation\". \"Delete all history\" is in the three dots menu at the top and includes meetings. To set how long history and recordings are kept, go to App Settings, then Recordings. \"Free up space\" there removes the audio and keeps the text.",
             null,
             [
                 "delete|clear|remove|erase|wipe|get rid+history|dictations|transcript*|recordings",
@@ -130,7 +130,7 @@ public static class FeedbackHelpCatalog
                 "time limit|maximum length",
             ]),
         new("bluetooth-headset", "A Bluetooth headset is slow or poor",
-            "Bluetooth mics can take a moment to wake. Wait before speaking, or pick a built in or wired mic in Dictation Settings, Microphone. There you can also turn on \"Fast Bluetooth Mode\". It keeps the headset mic open for a while after you dictate, and the battery may drain faster.",
+            "Bluetooth mics can take a moment to wake. Wait before speaking, or pick a built in or wired mic in Dictation Settings, Microphone. With a Bluetooth mic connected, you can also turn on \"Fast Bluetooth Mode\" there. It keeps the headset mic open for a while after you dictate, and the battery may drain faster.",
             null,
             [
                 "bluetooth|airpods|headset|headphones|earbuds|wireless mic+slow|delay*|lag*|quality|bad|take*|cut*|connect*|work*|sound*|" + No,
@@ -175,7 +175,7 @@ public static class FeedbackHelpCatalog
                 "english+instead|translat*|accent",
             ]),
         new("choose-speech-model", "Choose a speech model",
-            "Open Dictation Settings, then Engine, and press \"Change\". Each speech model there says what it is good at, which languages it knows and how big its download is. If your pick is not on your PC yet, it downloads first and your current model keeps working.",
+            "Open Dictation Settings, then Engine, and press \"Change\". Each speech model there says what it is good at, how many languages it knows and how big its download is. If your pick is not on your PC yet, it downloads first and your current model keeps working.",
             null,
             [
                 "speech model*|parakeet|cohere|whisper|engine*|transcription model*+which|choose|switch|change|better|best|differ*|vs|versus|accura*|select|should|how",
@@ -183,7 +183,7 @@ public static class FeedbackHelpCatalog
                 "more accurate|accuracy|inaccurate|not accurate",
             ]),
         new("model-download-problems", "A speech model will not download",
-            "Check your internet, then press \"Retry\" next to the model in Dictation Settings, Engine. A download picks up where it stopped. If you are low on disk space, free some, or remove a model you no longer use. If it says the model needs a newer version, check for updates first.",
+            "Check your internet. In Dictation Settings, Engine, press \"Change\", then press \"Retry\" next to the model. A download picks up where it stopped. If you are low on disk space, free some, or remove a model you no longer use. If it says the model needs a newer version, check for updates first.",
             null,
             [
                 "download*+model*|speech|engine|parakeet|cohere|whisper+" + No + "|stuck|slow",
@@ -227,7 +227,7 @@ public static class FeedbackHelpCatalog
                 "local ai|local model*+polish|stopped|not|work*",
             ]),
         new("what-is-ai-polish", "Turn AI Polish on or off",
-            "AI Polish fixes grammar, punctuation and formatting after you speak. Turn it on or off with \"Enable AI Polish\" on the AI Polish page. EG-1 runs on your PC and needs no key. You can also pick another engine there. Cloud choices send your text to that provider.",
+            "AI Polish fixes grammar, punctuation and formatting after you speak. Turn it on or off with \"Enable AI Polish\" on the AI Polish page. EG-1 runs on your PC and needs no key. You can also pick another provider there. Cloud choices send your text to that provider.",
             null,
             [
                 "ai polish|polishing|eg 1|eg1+what|turn|enable|disable|how|use|set up|setup|work*|off|cloud|offline|explain",
@@ -235,7 +235,7 @@ public static class FeedbackHelpCatalog
                 "grammar+fix*|correct*|how|can|turn",
             ]),
         new("spoken-punctuation", "Say punctuation out loud",
-            "Turn on \"Convert spoken punctuation\" in Dictation Settings, Engine. Then say words like comma, period, question mark or new line. In German, French, Spanish and Italian, say a start word before the command. For no full stop at the end of each dictation, turn on \"Casual mode\".",
+            "Turn on \"Convert spoken punctuation\" in Dictation Settings, Engine. Then say words like comma, period, question mark or new line. In German, French, Spanish and Italian, say a start word before the command; press \"Configure...\" to see or change it. For no full stop at the end of each dictation, turn on \"Casual mode\".",
             null,
             [
                 "punctuation|comma|commas|full stop|new line|newline|new paragraph|question mark+how|say|saying|voice|spoken|writes|types|stop|add*|" + No,
@@ -273,7 +273,7 @@ public static class FeedbackHelpCatalog
                 "windows+too old|too new|version",
             ]),
         new("disk-space", "How much disk space you need",
-            "EnviousWispr needs disk space for the app, at least one speech model and, if you want it, a polish model. The Windows requirements page lists the sizes. You can add or remove models later. If a download says there is not enough disk space, free up room and try again.",
+            "EnviousWispr needs disk space for the app, at least one speech model and, if you want it, a polish model. The Windows requirements page lists the model sizes. You can add or remove models later. If a download says there is not enough disk space, free up room and try again.",
             Page("windows-requirements/#how-much-space-do-the-models-take"),
             [
                 "disk space|disk full|storage|enough space|free space",
@@ -282,7 +282,7 @@ public static class FeedbackHelpCatalog
                 "model*+eating|taking up|drive|disk|storage|space",
             ]),
         new("update-not-installed", "An update did not install",
-            "You still have your old version. Finish any dictation, file or meeting, check you have free disk space, and try \"Check for updates\" again. If it still fails, or the app does not open, download the installer from enviouswispr.com/windows and run it.",
+            "You still have your old version. Finish any dictation, file or meeting, check you have free disk space, then press \"Check for updates\" and \"Install update\" again. If the app does not open, try the Start menu. If you installed from our website and it still fails, download the installer from enviouswispr.com/windows and run it.",
             Page("windows-updates-and-removal/#it-says-update-not-installed"),
             [
                 "update*|upgrade*+fail*|stuck|error|didnt|did not|wont|not install*|cannot|cant|keeps+install*|update*|upgrade*|finish*|open*|work*",
@@ -290,7 +290,7 @@ public static class FeedbackHelpCatalog
                 "update*|upgrade*+wont open|doesnt open|didnt open|not opening|never came back|wont start|doesnt start|disappear*",
             ]),
         new("update-the-app", "Update EnviousWispr",
-            "The app checks for a new version when it starts and once a day. Open App Settings, then \"Updates & Licenses\", press \"Check for updates\", then \"Install update\". Your settings, History and models stay.",
+            "The app checks for a new version when it starts. Open App Settings, then \"Updates & Licenses\", press \"Check for updates\", then \"Install update\". Your settings, History and models stay.",
             Page("windows-updates-and-removal/#install-an-update"),
             [
                 "update*|upgrade*|latest version|new version|newest version+how|check|get|where|auto*|itself|available",
@@ -313,7 +313,7 @@ public static class FeedbackHelpCatalog
                 "crash report*|reporting+switch|off|disable|stop",
             ]),
         new("what-leaves-your-pc", "What leaves your PC",
-            "Your audio stays on your PC. If you choose cloud polish or a hosted Ollama model, your text goes to that provider under your own account. A cloud meeting summary is sent only when you ask for one. Usage counts and crash reports are on for new installs and never carry words you said or typed. Send Feedback sends what you write.",
+            "Your audio stays on your PC. If you choose cloud polish or a hosted Ollama model, your text goes to that provider under your own account. A cloud meeting summary is sent only when you ask for one. Usage counts and crash reports are on for new installs and never carry words you said or typed. Send Feedback sends what you write, your email if you type one, and app details while \"Include privacy-safe diagnostics\" is on.",
             Page("windows-privacy/#what-stays-on-your-pc"),
             [
                 "privacy|private|confidential|sensitive|hipaa|gdpr+what|how|sent|send|safe|data|concern*|worried|stay*|store*|is it|is my|does",
@@ -326,7 +326,7 @@ public static class FeedbackHelpCatalog
             null,
             ["is it free|is this free|is this app free|cost*|price*|pricing|subscription*|free trial|trial|pro version|paid version|sign up|an account|pay for|have to pay"]),
         new("record-a-meeting", "Record a meeting",
-            "EnviousMeet records your mic and call audio on your PC. Open EnviousMeet, tick the consent box the first time, and press \"Record a meeting\". Past meetings are in History under Meetings.",
+            "EnviousMeet records your mic and call audio on your PC. Open History, choose \"Meetings\" and press \"Record a meeting\". The first time, EnviousMeet opens: tick the consent box, then press \"Record a meeting\" there. Past meetings are in History under Meetings.",
             null,
             [
                 "meeting*|zoom|teams call*|enviousmeet|google meet+record*|notes|how|where|can i|can it|can this",
