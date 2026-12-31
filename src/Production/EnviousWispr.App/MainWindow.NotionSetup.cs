@@ -234,7 +234,8 @@ public sealed partial class MainWindow
         private AccountRow _account;
         private bool _signedIn;
         private string? _workspace;
-        private string? _pageWorkspace;
+        private string? _workspaceId;
+        private string? _pageWorkspaceId;
         private bool _isOn;
         private bool _signingOut;
         private bool _signOutUnconfirmed;
@@ -248,6 +249,7 @@ public sealed partial class MainWindow
         private bool _making;
         private string _query = string.Empty;
         private NotionPage[]? _found;
+        private readonly HashSet<string> _readOnly = [];
 
         public NotionSetupDialog(
             MainWindow window, NotionDestination notion, NotionSetup? saved, NotionAccount account)
@@ -259,7 +261,7 @@ public sealed partial class MainWindow
             if (saved is not null)
             {
                 Page = new NotionPage(saved.PageId, saved.PageName, Under: null);
-                _pageWorkspace = saved.WorkspaceName;
+                _pageWorkspaceId = saved.WorkspaceId;
             }
 
             var parts = saved?.Parts ?? NoteParts.Default;
@@ -389,6 +391,7 @@ public sealed partial class MainWindow
         {
             _signedIn = account.SignedIn;
             _workspace = account.WorkspaceName;
+            _workspaceId = account.WorkspaceId;
             _account = account.SignedIn ? AccountRow.Ready : AccountRow.SignedOut;
             if (!_signedIn)
             {
@@ -396,15 +399,15 @@ public sealed partial class MainWindow
             }
 
             // A page is in one workspace only.
-            if (Page is not null && _pageWorkspace != _workspace)
+            if (Page is not null && _pageWorkspaceId != _workspaceId)
             {
                 Page = null;
             }
 
-            if (Page is null && _isOn && _saved is not null && _saved.WorkspaceName == _workspace)
+            if (Page is null && _isOn && _saved is not null && _saved.WorkspaceId == _workspaceId)
             {
                 Page = new NotionPage(_saved.PageId, _saved.PageName, Under: null);
-                _pageWorkspace = _workspace;
+                _pageWorkspaceId = _workspaceId;
             }
         }
 
@@ -624,7 +627,7 @@ public sealed partial class MainWindow
             foreach (var page in _found ?? [])
             {
                 var title = Words.PageTitle(page.Title);
-                var line = Words.PageLine(page);
+                var line = _readOnly.Contains(page.Id) ? Words.ReadOnlyPage : Words.PageLine(page);
                 var row = new Button
                 {
                     Content = NotePanel(
@@ -632,6 +635,8 @@ public sealed partial class MainWindow
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Left,
                     Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
+                    Tag = page.Id,
+                    IsEnabled = !_readOnly.Contains(page.Id),
                 };
                 AutomationProperties.SetName(row, $"{title}. {line}");
                 row.Click += (_, _) => Run(() => ChooseAsync(page));
@@ -653,14 +658,14 @@ public sealed partial class MainWindow
             _making = true;
             _pageProblem.Visibility = Visibility.Collapsed;
             Draw();
-            NotionPage? made;
+            NotionPageMade made;
             try
             {
                 made = await _notion.UsePageAsync(under).ConfigureAwait(true);
             }
             catch (Exception)
             {
-                made = null;
+                made = new(null, NoteSendReason.Unsure);
             }
 
             _making = false;
@@ -669,17 +674,31 @@ public sealed partial class MainWindow
                 return;
             }
 
-            if (made is not null)
+            if (made.Page is { } page)
             {
-                Page = made with { Under = made.Under ?? under.Title };
-                _pageWorkspace = _workspace;
+                Page = page with { Under = page.Under ?? under.Title };
+                _pageWorkspaceId = _workspaceId;
                 ClosePicker();
                 return;
             }
 
-            SetLiveRegion(_pageProblem, Words.Unconfirmed, Visibility.Visible);
+            if (made.Reason == NoteSendReason.PlaceReadOnly)
+            {
+                _readOnly.Add(under.Id);
+                FillList();
+            }
+
+            SetLiveRegion(_pageProblem, Words.PageProblem(made.Reason, under.Title), Visibility.Visible);
             Draw();
-            if (wasReading)
+
+            // The sign-in may be over or in another workspace.
+            if (made.Reason is NoteSendReason.SignedOut or NoteSendReason.SignInUnreadable or NoteSendReason.OtherWorkspace)
+            {
+                await ReadAccountAsync().ConfigureAwait(true);
+            }
+
+            // A page that is gone leaves the list.
+            if (_picking && (wasReading || made.Reason == NoteSendReason.FolderMissing))
             {
                 await ReadPagesAsync(afterTyping: false).ConfigureAwait(true);
             }
@@ -734,7 +753,7 @@ public sealed partial class MainWindow
             _rows.IsHitTestVisible = !_making;
             foreach (var row in _rows.Children.OfType<Button>())
             {
-                row.IsEnabled = !_making;
+                row.IsEnabled = !_making && !_readOnly.Contains((string)row.Tag);
             }
 
             _list.Visibility = Shown(_found is { Length: > 0 });

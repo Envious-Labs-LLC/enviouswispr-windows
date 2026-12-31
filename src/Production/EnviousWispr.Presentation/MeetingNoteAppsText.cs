@@ -241,6 +241,7 @@ public static class MeetingNoteAppsText
             {
                 NoteSendReason.TimedOut => ("Notion could not be reached.", [tryAgain]),
                 NoteSendReason.SignedOut => (Notion.SignInToSend, [new("Sign in", NoteLineAction.SignIn)]),
+                NoteSendReason.SignInUnreadable => (Notion.SignInUnreadable, [tryAgain]),
                 NoteSendReason.NotAllowed => ("Your Notion admin must allow EnviousWispr.", []),
                 NoteSendReason.PlaceReadOnly => ("You cannot add notes to this Notion page.", [choosePage, tryAgain]),
                 NoteSendReason.FolderMissing => ($"The page {Notion.PageTitle(folder)} is gone.", [choosePage]),
@@ -365,6 +366,7 @@ public static class MeetingNoteAppsText
         public const string PagesUnreadable = "We could not read your pages.";
         public const string Unconfirmed = "We could not confirm the new page. Try again.";
         public const string ReadOnlyPage = "You cannot add notes to this page";
+        public const string SignInUnreadable = "We cannot read your Notion sign-in right now.";
 
         /// <summary>Why the chosen page did not get our page under it; no reason counts as not confirmed.</summary>
         public static string PageProblem(NoteSendReason? reason, string? page) => reason switch
@@ -375,6 +377,7 @@ public static class MeetingNoteAppsText
             NoteSendReason.TimedOut => "Notion could not be reached.",
             NoteSendReason.NotAllowed => "Your Notion admin must allow EnviousWispr.",
             NoteSendReason.SignedOut => SignInToSend,
+            NoteSendReason.SignInUnreadable => SignInUnreadable,
             _ => Unconfirmed,
         };
 

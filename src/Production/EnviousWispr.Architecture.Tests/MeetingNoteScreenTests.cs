@@ -265,6 +265,7 @@ public sealed class MeetingNoteScreenTests
     [Theory]
     [InlineData(NoteSendReason.TimedOut, "Not sent to Notion. Notion could not be reached.", "Try again")]
     [InlineData(NoteSendReason.SignedOut, "Not sent to Notion. Sign in to Notion again to send notes.", "Sign in")]
+    [InlineData(NoteSendReason.SignInUnreadable, "Not sent to Notion. We cannot read your Notion sign-in right now.", "Try again")]
     [InlineData(NoteSendReason.NotAllowed, "Not sent to Notion. Your Notion admin must allow EnviousWispr.", "")]
     [InlineData(NoteSendReason.PlaceReadOnly, "Not sent to Notion. You cannot add notes to this Notion page.", "Choose page…|Try again")]
     [InlineData(NoteSendReason.FolderMissing, "Not sent to Notion. The page Calls is gone.", "Choose page…")]
@@ -348,6 +349,16 @@ public sealed class MeetingNoteScreenTests
         Assert.Null(MeetingNoteAppsText.Notion.SignInAgain(null, now));
         Assert.StartsWith("Sign in again by ", MeetingNoteAppsText.Notion.SignInAgain(now.AddDays(14), now), StringComparison.Ordinal);
     }
+
+    // The user is told why the page they chose did not work.
+    [Theory]
+    [InlineData(NoteSendReason.PlaceReadOnly, "Choose a page you can add notes to.")]
+    [InlineData(NoteSendReason.WriteFailed, "We could not make this page.")]
+    [InlineData(NoteSendReason.FolderMissing, "The page Calls is gone.")]
+    [InlineData(NoteSendReason.Unsure, "We could not confirm the new page. Try again.")]
+    [InlineData(NoteSendReason.SignInUnreadable, "We cannot read your Notion sign-in right now.")]
+    public void AChosenPageThatDidNotWorkSaysWhy(NoteSendReason reason, string words) =>
+        Assert.Equal(words, MeetingNoteAppsText.Notion.PageProblem(reason, "Calls"));
 
     private static string Labels(NoteLine line) => string.Join('|', line.Buttons.Select(button => button.Label));
 }
