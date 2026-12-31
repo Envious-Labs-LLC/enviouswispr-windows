@@ -261,6 +261,9 @@ public sealed record HistoryRepolishProposal(
     /// <summary>Said beside the new text when some of its parts could not be polished.</summary>
     public string? Note { get; init; }
 
+    /// <summary>For an entry with speakers: the new text of each turn, in order.</summary>
+    public IReadOnlyList<string>? TurnTexts { get; init; }
+
     /// <summary>The new text is in the language spoken, where the saved one is a translation.</summary>
     public bool LeavesTranslation => Entry.SpokenLanguageCode is not null && Entry.OriginalText is not null;
 }

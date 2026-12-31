@@ -5,11 +5,13 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Core.Speakers;
 using EnviousWispr.LLM;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
 using EnviousWispr.PostProcessing.Learning;
 using EnviousWispr.Presentation;
+using EnviousWispr.Services.Runtime;
 
 namespace EnviousWispr.App;
 
@@ -59,7 +61,8 @@ public partial class App
         FileTranscriptionPolishConsent polishConsent,
         IProgress<FileTranscriptionProgress> progress,
         CancellationToken run,
-        string? ownLanguage = null)
+        string? ownLanguage = null,
+        bool findSpeakers = true)
     {
         static FileTranscriptionResult Refused() =>
             new(FileTranscriptionOutcome.Failed, string.Empty, Pieces: 0, TimeSpan.Zero);
@@ -132,6 +135,104 @@ public partial class App
                     : null;
                 Transcript? lastFinishedTranscript = null;
                 DeterministicTextResult? lastDeterministicResult = null;
+                // Who polishes this run, asked when the words are ready. Null with no reason means polish is off.
+                async Task<(PolishSetup? Setup, string? Skipped)> ChoosePolishAsync(CancellationToken token)
+                {
+                    var activeProvider = EffectivePolishProvider(_settings.Preferences.Polish);
+                    var polishSetup = CurrentPolishSetup();
+                    if (polishSetup?.Provider is OllamaPolishProvider && polishSetup.UsesLocalRuntime)
+                    {
+                        if (_polishWarmup is { IsCompleted: false } warmup)
+                        {
+                            using var warmupWaitCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                            warmupWaitCts.CancelAfter(TimeSpan.FromSeconds(3));
+                            try
+                            {
+                                await warmup.WaitAsync(warmupWaitCts.Token).ConfigureAwait(false);
+                            }
+                            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                            {
+                            }
+                            catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+                            {
+                            }
+
+                            polishSetup = CurrentPolishSetup();
+                        }
+
+                        if (polishSetup?.Provider is OllamaPolishProvider ollamaProvider && polishSetup.UsesLocalRuntime)
+                        {
+                            using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                            probeCts.CancelAfter(TimeSpan.FromSeconds(2));
+                            try
+                            {
+                                var probe = await ollamaProvider.ProbeModelAsync(probeCts.Token).ConfigureAwait(false);
+                                if (probe?.Model is { IsRemote: true })
+                                {
+                                    polishSetup = polishSetup with { UsesLocalRuntime = false };
+                                }
+                            }
+                            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                            {
+                            }
+                            catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+                            {
+                            }
+                        }
+                    }
+
+                    if (polishSetup is null)
+                    {
+                        return (null, null);
+                    }
+
+                    if (!FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+                            polishConsent,
+                            activeProvider,
+                            polishSetup.ModelId,
+                            polishSetup.UsesLocalRuntime))
+                    {
+                        return (null, !polishSetup.UsesLocalRuntime
+                            ? "AI Polish was skipped because this destination sends text off this PC and was not opted in."
+                            : "AI Polish was skipped because the active provider changed after starting.");
+                    }
+
+                    return (polishSetup, null);
+                }
+
+                (string? Language, DeterministicTextRequest Request) PolishContext(string text, string? detectedLanguage)
+                {
+                    var transcript = lastFinishedTranscript is not null
+                        ? lastFinishedTranscript with
+                        {
+                            Text = text,
+                            DetectedLanguage = detectedLanguage ?? lastFinishedTranscript.DetectedLanguage,
+                        }
+                        : new Transcript(
+                            DictationSessionId.Create(),
+                            text,
+                            engine.Current?.EngineId ?? string.Empty,
+                            [],
+                            DetectedLanguage: detectedLanguage);
+                    var language = detectedLanguage
+                        ?? lastDeterministicResult?.TextLanguage
+                        ?? lastDeterministicResult?.CleanupLanguage
+                        ?? lastFinishedTranscript?.RecognitionLanguage;
+                    return (language, new DeterministicTextRequest(
+                        transcript,
+                        customWords,
+                        fileTextOptions,
+                        EnabledVocabularyPackIds: enabledPackIds,
+                        VocabularyPackOverrides: packOverrides));
+                }
+
+                void NoteCloudSend(string providerId, string? modelId)
+                {
+                    cloudChunkAttempted = true;
+                    attemptedCloudProviderId ??= providerId;
+                    attemptedCloudModelId ??= modelId;
+                }
+
                 var environment = new FileTranscriptionEnvironment(
                     Transcribe: (audio, token) => (engine.Current
                             ?? throw new TranscriptionEngineException(new AppError(
@@ -182,107 +283,66 @@ public partial class App
                         ? null
                         : async (deterministicText, detectedLanguage, token) =>
                         {
-                            var activeProvider = EffectivePolishProvider(_settings.Preferences.Polish);
-                            var polishSetup = CurrentPolishSetup();
-                            if (polishSetup?.Provider is OllamaPolishProvider && polishSetup.UsesLocalRuntime)
-                            {
-                                if (_polishWarmup is { IsCompleted: false } warmup)
-                                {
-                                    using var warmupWaitCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                                    warmupWaitCts.CancelAfter(TimeSpan.FromSeconds(3));
-                                    try
-                                    {
-                                        await warmup.WaitAsync(warmupWaitCts.Token).ConfigureAwait(false);
-                                    }
-                                    catch (OperationCanceledException) when (!token.IsCancellationRequested)
-                                    {
-                                    }
-                                    catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
-                                    {
-                                    }
-
-                                    polishSetup = CurrentPolishSetup();
-                                }
-
-                                if (polishSetup?.Provider is OllamaPolishProvider ollamaProvider && polishSetup.UsesLocalRuntime)
-                                {
-                                    using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                                    probeCts.CancelAfter(TimeSpan.FromSeconds(2));
-                                    try
-                                    {
-                                        var probe = await ollamaProvider.ProbeModelAsync(probeCts.Token).ConfigureAwait(false);
-                                        if (probe?.Model is { IsRemote: true })
-                                        {
-                                            polishSetup = polishSetup with { UsesLocalRuntime = false };
-                                        }
-                                    }
-                                    catch (OperationCanceledException) when (!token.IsCancellationRequested)
-                                    {
-                                    }
-                                    catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
-                                    {
-                                    }
-                                }
-                            }
-
-                            if (polishSetup is null)
-                            {
-                                return new FileTranscriptionPolishOutcome(
-                                    deterministicText,
-                                    deterministicText,
-                                    WasPolished: false);
-                            }
-
-                            if (!FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
-                                    polishConsent,
-                                    activeProvider,
-                                    polishSetup.ModelId,
-                                    polishSetup.UsesLocalRuntime))
+                            var (setup, skipped) = await ChoosePolishAsync(token).ConfigureAwait(false);
+                            if (setup is null)
                             {
                                 return new FileTranscriptionPolishOutcome(
                                     deterministicText,
                                     deterministicText,
                                     WasPolished: false,
-                                    FallbackReason: !polishSetup.UsesLocalRuntime
-                                        ? "AI Polish was skipped because this destination sends text off this PC and was not opted in."
-                                        : "AI Polish was skipped because the active provider changed after starting.");
+                                    FallbackReason: skipped);
                             }
 
-                            var effectiveTranscript = lastFinishedTranscript is not null
-                                ? lastFinishedTranscript with
-                                {
-                                    Text = deterministicText,
-                                    DetectedLanguage = detectedLanguage ?? lastFinishedTranscript.DetectedLanguage,
-                                }
-                                : new Transcript(
-                                    DictationSessionId.Create(),
-                                    deterministicText,
-                                    engine.Current?.EngineId ?? string.Empty,
-                                    [],
-                                    DetectedLanguage: detectedLanguage);
-                            var effectiveLanguage = detectedLanguage
-                                ?? lastDeterministicResult?.TextLanguage
-                                ?? lastDeterministicResult?.CleanupLanguage
-                                ?? lastFinishedTranscript?.RecognitionLanguage;
-                            var polishRequest = new DeterministicTextRequest(
-                                effectiveTranscript,
-                                customWords,
-                                fileTextOptions,
-                                EnabledVocabularyPackIds: enabledPackIds,
-                                VocabularyPackOverrides: packOverrides);
+                            var (language, request) = PolishContext(deterministicText, detectedLanguage);
                             return await filePolisher.PolishAsync(
                                 deterministicText,
-                                effectiveLanguage,
-                                polishSetup,
-                                polishRequest,
+                                language,
+                                setup,
+                                request,
                                 cancellationToken: token,
                                 deterministicMetadata: lastDeterministicResult,
-                                onRemoteDispatch: (providerId, modelId) =>
-                                {
-                                    cloudChunkAttempted = true;
-                                    attemptedCloudProviderId ??= providerId;
-                                    attemptedCloudModelId ??= modelId;
-                                }).ConfigureAwait(false);
+                                onRemoteDispatch: NoteCloudSend).ConfigureAwait(false);
+                        },
+                    Speakers: !findSpeakers
+                        ? null
+                        : async (heard, token) =>
+                        {
+                            // Read a second time from the start: the speech engine's reader is at its end.
+                            using var again = AudioFileSource.TryOpen(path, out _);
+                            return again is null
+                                ? new SpeakerDetectionResult(SpeakerDetectionOutcome.Failed, [])
+                                : await SpeakerDetection.RunAsync(
+                                    Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe"),
+                                    ["--speaker-model", Path.Combine(AppContext.BaseDirectory, SpeakerDetector.RelativeModelPath)],
+                                    again,
+                                    heard,
+                                    token).ConfigureAwait(false);
+                        },
+                    PolishTurns: filePolisher is null
+                        ? null
+                        : async (turns, detectedLanguage, token) =>
+                        {
+                            var asHeard = string.Join(SpeakerLabels.TurnSeparator, turns);
+                            var (setup, skipped) = await ChoosePolishAsync(token).ConfigureAwait(false);
+                            if (setup is null)
+                            {
+                                return new FileTranscriptionPolishOutcome(
+                                    asHeard,
+                                    asHeard,
+                                    WasPolished: false,
+                                    FallbackReason: skipped,
+                                    Turns: turns);
+                            }
+
+                            var (language, request) = PolishContext(asHeard, detectedLanguage);
+                            return await filePolisher.PolishTurnsAsync(
+                                FileTranscriptionPolishPostProcessor.PlanTurns(turns, setup, language),
+                                language,
+                                setup,
+                                request,
+                                deterministicMetadata: lastDeterministicResult,
+                                onRemoteDispatch: NoteCloudSend,
+                                cancellationToken: token).ConfigureAwait(false);
                         });
                 result = await Task.Run(
                     () => FileTranscriptionJob.RunAsync(source, environment, progress, run),

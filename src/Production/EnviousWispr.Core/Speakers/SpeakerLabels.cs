@@ -4,10 +4,12 @@ namespace EnviousWispr.Core.Speakers;
 
 /// <summary>One stretch of a transcript said by one voice. Ref: #836.</summary>
 /// <param name="Voice">From 1 in the order the voices are first heard; <see cref="Both"/> for words no one voice can be given.</param>
-/// <param name="RawStart">Where the stretch starts in the transcript as the speech engine wrote it, in UTF-16 units.</param>
-/// <param name="RawEnd">One past where it ends.</param>
+/// <param name="Start">
+/// Where the stretch starts in the transcript it was cut from, in UTF-16 units: in History, the text before AI polish.
+/// </param>
+/// <param name="End">One past where it ends.</param>
 /// <param name="Text">The stretch as shown: as heard at first, then as cleaned up.</param>
-public sealed record SpeakerTurn(int Voice, int RawStart, int RawEnd, long StartMs, long EndMs, string Text)
+public sealed record SpeakerTurn(int Voice, int Start, int End, long StartMs, long EndMs, string Text)
 {
     public const int Both = 0;
 }
@@ -16,10 +18,10 @@ public sealed record SpeakerTurn(int Voice, int RawStart, int RawEnd, long Start
 /// <remarks>
 /// TIMES, VOICE NUMBERS AND TYPED NAMES ONLY. Nothing that describes how a voice sounds is kept anywhere.
 /// </remarks>
-/// <param name="RawTextSha256">The text the turns were cut from; turns of another text are not shown.</param>
+/// <param name="TextSha256">The text the turns were cut from; turns of another text are not shown.</param>
 /// <param name="Names">Voice number to the name the person typed. A voice without one is "Speaker N".</param>
 public sealed record SpeakerLabels(
-    string RawTextSha256,
+    string TextSha256,
     IReadOnlyList<SpeakerTurn> Turns,
     IReadOnlyDictionary<int, string> Names)
 {
@@ -34,19 +36,19 @@ public sealed record SpeakerLabels(
     /// Whether these turns still say what the entry says. An entry whose text was written again by something that
     /// does not know about speakers (an older version of the app) keeps its text and loses its labels.
     /// </summary>
-    public bool Describes(string rawText, string shownText) =>
+    public bool Describes(string unpolishedText, string shownText) =>
         Turns.Count > 0 &&
         string.Equals(Join(Turns), shownText, StringComparison.Ordinal) &&
-        string.Equals(RawTextSha256, TranscriptTimingSidecar.ComputeTextSha256(rawText), StringComparison.Ordinal);
+        string.Equals(TextSha256, TranscriptTimingSidecar.ComputeTextSha256(unpolishedText), StringComparison.Ordinal);
 
     // By content, so an entry read twice is still the same entry: History only writes over the one it read.
     public bool Equals(SpeakerLabels? other) =>
         other is not null &&
-        string.Equals(RawTextSha256, other.RawTextSha256, StringComparison.Ordinal) &&
+        string.Equals(TextSha256, other.TextSha256, StringComparison.Ordinal) &&
         Turns.SequenceEqual(other.Turns) &&
         Names.Count == other.Names.Count &&
         Names.All(name => other.Names.TryGetValue(name.Key, out var same) &&
             string.Equals(same, name.Value, StringComparison.Ordinal));
 
-    public override int GetHashCode() => HashCode.Combine(RawTextSha256, Turns.Count, Names.Count);
+    public override int GetHashCode() => HashCode.Combine(TextSha256, Turns.Count, Names.Count);
 }

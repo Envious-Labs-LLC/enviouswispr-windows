@@ -4,6 +4,7 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Core.Speakers;
 using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Pipeline;
@@ -58,7 +59,24 @@ public sealed record FileTranscriptionProgress(
     TimeSpan AudioDone,
     TimeSpan? AudioTotal,
     bool IsPolishing = false,
-    FinalAsrEngine? LoadingModel = null);
+    FinalAsrEngine? LoadingModel = null,
+    // AudioDone is then how much of the recording the speaker step has heard.
+    bool IsFindingSpeakers = false);
+
+/// <summary>Why a completed file run of two or more voices, or one that could not tell, has no speaker labels.</summary>
+public enum SpeakerNotice
+{
+    None,
+
+    /// <summary>The speaker step could not be run, or heard nobody.</summary>
+    Failed,
+
+    /// <summary>The speaker step stopped answering.</summary>
+    DidNotFinish,
+
+    /// <summary>Two or more voices, but the speech engine gives no time for each word.</summary>
+    NoWordTimes,
+}
 
 /// <summary>Maps file transcription lifecycle events onto the honest 3-step progress bar.</summary>
 public static class FileTranscriptionStepState
@@ -111,7 +129,10 @@ public sealed record FileTranscriptionResult(
     string? PolishModelId = null,
     bool PolishUsedCloud = false,
     FinalAsrEngine? UnloadableModel = null,
-    AppFailureCategory FailureCategory = AppFailureCategory.None)
+    AppFailureCategory FailureCategory = AppFailureCategory.None,
+    // Text is then the turns joined, and UnpolishedText the turns before AI Polish.
+    SpeakerLabels? Speakers = null,
+    SpeakerNotice SpeakerNotice = SpeakerNotice.None)
 {
     public const string UnreadableFileSentence =
         "We cannot open this file. It may be damaged, in use by another program, or a type this PC cannot play.";
@@ -131,10 +152,14 @@ public sealed record FileTranscriptionResult(
 /// <param name="Transcribe">One piece through the final engine.</param>
 /// <param name="Finish">The deterministic text pipeline over the joined words, with the person's settings.</param>
 /// <param name="Polish">Optional chunked AI Polish post-pass over the deterministic transcript.</param>
+/// <param name="Speakers">Who speaks when in the recording; told how much of it has been heard. Ref: #836.</param>
+/// <param name="PolishTurns">The AI Polish post-pass for a transcript with speakers, turn by turn.</param>
 public sealed record FileTranscriptionEnvironment(
     Func<CapturedAudio, CancellationToken, Task<Transcript>> Transcribe,
     Func<Transcript, CancellationToken, Task<string>> Finish,
-    Func<string, string?, CancellationToken, Task<FileTranscriptionPolishOutcome>>? Polish = null);
+    Func<string, string?, CancellationToken, Task<FileTranscriptionPolishOutcome>>? Polish = null,
+    Func<IProgress<TimeSpan>, CancellationToken, Task<SpeakerDetectionResult>>? Speakers = null,
+    Func<IReadOnlyList<string>, string?, CancellationToken, Task<FileTranscriptionPolishOutcome>>? PolishTurns = null);
 
 /// <summary>Transcribes a decoded file piece by piece. Ref: #211, macOS #2648.</summary>
 /// <remarks>
@@ -281,19 +306,44 @@ public static class FileTranscriptionJob
 
             // EVERY WORD HAS BEEN READ, so a Stop from here on ends a finished run that says what it lacks: the run is
             // saved like any other, where a cancelled one would leave History without the file. Ref: #732.
+            var rawSidecar = BuildRawSidecar(rawJoinedText);
             string finished;
             string? stopped = null;
+            IReadOnlyList<SpeakerTurn>? turns = null;
+            var speakerNotice = SpeakerNotice.None;
             try
             {
+                if (environment.Speakers is { } speakers)
+                {
+                    var duration = audio.Duration;
+                    var piecesRead = pieces;
+                    void Report(TimeSpan done) => progress?.Report(
+                        new FileTranscriptionProgress(piecesRead, done, duration, IsFindingSpeakers: true));
+                    Report(TimeSpan.Zero);
+                    var heard = await FindSpeakersAsync(speakers, rawJoinedText, rawSidecar, new Heard(Report), cancellationToken)
+                        .ConfigureAwait(false);
+                    speakerNotice = heard.Notice;
+                    if (heard.Turns is { } raw)
+                    {
+                        turns = await FinishTurnsAsync(environment, joined, raw, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
+                // AFTER THE TURNS: the polish is told what the clean-up read in the last text it was given, and that
+                // has to be the whole recording rather than its last turn.
                 finished = await environment.Finish(joined, cancellationToken).ConfigureAwait(false);
+                if (turns is not null)
+                {
+                    finished = SpeakerLabels.Join(turns);
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 finished = rawJoinedText;
+                turns = null;
                 stopped = "Stopped before the words were cleaned up, so your original transcript was kept.";
             }
 
-            var rawSidecar = BuildRawSidecar(rawJoinedText);
             var finalSidecar = rawSidecar is not null
                 ? SubtitleExporter.ProjectSidecarToCleanedText(
                     rawSidecar,
@@ -303,15 +353,19 @@ public static class FileTranscriptionJob
                 : null;
 
             FileTranscriptionPolishOutcome? polishOutcome = null;
-            if (stopped is null && environment.Polish is { } polish && !string.IsNullOrWhiteSpace(finished))
+            // With speakers the words are cleaned turn by turn or not at all: cleaned as one text they would lose them.
+            var spokenLanguage = joined.DetectedLanguage ?? joined.RecognitionLanguage;
+            Func<CancellationToken, Task<FileTranscriptionPolishOutcome>>? polish = turns is not null
+                ? environment.PolishTurns is { } byTurn
+                    ? token => byTurn([.. turns.Select(turn => turn.Text)], spokenLanguage, token)
+                    : null
+                : environment.Polish is { } whole ? token => whole(finished, spokenLanguage, token) : null;
+            if (stopped is null && polish is not null && !string.IsNullOrWhiteSpace(finished))
             {
                 progress?.Report(new FileTranscriptionProgress(pieces, Seconds(samplesDone), audio.Duration, IsPolishing: true));
                 try
                 {
-                    polishOutcome = await polish(
-                        finished,
-                        joined.DetectedLanguage ?? joined.RecognitionLanguage,
-                        cancellationToken).ConfigureAwait(false);
+                    polishOutcome = await polish(cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -327,9 +381,10 @@ public static class FileTranscriptionJob
                 }
             }
 
+            var labels = turns is null ? null : Label(turns, polishOutcome?.Turns);
             return new FileTranscriptionResult(
                 FileTranscriptionOutcome.Completed,
-                polishOutcome?.DisplayText ?? finished,
+                labels is not null ? SpeakerLabels.Join(labels.Turns) : polishOutcome?.DisplayText ?? finished,
                 pieces,
                 Seconds(samplesDone),
                 EngineId: joined.EngineId,
@@ -342,6 +397,8 @@ public static class FileTranscriptionJob
                 PolishProviderId: polishOutcome?.ProviderId,
                 PolishModelId: polishOutcome?.ModelId,
                 PolishUsedCloud: polishOutcome?.UsedCloud ?? false,
+                Speakers: labels,
+                SpeakerNotice: speakerNotice,
                 // Content-free: the log tells a stopped run from a finished one by this code.
                 Error: stopped is null ? null : new AppError(AppErrorCode.Cancelled, AppErrorStage.Session, CanRetry: false));
         }
@@ -360,6 +417,100 @@ public static class FileTranscriptionJob
         {
             return Ended(FileTranscriptionOutcome.Failed);
         }
+    }
+
+    // Passed straight on: Progress<T> would post each report to whatever thread built it, out of order with the rest.
+    private sealed class Heard(Action<TimeSpan> report) : IProgress<TimeSpan>
+    {
+        public void Report(TimeSpan value) => report(value);
+    }
+
+    /// <summary>
+    /// Who said which words, or why that cannot be shown. One voice is neither: the file then reads as it always did.
+    /// </summary>
+    private static async Task<(IReadOnlyList<SpeakerTurn>? Turns, SpeakerNotice Notice)> FindSpeakersAsync(
+        Func<IProgress<TimeSpan>, CancellationToken, Task<SpeakerDetectionResult>> speakers,
+        string rawText,
+        TranscriptTimingSidecar? timing,
+        IProgress<TimeSpan> heardSoFar,
+        CancellationToken cancellationToken)
+    {
+        SpeakerDetectionResult heard;
+        try
+        {
+            heard = await speakers(heardSoFar, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException or StackOverflowException))
+        {
+            return (null, SpeakerNotice.Failed);
+        }
+
+        if (heard.Outcome != SpeakerDetectionOutcome.Completed)
+        {
+            return (null, heard.Outcome == SpeakerDetectionOutcome.Stalled ? SpeakerNotice.DidNotFinish : SpeakerNotice.Failed);
+        }
+
+        var assembly = SpeakerTurnAssembler.Assemble(rawText, timing, heard.Segments);
+        return assembly.Outcome switch
+        {
+            SpeakerAssemblyOutcome.Labelled => (assembly.Turns, SpeakerNotice.None),
+            SpeakerAssemblyOutcome.OneVoice => (null, SpeakerNotice.None),
+            SpeakerAssemblyOutcome.NoWordTimes => (null, SpeakerNotice.NoWordTimes),
+            SpeakerAssemblyOutcome.NoVoices => (null, SpeakerNotice.Failed),
+        };
+    }
+
+    /// <summary>
+    /// Each turn through the same clean-up as a whole transcript. One cleaned away to nothing goes, and what then
+    /// stands together of one voice is one turn. Null when fewer than two voices still have words.
+    /// </summary>
+    private static async Task<IReadOnlyList<SpeakerTurn>?> FinishTurnsAsync(
+        FileTranscriptionEnvironment environment,
+        Transcript joined,
+        IReadOnlyList<SpeakerTurn> heard,
+        CancellationToken cancellationToken)
+    {
+        var turns = new List<SpeakerTurn>(heard.Count);
+        foreach (var turn in heard)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var text = (await environment.Finish(joined with { Text = turn.Text }, cancellationToken).ConfigureAwait(false)).Trim();
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
+            if (turns.Count > 0 && turns[^1].Voice == turn.Voice)
+            {
+                turns[^1] = turns[^1] with { EndMs = turn.EndMs, Text = $"{turns[^1].Text} {text}" };
+            }
+            else
+            {
+                turns.Add(turn with { Text = text });
+            }
+        }
+
+        return turns.Where(turn => turn.Voice != SpeakerTurn.Both).Select(turn => turn.Voice).Distinct().Skip(1).Any()
+            ? turns
+            : null;
+    }
+
+    /// <summary>The turns as saved: placed in the text before AI Polish, and reading as they are now shown.</summary>
+    private static SpeakerLabels Label(IReadOnlyList<SpeakerTurn> unpolished, IReadOnlyList<string>? shown)
+    {
+        var placed = new SpeakerTurn[unpolished.Count];
+        var start = 0;
+        for (var index = 0; index < unpolished.Count; index++)
+        {
+            var turn = unpolished[index];
+            placed[index] = turn with { Start = start, End = start + turn.Text.Length, Text = shown?[index] ?? turn.Text };
+            start += turn.Text.Length + SpeakerLabels.TurnSeparator.Length;
+        }
+
+        return new SpeakerLabels(
+            TranscriptTimingSidecar.ComputeTextSha256(SpeakerLabels.Join(unpolished)),
+            placed,
+            new Dictionary<int, string>());
     }
 
     private static TimeSpan Seconds(long samples) => TimeSpan.FromSeconds(samples / (double)AudioPieceCutter.SampleRate);

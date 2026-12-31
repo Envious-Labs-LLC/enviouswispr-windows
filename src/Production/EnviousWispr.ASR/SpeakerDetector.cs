@@ -21,6 +21,9 @@ public interface ISpeakerDetector : IDisposable
 /// </remarks>
 public sealed class SpeakerDetector : ISpeakerDetector
 {
+    /// <summary>Where the model ships, from the app's own folder.</summary>
+    public const string RelativeModelPath = @"speaker-model\Nemotron-3-Diarization-Q8_0.gguf";
+
     private nint _model;
     private nint _session;
 

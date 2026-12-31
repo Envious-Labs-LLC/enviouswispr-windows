@@ -491,7 +491,7 @@ public sealed partial class SqliteHistoryStore
     {
         try
         {
-            return JsonSerializer.Deserialize<SpeakerLabels>(json) is { RawTextSha256: not null, Turns: not null, Names: not null } labels &&
+            return JsonSerializer.Deserialize<SpeakerLabels>(json) is { TextSha256: not null, Turns: not null, Names: not null } labels &&
                 labels.Turns.All(turn => turn?.Text is not null) &&
                 labels.Describes(rawText, shownText)
                     ? labels

@@ -1063,6 +1063,7 @@ public partial class App
                         polishModelId: wasPolished ? result.PolishModelId : null,
                         sourceFilePath: Path.GetFullPath(path),
                         timingSidecar: result.TimingSidecar,
+                        speakers: result.Speakers,
                         cancellationToken: CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))

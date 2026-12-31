@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
@@ -44,6 +45,9 @@ public partial class App
                 using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
                 var timer = System.Diagnostics.Stopwatch.StartNew();
                 _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.FileTranscriptionStarted));
+                // Speaker labels belong to a file: a dictation's own recording is one person's.
+                var isFile = await _historyStore.GetAsync(entryId, CancellationToken.None) is { } entry &&
+                    HistoryEntryKinds.IsFileTranscription(entry);
                 var result = await HistoryRetranscription().RunAsync(
                     entryId,
                     model,
@@ -53,7 +57,8 @@ public partial class App
                         polishConsent,
                         new Progress<FileTranscriptionProgress>(),
                         token,
-                        language),
+                        language,
+                        findSpeakers: isFile),
                     run.Token).ConfigureAwait(false);
                 _logger.Write(new AppLogEntry(
                     DateTimeOffset.UtcNow,

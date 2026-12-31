@@ -7,20 +7,6 @@ using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Services.Runtime;
 
-public enum SpeakerDetectionOutcome
-{
-    /// <summary>The whole recording was heard; the segments say who spoke when.</summary>
-    Completed,
-
-    /// <summary>The worker, the model or the recording could not be used.</summary>
-    Failed,
-
-    /// <summary>The worker stopped answering.</summary>
-    Stalled,
-}
-
-public sealed record SpeakerDetectionResult(SpeakerDetectionOutcome Outcome, IReadOnlyList<SpeakerSegment> Segments);
-
 /// <summary>Who speaks when in one recording, worked out in a worker of its own that is gone afterwards. Ref: #836.</summary>
 /// <remarks>
 /// A SEPARATE PROCESS, like every model here: native code that dies takes a worker, not the app, and its memory is given
