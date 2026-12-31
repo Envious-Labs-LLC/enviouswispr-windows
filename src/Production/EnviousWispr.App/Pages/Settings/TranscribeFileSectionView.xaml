@@ -40,7 +40,7 @@
                                 <Border x:Name="TranscribeStep1Badge" x:FieldModifier="internal" Width="22" Height="22" CornerRadius="11" Background="{ThemeResource BrandAccentSolidBrush}">
                                     <TextBlock x:Name="TranscribeStep1Num" x:FieldModifier="internal" Text="1" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource BrandOnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock x:Name="TranscribeStep1Label" x:FieldModifier="internal" Text="{l:T Text='Choose file'}" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandAccentBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TranscribeStep1Label" x:FieldModifier="internal" Text="{l:T Text='Choose file'}" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandAccentBrush}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="TranscribeStep2Container" x:FieldModifier="internal" Grid.Column="1" BorderBrush="{ThemeResource BrandHitTestBrush}" BorderThickness="0,0,0,2" Padding="8,6,8,10">
@@ -48,7 +48,7 @@
                                 <Border x:Name="TranscribeStep2Badge" x:FieldModifier="internal" Width="22" Height="22" CornerRadius="11" Background="{ThemeResource BrandDividerBrush}">
                                     <TextBlock x:Name="TranscribeStep2Num" x:FieldModifier="internal" Text="2" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource BrandTextTertiaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock x:Name="TranscribeStep2Label" x:FieldModifier="internal" Text="{l:T Text='Transcribing'}" Style="{StaticResource BrandHelperStyle}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TranscribeStep2Label" x:FieldModifier="internal" Text="{l:T Text='Transcribing'}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="TranscribeStep3Container" x:FieldModifier="internal" Grid.Column="2" BorderBrush="{ThemeResource BrandHitTestBrush}" BorderThickness="0,0,0,2" Padding="8,6,8,10">
@@ -56,7 +56,7 @@
                                 <Border x:Name="TranscribeStep3Badge" x:FieldModifier="internal" Width="22" Height="22" CornerRadius="11" Background="{ThemeResource BrandDividerBrush}">
                                     <TextBlock x:Name="TranscribeStep3Num" x:FieldModifier="internal" Text="3" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource BrandTextTertiaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock x:Name="TranscribeStep3Label" x:FieldModifier="internal" Text="{l:T Text='Done'}" Style="{StaticResource BrandHelperStyle}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TranscribeStep3Label" x:FieldModifier="internal" Text="{l:T Text='Done'}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
                     </controls:FitColumnsGrid>
