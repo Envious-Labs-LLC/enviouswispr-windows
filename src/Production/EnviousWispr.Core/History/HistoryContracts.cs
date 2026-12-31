@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Core.History;
 
@@ -37,7 +38,9 @@ public sealed record DictationHistoryEntry(
     bool MicrophoneRemoved = false,
     // Only on a translated take: the language the words were SPOKEN in ("auto" when no one knows it).
     // LanguageCode holds the language of Text, so without this a translation looks like any other take.
-    string? SpokenLanguageCode = null)
+    string? SpokenLanguageCode = null,
+    // Only on a file transcript with two or more voices (#836). Text is the turns joined, without names.
+    SpeakerLabels? Speakers = null)
 {
     /// <summary>About forty hours of talk: a file or a meeting is kept whole.</summary>
     public const int MaximumTextLength = 2_000_000;

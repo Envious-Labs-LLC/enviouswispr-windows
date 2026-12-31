@@ -330,7 +330,8 @@ public sealed partial class SqliteHistoryStore
                 search_keywords TEXT NULL,
                 snippet_mask TEXT NULL,
                 microphone_removed INTEGER NULL,
-                spoken_language TEXT NULL
+                spoken_language TEXT NULL,
+                speaker_labels TEXT NULL
             );
             CREATE INDEX IF NOT EXISTS ix_history_created
                 ON history_entries (created_at_utc_ticks DESC);
@@ -413,6 +414,14 @@ public sealed partial class SqliteHistoryStore
             using var alter = connection.CreateCommand();
             alter.Transaction = tx;
             alter.CommandText = "ALTER TABLE history_entries ADD COLUMN spoken_language TEXT NULL;";
+            alter.ExecuteNonQuery();
+        }
+
+        if (!existingColumns.Contains("speaker_labels"))
+        {
+            using var alter = connection.CreateCommand();
+            alter.Transaction = tx;
+            alter.CommandText = "ALTER TABLE history_entries ADD COLUMN speaker_labels TEXT NULL;";
             alter.ExecuteNonQuery();
         }
 

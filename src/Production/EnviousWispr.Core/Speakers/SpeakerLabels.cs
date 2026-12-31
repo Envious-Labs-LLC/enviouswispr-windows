@@ -1,3 +1,5 @@
+using EnviousWispr.Core.History;
+
 namespace EnviousWispr.Core.Speakers;
 
 /// <summary>One stretch of a transcript said by one voice. Ref: #836.</summary>
@@ -19,4 +21,32 @@ public sealed record SpeakerTurn(int Voice, int RawStart, int RawEnd, long Start
 public sealed record SpeakerLabels(
     string RawTextSha256,
     IReadOnlyList<SpeakerTurn> Turns,
-    IReadOnlyDictionary<int, string> Names);
+    IReadOnlyDictionary<int, string> Names)
+{
+    /// <summary>What stands between two turns in the transcript's text.</summary>
+    public const string TurnSeparator = "\n\n";
+
+    /// <summary>The transcript's text: the turns as shown, without names.</summary>
+    public static string Join(IEnumerable<SpeakerTurn> turns) =>
+        string.Join(TurnSeparator, turns.Select(turn => turn.Text));
+
+    /// <summary>
+    /// Whether these turns still say what the entry says. An entry whose text was written again by something that
+    /// does not know about speakers (an older version of the app) keeps its text and loses its labels.
+    /// </summary>
+    public bool Describes(string rawText, string shownText) =>
+        Turns.Count > 0 &&
+        string.Equals(Join(Turns), shownText, StringComparison.Ordinal) &&
+        string.Equals(RawTextSha256, TranscriptTimingSidecar.ComputeTextSha256(rawText), StringComparison.Ordinal);
+
+    // By content, so an entry read twice is still the same entry: History only writes over the one it read.
+    public bool Equals(SpeakerLabels? other) =>
+        other is not null &&
+        string.Equals(RawTextSha256, other.RawTextSha256, StringComparison.Ordinal) &&
+        Turns.SequenceEqual(other.Turns) &&
+        Names.Count == other.Names.Count &&
+        Names.All(name => other.Names.TryGetValue(name.Key, out var same) &&
+            string.Equals(same, name.Value, StringComparison.Ordinal));
+
+    public override int GetHashCode() => HashCode.Combine(RawTextSha256, Turns.Count, Names.Count);
+}

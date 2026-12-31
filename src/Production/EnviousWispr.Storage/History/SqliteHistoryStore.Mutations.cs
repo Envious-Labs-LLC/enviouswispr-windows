@@ -140,11 +140,13 @@ public sealed partial class SqliteHistoryStore
                         search_labels = $searchLabels,
                         snippet_mask = $snippetMask,
                         microphone_removed = $microphoneRemoved,
-                        spoken_language = $spokenLanguage
+                        spoken_language = $spokenLanguage,
+                        speaker_labels = $speakerLabels
                     WHERE id = $id;
                     DELETE FROM history_fts WHERE entry_id = $id;
                     """;
                 cmd.Parameters.AddWithValue("$spokenLanguage", (object?)replacement.SpokenLanguageCode ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$speakerLabels", SpeakerLabelsColumn(replacement.Speakers));
                 cmd.Parameters.AddWithValue("$id", replacement.Id.ToString("D"));
                 cmd.Parameters.AddWithValue("$snippetMask", SnippetMaskColumn(replacement.SnippetMask));
                 cmd.Parameters.AddWithValue("$microphoneRemoved", replacement.MicrophoneRemoved ? 1 : 0);
@@ -232,6 +234,8 @@ public sealed partial class SqliteHistoryStore
                 PolishModelId = modelId,
                 LanguageCode = translationGone ? existing.SpokenWordsLanguageCode : existing.LanguageCode,
                 SpokenLanguageCode = translationGone ? null : existing.SpokenLanguageCode,
+                // Labels belong to the text they were cut from; kept turns would hold the old words.
+                Speakers = null,
             };
 
             if (!updated.IsValid)
@@ -254,7 +258,8 @@ public sealed partial class SqliteHistoryStore
                         polish_model_id = $modelId,
                         search_labels = $searchLabels,
                         language_code = $languageCode,
-                        spoken_language = $spokenLanguage
+                        spoken_language = $spokenLanguage,
+                        speaker_labels = NULL
                     WHERE id = $id;
                     DELETE FROM history_fts WHERE entry_id = $id;
                     """;
@@ -702,17 +707,18 @@ public sealed partial class SqliteHistoryStore
                     original_text, language_code, polish_provider_id, polish_model_id,
                     audio_file_name, audio_duration_ms, is_file_transcription, search_labels,
                     target_app_name, source_file_path, meeting_id, search_keywords, snippet_mask,
-                    microphone_removed, spoken_language
+                    microphone_removed, spoken_language, speaker_labels
                 ) VALUES (
                     $id, $createdTicks, $createdIso, $text, $engineId,
                     $wasPolished, $wasDelivered, $expiresTicks, $expiresIso,
                     $originalText, $languageCode, $providerId, $modelId,
                     $audioFile, $audioMs, $isFile, $searchLabels,
                     $targetAppName, $sourceFilePath, $meetingId, $searchKeywords, $snippetMask,
-                    $microphoneRemoved, $spokenLanguage
+                    $microphoneRemoved, $spokenLanguage, $speakerLabels
                 );
                 """;
             cmd.Parameters.AddWithValue("$spokenLanguage", (object?)entry.SpokenLanguageCode ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$speakerLabels", SpeakerLabelsColumn(entry.Speakers));
             cmd.Parameters.AddWithValue("$id", entry.Id.ToString("D"));
             cmd.Parameters.AddWithValue("$createdTicks", entry.CreatedAt.UtcTicks);
             cmd.Parameters.AddWithValue("$createdIso", entry.CreatedAt.ToString("O", CultureInfo.InvariantCulture));

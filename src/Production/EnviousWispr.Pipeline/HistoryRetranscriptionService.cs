@@ -186,6 +186,9 @@ public sealed class HistoryRetranscriptionService(
 
             // A file run fills in no snippets.
             SnippetMask = HistorySnippetMask.None,
+
+            // The old labels were cut from the old words.
+            Speakers = null,
         };
 
         // From here Stop no longer applies: the card reports what actually happened.
