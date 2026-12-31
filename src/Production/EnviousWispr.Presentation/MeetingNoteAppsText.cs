@@ -239,8 +239,7 @@ public static class MeetingNoteAppsText
             return reason switch
             {
                 NoteSendReason.TimedOut => ("Notion could not be reached.", [tryAgain]),
-                NoteSendReason.SignedOut =>
-                    ("Sign in to Notion again to send notes.", [new("Sign in", NoteLineAction.SignIn)]),
+                NoteSendReason.SignedOut => (Notion.SignInToSend, [new("Sign in", NoteLineAction.SignIn)]),
                 NoteSendReason.NotAllowed => ("Your Notion admin must allow EnviousWispr.", []),
                 NoteSendReason.PlaceReadOnly => ("You cannot add notes to this Notion page.", [choosePage, tryAgain]),
                 NoteSendReason.FolderMissing => ($"The page {Notion.PageTitle(folder)} is gone.", [choosePage]),
@@ -323,6 +322,9 @@ public static class MeetingNoteAppsText
     public static class Notion
     {
         public const string SignInHint = "Sign in with your Notion account.";
+
+        /// <summary>The sign-in ended while Notion is on: the card says so, and so does a meeting's line.</summary>
+        public const string SignInToSend = "Sign in to Notion again to send notes.";
         public const string Help = "A meeting note is a page in your Notion, under the page that you choose.";
 
         public const string SetUpTitle = "Set up Notion";
@@ -371,7 +373,7 @@ public static class MeetingNoteAppsText
             NoteSendReason.FolderMissing => $"The page {PageTitle(page)} is gone.",
             NoteSendReason.TimedOut => "Notion could not be reached.",
             NoteSendReason.NotAllowed => "Your Notion admin must allow EnviousWispr.",
-            NoteSendReason.SignedOut => "Sign in to Notion again to send notes.",
+            NoteSendReason.SignedOut => SignInToSend,
             _ => Unconfirmed,
         };
 

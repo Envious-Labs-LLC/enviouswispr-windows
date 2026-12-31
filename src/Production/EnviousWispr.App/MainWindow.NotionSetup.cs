@@ -53,34 +53,46 @@ public sealed partial class MainWindow
         view.NoteAppsNotionButton.Content = on is null ? "Set up" : "Change";
         view.NoteAppsNotionButton.IsEnabled = Notion is not null && read.State != NoteAppsStoreState.NewerVersion;
         AutomationProperties.SetName(view.NoteAppsNotionButton, on is null ? Words.SetUpTitle : Words.ChangeTitle);
-        _ = ShowNotionSignInEndingAsync(view, on is not null);
+        _ = ShowNotionSignInAsync(view, on is not null);
         return read.State;
     }
 
-    private async Task ShowNotionSignInEndingAsync(MeetingsPageView view, bool isOn)
+    // What the sign-in adds to a card that is on: that it has ended, or that it ends soon.
+    private async Task ShowNotionSignInAsync(MeetingsPageView view, bool isOn)
     {
         var version = ++_notionCardVersion;
-        string? ending = null;
+        NotionAccount? account = null;
         try
         {
             if (isOn && Notion is { } notion)
             {
-                var account = await notion.GetAccountAsync().ConfigureAwait(true);
-                ending = Words.SignInAgain(account.SignInEndsAt, DateTimeOffset.UtcNow);
+                account = await notion.GetAccountAsync().ConfigureAwait(true);
             }
         }
         catch (Exception)
         {
-            // The line is a reminder; a sign-in that cannot be read is reported when a note is sent.
+            // A sign-in that cannot be read is reported when a note is sent.
         }
 
-        if (version == _notionCardVersion && !_shuttingDownProductWindows)
+        if (version != _notionCardVersion || _shuttingDownProductWindows)
         {
-            SetLiveRegion(
-                view.NoteAppsNotionEndingText,
-                ending ?? string.Empty,
-                ending is null ? Visibility.Collapsed : Visibility.Visible);
+            return;
         }
+
+        // On, but nothing can be sent before a new sign-in: no "On" mark.
+        if (account is { SignedIn: false })
+        {
+            view.NoteAppsNotionOnText.Visibility = Visibility.Collapsed;
+            view.NoteAppsNotionStatusText.Text = Words.SignInToSend;
+        }
+
+        var ending = account is { SignedIn: true }
+            ? Words.SignInAgain(account.SignInEndsAt, DateTimeOffset.UtcNow)
+            : null;
+        SetLiveRegion(
+            view.NoteAppsNotionEndingText,
+            ending ?? string.Empty,
+            ending is null ? Visibility.Collapsed : Visibility.Visible);
     }
 
     private async Task SendToNotionPageAsync(Guid id)
