@@ -438,6 +438,36 @@ public sealed class MeetingSpeakerTests : IDisposable
 
     private static SpeakerSegment[] TwoVoices() => [new(1, 0, 3_050), new(2, 3_150, 6_000)];
 
+    [Fact]
+    public async Task TheCallPagesNamesAreOnTheMeetingAndAnEmptiedOneStaysEmptyAfterTranscribeAgain()
+    {
+        var voices = new Detector();
+        voices.Release.SetResult();
+        await using var coordinator = Coordinator(voices.RunAsync);
+        var meeting = await SeedAsync(MeetingLifecycleState.Ready, [CallTurn()], MeetingSpeakerState.Pending);
+        await _store.SaveCallSpeakersAsync(meeting.Id, new(
+            ["Priya Raman", "Sam Okafor"],
+            [
+                new(1_000, ["Priya Raman"]), new(1_500, ["Priya Raman"]), new(2_000, ["Priya Raman"]),
+                new(4_000, ["Sam Okafor"]), new(4_500, ["Sam Okafor"]), new(5_000, ["Sam Okafor"]),
+            ]));
+
+        await coordinator.RecoverInterruptedMeetingsAsync();
+        await coordinator.WaitForIdleAsync();
+        var named = (await _store.TryGetAsync(meeting.Id))!;
+        var emptied = await coordinator.NameSpeakerAsync(meeting.Id, 2, string.Empty, MeetingSpeakers.Assignment(named));
+        await coordinator.TranscribeAgainAsync(meeting.Id);
+        await coordinator.WaitForIdleAsync();
+        var again = (await _store.TryGetAsync(meeting.Id))!;
+
+        Assert.Contains("Priya Raman: Hello there everyone.", named.TranscriptText, StringComparison.Ordinal);
+        Assert.Contains("Sam Okafor: Good morning to you.", named.TranscriptText, StringComparison.Ordinal);
+        Assert.True(emptied);
+        Assert.Contains("Priya Raman: Hello there everyone.", again.TranscriptText, StringComparison.Ordinal);
+        Assert.Contains("Speaker 2: Good morning to you.", again.TranscriptText, StringComparison.Ordinal);
+        Assert.Equal((1, "Priya Raman"), Assert.Single(again.SpeakerNames!.Select(pair => (pair.Key, pair.Value))));
+    }
+
     // Seven words, the fourth after a short breath, as the engine below times them.
     private static TranscriptTokenTiming[] Words() =>
     [

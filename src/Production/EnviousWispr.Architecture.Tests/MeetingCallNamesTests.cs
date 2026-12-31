@@ -61,6 +61,67 @@ public sealed class MeetingCallNamesTests : IDisposable
         Assert.Empty(CallPageRule.Meet.ReadTiles(page));
     }
 
+    [Fact]
+    public void AVoiceTakesTheNameThePageShowedWhileItSpokeAndNobodyIsNamedOnLess()
+    {
+        static MeetingTranscriptTurn Said(int voice, long from, long to) =>
+            new(Guid.NewGuid(), MeetingTrackKind.System, from, to, "words", Voice: voice);
+        static CallSighting Lit(long atMs, params string[] names) => new(atMs, names);
+        MeetingTranscriptTurn[] turns =
+        [
+            Said(1, 0, 4_000), Said(2, 10_000, 14_000), Said(3, 20_000, 24_000), Said(4, 30_000, 34_000),
+            new(Guid.NewGuid(), MeetingTrackKind.Microphone, 40_000, 44_000, "mine"),
+        ];
+        var log = new CallSpeakerLog(
+            [],
+            [
+                // Three clean votes; a moment with two lit counts for neither.
+                Lit(1_000, "Priya"), Lit(1_500, "Priya"), Lit(2_000, "Priya"), Lit(2_500, "Priya", "Sam"),
+                // Each shown half a second late: the first belongs to the silence before, the last still to voice 2.
+                Lit(10_200, "Sam"), Lit(11_000, "Sam"), Lit(12_000, "Sam"), Lit(14_400, "Sam"),
+                // Two votes only.
+                Lit(21_000, "Ana"), Lit(22_000, "Ana"),
+                // Six in ten.
+                Lit(31_000, "Ben"), Lit(31_500, "Ben"), Lit(32_000, "Ben"), Lit(32_500, "Cam"), Lit(33_000, "Cam"),
+                // While only the user spoke.
+                Lit(41_000, "Me"), Lit(41_500, "Me"), Lit(42_000, "Me"),
+            ]);
+
+        var names = CallSpeakerNamer.Propose(log, turns);
+
+        Assert.Equal([(1, "Priya"), (2, "Sam")], names.OrderBy(pair => pair.Key).Select(pair => (pair.Key, pair.Value)));
+        Assert.Empty(CallSpeakerNamer.Propose(log with { FormatVersion = 2 }, turns));
+        // Two voices claiming one name equally: neither has it.
+        var shared = new CallSpeakerLog(
+            [],
+            [Lit(1_000, "Priya"), Lit(2_000, "Priya"), Lit(3_000, "Priya"), Lit(11_000, "Priya"), Lit(12_000, "Priya"), Lit(13_000, "Priya")]);
+        Assert.Empty(CallSpeakerNamer.Propose(shared, turns));
+    }
+
+    [Fact]
+    public void AReadNameFillsOnlyAnEmptyVoiceAndAnEmptiedOneStaysEmpty()
+    {
+        var read = new Dictionary<int, string> { [1] = "Guest Priya", [2] = "Guest Sam" };
+        var record = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet) with
+        {
+            Turns =
+            [
+                new(Guid.NewGuid(), MeetingTrackKind.System, 0, 1_000, "one", Voice: 1),
+                new(Guid.NewGuid(), MeetingTrackKind.System, 2_000, 3_000, "two", Voice: 2),
+            ],
+        };
+
+        var typed = MeetingSpeakers.WithCallNames(new Dictionary<int, string> { [2] = "guest priya" }, null, read);
+        var emptied = MeetingSpeakers.WithName(record with { SpeakerNames = read }, 2, string.Empty)!;
+        var again = MeetingSpeakers.WithCallNames(null, emptied.DismissedCallNames, read);
+        var typedBack = MeetingSpeakers.WithName(emptied, 1, "Guest Sam")!;
+
+        // Voice 2 keeps what was typed, and that name is not given to voice 1 as well.
+        Assert.Equal("guest priya", Assert.Single(typed!).Value);
+        Assert.Equal([(1, "Guest Priya")], again!.Select(pair => (pair.Key, pair.Value)));
+        Assert.Null(typedBack.DismissedCallNames);
+    }
+
     [Theory]
     [InlineData("https://meet.google.com/abc-defg-hij", true)]
     [InlineData("https://meet.google.com/abc-defg-hij?authuser=1", true)]

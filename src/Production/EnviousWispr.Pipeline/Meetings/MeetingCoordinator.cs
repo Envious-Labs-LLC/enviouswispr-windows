@@ -1108,6 +1108,10 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                     var owesSpeakers = !hadSpeakers && _env.DetectSpeakers is not null &&
                         MeetingSpeakers.SideToTellApart(correctedTurns) is not null;
 
+                    var callLog = hadSpeakers
+                        ? await _env.Store.LoadCallSpeakersAsync(meetingId, cancellationToken).ConfigureAwait(false)
+                        : null;
+
                     // Over the latest record, so a title, notes or a typed name from meanwhile stay, and a
                     // deleted meeting is never brought back.
                     var ready = await ChangeSavedAsync(
@@ -1115,8 +1119,10 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                         latest =>
                         {
                             var finalTurns = division?.Turns ?? correctedTurns;
-                            var (names, unplaced) = MeetingSpeakers.CarryNames(
+                            var (carried, unplaced) = MeetingSpeakers.CarryNames(
                                 latest.Turns, latest.SpeakerNames, latest.UnplacedSpeakerNames, finalTurns);
+                            var names = MeetingSpeakers.WithCallNames(
+                                carried, latest.DismissedCallNames, CallSpeakerNamer.Propose(callLog, finalTurns));
                             return latest with
                             {
                                 State = MeetingLifecycleState.Ready,
@@ -1215,20 +1221,14 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         try
         {
             var division = await TellApartAsync(record, record.Turns, passCts.Token).ConfigureAwait(false);
+            var callLog = await _env.Store.LoadCallSpeakersAsync(record.Id, passCts.Token).ConfigureAwait(false);
             var written = await ChangeSavedAsync(
                 record.Id,
                 latest => latest is not { State: MeetingLifecycleState.Ready, SpeakerState: MeetingSpeakerState.Pending }
                     ? null
                     : division.Turns is not { } turns
                         ? latest with { SpeakerState = division.Problem }
-                        : latest with
-                        {
-                            Turns = turns,
-                            TranscriptText = MeetingTextUtilities.ComposePlainTranscript(turns, latest.SpeakerNames),
-                            RawTranscriptText = MeetingTextUtilities.ComposePlainTranscript(
-                                MeetingTextUtilities.AsHeard(turns), latest.SpeakerNames),
-                            SpeakerState = null,
-                        },
+                        : WithSpeakers(latest, turns, callLog),
                 passCts.Token).ConfigureAwait(false);
             if (written is not null)
             {
@@ -1249,6 +1249,25 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             // The words are already written, so nothing here may mark the meeting as failed.
             await SaveSpeakerFailureAsync(record.Id).ConfigureAwait(false);
         }
+    }
+
+    private static MeetingRecord WithSpeakers(
+        MeetingRecord latest,
+        IReadOnlyList<MeetingTranscriptTurn> turns,
+        CallSpeakerLog? callLog)
+    {
+        var names = MeetingSpeakers.WithCallNames(
+            latest.SpeakerNames, latest.DismissedCallNames, CallSpeakerNamer.Propose(callLog, turns));
+        return latest with
+        {
+            Turns = turns,
+            TranscriptText = MeetingTextUtilities.ComposePlainTranscript(turns, names),
+            RawTranscriptText = MeetingTextUtilities.ComposePlainTranscript(MeetingTextUtilities.AsHeard(turns), names),
+            SpeakerNames = names,
+            SpeakerRevision = latest.SpeakerRevision +
+                (NamesShown(latest.SpeakerNames).SequenceEqual(NamesShown(names)) ? 0 : 1),
+            SpeakerState = null,
+        };
     }
 
     private async Task SaveSpeakerFailureAsync(Guid meetingId)
