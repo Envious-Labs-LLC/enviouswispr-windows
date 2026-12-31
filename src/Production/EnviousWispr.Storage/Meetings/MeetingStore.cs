@@ -20,6 +20,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
     public const string SummaryFileName = "summary.md";
     public const string SummaryCandidateFileName = "summary-pending-candidate.json";
     public const string ProgressFileName = "transcript-progress.json";
+    public const string CallSpeakersFileName = "call-speakers.json";
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -393,6 +394,57 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
     }
 
+    public async Task<CallSpeakerLog?> LoadCallSpeakersAsync(Guid meetingId, CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var path = Path.Combine(GetMeetingDirectory(meetingId), CallSpeakersFileName);
+            if (_deletedIds.Contains(meetingId) || !File.Exists(path))
+            {
+                return null;
+            }
+
+            var log = JsonSerializer.Deserialize<CallSpeakerLog>(File.ReadAllText(path), SerializerOptions);
+            return log is { Names: not null, Sightings: not null, FormatVersion: 1 } ? log : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // Names are an extra: a file that cannot be read leaves the speakers numbered.
+            return null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task SaveCallSpeakersAsync(
+        Guid meetingId,
+        CallSpeakerLog log,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(log);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var directory = GetMeetingDirectory(meetingId);
+            if (_deletedIds.Contains(meetingId) || TryReadRecordCore(directory) is not { DeletionRequested: false, AudioKept: true })
+            {
+                return;
+            }
+
+            var json = JsonSerializer.Serialize(log, SerializerOptions);
+            _ = AtomicFileWriter.WriteText(Path.Combine(directory, CallSpeakersFileName), json, flushToDisk: true);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -414,6 +466,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
             {
                 DeleteAudioFilesInDirectory(directory);
                 TryDeleteFileQuietly(Path.Combine(directory, ProgressFileName));
+                TryDeleteFileQuietly(Path.Combine(directory, CallSpeakersFileName));
             }
 
             if (TryReadRecordCore(directory) is { DeletionRequested: false } record)

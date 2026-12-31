@@ -143,6 +143,11 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     public DateTimeOffset? ActiveStartedAtUtc => _activeRecord?.CreatedAtUtc;
 
+    /// <summary>The meeting being recorded and how far into it we are, on the recording's own clock.</summary>
+    public MeetingMoment? ActiveMoment => _activeSession is { } session && _activeRecord is { } record
+        ? new MeetingMoment(record.Id, _timeProvider.GetUtcNow() - session.StartedAtUtc)
+        : null;
+
     public bool ActiveUsedMicOnlyFallback => _activeSession?.UsedMicOnlyFallback ?? false;
 
     /// <summary>What the meeting being recorded is not getting just now.</summary>

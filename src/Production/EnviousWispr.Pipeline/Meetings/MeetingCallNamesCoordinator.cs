@@ -1,0 +1,187 @@
+using EnviousWispr.Core.Meetings;
+
+namespace EnviousWispr.Pipeline.Meetings;
+
+/// <summary>A meeting that is being recorded, and how far into it we are.</summary>
+public readonly record struct MeetingMoment(Guid MeetingId, TimeSpan Elapsed);
+
+/// <summary>
+/// Looks at the call page twice a second while a meeting records, pausing while a dictation runs, and keeps who the
+/// page showed talking. It never touches the recording: a read that fails is one look missed, and after three in a
+/// row it stops looking for the rest of this meeting.
+/// </summary>
+public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
+{
+    public static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan SaveEvery = TimeSpan.FromSeconds(10);
+    private const int FailuresBeforeGivingUp = 3;
+
+    private readonly ICallPageReader _reader;
+    private readonly Func<MeetingMoment?> _moment;
+    private readonly Func<bool> _isDictationActive;
+    private readonly Func<Guid, CallSpeakerLog, CancellationToken, Task> _save;
+    private readonly Action<CallPageRead>? _onChange;
+    private readonly TimeProvider _timeProvider;
+    private readonly TimeSpan _pollInterval;
+    private readonly object _gate = new();
+    private CancellationTokenSource? _stop;
+    private Task _loop = Task.CompletedTask;
+
+    public MeetingCallNamesCoordinator(
+        ICallPageReader reader,
+        Func<MeetingMoment?> moment,
+        Func<bool> isDictationActive,
+        Func<Guid, CallSpeakerLog, CancellationToken, Task> save,
+        Action<CallPageRead>? onChange = null,
+        TimeProvider? timeProvider = null,
+        TimeSpan? pollInterval = null)
+    {
+        _reader = reader ?? throw new ArgumentNullException(nameof(reader));
+        _moment = moment ?? throw new ArgumentNullException(nameof(moment));
+        _isDictationActive = isDictationActive ?? throw new ArgumentNullException(nameof(isDictationActive));
+        _save = save ?? throw new ArgumentNullException(nameof(save));
+        _onChange = onChange;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _pollInterval = pollInterval ?? PollInterval;
+    }
+
+    public void StartSession()
+    {
+        lock (_gate)
+        {
+            _stop?.Cancel();
+            _stop?.Dispose();
+            _stop = new CancellationTokenSource();
+            _reader.Reset();
+            _loop = RunAsync(_loop, _stop.Token);
+        }
+    }
+
+    /// <summary>Stops looking and writes what the meeting's page showed.</summary>
+    public Task StopSessionAsync()
+    {
+        lock (_gate)
+        {
+            _stop?.Cancel();
+            _stop?.Dispose();
+            _stop = null;
+            return _loop;
+        }
+    }
+
+    public async ValueTask DisposeAsync() => await StopSessionAsync().ConfigureAwait(false);
+
+    private async Task RunAsync(Task previous, CancellationToken stop)
+    {
+        // The recording before this one writes its names first.
+        await previous.ConfigureAwait(false);
+        var session = new Session();
+        try
+        {
+            while (!stop.IsCancellationRequested && session.FailuresInARow < FailuresBeforeGivingUp)
+            {
+                await LookAsync(session, stop).ConfigureAwait(false);
+                if (session.Unsaved && _timeProvider.GetElapsedTime(session.SavedAt) >= SaveEvery)
+                {
+                    await SaveAsync(session).ConfigureAwait(false);
+                }
+
+                await Task.Delay(_pollInterval, _timeProvider, stop).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            _onChange?.Invoke(CallPageRead.Without(CallPageStatus.Failed, $"stopped: {exception.GetType().Name}"));
+        }
+
+        if (session.Unsaved)
+        {
+            await SaveAsync(session).ConfigureAwait(false);
+        }
+    }
+
+    private async Task LookAsync(Session session, CancellationToken stop)
+    {
+        if (_moment() is not { } moment || _isDictationActive())
+        {
+            return;
+        }
+
+        var read = await _reader.ReadAsync(stop).ConfigureAwait(false);
+        if (read.Status == CallPageStatus.Busy)
+        {
+            return;
+        }
+
+        if (read.Status != session.Status)
+        {
+            session.Status = read.Status;
+            _onChange?.Invoke(read);
+        }
+
+        if (read.Status != CallPageStatus.Failed)
+        {
+            session.FailuresInARow = 0;
+        }
+        else
+        {
+            session.FailuresInARow++;
+            return;
+        }
+
+        // A dictation that began during the read has the computer to itself from here.
+        if (read.Status != CallPageStatus.Read || _isDictationActive() ||
+            MeetCallPage.TalkingNames(read.Tiles) is not { } talking)
+        {
+            return;
+        }
+
+        session.MeetingId = moment.MeetingId;
+        foreach (var tile in read.Tiles)
+        {
+            if (tile.Name is { } name && !session.Names.Contains(name, StringComparer.Ordinal))
+            {
+                session.Names.Add(name);
+                session.Unsaved = true;
+            }
+        }
+
+        if (talking.Count > 0)
+        {
+            session.Sightings.Add(new CallSighting((long)moment.Elapsed.TotalMilliseconds, talking));
+            session.Unsaved = true;
+        }
+    }
+
+    private async Task SaveAsync(Session session)
+    {
+        session.SavedAt = _timeProvider.GetTimestamp();
+        try
+        {
+            await _save(
+                session.MeetingId,
+                new CallSpeakerLog([.. session.Names], [.. session.Sightings]),
+                CancellationToken.None).ConfigureAwait(false);
+            session.Unsaved = false;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _onChange?.Invoke(CallPageRead.Without(CallPageStatus.Failed, $"save: {exception.GetType().Name}"));
+        }
+    }
+
+    // One recording's worth, touched only by its own loop.
+    private sealed class Session
+    {
+        public Guid MeetingId;
+        public readonly List<string> Names = [];
+        public readonly List<CallSighting> Sightings = [];
+        public CallPageStatus Status = CallPageStatus.NoCallPage;
+        public int FailuresInARow;
+        public bool Unsaved;
+        public long SavedAt;
+    }
+}

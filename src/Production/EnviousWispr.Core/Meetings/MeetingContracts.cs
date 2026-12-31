@@ -553,6 +553,13 @@ public interface IMeetingStore
 
     Task ClearProgressAsync(Guid meetingId, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    /// <summary>Who the meeting's call page showed, or null. It goes when the audio does.</summary>
+    Task<CallSpeakerLog?> LoadCallSpeakersAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CallSpeakerLog?>(null);
+
+    Task SaveCallSpeakersAsync(Guid meetingId, CallSpeakerLog log, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
     Task DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
     Task DeleteMeetingAsync(Guid meetingId, CancellationToken cancellationToken = default);
