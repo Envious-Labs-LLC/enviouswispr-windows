@@ -1448,6 +1448,7 @@ public partial class App
         SessionHolder.SpeechEngineSwitch => DictationStatus.Busy(Loc.T("Updating the local speech engine. Please wait.")),
         // SAID LIKE THE LAST-DICTATION PASTE: a press refused while saved words are being pasted back.
         SessionHolder.SavedDictationPaste => DictationStatus.Busy(Loc.T("Pasting your dictation. Please wait.")),
+        SessionHolder.AppRelaunch => DictationStatus.Busy(Loc.T("EnviousWispr is relaunching. Please wait.")),
         _ => null,
     };
 

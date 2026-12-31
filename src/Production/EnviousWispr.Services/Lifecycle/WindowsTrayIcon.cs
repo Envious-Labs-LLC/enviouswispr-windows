@@ -50,6 +50,8 @@ public sealed class WindowsTrayIcon : IDisposable
     private int _iconSize = 16;
     private bool _animationsAllowed;
     private double _sweepAngle;
+    // Which balloon a click is about: Windows does not say, and only one of ours is up at a time.
+    private bool _updateNoticeUp;
     private bool _disposed;
 
     public WindowsTrayIcon(string? iconPath = null)
@@ -184,6 +186,7 @@ public sealed class WindowsTrayIcon : IDisposable
             Visible = true,
         };
         _notifyIcon.DoubleClick += (_, _) => ShowWindowRequested?.Invoke();
+        _notifyIcon.BalloonTipClicked += (_, _) => HandleNoticeClick();
 
         // 5 FPS cached sweep ring saves GDI+ bitmap allocations during transcription.
         _sweepTimer = new System.Threading.Timer(_ => OnUiThread(AdvanceSweep), null,
@@ -195,6 +198,9 @@ public sealed class WindowsTrayIcon : IDisposable
     }
 
     public event Action? ShowWindowRequested;
+
+    /// <summary>The user clicked the notice about a new version, and no other notice.</summary>
+    public event Action? UpdateNoticeClicked;
 
     public event Action? ExitRequested;
 
@@ -820,11 +826,39 @@ public sealed class WindowsTrayIcon : IDisposable
         return SystemParametersInfo(ClientAreaAnimation, 0, ref enabled, 0) && enabled != 0;
     }
 
-    public void ShowBackgroundNotice() => _notifyIcon.ShowBalloonTip(
-        2500,
-        Loc.T("EnviousWispr is still ready"),
-        Loc.T("Use the tray icon to reopen settings. Push-to-talk keeps working in the background."),
-        ToolTipIcon.Info);
+    public void ShowBackgroundNotice()
+    {
+        _updateNoticeUp = false;
+        _notifyIcon.ShowBalloonTip(
+            2500,
+            Loc.T("EnviousWispr is still ready"),
+            Loc.T("Use the tray icon to reopen settings. Push-to-talk keeps working in the background."),
+            ToolTipIcon.Info);
+    }
+
+    /// <summary>Says once that a new version is available; a click on it raises <see cref="UpdateNoticeClicked"/>.</summary>
+    public void ShowUpdateNotice(string title, string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        if (_disposed)
+        {
+            return;
+        }
+
+        _updateNoticeUp = true;
+        _notifyIcon.ShowBalloonTip(5000, title, text, ToolTipIcon.Info);
+    }
+
+    /// <summary>What a click on a notice of this icon does: nothing, unless the last one was about a new version.</summary>
+    internal void HandleNoticeClick()
+    {
+        if (_updateNoticeUp && !_disposed)
+        {
+            _updateNoticeUp = false;
+            UpdateNoticeClicked?.Invoke();
+        }
+    }
 
     /// <summary>Displays a warning balloon tip when a tray-initiated action could not complete.</summary>
     public void ShowWarningNotice(string title, string message)
@@ -836,6 +870,7 @@ public sealed class WindowsTrayIcon : IDisposable
             return;
         }
 
+        _updateNoticeUp = false;
         _notifyIcon.ShowBalloonTip(3500, title, message, ToolTipIcon.Warning);
     }
 

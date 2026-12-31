@@ -1,3 +1,4 @@
+using EnviousWispr.App.Localization;
 using EnviousWispr.App.Overlay;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Learning;
@@ -95,6 +96,7 @@ public sealed partial class DictationOverlayWindow : Window, IDisposable
     public DictationOverlayWindow()
     {
         InitializeComponent();
+        InterfaceLanguageStartup.Mark(OverlayRoot);
 
         _win32Host = new OverlayWin32Host(this, AppWindow, HostSurface);
         _shadow = new OverlayShadow(ShadowHost);

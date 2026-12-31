@@ -50,18 +50,21 @@ public sealed class ScreenNameStep
     private readonly Func<ScreenWordKnowledge?> _words;
     private readonly Func<string, bool> _isBlocked;
     private readonly Action<ScreenNameChanges, TimeSpan>? _report;
+    private readonly TimeProvider _time;
 
     /// <param name="checker">Answers whether a name that only sounds alike was meant. Without it none of those change.</param>
     /// <param name="words">What the app knows about English words. Without it no name changes.</param>
     /// <param name="isBlocked">Whether the person refused to learn this pair (its <see cref="CorrectionPairKey"/>).</param>
     /// <param name="report">Told how each paste went, for the local log: it must write counts and times only.</param>
     /// <param name="codeChecker">Answers whether a code name was meant. Without it only a name the AI polish wrote in its own way changes.</param>
+    /// <param name="time">The clock <see cref="Limit"/> is counted on. Left out, the real one.</param>
     public ScreenNameStep(
         ILearnedWordChecker? checker,
         Func<ScreenWordKnowledge?> words,
         Func<string, bool>? isBlocked = null,
         Action<ScreenNameChanges, TimeSpan>? report = null,
-        ILearnedWordChecker? codeChecker = null)
+        ILearnedWordChecker? codeChecker = null,
+        TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(words);
         _checker = checker;
@@ -69,6 +72,7 @@ public sealed class ScreenNameStep
         _words = words;
         _isBlocked = isBlocked ?? (_ => false);
         _report = report;
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>How alike two words sound and their sounds in signs, for the name check.</summary>
@@ -89,10 +93,12 @@ public sealed class ScreenNameStep
         ScreenCodeRequest? code = null,
         CancellationToken cancellationToken = default)
     {
-        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var started = _time.GetTimestamp();
         ScreenNameChanges changes;
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(Limit);
+        // ONE source owns the limit and the caller only registers on it. A source linked to a second, timed one waits
+        // at disposal for that one's callbacks, and a checker that is slow to stop would hold the paste.
+        using var deadline = new CancellationTokenSource(Limit, _time);
+        using var caller = cancellationToken.Register(static source => ((CancellationTokenSource)source!).Cancel(), deadline);
         var found = code is null
             ? new CodeNames([], 0, ScreenNameCheckState.None)
             : await FindCodeNamesAsync(text, take, code, saved, kept, deadline.Token, cancellationToken)
@@ -118,7 +124,7 @@ public sealed class ScreenNameStep
             CodeCheck = found.Check,
         };
 
-        _report?.Invoke(changes, System.Diagnostics.Stopwatch.GetElapsedTime(started));
+        _report?.Invoke(changes, _time.GetElapsedTime(started));
         return changes;
     }
 

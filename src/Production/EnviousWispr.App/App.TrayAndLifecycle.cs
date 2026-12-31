@@ -268,7 +268,7 @@ public partial class App
         _ = await RunCoalescedStoreUpdateCheckAsync().ConfigureAwait(true);
     }
 
-    /// <summary>The check nobody asked for: at launch in every released copy, and once a day in a direct one.</summary>
+    /// <summary>The check nobody asked for: at launch in every released copy, and about once an hour in a direct one.</summary>
     private async Task CheckForStoreUpdatesAtLaunchAsync()
     {
         if (Leaving ||
@@ -305,22 +305,28 @@ public partial class App
 
     private async Task<UpdateOperationResult> ExecuteStoreUpdateCheckAsync()
     {
+        // A look that threw got no answer either.
+        var answer = UpdateOperationStatus.Failed;
         try
         {
             var result = await _updateService.CheckAsync().ConfigureAwait(true);
+            answer = result.Status;
             // THE APP MAY HAVE LEFT WHILE THE ANSWER CAME; the window is not told anything then.
             if (!Leaving && ShowsUpdateCheck(result))
             {
                 _directUpdate?.AcceptCheck();
+                OnUpdateOfferAccepted();
                 ApplyStoreUpdateResult(result);
                 _window?.SetUpdateStatus(result);
                 TryAutoApplyIdleStoreUpdate();
+                _ = TellOfUpdateAsync();
             }
 
             return result;
         }
         finally
         {
+            TellUpdateSchedule(answer);
             _inFlightUpdateCheck = null;
             _updateCheckAsked = false;
         }
@@ -349,9 +355,17 @@ public partial class App
             _storeUpdateVersion = null;
         }
 
+        ShowUpdateInTray();
+    }
+
+    /// <summary>The badge and the menu row, which wait like the banner while a direct copy fetches the update by itself.</summary>
+    private void ShowUpdateInTray()
+    {
         try
         {
-            _trayIcon?.SetUpdateAvailability(_storeUpdateAvailable, _storeUpdateVersion);
+            _trayIcon?.SetUpdateAvailability(
+                _storeUpdateAvailable && !QuietUpdatePolicy.HoldsCues(_quietUpdateStep),
+                _storeUpdateVersion);
         }
         catch (ObjectDisposedException)
         {
@@ -381,9 +395,20 @@ public partial class App
 
     private async void OnUpdateApplyRequested()
     {
-        if (await DownloadDirectUpdateAsync().ConfigureAwait(true))
+        _updatePresses++;
+        try
         {
-            await ExecuteStoreUpdateInstallAsync(isAutomatic: false).ConfigureAwait(true);
+            if (await DownloadDirectUpdateAsync().ConfigureAwait(true))
+            {
+                await ExecuteStoreUpdateInstallAsync(isAutomatic: false).ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            // THE APP IS STILL HERE, so the press was refused or failed, and the card says why. Quiet work would replace that
+            // sentence at the next tick, so it leaves the card alone for a while.
+            _pressAnswerUntil = UpdateClock() + QuietUpdatePolicy.PressAnswerStays;
+            _updatePresses--;
         }
     }
 
@@ -688,8 +713,9 @@ public partial class App
             _settings.Preferences.Polish.Provider);
         _trayIcon.SetTheme(_settings.Preferences.Theme);
         _trayIcon.SetShowUpdateAlert(_settings.Preferences.ShowTrayUpdateAlert);
-        _trayIcon.SetUpdateAvailability(_storeUpdateAvailable, _storeUpdateVersion);
+        ShowUpdateInTray();
         _trayIcon.ShowWindowRequested += () => ShowMainWindow(openSettings: false);
+        _trayIcon.UpdateNoticeClicked += () => ShowMainWindow(openSettings: false);
         _trayIcon.ExitRequested += QuitFromTray;
         // THE WINDOW BEFORE THE TRAY CLICK. Clicking the notification area makes the taskbar the
         // foreground, so "Paste last dictation" pastes into the last window that was really in use.
@@ -1184,6 +1210,7 @@ public partial class App
             Interlocked.Exchange(ref _updateInstallHold, null)?.Dispose();
             // The deletion's hold likewise: it was kept so no press could start a recording on the way out.
             Interlocked.Exchange(ref _dataDeletionHold, null)?.Dispose();
+            Interlocked.Exchange(ref _relaunchHold, null)?.Dispose();
         },
         DrainPresentation: () => _presentation?.DrainAsync() ?? Task.CompletedTask,
         ShellClosing: () =>
@@ -1249,6 +1276,8 @@ public partial class App
             new LifetimeStep("onboarding model delivery", () => Join(Interlocked.Exchange(ref _onboardingDelivery, null))),
             // A direct copy's download, cancelled with the launch's token above; joined so its temporary file is closed and gone.
             new LifetimeStep("update download", () => Join(Interlocked.Exchange(ref _updateDownload, null))),
+            // The same for one that nobody pressed. An app that leaves for a quiet install is that work, and waits for nothing here.
+            new LifetimeStep("quiet update", () => Join(Interlocked.Exchange(ref _quietUpdateWork, null))),
             // Notes or a title typed just before leaving; a refused write ends at once and holds nothing up.
             new LifetimeStep("meeting page save", () => Join(_window?.MeetingPageExitSave)),
             new LifetimeStep("polish warm-up", async () =>

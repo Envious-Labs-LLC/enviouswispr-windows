@@ -16,6 +16,9 @@ public sealed class MeetingSummaryActivity
 
     public bool IsWriting(Guid meetingId) => _writing.ContainsKey(meetingId);
 
+    /// <summary>Whether a summary of any meeting is unfinished, waiting ones included. It is lost when the app closes.</summary>
+    public bool IsWritingAny => _writing.Count > 0;
+
     /// <summary>Being written, but behind another meeting's summary.</summary>
     public bool IsWaiting(Guid meetingId) => _waiting.Contains(meetingId);
 

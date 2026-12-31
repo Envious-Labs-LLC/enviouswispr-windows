@@ -77,25 +77,25 @@ public sealed class Wave14BSettingsCapsAndNamesTests
                 .Where(el => el.Name.LocalName == "TextBlock")
                 .Select(el => (string?)el.Attribute("Text") ?? string.Empty));
 
-        Assert.Contains("Choose spoken language", languageDialogText, StringComparison.Ordinal);
+        Assert.Contains("{l:T Text='Choose spoken language'}", languageDialogText, StringComparison.Ordinal);
 
         var settingsTextValues = settingsDoc.Descendants()
             .Where(el => el.Name.LocalName == "TextBlock")
             .Select(el => (string?)el.Attribute("Text"))
             .OfType<string>()
             .ToArray();
-        Assert.Contains("Remove filler words", settingsTextValues);
-        Assert.Contains("Drops um, uh and hmm from your text.", settingsTextValues);
-        Assert.Contains("Spoken emoji", settingsTextValues);
-        Assert.Contains("Say \"thumbs up emoji\" to type \U0001F44D.", settingsTextValues);
-        Assert.Contains("Spoken language", settingsTextValues);
+        Assert.Contains("{l:T Text='Remove filler words'}", settingsTextValues);
+        Assert.Contains("{l:T Text='Drops um, uh and hmm from your text.'}", settingsTextValues);
+        Assert.Contains("{l:T Text='Spoken emoji'}", settingsTextValues);
+        Assert.Contains("{l:T Text='Say \"thumbs up emoji\" to type \U0001F44D.'}", settingsTextValues);
+        Assert.Contains("{l:T Text='Spoken language'}", settingsTextValues);
 
         Assert.DoesNotContain("Format spoken emoji", settingsText, StringComparison.Ordinal);
         Assert.DoesNotContain("Dictation language", settingsText, StringComparison.Ordinal);
 
         var languageButton = FindNamed(settingsDoc, "WhisperLanguageButton");
         Assert.Equal(
-            "Spoken language",
+            "{l:T Text='Spoken language'}",
             (string?)languageButton.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name"));
 
         var forgetButton = FindNamed(dictionaryDoc, "ForgetLearnMemoryButton");
@@ -134,10 +134,10 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         Assert.DoesNotContain("Fast all-rounder", presentationRaw, StringComparison.Ordinal);
 
         Assert.Equal(
-            "Balanced speed and quality",
+            "{l:T Text='Balanced speed and quality'}",
             (string?)FindNamed(settingsDoc, "EgOneMiniTaglineText").Attribute("Text"));
         Assert.Equal(
-            "EG-1 Mini. Balanced speed and quality.",
+            "{l:T Text='EG-1 Mini. Balanced speed and quality.'}",
             (string?)FindNamed(settingsDoc, "EgOneSizeMiniCard").Attributes()
                 .FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name"));
         Assert.Equal(
@@ -172,7 +172,7 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
 
         Assert.Contains("private bool _chatGptPrivacyExpanded = true;", authCode, StringComparison.Ordinal);
-        Assert.Contains("ChatGptPrivacyDetailsButton.Content = _chatGptPrivacyExpanded ? \"Hide privacy details\" : \"Privacy details\";", authCode, StringComparison.Ordinal);
+        Assert.Contains("ChatGptPrivacyDetailsButton.Content = _chatGptPrivacyExpanded ? Loc.T(\"Hide privacy details\") : Loc.T(\"Privacy details\");", authCode, StringComparison.Ordinal);
         Assert.DoesNotContain("ChatGptPrivacyHideButton", authCode, StringComparison.Ordinal);
 
         var privacyPanel = FindNamed(settingsDoc, "ChatGptPrivacyPanel");
@@ -182,7 +182,7 @@ public sealed class Wave14BSettingsCapsAndNamesTests
 
         Assert.True(descendants.IndexOf(detailsText) < descendants.IndexOf(detailsButton), "ChatGptPrivacyDetailsButton must follow ChatGptPrivacyDetailsText.");
         Assert.Equal("Visible", (string?)detailsText.Attribute("Visibility"));
-        Assert.Equal("Hide privacy details", (string?)detailsButton.Attribute("Content"));
+        Assert.Equal("{l:T Text='Hide privacy details'}", (string?)detailsButton.Attribute("Content"));
         Assert.Null(settingsDoc.Descendants().FirstOrDefault(el => (string?)el.Attribute(XamlNs + "Name") == "ChatGptPrivacyHideButton"));
     }
 
@@ -217,8 +217,8 @@ public sealed class Wave14BSettingsCapsAndNamesTests
         Assert.True(engineSiblings.IndexOf(noticeBanner) < engineSiblings.IndexOf(optionsCard), "SpeechEngineNoticeBanner must precede SpeechEngineOptionsCard.");
 
         Assert.Equal("Collapsed", (string?)FindNamed(settingsDoc, "PolishProviderChooserPanel").Attribute("Visibility"));
-        Assert.Equal("Change", (string?)FindNamed(settingsDoc, "ChangeEngineButton").Attribute("Content"));
-        Assert.Equal("Change", (string?)FindNamed(settingsDoc, "ChangePolishProviderButton").Attribute("Content"));
+        Assert.Equal("{l:T Text='Change'}", (string?)FindNamed(settingsDoc, "ChangeEngineButton").Attribute("Content"));
+        Assert.Equal("{l:T Text='Change'}", (string?)FindNamed(settingsDoc, "ChangePolishProviderButton").Attribute("Content"));
         Assert.Equal("{l:T Text='Change'}", (string?)FindNamed(settingsDoc, "ChangeLivePreviewEngineButton").Attribute("Content"));
 
         Assert.Contains("SetDisclosureChooserOpen", shellCode, StringComparison.Ordinal);

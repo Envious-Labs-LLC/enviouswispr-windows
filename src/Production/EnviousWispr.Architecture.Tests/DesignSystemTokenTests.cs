@@ -2021,28 +2021,15 @@ public sealed partial class DesignSystemTokenTests
     }
 
     /// <summary>
-    /// Where markup and the resource file both name a control, they must say the same thing.
+    /// An <c>x:Uid</c> makes the .resw the winner over the markup, and this app has one English .resw: a value
+    /// there would show English in every language. So no element has one and the file overrides nothing (#834).
     /// </summary>
-    /// <remarks>
-    /// An <c>x:Uid</c> makes the .resw the winner: whatever <c>Content="..."</c> says in the markup
-    /// is dead text that never reaches the screen. So the two can drift apart in total silence, and
-    /// the tell is only visible at runtime, on screen, in two places at once.
-    ///
-    /// Measured: the sidebar read "Dictionary" while the page it opened was headed "Your Words", and
-    /// the rest of the product — the page header, the add-a-word helper — said "Your Words" too. One
-    /// feature, two names, and the name a reader would find by grepping the markup was the one nobody
-    /// ever saw. Editing that dead attribute is the natural repair and changes nothing.
-    ///
-    /// Enumerated from the .resw, which is the authority. An override added later is covered on
-    /// arrival, and this asserts AGREEMENT rather than picking a winner, so it cannot be satisfied by
-    /// deleting one side.
-    /// </remarks>
     [Fact]
-    public void MarkupAndResourcesAgreeOnEveryOverriddenLabel()
+    public void NoResourceFileValueWinsOverTheTranslatedMarkup()
     {
-        var document = LoadMainWindow();
+        var root = FindRepositoryRoot();
         var resources = XDocument.Load(Path.Combine(
-            FindRepositoryRoot(),
+            root,
             "src",
             "Production",
             "EnviousWispr.App",
@@ -2050,45 +2037,10 @@ public sealed partial class DesignSystemTokenTests
             "en-US",
             "Resources.resw"));
 
-        var overrides = resources.Root!
-            .Elements("data")
-            .Select(entry => (
-                Name: (string?)entry.Attribute("name") ?? string.Empty,
-                Value: entry.Element("value")?.Value ?? string.Empty))
-            .ToArray();
-
-        Assert.True(
-            overrides.Length > 0,
-            "No overrides were found in Resources.resw. They are this test's input, so zero "
-                + "means it is checking nothing.");
-
-        var disagreements = new List<string>();
-        foreach (var (name, value) in overrides)
-        {
-            var separator = name.IndexOf('.', StringComparison.Ordinal);
-            var uid = name[..separator];
-            var property = name[(separator + 1)..];
-            var element = document.Descendants()
-                .FirstOrDefault(candidate =>
-                    (string?)candidate.Attribute(XName.Get("Uid", XamlNamespace)) == uid);
-            if (element is null)
-            {
-                continue;
-            }
-
-            var markup = (string?)element.Attribute(property);
-            if (markup is not null && !string.Equals(markup, value, StringComparison.Ordinal))
-            {
-                disagreements.Add($"{uid}: markup says \"{markup}\", resource says \"{value}\" (resource wins)");
-            }
-        }
-
-        Assert.True(
-            disagreements.Count == 0,
-            "Markup and resources disagree about what these controls are called:\n  "
-                + string.Join("\n  ", disagreements)
-                + "\nThe resource file wins at runtime, so the markup value is what nobody sees. Make "
-                + "them match — the user should not meet one feature under two names.");
+        Assert.Empty(resources.Root!.Elements("data"));
+        Assert.DoesNotContain(
+            LoadMainWindow().Descendants(),
+            element => element.Attribute(XName.Get("Uid", XamlNamespace)) is not null);
     }
 
     /// <summary>
@@ -3390,7 +3342,7 @@ public sealed partial class DesignSystemTokenTests
 
         Assert.Contains("{l:T Text='Dictation Settings'}", navItems);
         Assert.Equal(
-            "Spoken language",
+            "{l:T Text='Spoken language'}",
             (string?)languageButton.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "AutomationProperties.Name"));
         Assert.Contains("\"Dictation Settings\"", driverSource, StringComparison.Ordinal);
         Assert.Contains("\"Spoken language\"", driverSource, StringComparison.Ordinal);

@@ -1,5 +1,7 @@
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Distribution;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
@@ -118,7 +120,10 @@ public sealed partial class MainWindow
             ExcludeDictationsFromClipboardHistory: ExcludeFromClipboardHistoryToggle?.IsOn ?? prefs.ExcludeDictationsFromClipboardHistory,
             ShowTrayUpdateAlert: ShowTrayUpdateAlertToggle?.IsOn ?? prefs.ShowTrayUpdateAlert,
             ShowBluetoothTips: ShowBluetoothTipsToggle?.IsOn ?? prefs.ShowBluetoothTips,
-            InstallUpdatesAutomatically: InstallUpdatesAutomaticallyToggle?.IsOn ?? prefs.InstallUpdatesAutomatically);
+            // In a website copy that switch is AppSettings.InstallWebsiteUpdatesAutomatically; the Store's choice stays.
+            InstallUpdatesAutomatically: _installOrigin.UpdatesFromWebsite()
+                ? prefs.InstallUpdatesAutomatically
+                : InstallUpdatesAutomaticallyToggle?.IsOn ?? prefs.InstallUpdatesAutomatically);
 
         var putBack = _controlsPutBack;
         var outcome = await _session.Settings.SaveGeneralAsync(input).ConfigureAwait(true);
@@ -156,7 +161,7 @@ public sealed partial class MainWindow
                 break;
             case GeneralSaveStatus.Saved:
                 // The shortcuts are right again, so a message that says they are not has had its day.
-                if (OperationInfoBar.Title is GeneralSaveOutcome.InvalidShortcutTitle or GeneralSaveOutcome.OverlappingShortcutsTitle)
+                if (OperationInfoBar.Title == GeneralSaveOutcome.InvalidShortcutTitle || OperationInfoBar.Title == GeneralSaveOutcome.OverlappingShortcutsTitle)
                 {
                     OperationInfoBar.IsOpen = false;
                 }
@@ -796,7 +801,7 @@ public sealed partial class MainWindow
         }
 
         var (title, body) = HistoryRetentionChoices.ShorterKeepTimeQuestion(days, removal);
-        return await ConfirmAsync(title, body, "Apply", "Cancel").ConfigureAwait(true);
+        return await ConfirmAsync(title, body, Loc.T("Apply"), Loc.T("Cancel")).ConfigureAwait(true);
     }
 
     private void HydrateAppUpdatesLicensesSection()
@@ -1040,9 +1045,9 @@ public sealed partial class MainWindow
         else if (result.Refusal != SettingsSaveRefusal.Closing && !ExplainedNotSaved(result.Refusal))
         {
             ShowMessage(
-                "That choice was not kept",
-                "It is applied for now, but the app will start with your previous appearance until "
-                    + "settings can be written again.",
+                Loc.T("That choice was not kept"),
+                Loc.T("It is applied for now, but the app will start with your previous appearance until "
+                    + "settings can be written again."),
                 InfoBarSeverity.Warning);
         }
     }
@@ -1099,15 +1104,15 @@ public sealed partial class MainWindow
             {
                 case SettingsSaveRefusal.InvalidValues:
                     ShowMessage(
-                        "Settings were not saved",
-                        "One or more values are invalid. Your previous settings remain active.",
+                        Loc.T("Settings were not saved"),
+                        Loc.T("One or more values are invalid. Your previous settings remain active."),
                         InfoBarSeverity.Error);
                     break;
                 case SettingsSaveRefusal.StorageBlocked:
-                    ShowMessage("Windows blocked settings storage", "Your previous settings remain active.", InfoBarSeverity.Error);
+                    ShowMessage(Loc.T("Windows blocked settings storage"), Loc.T("Your previous settings remain active."), InfoBarSeverity.Error);
                     break;
                 default:
-                    ShowMessage("Settings storage is unavailable", "Your previous settings remain active.", InfoBarSeverity.Error);
+                    ShowMessage(Loc.T("Settings storage is unavailable"), Loc.T("Your previous settings remain active."), InfoBarSeverity.Error);
                     break;
             }
         }
@@ -1325,11 +1330,34 @@ public sealed partial class MainWindow
             prefs => prefs.ShowBluetoothTips,
             (prefs, value) => prefs with { ShowBluetoothTips = value });
 
-    private Task SaveInstallUpdatesAutomaticallyAsync() =>
-        SaveDirectPreferenceToggleAsync(
+    private Task SaveInstallUpdatesAutomaticallyAsync() => _installOrigin.UpdatesFromWebsite()
+        ? SaveInstallWebsiteUpdatesAutomaticallyAsync()
+        : SaveDirectPreferenceToggleAsync(
             InstallUpdatesAutomaticallyToggle,
             prefs => prefs.InstallUpdatesAutomatically,
             (prefs, value) => prefs with { InstallUpdatesAutomatically = value });
+
+    private async Task SaveInstallWebsiteUpdatesAutomaticallyAsync()
+    {
+        if (_isApplyingSettings || InstallUpdatesAutomaticallyToggle is not { } toggle)
+        {
+            return;
+        }
+
+        var on = toggle.IsOn;
+        // Turning it on tries a version that was given up on again.
+        var saved = await UpdateSettingsAsync(
+            current => current with
+            {
+                InstallWebsiteUpdatesAutomatically = on,
+                GivenUpUpdateVersion = on ? null : current.GivenUpUpdateVersion,
+            },
+            say: true).ConfigureAwait(true);
+        if (!saved)
+        {
+            WithApplyingSettings(() => toggle.IsOn = _settings.InstallWebsiteUpdatesAutomatically);
+        }
+    }
 
     private async Task SaveDirectPreferenceToggleAsync(
         ToggleSwitch? toggle,
@@ -1684,7 +1712,12 @@ public sealed partial class MainWindow
     private void ApplySettingsToAppUpdatesLicensesSectionCore()
     {
         var preferences = _settings.Preferences;
-        if (InstallUpdatesAutomaticallyToggle is not null) InstallUpdatesAutomaticallyToggle.IsOn = preferences.InstallUpdatesAutomatically;
+        if (InstallUpdatesAutomaticallyToggle is not null)
+        {
+            InstallUpdatesAutomaticallyToggle.IsOn = _installOrigin.UpdatesFromWebsite()
+                ? _settings.InstallWebsiteUpdatesAutomatically
+                : preferences.InstallUpdatesAutomatically;
+        }
         if (ShowTrayUpdateAlertToggle is not null) ShowTrayUpdateAlertToggle.IsOn = preferences.ShowTrayUpdateAlert;
     }
 

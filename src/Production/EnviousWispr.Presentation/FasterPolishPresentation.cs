@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
@@ -17,9 +18,9 @@ public sealed record FasterPolishRowPresentation(
 /// </summary>
 public static class FasterPolishPresentation
 {
-    public const string TitleText = "Faster polish";
-    public const string FastLaneSubtitle = "Faster replies, at twice the price.";
-    public const string NoFastModeSubtitle = "This model has no fast mode.";
+    public static string TitleText => Loc.T("Faster polish");
+    public static string FastLaneSubtitle => Loc.T("Faster replies, at twice the price.");
+    public static string NoFastModeSubtitle => Loc.T("This model has no fast mode.");
     public const string FastModeMenuNote = "Fast mode";
 
     public static FasterPolishRowPresentation Describe(
@@ -77,9 +78,7 @@ public static class FasterPolishPresentation
     {
         if (hasFastMode)
         {
-            return $"Faster polish asks {company} to put your cleanup in its fast lane. {company} charges "
-                + "twice its usual price for it. When the fast lane is busy or slow, EnviousWispr polishes "
-                + $"at normal speed instead. Your text still goes only to {company}.";
+            return Loc.Format("Faster polish asks {0} to put your cleanup in its fast lane. {0} charges twice its usual price for it. When the fast lane is busy or slow, EnviousWispr polishes at normal speed instead. Your text still goes only to {0}.", company);
         }
 
         var fastModelIds = listedModelIds is { Count: > 0 }
@@ -91,17 +90,17 @@ public static class FasterPolishPresentation
             .ToArray();
         if (displayNames.Length == 0)
         {
-            return $"This model has no fast mode. No {company} model has fast mode today.";
+            return Loc.Format("This model has no fast mode. No {0} model has fast mode today.", company);
         }
 
-        return $"This model has no fast mode. Models with fast mode today: {JoinListWithAnd(displayNames)}.";
+        return Loc.Format("This model has no fast mode. Models with fast mode today: {0}.", JoinListWithAnd(displayNames));
     }
 
     private static string JoinListWithAnd(string[] items) => items.Length switch
     {
         0 => string.Empty,
         1 => items[0],
-        2 => $"{items[0]} and {items[1]}",
-        _ => $"{string.Join(", ", items, 0, items.Length - 1)}, and {items[^1]}",
+        2 => Loc.Format("{0} and {1}", items[0], items[1]),
+        _ => Loc.Format("{0}, and {1}", string.Join(", ", items, 0, items.Length - 1), items[^1]),
     };
 }
