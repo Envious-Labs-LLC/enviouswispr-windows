@@ -1,9 +1,11 @@
 # Privacy-safe observability contract
 
+The [privacy policy](https://enviouswispr.com/privacy-policy/#windowsapp) is the notice for users; this is a technical reference.
+
 This document defines the only operational diagnostics EnviousWispr for Windows may retain locally,
 export, or send to an Envious Labs telemetry endpoint. The code boundary is
 `PrivacySafeDiagnosticRecord`; fields not represented by that sealed typed record cannot enter the local
-JSONL writer, exporter, or HTTP transport.
+JSONL writer, exporter, or HTTP transport, apart from the `dictationId` of the log on the PC (below).
 
 ## Consent and destinations
 
@@ -47,6 +49,10 @@ JSONL writer, exporter, or HTTP transport.
 
 There is no account ID, install ID, session ID, advertising ID, IP field, device name, username, path,
 model ID, locale, transcript length, audio length (apart from `speechCheck`, which is never sent), target-app name, or free-form string field.
+
+The log on the PC can also carry `dictationId`, a random ID that ties together the lines of one dictation or file
+transcript. It is on the log line (`LocalDiagnosticLine`), not on the record that is sent, so it is never sent; it
+leaves the PC only in a diagnostic export the person asks for.
 
 `stage`, `stageStatus`, and `changed` describe the pipeline, never its contents. They are two fixed
 enum members and one bit, so none of them can carry a word somebody said, and `changed` says only THAT
@@ -98,11 +104,28 @@ person said or typed.
   file names without folders, line numbers, and code offsets; system and engine facts; recent events; and the usage
   ID while usage counts are on, otherwise a fresh random one.
 - Both pass a second sanitizer before sending. Each is turned off by its own switch in the privacy settings.
+- The sanitizer strips user profile paths (`C:\Users\<name>\...` and `/Users/<name>/...`), strings over 100 characters,
+  API keys, hex tokens, email addresses, and `server_name`. IP inference is disabled for crash reports
+  (`sdk.settings.infer_ip = "never"`).
+
+## What the app never collects or does
+
+- The app takes no pictures of your screen.
+- What "Use what's on screen" reads is held in memory and dropped when the dictation ends. It is not written to disk,
+  history, or diagnostics, with one exception: when the app fixes a misspelled name and "Learn new words" is on, it can
+  save that name in your Dictionary on this PC, together with the way it was heard. Local diagnostics record only facts
+  such as whether a read worked, how long it took and whether it changed anything.
+- Password boxes, password managers, remote desktop and virtual machine windows, windows that run with higher rights
+  than the app (such as an administrator window), EnviousWispr's own windows, and the apps you skip are not read.
+- The name of the program you were dictating into, which a polish provider receives, comes from the program's own name,
+  never a window title.
+- If a dictation is interrupted or fails before its words are saved, its recording stays encrypted on your PC until the
+  words are recovered, you discard it, or you delete all data.
 
 ## Local retention and export
 
 - The active JSONL file is capped at 5 MiB and trims to the newest valid records near 4 MiB.
-- Retention pruning strictly reparses each line into `PrivacySafeDiagnosticRecord` and drops expired,
+- Retention pruning strictly reparses each line into `LocalDiagnosticLine` and drops expired,
   malformed, extra-field, or unknown-enum records.
 - Export never copies the raw diagnostic file. It reparses with unknown-member rejection, applies the
   current retention window, reserializes only allowed typed records, and atomically promotes the result.
@@ -114,3 +137,6 @@ person said or typed.
 Automated redaction tests deliberately inject transcript-shaped content, Windows and macOS user paths, API keys, hex tokens, and emails into the diagnostic and telemetry pipelines and require them to be scrubbed both at write time and in `beforeSend`. The loopback UAT requires zero requests before consent and exactly one typed
 request after consent. Any future field addition, crash SDK, endpoint, install identifier, sampling scheme,
 or correlation token requires a new privacy review and matching allowlist/redaction tests before release.
+
+This document must be updated and reviewed before any account system, telemetry schema, stable identifier, crash SDK,
+endpoint, provider, retention, or data-processing purpose changes.
