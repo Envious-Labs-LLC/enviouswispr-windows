@@ -370,20 +370,63 @@ public sealed class MouseSideButtonTests
     }
 
     [Fact]
-    public void AHeldButtonOrAPointerAtRestLeavesTheHookAlone()
+    public void APointerAtRestLeavesTheHookAlone()
     {
         var driver = new FakeDriver();
         var owner = Owner(driver);
         using var listener = owner.Listen(SideButtonPriority.Recording, static (_, _) => true);
-        owner.Beat();
-        owner.Beat();
 
-        driver.Press(Back);
         owner.Beat();
-        driver.Pointer = (5, 5);
         owner.Beat();
 
         Assert.Equal(0, driver.Reinstalls);
+    }
+
+    /// <summary>A hook Windows dropped never hears the release, so a held button must not stop it being put back.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PuttingTheHookInAgainWithAButtonDownStillTakesTheRelease(bool afterResume)
+    {
+        var clock = new Clock();
+        var driver = new FakeDriver();
+        var owner = Owner(driver, clock);
+        using var listener = owner.Listen(SideButtonPriority.Recording, static (_, _) => true);
+        driver.Press(Back);
+        owner.Beat();
+
+        if (afterResume)
+        {
+            owner.Reinstall();
+        }
+        else
+        {
+            clock.Advance(2000);
+            driver.Pointer = (5, 5);
+            owner.Beat();
+        }
+
+        Assert.Equal(1, driver.Reinstalls);
+        Assert.True(driver.Release(Back));
+    }
+
+    [Fact]
+    public void ALostReleaseLeavesTheButtonWorking()
+    {
+        var driver = new FakeDriver();
+        var owner = Owner(driver);
+        var presses = 0;
+        using var listener = owner.Listen(SideButtonPriority.Recording, (_, down) =>
+        {
+            presses += down ? 1 : 0;
+            return true;
+        });
+        driver.Press(Back);
+
+        Assert.True(driver.Press(Back));
+        Assert.True(driver.Release(Back));
+        Assert.False(driver.Release(Back));
+        Assert.Equal(2, presses);
     }
 
     private static WindowsSideButtonHook Owner(FakeDriver driver, Clock? clock = null)

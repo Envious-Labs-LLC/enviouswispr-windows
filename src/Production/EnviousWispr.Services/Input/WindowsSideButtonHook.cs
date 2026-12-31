@@ -39,7 +39,8 @@ internal interface ISideButtonDriver
 /// behind the pointer. The press is remembered here, outside the shortcut that asked for it: changing the shortcut or
 /// quitting while the button is down still keeps the release.
 ///
-/// ONE OWNER FOR THE PROCESS, so two hooks never disagree about who took a press.
+/// ONE OWNER FOR THE PROCESS, so two hooks never disagree about who took a press. The mark lives here and not in the
+/// hook, so it survives the hook being put in again, held button or not.
 /// </remarks>
 public sealed class WindowsSideButtonHook : IDisposable
 {
@@ -161,7 +162,7 @@ public sealed class WindowsSideButtonHook : IDisposable
     {
         lock (_lifecycle)
         {
-            if (_installed && !AnyTaken())
+            if (_installed)
             {
                 _driver.Reinstall();
             }
@@ -238,7 +239,11 @@ public sealed class WindowsSideButtonHook : IDisposable
     /// <remarks>
     /// SILENCE CAN BE INNOCENT: an administrator window under the pointer, a program that places the pointer itself,
     /// touch, a pen or a remote session all move it with nothing for this hook. So a retry that changes nothing waits
-    /// twice as long before the next, and is reported once. Nothing is touched while a taken button is down.
+    /// twice as long before the next, and is reported once.
+    ///
+    /// A HELD BUTTON DOES NOT STOP IT. A dropped hook would never hear the release, so waiting for that release would
+    /// leave the button dead. The mark stays through the change, and the driver installs the new hook before it removes
+    /// the old one, so there is no gap for a release to slip through.
     /// </remarks>
     internal void Beat()
     {
@@ -262,7 +267,7 @@ public sealed class WindowsSideButtonHook : IDisposable
                 _retryNotBefore = TimeSpan.Zero;
             }
 
-            if (AnyTaken() || (!_slowCallback && (saw || !moved || _now() < _retryNotBefore)))
+            if (!_slowCallback && (saw || !moved || _now() < _retryNotBefore))
             {
                 return;
             }
@@ -436,6 +441,9 @@ public sealed class WindowsSideButtonHook : IDisposable
         private Thread? _thread;
         private uint _threadId;
 
+        // Touched only on the hook's thread.
+        private bool _inside;
+
         public Driver() => _procedure = Callback;
 
         public bool Install(Func<int, uint, bool> onEvent)
@@ -525,6 +533,7 @@ public sealed class WindowsSideButtonHook : IDisposable
                     continue;
                 }
 
+                // NEW FIRST, THEN THE OLD ONE OUT: no moment without a hook.
                 var replacement = SetWindowsHookEx(WhMouseLowLevel, _procedure, GetModuleHandle(moduleName: null), threadId: 0);
                 if (replacement == 0)
                 {
@@ -541,13 +550,24 @@ public sealed class WindowsSideButtonHook : IDisposable
 
         private nint Callback(int code, nint message, nint data)
         {
-            if (code >= 0 && _onEvent is { } onEvent)
+            // While the old and the new hook both stand, one event passes through both: the second only hands it on.
+            if (code >= 0 && !_inside && _onEvent is { } onEvent)
             {
-                // A MOVE IS COUNTED AND HANDED ON, nothing read and nothing made: this runs for every one of them.
-                var mouseData = message == WmMouseMove ? 0u : (uint)Marshal.ReadInt32(data, MouseDataOffset);
-                if (onEvent((int)message, mouseData))
+                _inside = true;
+                try
                 {
-                    return 1;
+                    // A MOVE IS COUNTED AND HANDED ON, nothing read and nothing made: this runs for every one of them.
+                    var mouseData = message == WmMouseMove ? 0u : (uint)Marshal.ReadInt32(data, MouseDataOffset);
+                    if (onEvent((int)message, mouseData))
+                    {
+                        return 1;
+                    }
+
+                    return CallNextHookEx(_hook, code, message, data);
+                }
+                finally
+                {
+                    _inside = false;
                 }
             }
 
