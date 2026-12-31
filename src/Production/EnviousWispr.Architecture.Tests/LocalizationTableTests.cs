@@ -102,6 +102,8 @@ public sealed partial class LocalizationTableTests
     [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0} desde el Mac", "fr": "À {0}"}""", "Mac")]
     [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0}", "fr": "Envoyé à {0} !"}""", "French spacing")]
     [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0}", "fr": "« {0} »"}""", "French spacing")]
+    [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0}", "fr": "«\\u00a0{0} ?»"}""", "French spacing")]
+    [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0}", "fr": "{0}\\u00a0: «\\u00a0https://example.com»"}""", "French spacing")]
     [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0}", "fr": "L'envoi à {0}"}""", "straight apostrophe")]
     [InlineData("""{"en": "Sent to {0}", "de": "An {0}", "es": "A {0}", "fr": "Envoyé à {0}\u00a0: 12:30, https://example.com"}""", "")]
     public void TheCheckSeesAWrongRow(string row, string expected)
@@ -376,10 +378,10 @@ public sealed partial class LocalizationTableTests
     private static partial Regex AppleWord();
 
     // Placeholders, web addresses and clock times carry colons that are not punctuation.
-    [GeneratedRegex(@"\{[^{}]*\}|https?://\S+|(?<=\d):(?=\d)", RegexOptions.None, 1000)]
+    [GeneratedRegex(@"\{[^{}]*\}|https?://[^\s«»]+|(?<=\d):(?=\d)", RegexOptions.None, 1000)]
     private static partial Regex NotPunctuation();
 
-    [GeneratedRegex(@"(?<![\u00a0?!])[:;?!»]|«(?!\u00a0)", RegexOptions.None, 1000)]
+    [GeneratedRegex(@"(?<!\u00a0)[:;»]|(?<![\u00a0?!])[?!]|«(?!\u00a0)", RegexOptions.None, 1000)]
     private static partial Regex UnspacedFrench();
 
     private static HashSet<string> Placeholders(string sentence) =>
