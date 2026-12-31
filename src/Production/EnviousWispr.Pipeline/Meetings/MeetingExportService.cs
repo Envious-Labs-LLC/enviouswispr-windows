@@ -114,7 +114,8 @@ public sealed class MeetingExportService
     {
         var (bodyText, speakers, sidecar) = MeetingTextUtilities.BuildSubtitleInputs(
             record.Turns,
-            record.EffectiveDurationMs);
+            record.EffectiveDurationMs,
+            record.SpeakerNames);
         if (string.IsNullOrWhiteSpace(bodyText) || sidecar is null)
         {
             return new MeetingExportResult(false, ErrorMessage: "No timed transcript is available for subtitles.");
@@ -202,7 +203,7 @@ public sealed class MeetingExportService
         sb.AppendLine();
         if (record.Turns.Count > 0)
         {
-            sb.AppendLine(MeetingTextUtilities.ComposePlainTranscript(record.Turns));
+            sb.AppendLine(MeetingTextUtilities.ComposePlainTranscript(record.Turns, record.SpeakerNames));
         }
         else if (!string.IsNullOrWhiteSpace(record.TranscriptText))
         {

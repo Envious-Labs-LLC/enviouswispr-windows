@@ -62,6 +62,9 @@ public sealed partial class MainWindow
         view.MeetingDetailPlaybackRow.Visibility = Visibility.Collapsed;
         view.MeetingDetailAudioRemovedText.Visibility = Visibility.Collapsed;
         view.MeetingSummaryComparePanel.Visibility = Visibility.Collapsed;
+        SetLiveRegion(view.MeetingSummaryStaleNamesText, string.Empty, Visibility.Collapsed);
+        SetLiveRegion(view.MeetingDetailSpeakerNoticeText, string.Empty, Visibility.Collapsed);
+        view.MeetingDetailSpeakersCard.Show(null, []);
         view.ShowSummary(null);
     }
 
@@ -118,6 +121,87 @@ public sealed partial class MainWindow
         }
     }
 
+    // Names entered and not yet saved, so a redraw in between does not put the old ones back.
+    private readonly Dictionary<(Guid Meeting, Guid Assignment, int Voice), string> _meetingSpeakerNamesOnTheWay = [];
+    private Task _meetingSpeakerNameWrites = Task.CompletedTask;
+
+    /// <summary>Who is talking, why nobody is named where that is so, and whether the summary predates the names.</summary>
+    private void RenderMeetingSpeakers(MeetingDetailView view, MeetingDetailSnapshot detail)
+    {
+        var record = detail.Record;
+        var voices = MeetingSpeakers.Nameable(record);
+        var assignment = MeetingSpeakers.Assignment(record);
+        view.MeetingDetailSpeakersCard.Show(
+            voices.Count == 0 ? null : $"{record.Id:N}{assignment:N}",
+            voices.Select(voice => new SpeakerPersonRow(
+                voice,
+                voice == MeetingSpeakerLabel.You ? null : SpeakerTranscriptPresentation.ColourOf(voice),
+                _meetingSpeakerNamesOnTheWay.TryGetValue((record.Id, assignment, voice), out var entered)
+                    ? entered
+                    : record.SpeakerNames?.GetValueOrDefault(voice) ?? string.Empty,
+                voice == MeetingSpeakerLabel.You ? MeetingTrackKind.Microphone.SpeakerLabel() : null)).ToArray());
+
+        var notice = record.SpeakerState switch
+        {
+            MeetingSpeakerState.Failed => SpeakerTranscriptPresentation.FailedSentence,
+            MeetingSpeakerState.DidNotFinish => SpeakerTranscriptPresentation.DidNotFinishSentence,
+            MeetingSpeakerState.NoWordTimes => SpeakerTranscriptPresentation.NoWordTimesSentence,
+            _ => null,
+        };
+        SetLiveRegion(
+            MeetingDetailSpeakerNoticeText,
+            notice ?? string.Empty,
+            notice is null ? Visibility.Collapsed : Visibility.Visible);
+
+        var staleNames = !string.IsNullOrWhiteSpace(detail.Summary) && record.SpeakerRevision > record.SummarySpeakerRevision;
+        SetLiveRegion(
+            MeetingSummaryStaleNamesText,
+            staleNames ? "Speaker names changed after this summary was written. Write the summary again to use the new names." : string.Empty,
+            staleNames ? Visibility.Visible : Visibility.Collapsed);
+    }
+
+    // One name at a time, in the order entered. The saved meeting redraws the page.
+    internal void MeetingSpeakerNameEntered(Guid meetingId, Guid assignment, int voice, string name)
+    {
+        if (_meetingHost is not { } host)
+        {
+            return;
+        }
+
+        _meetingSpeakerNamesOnTheWay[(meetingId, assignment, voice)] = name;
+        _meetingSpeakerNameWrites =
+            SaveMeetingSpeakerNameAsync(_meetingSpeakerNameWrites, host, (meetingId, assignment, voice), name);
+    }
+
+    private async Task SaveMeetingSpeakerNameAsync(
+        Task earlier,
+        IMeetingUiHost host,
+        (Guid Meeting, Guid Assignment, int Voice) box,
+        string name)
+    {
+        var (meetingId, assignment, voice) = box;
+        var saved = false;
+        try
+        {
+            await earlier.ConfigureAwait(true);
+            saved = await host.NameSpeakerAsync(meetingId, voice, name, assignment).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+        }
+
+        // A later entry for the same voice is still on its way.
+        if (_meetingSpeakerNamesOnTheWay.TryGetValue(box, out var latest) && latest == name)
+        {
+            _meetingSpeakerNamesOnTheWay.Remove(box);
+        }
+
+        if (!_shuttingDownProductWindows && _meetingDetailView is { } view && _activeDetailMeetingId == meetingId)
+        {
+            view.MeetingDetailSpeakersCard.Saved(voice, saved);
+        }
+    }
+
     /// <summary>One mix per meeting: a second opening joins the first, so Delete stays locked while any mixer writes.</summary>
     private Task<string?> MixMeetingAsync(IMeetingUiHost host, Guid id)
     {
@@ -134,7 +218,8 @@ public sealed partial class MainWindow
     {
         var free = !_isMeetingMixPending && record.State != MeetingLifecycleState.Recording;
         view.MeetingDetailDeleteAudioButton.IsEnabled =
-            free && record.AudioKept && record.State is MeetingLifecycleState.Ready or MeetingLifecycleState.Failed;
+            free && record.AudioKept && record.State is MeetingLifecycleState.Ready or MeetingLifecycleState.Failed &&
+            record.SpeakerState != MeetingSpeakerState.Pending;
         view.MeetingDetailDeleteMeetingButton.IsEnabled = free;
     }
 

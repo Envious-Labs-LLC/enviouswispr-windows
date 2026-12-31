@@ -135,7 +135,17 @@ public static class MeetingTextUtilities
     private static bool IsKanaOrHan(char character) =>
         character is (>= '\u3040' and <= '\u30FF') or (>= '\u3400' and <= '\u9FFF');
 
-    public static string ComposePlainTranscript(IReadOnlyList<MeetingTranscriptTurn> turns)
+    /// <summary>The turns as they were heard, before custom words.</summary>
+    public static IReadOnlyList<MeetingTranscriptTurn> AsHeard(IReadOnlyList<MeetingTranscriptTurn> turns)
+    {
+        ArgumentNullException.ThrowIfNull(turns);
+        return [.. turns.Select(turn => turn with { Text = turn.RawText ?? turn.Text })];
+    }
+
+    /// <param name="names">The names typed for this meeting's voices; see <see cref="MeetingSpeakerLabel"/>.</param>
+    public static string ComposePlainTranscript(
+        IReadOnlyList<MeetingTranscriptTurn> turns,
+        IReadOnlyDictionary<int, string>? names = null)
     {
         ArgumentNullException.ThrowIfNull(turns);
         if (turns.Count == 0)
@@ -152,9 +162,9 @@ public static class MeetingTextUtilities
                 continue;
             }
 
-            // One side's neighbouring stretches of speech read as one block. Past a minute it may end, but only at
+            // One speaker's neighbouring stretches of speech read as one block. Past a minute it may end, but only at
             // a sentence's end. Turns without word times were not split at pauses and are printed as they are.
-            if (block is { TextTimings: not null } && turn.TextTimings is not null && turn.Track == block.Track &&
+            if (block is { TextTimings: not null } && turn.TextTimings is not null && turn.Track == block.Track && turn.Voice == block.Voice &&
                 (turn.EndMs - block.StartMs <= MeetingAudioFormat.SegmentSeconds * 1000L || !".?!…。？！".Contains(sb[^1])))
             {
                 var next = turn.Text.Trim();
@@ -176,7 +186,7 @@ public static class MeetingTextUtilities
             sb.Append('[')
                 .Append(FormatClock(turn.StartMs))
                 .Append("] ")
-                .Append(turn.Track.SpeakerLabel())
+                .Append(MeetingSpeakerLabel.Of(turn.Track, turn.Voice, names))
                 .Append(": ")
                 .Append(turn.Text.Trim());
         }
@@ -215,7 +225,8 @@ public static class MeetingTextUtilities
 
     public static (string BodyText, IReadOnlyList<SubtitleSpeakerSegment> Speakers, TranscriptTimingSidecar? Sidecar) BuildSubtitleInputs(
         IReadOnlyList<MeetingTranscriptTurn> turns,
-        long mediaDurationMs)
+        long mediaDurationMs,
+        IReadOnlyDictionary<int, string>? names = null)
     {
         ArgumentNullException.ThrowIfNull(turns);
         if (turns.Count == 0)
@@ -249,8 +260,10 @@ public static class MeetingTextUtilities
             speakers.Add(new SubtitleSpeakerSegment(
                 startOffset,
                 endOffset,
-                turn.Track.SpeakerPrefix(),
-                turn.Track.SpeakerLabel(),
+                turn.Voice is { } voice
+                    ? string.Create(CultureInfo.InvariantCulture, $"{turn.Track.SpeakerPrefix()}{voice}")
+                    : turn.Track.SpeakerPrefix(),
+                MeetingSpeakerLabel.Of(turn.Track, turn.Voice, names),
                 startMs,
                 endMs));
             pieces.Add(new TimedTranscriptPiece(text, startMs, endMs, StoredTimings(turn)));

@@ -116,6 +116,8 @@
 
                         <TextBlock x:Name="MeetingSummaryWaitingText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
 
+                        <TextBlock x:Name="MeetingSummaryStaleNamesText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandWarningBrush}" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Visibility="Collapsed" />
+
                         <TextBlock x:Name="MeetingSummaryStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandWarningBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
 
                         <!-- Compare preview before overwriting an existing summary -->
@@ -166,6 +168,8 @@
                 <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingS}">
                         <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Transcript" />
+                        <TextBlock x:Name="MeetingDetailSpeakerNoticeText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Visibility="Collapsed" />
+                        <controls:SpeakerNameCard x:Name="MeetingDetailSpeakersCard" x:FieldModifier="internal" />
                         <TextBlock x:Name="MeetingDetailTranscriptText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                     </StackPanel>
                 </Border>

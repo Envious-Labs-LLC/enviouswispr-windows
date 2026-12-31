@@ -7,6 +7,7 @@ using EnviousWispr.Core.History;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Core.Speakers;
 using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Pipeline.Meetings;
@@ -41,7 +42,9 @@ public sealed record MeetingCoordinatorEnvironment(
     Func<MeetingPreferences>? GetMeetingPreferences = null,
     Func<MeetingRecord, CancellationToken, Task<MeetingEnginePassResolution>>? ResolvePassEngineAsync = null,
     Func<bool>? IsSpeechEngineChanging = null,
-    Func<bool>? IsHistoryEnabled = null);
+    Func<bool>? IsHistoryEnabled = null,
+    // Who speaks when in one side's audio; null where this run cannot tell (Ref: #837).
+    Func<IAudioSampleSource, IProgress<TimeSpan>, CancellationToken, Task<SpeakerDetectionResult>>? DetectSpeakers = null);
 
 public sealed record MeetingStartResult(
     bool Succeeded,
@@ -94,6 +97,15 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     /// <summary>"12 of 60 minutes" of the meeting being written out; its page reads it on a state change.</summary>
     public string? TranscriptionCount { get; private set; }
+
+    /// <summary>The count, for the meeting it is of.</summary>
+    public string? TranscriptionCountFor(Guid meetingId)
+    {
+        lock (_queueLock)
+        {
+            return _activeFinalPassId == meetingId ? TranscriptionCount : null;
+        }
+    }
 
     public event Action<Guid>? MeetingUpdated;
 
@@ -465,6 +477,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 }
             }
 
+            await EnqueueOwedSpeakersAsync(cancellationToken).ConfigureAwait(false);
             return queued;
         }
 
@@ -475,7 +488,88 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             MeetingUpdated?.Invoke(item.Id);
         }
 
+        await EnqueueOwedSpeakersAsync(cancellationToken).ConfigureAwait(false);
         return itemsToQueue;
+    }
+
+    /// <summary>Meetings whose words were written and whose speakers the app closed before naming. Ref: #837.</summary>
+    private async Task EnqueueOwedSpeakersAsync(CancellationToken cancellationToken)
+    {
+        foreach (var record in await _env.Store.LoadAllAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (record is { State: MeetingLifecycleState.Ready, SpeakerState: MeetingSpeakerState.Pending, HasAudioSegments: true })
+            {
+                EnqueueFinalPassLocked(record.Id);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Calls a voice, or the user's own side, what was typed; nothing typed puts the number back. False when it
+    /// could not be saved, so the page does not show a name the meeting does not have.
+    /// </summary>
+    public async Task<bool> NameSpeakerAsync(
+        Guid meetingId,
+        int voice,
+        string? typed,
+        Guid assignment,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var name = SpeakerLabels.CleanName(typed);
+        MeetingRecord? written;
+        try
+        {
+            written = await ChangeSavedAsync(
+                meetingId,
+                record => voice != MeetingSpeakerLabel.You && MeetingSpeakers.Assignment(record) != assignment
+                    ? null
+                    : MeetingSpeakers.WithName(record, voice, name),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            return false;
+        }
+
+        if (written is null)
+        {
+            return false;
+        }
+
+        MeetingUpdated?.Invoke(meetingId);
+        return true;
+    }
+
+    /// <summary>
+    /// A saved meeting changed and then listed in History, one such change at a time, so History never ends with an
+    /// older copy than the meeting's file.
+    /// </summary>
+    private async Task<MeetingRecord?> ChangeSavedAsync(
+        Guid meetingId,
+        Func<MeetingRecord, MeetingRecord?> change,
+        CancellationToken cancellationToken)
+    {
+        await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (IsMeetingDeleted(meetingId))
+            {
+                return null;
+            }
+
+            var written = await _env.Store.UpdateAsync(meetingId, change, cancellationToken).ConfigureAwait(false);
+            if (written is not null)
+            {
+                await UpsertHistoryEntryAsync(written, cancellationToken).ConfigureAwait(false);
+            }
+
+            return written;
+        }
+        finally
+        {
+            _sessionGate.Release();
+        }
     }
 
     public async Task<bool> TranscribeAgainAsync(
@@ -512,20 +606,42 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             ? MeetingTranscriptEngineCatalog.NormalizePreferenceLanguageCode(prefs?.TranscriptLanguageCode)
             : record.TranscriptLanguageCode;
 
-        var queued = record with
+        // Its speakers are still being worked out from the last pass: that finishes first.
+        if (record.SpeakerState == MeetingSpeakerState.Pending && IsInFinalPassQueue(meetingId))
         {
-            State = MeetingLifecycleState.Queued,
-            FailureCode = null,
-            Engine = queuedEngine,
-            RequestedEngineId = effectiveRequestedEngineId,
-            TranscriptLanguageCode = configuredLanguage,
-            EngineFallbackNote = null,
-        };
-        await _env.Store.SaveRecordAsync(queued, cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+
+        var queued = await _env.Store.UpdateAsync(
+            meetingId,
+            latest => latest with
+            {
+                State = MeetingLifecycleState.Queued,
+                FailureCode = null,
+                Engine = queuedEngine,
+                RequestedEngineId = effectiveRequestedEngineId,
+                TranscriptLanguageCode = configuredLanguage,
+                EngineFallbackNote = null,
+                SpeakerState = null,
+            },
+            cancellationToken).ConfigureAwait(false);
+        if (queued is null)
+        {
+            return false;
+        }
+
         EnqueueFinalPassLocked(queued.Id);
         NotifyStateChanged();
         MeetingUpdated?.Invoke(queued.Id);
         return true;
+    }
+
+    private bool IsInFinalPassQueue(Guid meetingId)
+    {
+        lock (_queueLock)
+        {
+            return _activeFinalPassId == meetingId || _enqueuedIds.Contains(meetingId);
+        }
     }
 
     public Task<bool> RenameMeetingAsync(
@@ -551,35 +667,27 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        var normalized = string.IsNullOrWhiteSpace(newTitle) ? null : newTitle.Trim();
+        MeetingRecord? Retitled(MeetingRecord record) =>
+            !typedByPerson && !string.IsNullOrWhiteSpace(record.Title)
+                && (record.HasCustomTitle || !CallAppCatalog.IsDetectedCallTitle(record.Title))
+                ? null
+                : record with { Title = normalized, HasCustomTitle = typedByPerson && normalized is not null };
+
         var enteredGate = false;
         try
         {
             await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             enteredGate = true;
-            var record = _activeRecord?.Id == meetingId
-                ? _activeRecord
-                : await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
-            if (record is null || record.DeletionRequested || IsMeetingDeleted(meetingId))
+            if (IsMeetingDeleted(meetingId))
             {
                 return false;
             }
 
-            if (!typedByPerson && !string.IsNullOrWhiteSpace(record.Title)
-                && (record.HasCustomTitle || !CallAppCatalog.IsDetectedCallTitle(record.Title)))
+            var updated = await ChangeUnderGateAsync(meetingId, Retitled, cancellationToken).ConfigureAwait(false);
+            if (updated is null)
             {
                 return false;
-            }
-
-            var normalized = string.IsNullOrWhiteSpace(newTitle) ? null : newTitle.Trim();
-            var updated = record with
-            {
-                Title = normalized,
-                HasCustomTitle = typedByPerson && normalized is not null,
-            };
-            await _env.Store.SaveRecordAsync(updated, cancellationToken).ConfigureAwait(false);
-            if (_activeRecord?.Id == meetingId)
-            {
-                _activeRecord = updated;
             }
 
             await UpsertHistoryEntryAsync(updated, cancellationToken).ConfigureAwait(false);
@@ -594,6 +702,27 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
         MeetingUpdated?.Invoke(meetingId);
         return true;
+    }
+
+    /// <summary>For a caller holding the session gate: the meeting being recorded is changed from its live copy.</summary>
+    private async Task<MeetingRecord?> ChangeUnderGateAsync(
+        Guid meetingId,
+        Func<MeetingRecord, MeetingRecord?> change,
+        CancellationToken cancellationToken)
+    {
+        if (_activeRecord is not { } live || live.Id != meetingId)
+        {
+            return await _env.Store.UpdateAsync(meetingId, change, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (change(live) is not { } updated)
+        {
+            return null;
+        }
+
+        await _env.Store.SaveRecordAsync(updated, cancellationToken).ConfigureAwait(false);
+        _activeRecord = updated;
+        return updated;
     }
 
     public async Task<bool> ApplyCallPartiesReadingAsync(
@@ -619,37 +748,32 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             enteredGate = true;
 
-            var record = _activeRecord?.Id == meetingId
-                ? _activeRecord
-                : await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
-            if (record is null || record.DeletionRequested || IsMeetingDeleted(meetingId))
+            if (IsMeetingDeleted(meetingId))
             {
                 return false;
             }
 
-            var mergedParties = MeetingCallerFormatter.MergeParties(record.CallParties, reading.Parties);
-            var nextTitle = MeetingCallerFormatter.ResolveAutoTitleForCallerUpdate(
-                record,
-                mergedParties,
-                reading.IsMergedCall);
+            var updated = await ChangeUnderGateAsync(
+                meetingId,
+                record =>
+                {
+                    var mergedParties = MeetingCallerFormatter.MergeParties(record.CallParties, reading.Parties);
+                    var nextTitle = MeetingCallerFormatter.ResolveAutoTitleForCallerUpdate(
+                        record,
+                        mergedParties,
+                        reading.IsMergedCall);
 
-            var persistedParties = mergedParties.Count == 0 ? null : mergedParties;
-            var partiesChanged = !MeetingCallerFormatter.AreEquivalent(record.CallParties, persistedParties);
-            titleChanged = !string.Equals(record.Title, nextTitle, StringComparison.Ordinal);
-            if (!partiesChanged && !titleChanged)
+                    var persistedParties = mergedParties.Count == 0 ? null : mergedParties;
+                    var partiesChanged = !MeetingCallerFormatter.AreEquivalent(record.CallParties, persistedParties);
+                    titleChanged = !string.Equals(record.Title, nextTitle, StringComparison.Ordinal);
+                    return partiesChanged || titleChanged
+                        ? record with { CallParties = persistedParties, Title = nextTitle }
+                        : null;
+                },
+                cancellationToken).ConfigureAwait(false);
+            if (updated is null)
             {
                 return false;
-            }
-
-            var updated = record with
-            {
-                CallParties = persistedParties,
-                Title = nextTitle,
-            };
-            await _env.Store.SaveRecordAsync(updated, cancellationToken).ConfigureAwait(false);
-            if (_activeRecord?.Id == meetingId)
-            {
-                _activeRecord = updated;
             }
 
             await UpsertHistoryEntryAsync(updated, cancellationToken).ConfigureAwait(false);
@@ -697,6 +821,11 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         }
 
         await _env.Store.DeleteAudioAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        // Nothing is left to hear the speakers in.
+        await _env.Store.UpdateAsync(
+            meetingId,
+            latest => latest.SpeakerState == MeetingSpeakerState.Pending ? latest with { SpeakerState = null } : null,
+            cancellationToken).ConfigureAwait(false);
         // A failed meeting's card says why it has no words, and without the audio that changes.
         if (record.State == MeetingLifecycleState.Failed &&
             await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false) is { } kept)
@@ -871,19 +1000,39 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 return;
             }
 
+            // A written meeting is only ever here for the speakers it is still owed.
+            if (record.State == MeetingLifecycleState.Ready)
+            {
+                if (record.SpeakerState == MeetingSpeakerState.Pending)
+                {
+                    await AddSpeakersAsync(record, passCts, disposeToken).ConfigureAwait(false);
+                }
+
+                return;
+            }
+
             if (!record.HasAudioSegments)
             {
                 await SaveFailedPassAsync(meetingId, AppErrorCode.InvalidData).ConfigureAwait(false);
                 return;
             }
 
-            var processingRecord = record with
+            var processingRecord = await _env.Store.UpdateAsync(
+                meetingId,
+                latest => latest with
+                {
+                    State = MeetingLifecycleState.Processing,
+                    FailureCode = null,
+                    SpeakerState = null,
+                },
+                cancellationToken).ConfigureAwait(false);
+            if (processingRecord is null)
             {
-                State = MeetingLifecycleState.Processing,
-                FailureCode = null,
-            };
-            await _env.Store.SaveRecordAsync(processingRecord, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
             MeetingUpdated?.Invoke(meetingId);
+            MeetingRecord? speakersOwed = null;
 
             var pass = new MeetingPass(processingRecord);
             try
@@ -940,46 +1089,70 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
                     var rawTranscript = MeetingTextUtilities.ComposePlainTranscript(turns);
                     var correctedTurns = MeetingTextUtilities.ApplyCustomWordsToTurns(turns, _env.GetCustomWords());
-                    var finalTranscript = MeetingTextUtilities.ComposePlainTranscript(correctedTurns);
-
-                    // Preserve any title/notes updates while never resurrecting a deleted meeting.
-                    var latest = await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
-                    if (latest is null || latest.DeletionRequested || IsMeetingDeleted(meetingId))
-                    {
-                        return;
-                    }
 
                     var actualEngineId = usedEngineId ?? resolution.EffectiveEngineId;
                     var actualEngine = MeetingTranscriptEngineCatalog.TryParseEngine(actualEngineId, out var parsedUsed)
                         ? parsedUsed
                         : resolution.EffectiveEngine;
 
-                    var ready = latest with
-                    {
-                        State = MeetingLifecycleState.Ready,
-                        Engine = actualEngine,
-                        Turns = correctedTurns,
-                        TranscriptText = finalTranscript,
-                        RawTranscriptText = rawTranscript,
-                        EngineId = actualEngineId,
-                        TranscriptEngineId = actualEngineId,
-                        EngineFallbackNote = resolution.FallbackNote,
-                        TranscriptLanguageCode = resolution.EffectiveLanguageCode ?? latest.TranscriptLanguageCode,
-                        FailureCode = null,
-                    };
-                    await _env.Store.SaveRecordAsync(ready, cancellationToken).ConfigureAwait(false);
-                    if (IsMeetingDeleted(meetingId))
+                    // A meeting that already had speakers keeps its old words up until the new ones have theirs.
+                    var hadSpeakers = processingRecord.Turns.Any(turn => turn.Voice is not null);
+                    var division = hadSpeakers
+                        ? await TellApartAgainAsync(processingRecord, correctedTurns, cancellationToken).ConfigureAwait(false)
+                        : null;
+                    var owesSpeakers = !hadSpeakers && _env.DetectSpeakers is not null &&
+                        MeetingSpeakers.SideToTellApart(correctedTurns) is not null;
+
+                    // Over the latest record, so a title, notes or a typed name from meanwhile stay, and a
+                    // deleted meeting is never brought back.
+                    var ready = await ChangeSavedAsync(
+                        meetingId,
+                        latest =>
+                        {
+                            var finalTurns = division?.Turns ?? correctedTurns;
+                            var (names, unplaced) = MeetingSpeakers.CarryNames(
+                                latest.Turns, latest.SpeakerNames, latest.UnplacedSpeakerNames, finalTurns);
+                            return latest with
+                            {
+                                State = MeetingLifecycleState.Ready,
+                                Engine = actualEngine,
+                                Turns = finalTurns,
+                                TranscriptText = MeetingTextUtilities.ComposePlainTranscript(finalTurns, names),
+                                RawTranscriptText = division?.Turns is null
+                                    ? rawTranscript
+                                    : MeetingTextUtilities.ComposePlainTranscript(MeetingTextUtilities.AsHeard(finalTurns), names),
+                                EngineId = actualEngineId,
+                                TranscriptEngineId = actualEngineId,
+                                EngineFallbackNote = resolution.FallbackNote,
+                                TranscriptLanguageCode = resolution.EffectiveLanguageCode ?? latest.TranscriptLanguageCode,
+                                FailureCode = null,
+                                SpeakerNames = names,
+                                UnplacedSpeakerNames = unplaced,
+                                // A summary written with a name the new transcript no longer shows is out of date.
+                                SpeakerRevision = latest.SpeakerRevision +
+                                    (NamesShown(latest.SpeakerNames).SequenceEqual(NamesShown(names)) ? 0 : 1),
+                                SpeakerState = owesSpeakers ? MeetingSpeakerState.Pending : division?.Problem,
+                            };
+                        },
+                        cancellationToken).ConfigureAwait(false);
+                    if (ready is null || IsMeetingDeleted(meetingId))
                     {
                         return;
                     }
 
                     await _env.Store.ClearProgressAsync(meetingId, CancellationToken.None).ConfigureAwait(false);
-                    await UpsertHistoryEntryAsync(ready, cancellationToken).ConfigureAwait(false);
                     MeetingUpdated?.Invoke(meetingId);
+                    speakersOwed = owesSpeakers ? ready : null;
                 }
                 finally
                 {
                     await DisposePassEngineAsync(pass.Resolution).ConfigureAwait(false);
+                }
+
+                // The words are saved and readable; the speech engine is let go before the voices are heard.
+                if (speakersOwed is not null)
+                {
+                    await AddSpeakersAsync(speakersOwed, passCts, disposeToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (disposeToken.IsCancellationRequested)
@@ -1009,19 +1182,193 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         }
     }
 
+    private static IEnumerable<string> NamesShown(IReadOnlyDictionary<int, string>? names) =>
+        names is null ? [] : names.Values.Order(StringComparer.Ordinal);
+
     /// <summary>A pass that could not write the meeting out says so on its page and its History card.</summary>
     private async Task SaveFailedPassAsync(Guid meetingId, AppErrorCode failure)
     {
-        var latest = await _env.Store.TryGetAsync(meetingId, CancellationToken.None).ConfigureAwait(false);
-        if (latest is null || latest.DeletionRequested || IsMeetingDeleted(meetingId))
+        var failed = await ChangeSavedAsync(
+            meetingId,
+            latest => latest with { State = MeetingLifecycleState.Failed, FailureCode = failure.ToString() },
+            CancellationToken.None).ConfigureAwait(false);
+        if (failed is not null)
         {
-            return;
+            MeetingUpdated?.Invoke(meetingId);
+        }
+    }
+
+    /// <summary>
+    /// Tells the people of a written meeting apart. Whatever goes wrong leaves the words as they are; a close
+    /// leaves them owed, and the next start takes it up. Ref: #837.
+    /// </summary>
+    private async Task AddSpeakersAsync(
+        MeetingRecord record,
+        CancellationTokenSource passCts,
+        CancellationToken disposeToken)
+    {
+        try
+        {
+            var division = await TellApartAsync(record, record.Turns, passCts.Token).ConfigureAwait(false);
+            var written = await ChangeSavedAsync(
+                record.Id,
+                latest => latest is not { State: MeetingLifecycleState.Ready, SpeakerState: MeetingSpeakerState.Pending }
+                    ? null
+                    : division.Turns is not { } turns
+                        ? latest with { SpeakerState = division.Problem }
+                        : latest with
+                        {
+                            Turns = turns,
+                            TranscriptText = MeetingTextUtilities.ComposePlainTranscript(turns, latest.SpeakerNames),
+                            RawTranscriptText = MeetingTextUtilities.ComposePlainTranscript(
+                                MeetingTextUtilities.AsHeard(turns), latest.SpeakerNames),
+                            SpeakerState = null,
+                        },
+                passCts.Token).ConfigureAwait(false);
+            if (written is not null)
+            {
+                MeetingUpdated?.Invoke(record.Id);
+            }
+        }
+        catch (OperationCanceledException) when (passCts.IsCancellationRequested && !disposeToken.IsCancellationRequested)
+        {
+            // The meeting was deleted.
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            // The meeting could not be written: the speakers stay owed, and the next start tries again.
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException &&
+            !passCts.IsCancellationRequested && !disposeToken.IsCancellationRequested)
+        {
+            // The words are already written, so nothing here may mark the meeting as failed.
+            await SaveSpeakerFailureAsync(record.Id).ConfigureAwait(false);
+        }
+    }
+
+    private async Task SaveSpeakerFailureAsync(Guid meetingId)
+    {
+        try
+        {
+            var written = await ChangeSavedAsync(
+                meetingId,
+                latest => latest.SpeakerState == MeetingSpeakerState.Pending
+                    ? latest with { SpeakerState = MeetingSpeakerState.Failed }
+                    : null,
+                CancellationToken.None).ConfigureAwait(false);
+            if (written is not null)
+            {
+                MeetingUpdated?.Invoke(meetingId);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            // Still owed: the next start tries again.
+        }
+    }
+
+    /// <summary>The voices of one side of a meeting, and its lines divided between them.</summary>
+    private async Task<MeetingSpeakerDivision> TellApartAsync(
+        MeetingRecord record,
+        IReadOnlyList<MeetingTranscriptTurn> turns,
+        CancellationToken cancellationToken)
+    {
+        if (_env.DetectSpeakers is not { } detect || !record.HasAudioSegments ||
+            MeetingSpeakers.SideToTellApart(turns) is not { } side)
+        {
+            return new(null, null);
         }
 
-        var failed = latest with { State = MeetingLifecycleState.Failed, FailureCode = failure.ToString() };
-        await _env.Store.SaveRecordAsync(failed, CancellationToken.None).ConfigureAwait(false);
-        await UpsertHistoryEntryAsync(failed, CancellationToken.None).ConfigureAwait(false);
-        MeetingUpdated?.Invoke(meetingId);
+        try
+        {
+            await WaitUntilDictationIdleAsync(cancellationToken).ConfigureAwait(false);
+            // The words' count is over; this step counts its own minutes.
+            TranscriptionCount = null;
+            NotifyStateChanged();
+            var audio = MeetingSpeakers.SideAudio(
+                _env.Store.GetMeetingDirectory(record.Id),
+                side == MeetingTrackKind.System ? record.SystemSegments : record.MicSegments,
+                _env.ReadMono16KhzWav,
+                () => HoldForDictation(cancellationToken));
+            var heard = await detect(audio, new SpeakerProgress(this, audio.Duration), cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (heard.Outcome != SpeakerDetectionOutcome.Completed)
+            {
+                return new(null, heard.Outcome == SpeakerDetectionOutcome.Stalled
+                    ? MeetingSpeakerState.DidNotFinish
+                    : MeetingSpeakerState.Failed);
+            }
+
+            return MeetingSpeakers.Divide(turns, side, heard.Segments, CorrectWords());
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
+        {
+            // Whatever broke, the words stand as they are and the page says the speakers could not be added.
+            return new(null, MeetingSpeakerState.Failed);
+        }
+    }
+
+    /// <summary>
+    /// The speakers of a new transcript of a meeting that had them. Where the voices cannot be heard again, the
+    /// old ones are laid over the new words.
+    /// </summary>
+    private async Task<MeetingSpeakerDivision> TellApartAgainAsync(
+        MeetingRecord before,
+        IReadOnlyList<MeetingTranscriptTurn> turns,
+        CancellationToken cancellationToken)
+    {
+        await _env.Store.UpdateAsync(
+            before.Id,
+            latest => latest with { SpeakerState = MeetingSpeakerState.Pending },
+            cancellationToken).ConfigureAwait(false);
+        MeetingUpdated?.Invoke(before.Id);
+        var division = await TellApartAsync(before, turns, cancellationToken).ConfigureAwait(false);
+        if (division.Turns is not null || division.Problem == MeetingSpeakerState.NoWordTimes ||
+            MeetingSpeakers.SideToTellApart(turns) is not { } side)
+        {
+            return division;
+        }
+
+        try
+        {
+            var earlier = MeetingSpeakers.Divide(turns, side, MeetingSpeakers.Stretches(before.Turns, side), CorrectWords());
+            return earlier.Turns is null ? division : earlier;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
+        {
+            // The new words are still saved, without speakers.
+            return new(null, MeetingSpeakerState.Failed);
+        }
+    }
+
+    private Func<string, string> CorrectWords()
+    {
+        var words = _env.GetCustomWords();
+        return said => MeetingTextUtilities.ApplyCustomWords(said, words).Trim();
+    }
+
+    /// <summary>The speaker step is given no more audio while a dictation is running.</summary>
+    private void HoldForDictation(CancellationToken cancellationToken)
+    {
+        while (_env.IsDictationActive())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Thread.Sleep(_isDictationYieldDelayMs);
+        }
+    }
+
+    private sealed class SpeakerProgress(MeetingCoordinator coordinator, TimeSpan? length) : IProgress<TimeSpan>
+    {
+        public void Report(TimeSpan value)
+        {
+            var total = (long)(length?.TotalMinutes ?? 0);
+            var count = total > 0 ? $"{Math.Min(total, (long)value.TotalMinutes)} of {total} minutes" : null;
+            if (count != coordinator.TranscriptionCount)
+            {
+                coordinator.TranscriptionCount = count;
+                coordinator.NotifyStateChanged();
+            }
+        }
     }
 
     /// <summary>What one pass carries from piece to piece.</summary>
@@ -1536,7 +1883,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         }
 
         var (_, _, sidecar) = record.Turns.Count > 0 && !string.IsNullOrWhiteSpace(record.TranscriptText)
-            ? MeetingTextUtilities.BuildSubtitleInputs(record.Turns, record.EffectiveDurationMs)
+            ? MeetingTextUtilities.BuildSubtitleInputs(record.Turns, record.EffectiveDurationMs, record.SpeakerNames)
             : (string.Empty, (IReadOnlyList<SubtitleSpeakerSegment>)[], (TranscriptTimingSidecar?)null);
         var retentionDays = _env.GetHistoryRetentionDays();
         var timingSidecar = string.Equals(entry.Text, record.TranscriptText, StringComparison.Ordinal)

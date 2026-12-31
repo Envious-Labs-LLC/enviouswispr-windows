@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Core.Meetings;
 
@@ -137,6 +139,7 @@ public sealed record MeetingCaptureHealth(bool MicrophoneDown, bool CallSoundDow
 }
 
 /// <param name="TextTimings">Three numbers for each timed part of <paramref name="RawText"/>: where it starts in the text, then its start and end in meeting time. Null where the engine gave no word times.</param>
+/// <param name="Voice">Who spoke it, numbered in the order the voices are first heard on the one side that was told apart, or <see cref="Speakers.SpeakerTurn.Both"/>. Null where nobody was told apart: the side names it.</param>
 public sealed record MeetingTranscriptTurn(
     Guid Id,
     MeetingTrackKind Track,
@@ -144,13 +147,51 @@ public sealed record MeetingTranscriptTurn(
     long EndMs,
     string Text,
     string? RawText = null,
-    IReadOnlyList<long>? TextTimings = null);
+    IReadOnlyList<long>? TextTimings = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Voice = null);
+
+/// <summary>Where a meeting stands with telling its speakers apart, while that is not simply done. Ref: #837.</summary>
+public enum MeetingSpeakerState
+{
+    /// <summary>The words are written; who said them is still being worked out.</summary>
+    Pending = 0,
+    Failed = 1,
+    DidNotFinish = 2,
+
+    /// <summary>Two or more voices, but the speech engine gives no time for each word.</summary>
+    NoWordTimes = 3,
+}
+
+/// <summary>What a line of a meeting is headed with. Ref: #837.</summary>
+public static class MeetingSpeakerLabel
+{
+    /// <summary>The number the user's own side is named under: the microphone's lines that no voice was given.</summary>
+    public const int You = -1;
+
+    public static string Of(MeetingTrackKind track, int? voice, IReadOnlyDictionary<int, string>? names)
+    {
+        var key = voice ?? (track == MeetingTrackKind.Microphone ? You : (int?)null);
+        if (key is { } number && number != SpeakerTurn.Both &&
+            names is not null && names.TryGetValue(number, out var typed) && !string.IsNullOrWhiteSpace(typed))
+        {
+            return typed;
+        }
+
+        return voice switch
+        {
+            null => track.SpeakerLabel(),
+            SpeakerTurn.Both => "Both",
+            { } heard => string.Create(CultureInfo.InvariantCulture, $"Speaker {heard}"),
+        };
+    }
+}
 
 public sealed record MeetingSummaryCandidate(
     string CurrentSummary,
     string ProposedSummary,
     string? ProposedTitle,
-    DateTimeOffset GeneratedAtUtc);
+    DateTimeOffset GeneratedAtUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpeakerRevision = 0);
 
 /// <summary>
 /// The pieces of a meeting already written out, by segment file and position, so that a pass cut short goes on
@@ -231,7 +272,15 @@ public sealed record MeetingRecord(
     string? TranscriptLanguageCode = null,
     IReadOnlyList<MeetingCallParty>? CallParties = null,
     bool HasCustomTitle = false,
-    IReadOnlyList<MeetingMissingPart>? MissingParts = null)
+    IReadOnlyList<MeetingMissingPart>? MissingParts = null,
+    // The names a person typed, by voice number; MeetingSpeakerLabel.You for their own side.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, string>? SpeakerNames = null,
+    // Counts the changes of those names, so a summary knows whether it was written from the present ones.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpeakerRevision = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SummarySpeakerRevision = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MeetingSpeakerState? SpeakerState = null,
+    // Typed names that fitted no voice when the meeting was transcribed again. Kept, not shown.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? UnplacedSpeakerNames = null)
 {
     public const int CurrentFormatVersion = 1;
 
@@ -467,6 +516,16 @@ public interface IMeetingStore
     Task<MeetingRecord?> TryGetAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
     Task SaveRecordAsync(MeetingRecord record, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Changes a saved meeting with nothing else able to write it in between, so two writers cannot undo each other.
+    /// The record written, or null when there is no such meeting or <paramref name="change"/> gave none. A write
+    /// that fails throws.
+    /// </summary>
+    Task<MeetingRecord?> UpdateAsync(
+        Guid meetingId,
+        Func<MeetingRecord, MeetingRecord?> change,
+        CancellationToken cancellationToken = default);
 
     Task<string> LoadNotesAsync(Guid meetingId, CancellationToken cancellationToken = default);
 

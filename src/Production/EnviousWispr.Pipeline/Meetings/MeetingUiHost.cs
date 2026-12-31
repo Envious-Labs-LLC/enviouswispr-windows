@@ -37,7 +37,8 @@ public interface IMeetingUiHost
 {
     event Action? StateChanged;
 
-    string? TranscriptionCount => null;
+    /// <summary>"12 of 60 minutes" of this meeting's transcription or speaker step, while it is the one running.</summary>
+    string? TranscriptionCountFor(Guid meetingId) => null;
 
     event Action<Guid>? MeetingUpdated;
 
@@ -56,6 +57,14 @@ public interface IMeetingUiHost
     Task<int> SaveNotesAsync(Guid meetingId, string notes, CancellationToken cancellationToken = default);
 
     Task<bool> RenameMeetingAsync(Guid meetingId, string? newTitle, CancellationToken cancellationToken = default);
+
+    /// <summary>Names one voice of a meeting; false when it could not be saved. Ref: #837.</summary>
+    Task<bool> NameSpeakerAsync(
+        Guid meetingId,
+        int voice,
+        string? typed,
+        Guid assignment,
+        CancellationToken cancellationToken = default);
 
     Task<bool> TranscribeAgainAsync(
         Guid meetingId,

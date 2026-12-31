@@ -13,17 +13,20 @@ public sealed record SpeakerTurnRow(string Name, string Time, string Text, int? 
 }
 
 /// <summary>One voice in the list where names are typed.</summary>
-public sealed class SpeakerPersonRow(int voice, int colour, string typed)
+/// <param name="colour">Which of the speaker colours; null for one that has none.</param>
+/// <param name="defaultName">What it is called while it has no name, where that is not "Speaker N".</param>
+public sealed class SpeakerPersonRow(int voice, int? colour, string typed, string? defaultName = null)
 {
     public int Voice { get; } = voice;
 
-    public int Colour { get; } = colour;
+    public int? Colour { get; } = colour;
 
     /// <summary>The name the person gave this voice; empty while it is still "Speaker N".</summary>
     public string Typed { get; set; } = typed;
 
     /// <summary>What the voice is called while it has no name.</summary>
-    public string DefaultName { get; } = string.Create(CultureInfo.InvariantCulture, $"Speaker {voice}");
+    public string DefaultName { get; } =
+        defaultName ?? string.Create(CultureInfo.InvariantCulture, $"Speaker {voice}");
 
     public override string ToString() => Typed.Length == 0 ? DefaultName : Typed;
 }
@@ -67,7 +70,8 @@ public static class SpeakerTranscriptPresentation
         ];
     }
 
-    private static int ColourOf(int voice) => (voice - 1) % ColourCount;
+    /// <summary>Which of the speaker colours a voice numbered from 1 has.</summary>
+    public static int ColourOf(int voice) => (voice - 1) % ColourCount;
 
     public static string Count(SpeakerLabels labels)
     {

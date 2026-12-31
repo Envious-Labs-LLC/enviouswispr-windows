@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.App.Pages;
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Settings;
@@ -75,7 +76,7 @@ public sealed partial class MainWindow
             // The open page's count moves here, unspoken; a new state is drawn and said by the page's reload.
             if (_activeDetailSnapshot?.Record is { } shown && _meetingDetailView is { } view)
             {
-                view.MeetingDetailStatusText.Text = MeetingFormatters.FormatStatusLabel(shown, _meetingHost?.TranscriptionCount);
+                view.MeetingDetailStatusText.Text = MeetingFormatters.FormatStatusLabel(shown, _meetingHost?.TranscriptionCountFor(shown.Id));
             }
         });
 
@@ -521,7 +522,7 @@ public sealed partial class MainWindow
         try
         {
             DrawMeetingBoxes(view, detail);
-            var status = MeetingFormatters.FormatStatusLabel(record, _meetingHost?.TranscriptionCount);
+            var status = MeetingFormatters.FormatStatusLabel(record, _meetingHost?.TranscriptionCountFor(record.Id));
             if (view.MeetingDetailStatusText.Text != status)
             {
                 view.MeetingDetailStatusText.Text = status;
@@ -538,10 +539,12 @@ public sealed partial class MainWindow
             view.MeetingExportSrtItem.IsEnabled = record.Turns.Count > 0;
             view.MeetingExportVttItem.IsEnabled = record.Turns.Count > 0;
             view.MeetingDetailTranscribeAgainButton.IsEnabled =
-                record.HasAudioSegments && record.State is not (MeetingLifecycleState.Recording or MeetingLifecycleState.Processing or MeetingLifecycleState.Queued);
+                record.HasAudioSegments && record.State is not (MeetingLifecycleState.Recording or MeetingLifecycleState.Processing or MeetingLifecycleState.Queued) &&
+                record.SpeakerState != MeetingSpeakerState.Pending;
             EnableMeetingDeleteButtons(view, record);
 
             RenderMeetingSummaryControls(detail);
+            RenderMeetingSpeakers(view, detail);
 
             view.MeetingDetailTranscriptText.Text = !string.IsNullOrWhiteSpace(record.TranscriptText)
                 ? record.TranscriptText
