@@ -96,7 +96,7 @@ public sealed class StarCardPresenter : IDisposable
         var now = _clock.GetUtcNow();
         var (progress, mayShow) = StarCardRules.Count(
             record.Progress,
-            _host.CountWords(text),
+            WordsIn(text),
             _recordingStartedAt ?? now,
             now,
             _clock.LocalTimeZone);
@@ -110,6 +110,19 @@ public sealed class StarCardPresenter : IDisposable
         Cancel(ref _attempt);
         _attempt = new CancellationTokenSource();
         Attempt = OfferAsync(_attempt.Token);
+    }
+
+    // This runs right after a dictation, where a fault would close the app: a count for a card is never worth that.
+    private int WordsIn(string text)
+    {
+        try
+        {
+            return _host.CountWords(text);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            return 0;
+        }
     }
 
     /// <summary>A new recording ends everything the card still wanted to do.</summary>
@@ -186,7 +199,9 @@ public sealed class StarCardPresenter : IDisposable
                     return;
                 }
 
-                if (_host.TryShow(Math.Max(saved ?? 0, record.Progress.Words), Spend))
+                // Nothing to show is not a showing: the next dictation may ask again.
+                var words = Math.Max(saved ?? 0, record.Progress.Words);
+                if (words <= 0 || _host.TryShow(words, Spend))
                 {
                     return;
                 }

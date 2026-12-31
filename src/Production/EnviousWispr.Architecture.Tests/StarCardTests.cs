@@ -81,6 +81,28 @@ public sealed class StarCardTests
         Assert.True(world.Asked > 0);
     }
 
+    [Fact]
+    public async Task ADictationWhoseWordsCannotBeCountedStillCounts()
+    {
+        var world = new World { CountWords = _ => throw new DllNotFoundException() };
+
+        await world.DictateAsync(3);
+
+        Assert.Equal(3, world.Saved().Progress.Dictations);
+        Assert.Equal(0, world.Saved().Progress.Words);
+    }
+
+    [Fact]
+    public async Task ACardWithNoWordsToShowIsNotOfferedOrUsedUp()
+    {
+        var world = new World { CountWords = _ => 0 };
+
+        await world.DictateAsync(10);
+
+        Assert.Equal(0, world.Asked);
+        Assert.Null(world.Saved().Outcome);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -231,7 +253,7 @@ public sealed class StarCardTests
                     IsSetupComplete: () => true,
                     IsMeetingRecording: () => Meeting,
                     IsDictationActive: () => Dictating,
-                    CountWords: _ => 3,
+                    CountWords: text => CountWords(text),
                     SavedWords: _ => Task.FromResult<long?>(null),
                     TryShow: TryShow,
                     IsCardUp: () => CardUp,
@@ -253,6 +275,8 @@ public sealed class StarCardTests
         }
 
         public StarCardPresenter Presenter { get; }
+
+        public Func<string, int> CountWords { get; init; } = _ => 3;
 
         public bool PillIsFree { get; set; } = true;
 
