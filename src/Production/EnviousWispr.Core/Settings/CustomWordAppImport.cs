@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Settings;
 
 // Words brought over from another dictation app, ported from macOS SmartImportSource.swift (#1686, #1773).
@@ -68,43 +70,44 @@ public static class WordImportLimits
 /// <summary>Every sentence a word import from another app shows (macOS <c>SmartImportError</c> and the import sheet).</summary>
 public static class WordImportMessages
 {
-    public static string AppNotFound(string app) => $"Couldn't find any {app} words on this PC.";
+    public static string AppNotFound(string app) => Loc.Format("Couldn't find any {0} words on this PC.", app);
 
     /// <summary>"Can help", not "the cause": every reader failure lands here (founder decision 2026-09-18).</summary>
     public static string AppUnreadable(string app) =>
-        $"Couldn't read your {app} words, so nothing was imported. If {app} is running, quitting it and trying again can help.";
+        Loc.Format("Couldn't read your {0} words, so nothing was imported. If {0} is running, quitting it and trying again can help.", app);
 
     public static string TooManySourceEntries(string app, int limit) =>
-        $"{app} has more than {limit} dictionary entries, including entries it may hide or disable. EnviousWispr stopped without importing anything.";
+        Loc.Format("{0} has more than {1} dictionary entries, including entries it may hide or disable. EnviousWispr stopped without importing anything.", app, limit);
 
     /// <summary>Windows only: the list's own ceiling, reached by what the import would add to the list as it stands.</summary>
     public static string WouldExceedStore(int limit) =>
-        $"That would make more than {limit} words, which is more than EnviousWispr can keep. Nothing was imported.";
+        Loc.Format("That would make more than {0} words, which is more than EnviousWispr can keep. Nothing was imported.", limit);
 
-    public const string StaleNotice =
-        "Your word list changed while you were reviewing. Nothing was imported. Here is the updated list.";
+    public static string StaleNotice =>
+        Loc.T("Your word list changed while you were reviewing. Nothing was imported. Here is the updated list.");
 
-    public const string NothingFound = "No words were found, and nothing was changed.";
+    public static string NothingFound => Loc.T("No words were found, and nothing was changed.");
 
-    public static string NothingCompatible(int found) => found == 1
-        ? "Found 1 entry, but none were compatible. Nothing was changed."
-        : $"Found {found} entries, but none were compatible. Nothing was changed.";
+    public static string NothingCompatible(int found) => Loc.Plural(
+        found,
+        "Found {0} entry, but none were compatible. Nothing was changed.",
+        "Found {0} entries, but none were compatible. Nothing was changed.");
 
-    public static string LeftOut(int count) => count == 1
-        ? "1 entry was left out because EnviousWispr can't use it."
-        : $"{count} entries were left out because EnviousWispr can't use them.";
+    public static string LeftOut(int count) => Loc.Plural(
+        count,
+        "{0} entry was left out because EnviousWispr can't use it.",
+        "{0} entries were left out because EnviousWispr can't use them.");
 
     /// <summary>The line under the app list, before anything is read (macOS import sheet).</summary>
-    public const string CarriesSpellings = "New words come across with the alternate spellings you set up in the other app.";
+    public static string CarriesSpellings => Loc.T("New words come across with the alternate spellings you set up in the other app.");
 
     public static string NoAppsFound(string supportedNames) =>
-        $"No supported dictation apps found on this PC. EnviousWispr can read words from {supportedNames}.";
+        Loc.Format("No supported dictation apps found on this PC. EnviousWispr can read words from {0}.", supportedNames);
 
     public static string ConfirmTitle(int additions) => additions switch
     {
-        0 => "Add nothing",
-        1 => "Add 1 word",
-        _ => $"Add {additions} words",
+        0 => Loc.T("Add nothing"),
+        _ => Loc.Plural(additions, "Add {0} word", "Add {0} words"),
     };
 
     /// <summary>What the commit did, naming every outcome that occurred (the pasted list's message, in an app's terms).</summary>
@@ -115,22 +118,22 @@ public static class WordImportMessages
         var already = plan.Lines.Count(line => line.Outcome == ImportedWordOutcome.AlreadyPresent);
         if (plan.Additions.Count > 0)
         {
-            parts.Add($"{plan.Additions.Count} added");
+            parts.Add(Loc.Format("{0} added", plan.Additions.Count));
         }
 
         if (already > 0)
         {
-            parts.Add($"{already} you already had");
+            parts.Add(Loc.Format("{0} you already had", already));
         }
 
         if (plan.ConflictCount > 0)
         {
-            parts.Add($"{plan.ConflictCount} left alone because you already correct them differently");
+            parts.Add(Loc.Format("{0} left alone because you already correct them differently", plan.ConflictCount));
         }
 
         if (plan.UnreadableCount > 0)
         {
-            parts.Add($"{plan.UnreadableCount} could not be stored");
+            parts.Add(Loc.Format("{0} could not be stored", plan.UnreadableCount));
         }
 
         return parts.Count == 0 ? NothingFound : string.Join(". ", parts) + ".";
@@ -145,25 +148,25 @@ public static class WordImportMessages
         var already = plan.Lines.Count(line => line.Outcome == ImportedWordOutcome.AlreadyPresent);
         if (added > 0)
         {
-            parts.Add(added == 1 ? "1 new word" : $"{added} new words");
+            parts.Add(Loc.Plural(added, "{0} new word", "{0} new words"));
         }
 
         if (already > 0)
         {
-            parts.Add($"{already} you already have");
+            parts.Add(Loc.Format("{0} you already have", already));
         }
 
         if (plan.ConflictCount > 0)
         {
-            parts.Add($"{plan.ConflictCount} you already correct differently");
+            parts.Add(Loc.Format("{0} you already correct differently", plan.ConflictCount));
         }
 
         if (plan.UnreadableCount > 0)
         {
-            parts.Add($"{plan.UnreadableCount} EnviousWispr can't store");
+            parts.Add(Loc.Format("{0} EnviousWispr can't store", plan.UnreadableCount));
         }
 
-        return parts.Count == 0 ? "Nothing to review." : string.Join(", ", parts) + ".";
+        return parts.Count == 0 ? Loc.T("Nothing to review.") : string.Join(", ", parts) + ".";
     }
 }
 

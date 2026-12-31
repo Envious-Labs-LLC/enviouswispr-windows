@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using System.Globalization;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Settings;
@@ -44,7 +45,7 @@ public sealed class SnippetRow
     public Visibility ExampleVisibility => IsExample ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>What a screen reader announces for the row, the badge included (macOS row label).</summary>
-    public override string ToString() => IsExample ? $"{Name}, example: {Body}" : Entry.ToString();
+    public override string ToString() => IsExample ? Loc.Format("{0}, example: {1}", Name, Body) : Entry.ToString();
 }
 
 /// <summary>The Snippets page's list tools: search, export, and import (paste, a file, another app) through one review.</summary>
@@ -82,8 +83,8 @@ public sealed partial class MainWindow
         }
 
         ShowMessage(
-            "Choose another place",
-            "That is inside EnviousWispr's own data folder, where your settings are kept. Saving there could erase them, so nothing was saved. Pick somewhere else, such as Documents.",
+            Loc.T("Choose another place"),
+            Loc.T("That is inside EnviousWispr's own data folder, where your settings are kept. Saving there could erase them, so nothing was saved. Pick somewhere else, such as Documents."),
             InfoBarSeverity.Warning);
         return true;
     }
@@ -94,8 +95,8 @@ public sealed partial class MainWindow
     private bool _snippetsViewDirty;
     private (IReadOnlyList<SnippetEntry> Source, SnippetRow[] Rows)? _snippetRowCache;
 
-    private const string PasteHint =
-        "One per line: the trigger, then =, then the text. A tab, an arrow, or a comma work too. For text on several lines, paste exported JSON or CSV, or type \\n where a line should break.";
+    private static string PasteHint =>
+        Loc.T("One per line: the trigger, then =, then the text. A tab, an arrow, or a comma work too. For text on several lines, paste exported JSON or CSV, or type \\n where a line should break.");
 
     private void FlushPendingSnippetRefresh()
     {
@@ -245,7 +246,7 @@ public sealed partial class MainWindow
         SnippetEmptyState.Visibility = totalCount == 0 ? Visibility.Visible : Visibility.Collapsed;
         var noMatch = totalCount > 0 && rows.Length == 0;
         SnippetNoMatchState.Visibility = noMatch ? Visibility.Visible : Visibility.Collapsed;
-        SnippetNoMatchText.Text = noMatch ? $"No snippets match \u201C{query.Trim()}\u201D" : string.Empty;
+        SnippetNoMatchText.Text = noMatch ? Loc.Format("No snippets match \u201C{0}\u201D", query.Trim()) : string.Empty;
         SnippetList.Visibility = rows.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateSelectionDependentButtons();
     }
@@ -267,7 +268,7 @@ public sealed partial class MainWindow
         var snippets = _settings.UserData.Snippets;
         if (snippets.Count == 0)
         {
-            ShowMessage("Nothing to export", "There are no snippets to export yet.", InfoBarSeverity.Informational);
+            ShowMessage(Loc.T("Nothing to export"), Loc.T("There are no snippets to export yet."), InfoBarSeverity.Informational);
             return;
         }
 
@@ -277,7 +278,7 @@ public sealed partial class MainWindow
             DefaultFileExtension = ".json",
             SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
         };
-        picker.FileTypeChoices.Add("EnviousWispr snippets", [".json"]);
+        picker.FileTypeChoices.Add(Loc.T("EnviousWispr snippets"), [".json"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         var file = await picker.PickSaveFileAsync();
         if (file is null)
@@ -300,13 +301,13 @@ public sealed partial class MainWindow
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            ShowMessage("The export did not finish", "Windows would not save that file. Your snippets are unchanged.", InfoBarSeverity.Error);
+            ShowMessage(Loc.T("The export did not finish"), Loc.T("Windows would not save that file. Your snippets are unchanged."), InfoBarSeverity.Error);
             return;
         }
 
         ShowMessage(
-            "Snippets exported",
-            latest.Snippets.Count == 1 ? "Exported 1 snippet and your keyword." : $"Exported {latest.Snippets.Count} snippets and your keyword.",
+            Loc.T("Snippets exported"),
+            Loc.Plural(latest.Snippets.Count, "Exported {0} snippet and your keyword.", "Exported {0} snippets and your keyword."),
             InfoBarSeverity.Success);
     }
 
@@ -321,21 +322,21 @@ public sealed partial class MainWindow
             Height = 180,
             PlaceholderText = "my email = john.doe@example.com",
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, "Snippets to import");
-        var readAs = new ComboBox { Header = "Read as", Items = { "List", "CSV" }, SelectedIndex = 0, Visibility = Visibility.Collapsed };
-        var count = Text("Nothing pasted yet.", "BrandHelperStyle");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, Loc.T("Snippets to import"));
+        var readAs = new ComboBox { Header = Loc.T("Read as"), Items = { Loc.T("List"), "CSV" }, SelectedIndex = 0, Visibility = Visibility.Collapsed };
+        var count = Text(Loc.T("Nothing pasted yet."), "BrandHelperStyle");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(count, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot ?? Content.XamlRoot,
             RequestedTheme = WindowRoot.ActualTheme,
-            Title = "Paste snippets",
-            PrimaryButtonText = "Continue",
-            CloseButtonText = "Cancel",
+            Title = Loc.T("Paste snippets"),
+            PrimaryButtonText = Loc.T("Continue"),
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = false,
             Content = Stack(
-                Text("Paste your snippets, then check the count before you continue.", "BrandBodyStyle"),
+                Text(Loc.T("Paste your snippets, then check the count before you continue."), "BrandBodyStyle"),
                 box,
                 Text(PasteHint, "BrandHelperStyle"),
                 readAs,
@@ -356,12 +357,12 @@ public sealed partial class MainWindow
             ready = null;
             if (text.Trim().Length == 0)
             {
-                count.Text = "Nothing pasted yet.";
+                count.Text = Loc.T("Nothing pasted yet.");
                 readAs.Visibility = Visibility.Collapsed;
                 return;
             }
 
-            count.Text = "Counting\u2026";
+            count.Text = Loc.T("Counting\u2026");
             await Task.Delay(150).ConfigureAwait(true);
             if (mine != generation)
             {
@@ -402,7 +403,7 @@ public sealed partial class MainWindow
             var skipped = result.Batch.Notices.OfType<SnippetImportNotice.LinesSkipped>().Sum(notice => notice.Count);
             if (result.Batch.Candidates.Count == 0)
             {
-                count.Text = "No snippets found. Each line needs a trigger and some text.";
+                count.Text = Loc.T("No snippets found. Each line needs a trigger and some text.");
                 return;
             }
 
@@ -476,19 +477,19 @@ public sealed partial class MainWindow
         // Looked for now, because the person asked to see the list - never at launch, never in the background.
         var installed = await Task.Run(() => SnippetImportApps.All.Where(app => app.IsInstalled).ToArray()).ConfigureAwait(true);
         ISnippetImportApp? chosen = null;
-        var panel = Stack(Text("Snippets you already saved in another dictation app, found on this PC.", "BrandBodyStyle"));
+        var panel = Stack(Text(Loc.T("Snippets you already saved in another dictation app, found on this PC."), "BrandBodyStyle"));
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot ?? Content.XamlRoot,
             RequestedTheme = WindowRoot.ActualTheme,
-            Title = "From another app",
-            CloseButtonText = "Cancel",
+            Title = Loc.T("From another app"),
+            CloseButtonText = Loc.T("Cancel"),
             Content = panel,
         };
         if (installed.Length == 0)
         {
             panel.Children.Add(Text(
-                $"No supported dictation apps found on this PC. EnviousWispr can read snippets from {SnippetImportApps.SupportedNames}.",
+                Loc.Format("No supported dictation apps found on this PC. EnviousWispr can read snippets from {0}.", SnippetImportApps.SupportedNames),
                 "BrandHelperStyle"));
         }
 
@@ -499,7 +500,7 @@ public sealed partial class MainWindow
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
-                Content = Stack(Text(app.DisplayName, "BrandRowLabelStyle"), Text($"Read your snippets from {app.DisplayName}.", "BrandHelperStyle")),
+                Content = Stack(Text(app.DisplayName, "BrandRowLabelStyle"), Text(Loc.Format("Read your snippets from {0}.", app.DisplayName), "BrandHelperStyle")),
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, app.DisplayName);
             card.Click += (_, _) =>
@@ -510,7 +511,7 @@ public sealed partial class MainWindow
             panel.Children.Add(card);
         }
 
-        panel.Children.Add(Text("Snippets you already have are left as they are.", "BrandHelperStyle"));
+        panel.Children.Add(Text(Loc.T("Snippets you already have are left as they are."), "BrandHelperStyle"));
         await TryShowContentDialogAsync(dialog).ConfigureAwait(true);
         if (chosen is { } source)
         {
@@ -531,7 +532,7 @@ public sealed partial class MainWindow
         catch (SnippetImportException refusal)
         {
             SnippetImportReported?.Invoke(new DiagnosticSnippetImport(source, DiagnosticSnippetImportOutcome.Failed, refusal.Failure));
-            ShowMessage("Import didn't finish", refusal.Message, InfoBarSeverity.Error);
+            ShowMessage(Loc.T("Import didn't finish"), refusal.Message, InfoBarSeverity.Error);
             return;
         }
 
@@ -550,7 +551,7 @@ public sealed partial class MainWindow
                 excluded > 0 ? DiagnosticSnippetImportOutcome.NothingCompatible : DiagnosticSnippetImportOutcome.NothingFound,
                 Excluded: excluded));
             ShowMessage(
-                excluded > 0 ? "Nothing compatible" : "Nothing to import",
+                excluded > 0 ? Loc.T("Nothing compatible") : Loc.T("Nothing to import"),
                 excluded > 0 ? SnippetImportCopy.NothingCompatible(excluded) : SnippetImportCopy.NothingFound,
                 InfoBarSeverity.Informational);
             return;
@@ -594,17 +595,17 @@ public sealed partial class MainWindow
             switch (outcome.Kind)
             {
                 case SnippetImportCommitKind.Committed:
-                    ShowMessage("Import complete", SnippetImportCopy.Completed(outcome.Added), InfoBarSeverity.Success);
+                    ShowMessage(Loc.T("Import complete"), SnippetImportCopy.Completed(outcome.Added), InfoBarSeverity.Success);
                     return;
                 case SnippetImportCommitKind.NothingApproved:
-                    ShowMessage("Nothing added", SnippetImportCopy.NothingAdded(rows), InfoBarSeverity.Informational);
+                    ShowMessage(Loc.T("Nothing added"), SnippetImportCopy.NothingAdded(rows), InfoBarSeverity.Informational);
                     return;
                 case SnippetImportCommitKind.Stale:
                     baseline = outcome.Current;
                     staleNotice = outcome.Message;
                     continue;
                 default:
-                    ShowMessage("Import didn't finish", outcome.Message ?? SnippetImportMessages.Unreadable, InfoBarSeverity.Error);
+                    ShowMessage(Loc.T("Import didn't finish"), outcome.Message ?? SnippetImportMessages.Unreadable, InfoBarSeverity.Error);
                     return;
             }
         }
@@ -619,8 +620,8 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = "Review",
-            CloseButtonText = "Cancel",
+            Title = Loc.T("Review"),
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
         };
 
@@ -687,7 +688,7 @@ public sealed partial class MainWindow
         if (row.IsAddable)
         {
             var tick = new CheckBox { IsChecked = row.Add, MinWidth = 0, VerticalAlignment = VerticalAlignment.Top };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tick, $"Add {row.Candidate.Trigger}");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tick, Loc.Format("Add {0}", row.Candidate.Trigger));
             tick.Checked += (_, _) => { rows[index] = rows[index].WithAdd(true); changed(); };
             tick.Unchecked += (_, _) => { rows[index] = rows[index].WithAdd(false); changed(); };
             trailing = tick;
@@ -744,8 +745,8 @@ public sealed partial class MainWindow
         if (saved.Value > 0)
         {
             ShowMessage(
-                "Example snippets loaded",
-                saved.Value == 1 ? "Added 1 example snippet." : $"Added {saved.Value} example snippets.",
+                Loc.T("Example snippets loaded"),
+                Loc.Plural(saved.Value, "Added {0} example snippet.", "Added {0} example snippets."),
                 InfoBarSeverity.Success);
         }
     }
@@ -787,7 +788,7 @@ public sealed partial class MainWindow
             UserDataRefreshScope.Snippets).ConfigureAwait(true);
         if (saved.Saved && saved.Value.Refusal is { } refusal)
         {
-            ShowMessage("Keyword not saved", SnippetRefusalCopy.Describe(refusal, clash: null), InfoBarSeverity.Warning);
+            ShowMessage(Loc.T("Keyword not saved"), SnippetRefusalCopy.Describe(refusal, clash: null), InfoBarSeverity.Warning);
         }
 
         RefreshSnippetKeywordViews(force: true);
@@ -813,21 +814,21 @@ public sealed partial class MainWindow
         {
             // The trigger only: a saved snippet's text can be private.
             SnippetVoiceExamplePanel.Visibility = hasSnippet ? Visibility.Visible : Visibility.Collapsed;
-            SnippetVoiceExampleText.Text = $"Say \u201C{keyword} {exampleTrigger}\u201D to paste that snippet.";
+            SnippetVoiceExampleText.Text = Loc.Format("Say \u201C{0} {1}\u201D to paste that snippet.", keyword, exampleTrigger);
             // The matcher decides: a trigger that carries the keyword can fire on its own, so make no promise then.
             var spokenAlone = new SnippetExpander().Expand(
                 exampleTrigger,
                 SnippetVocabulary.From(_settings.UserData),
                 new SnippetDynamicValues(DateTimeOffset.Now, CultureInfo.CurrentCulture, TimeZoneInfo.Local, Clipboard: null));
             SnippetVoiceAloneText.Visibility = spokenAlone.DidFire ? Visibility.Collapsed : Visibility.Visible;
-            SnippetVoiceAloneText.Text = $"Saying only \u201C{exampleTrigger}\u201D leaves your dictation as spoken.";
+            SnippetVoiceAloneText.Text = Loc.Format("Saying only \u201C{0}\u201D leaves your dictation as spoken.", exampleTrigger);
         }
 
         if (SnippetKeywordExample is not null)
         {
             SnippetKeywordExample.Text = hasSnippet
-                ? $"For example, say \u201C{keyword} {exampleTrigger}\u201D and that snippet is pasted."
-                : "Say your keyword, then the words you saved a snippet under, and that snippet is pasted.";
+                ? Loc.Format("For example, say \u201C{0} {1}\u201D and that snippet is pasted.", keyword, exampleTrigger)
+                : Loc.T("Say your keyword, then the words you saved a snippet under, and that snippet is pasted.");
         }
     }
 }

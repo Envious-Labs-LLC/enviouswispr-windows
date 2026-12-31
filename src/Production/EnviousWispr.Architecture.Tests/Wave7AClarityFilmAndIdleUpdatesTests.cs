@@ -322,10 +322,10 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
         var mainDictionarySource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.Dictionary.cs"));
         Assert.Contains("Paused (Enable Dictionary is off)", mainDictionarySource, StringComparison.Ordinal);
-        Assert.Contains("Content = \"Unblock\"", mainDictionarySource, StringComparison.Ordinal);
-        Assert.Contains("Content = \"Reset learning memory...\"", mainDictionarySource, StringComparison.Ordinal);
+        Assert.Contains("Content = Loc.T(\"Unblock\")", mainDictionarySource, StringComparison.Ordinal);
+        Assert.Contains("Content = Loc.T(\"Reset learning memory...\")", mainDictionarySource, StringComparison.Ordinal);
         Assert.Contains("\"Reset all learning memory?\"", mainDictionarySource, StringComparison.Ordinal);
-        Assert.Contains("Content = \"Reset memory\"", mainDictionarySource, StringComparison.Ordinal);
+        Assert.Contains("Content = Loc.T(\"Reset memory\")", mainDictionarySource, StringComparison.Ordinal);
 
         var historySource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.History.cs"));

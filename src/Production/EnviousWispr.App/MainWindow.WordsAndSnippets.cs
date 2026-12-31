@@ -1,4 +1,6 @@
 using EnviousWispr.App.Controls;
+using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
@@ -15,15 +17,15 @@ public sealed class DictionaryWordRow
     {
         ArgumentNullException.ThrowIfNull(entry);
         Entry = entry;
-        CategoryLabel = WordCategoryFormatting.Label(entry.Category);
+        CategoryLabel = WordCategoryFormatting.DisplayName(entry.Category);
         AliasesText = entry.Aliases.Count > 0
             ? string.Join(", ", entry.Aliases)
-            : "No extra mishearings (matches canonical word)";
+            : Loc.T("No extra mishearings (matches canonical word)");
         StrictnessLabel = entry.Strictness switch
         {
-            MatchStrictness.Loose => "Loose",
-            MatchStrictness.Strict => "Strict",
-            _ => "Balanced",
+            MatchStrictness.Loose => Loc.T("Loose"),
+            MatchStrictness.Strict => Loc.T("Strict"),
+            _ => Loc.T("Balanced"),
         };
     }
 
@@ -32,7 +34,7 @@ public sealed class DictionaryWordRow
     public string Replacement => Entry.Replacement;
 
     /// <summary>The row's button says "Edit" on screen; its spoken name says which word (#660).</summary>
-    public string EditName => $"Edit {Entry.Replacement}";
+    public string EditName => Loc.Format("Edit {0}", Entry.Replacement);
 
     public string CategoryLabel { get; }
 
@@ -82,23 +84,23 @@ public sealed partial class MainWindow
         var headerTemplate = (DataTemplate)Application.Current.Resources["BrandControlHeaderTemplate"];
         var replacementBox = new TextBox
         {
-            Header = "Word",
+            Header = Loc.T("Word"),
             HeaderTemplate = headerTemplate,
             MaxLength = 256,
-            PlaceholderText = "e.g., EnviousWispr, Kubernetes",
+            PlaceholderText = Loc.T("e.g., EnviousWispr, Kubernetes"),
             Text = existing?.Replacement ?? initialWord ?? string.Empty,
         };
 
         var categoryBox = new ComboBox
         {
-            Header = "Category",
+            Header = Loc.T("Category"),
             HeaderTemplate = headerTemplate,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             SelectedValuePath = "Tag",
         };
         foreach (var cat in WordCategoryFormatting.All)
         {
-            categoryBox.Items.Add(new ComboBoxItem { Content = WordCategoryFormatting.Label(cat), Tag = cat });
+            categoryBox.Items.Add(new ComboBoxItem { Content = WordCategoryFormatting.DisplayName(cat), Tag = cat });
         }
 
         var categoryManuallyChosen = existing is not null;
@@ -129,9 +131,9 @@ public sealed partial class MainWindow
 
         var strictnessChoices = new (MatchStrictness Value, string Label, string Caption)[]
         {
-            (MatchStrictness.Default, "Balanced", "Matches exact aliases and close phonetic variants."),
-            (MatchStrictness.Loose, "Loose", "Catches broader misspellings from noisy dictation."),
-            (MatchStrictness.Strict, "Strict", "Only fixes when the speech closely matches your alias."),
+            (MatchStrictness.Default, Loc.T("Balanced"), Loc.T("Matches exact aliases and close phonetic variants.")),
+            (MatchStrictness.Loose, Loc.T("Loose"), Loc.T("Catches broader misspellings from noisy dictation.")),
+            (MatchStrictness.Strict, Loc.T("Strict"), Loc.T("Only fixes when the speech closely matches your alias.")),
         };
         var strictnessButtons = new List<(MatchStrictness Value, Button Button, string Caption)>(3);
 
@@ -158,7 +160,7 @@ public sealed partial class MainWindow
                 Content = choice.Label,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
             };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn, $"Match strictness: {choice.Label}");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn, Loc.Format("Match strictness: {0}", choice.Label));
             btn.Click += (_, _) =>
             {
                 selectedStrictness = choice.Value;
@@ -172,7 +174,7 @@ public sealed partial class MainWindow
         SyncStrictnessButtons();
 
         var strictnessSection = Stack(
-            Text("Match strictness", "BrandRowLabelStyle"),
+            Text(Loc.T("Match strictness"), "BrandRowLabelStyle"),
             strictnessGrid,
             strictnessCaption);
 
@@ -186,20 +188,20 @@ public sealed partial class MainWindow
         var aliasInputBox = new TextBox
         {
             MaxLength = 256,
-            PlaceholderText = "+ Add mishearing (e.g., envy wisper)",
+            PlaceholderText = Loc.T("+ Add mishearing (e.g., envy wisper)"),
         };
         var addAliasButton = new Button
         {
-            Content = "Add",
+            Content = Loc.T("Add"),
             Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
             VerticalAlignment = VerticalAlignment.Center,
         };
         var aliasChipsHost = new StackPanel { Spacing = 6 };
         var suggestionChipsHost = new StackPanel { Spacing = 6 };
-        var suggestionsHeader = Text("Suggestions", "BrandHelperStyle");
+        var suggestionsHeader = Text(Loc.T("Suggestions"), "BrandHelperStyle");
         var suggestMoreButton = new Button
         {
-            Content = "Ask AI polish for more",
+            Content = Loc.T("Ask AI polish for more"),
             Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
             HorizontalAlignment = HorizontalAlignment.Left,
         };
@@ -216,7 +218,7 @@ public sealed partial class MainWindow
             if (aliases.Count == 0)
             {
                 aliasChipsHost.Children.Add(Text(
-                    "No extra mishearings added yet. The canonical word itself is still protected.",
+                    Loc.T("No extra mishearings added yet. The canonical word itself is still protected."),
                     "BrandHelperStyle"));
                 return;
             }
@@ -229,7 +231,7 @@ public sealed partial class MainWindow
                     Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
                     Padding = new Thickness(10, 4, 10, 4),
                 };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, $"Remove mishearing {alias}");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, Loc.Format("Remove mishearing {0}", alias));
                 var captured = alias;
                 chip.Click += (_, _) =>
                 {
@@ -271,7 +273,7 @@ public sealed partial class MainWindow
                     Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
                     Padding = new Thickness(10, 4, 10, 4),
                 };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, $"Add suggested mishearing {suggestion}");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, Loc.Format("Add suggested mishearing {0}", suggestion));
                 var captured = suggestion;
                 chip.Click += (_, _) =>
                 {
@@ -408,7 +410,7 @@ public sealed partial class MainWindow
             var canonical = replacementBox.Text.Trim();
             if (canonical.Length == 0)
             {
-                polishSuggestionStatus.Text = "Type the canonical word first.";
+                polishSuggestionStatus.Text = Loc.T("Type the canonical word first.");
                 polishSuggestionStatus.Visibility = Visibility.Visible;
                 return;
             }
@@ -428,7 +430,7 @@ public sealed partial class MainWindow
             }
 
             suggestMoreButton.IsEnabled = false;
-            polishSuggestionStatus.Text = "Asking AI polish for variants...";
+            polishSuggestionStatus.Text = Loc.T("Asking AI polish for variants...");
             polishSuggestionStatus.Visibility = Visibility.Visible;
 
             try
@@ -477,8 +479,8 @@ public sealed partial class MainWindow
                 else
                 {
                     polishSuggestionStatus.Text = advice.Status == MishearingAdviceStatus.NotSupported
-                        ? "Your current polish option cannot suggest variants. Offline suggestions remain available."
-                        : "No extra AI polish variants returned. Offline suggestions remain available.";
+                        ? Loc.T("Your current polish option cannot suggest variants. Offline suggestions remain available.")
+                        : Loc.T("No extra AI polish variants returned. Offline suggestions remain available.");
                     polishSuggestionStatus.Visibility = Visibility.Visible;
                 }
             }
@@ -512,8 +514,8 @@ public sealed partial class MainWindow
             replacementBox,
             categoryBox,
             strictnessSection,
-            Text("When you say (mishearings)", "BrandRowLabelStyle"),
-            Text("If this word keeps coming out wrong, add what gets typed here. It is then always changed, even an ordinary word.", "BrandHelperStyle"),
+            Text(Loc.T("When you say (mishearings)"), "BrandRowLabelStyle"),
+            Text(Loc.T("If this word keeps coming out wrong, add what gets typed here. It is then always changed, even an ordinary word."), "BrandHelperStyle"),
             aliasChipsHost,
             aliasEntryGrid,
             suggestionsHeader,
@@ -526,10 +528,10 @@ public sealed partial class MainWindow
         {
             XamlRoot = WindowRoot.XamlRoot ?? Content.XamlRoot,
             RequestedTheme = WindowRoot.ActualTheme,
-            Title = existing is null ? "Add word" : "Edit word",
-            PrimaryButtonText = existing is null ? "Add word" : "Save",
-            SecondaryButtonText = existing is null ? string.Empty : "Delete",
-            CloseButtonText = "Cancel",
+            Title = existing is null ? Loc.T("Add word") : Loc.T("Edit word"),
+            PrimaryButtonText = existing is null ? Loc.T("Add word") : Loc.T("Save"),
+            SecondaryButtonText = existing is null ? string.Empty : Loc.T("Delete"),
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
             Content = body,
         };
@@ -554,7 +556,7 @@ public sealed partial class MainWindow
 
             if (string.IsNullOrWhiteSpace(replacementBox.Text))
             {
-                Refuse("Enter the canonical word you want written.");
+                Refuse(Loc.T("Enter the canonical word you want written."));
                 args.Cancel = true;
                 return;
             }
@@ -588,10 +590,10 @@ public sealed partial class MainWindow
                     Refuse(wordRefusal switch
                     {
                         WordEditRefusal.DuplicateSpokenForm =>
-                            $"You already have a word using \u201C{saveResult.Value.Clash?.SpokenForm}\u201D (\u2192 {saveResult.Value.Clash?.Replacement}). Remove the duplicate alias or edit that entry.",
+                            Loc.Format("You already have a word using \u201C{0}\u201D (\u2192 {1}). Remove the duplicate alias or edit that entry.", saveResult.Value.Clash?.SpokenForm, saveResult.Value.Clash?.Replacement),
                         WordEditRefusal.DuplicateReplacement =>
-                            $"You already have an entry for \u201C{saveResult.Value.Clash?.Replacement}\u201D. Edit that entry to combine its mishearings.",
-                        _ => "That word changed or was removed while you were editing it. Cancel and try again.",
+                            Loc.Format("You already have an entry for \u201C{0}\u201D. Edit that entry to combine its mishearings.", saveResult.Value.Clash?.Replacement),
+                        _ => Loc.T("That word changed or was removed while you were editing it. Cancel and try again."),
                     });
                     args.Cancel = true;
                     return;
@@ -612,7 +614,7 @@ public sealed partial class MainWindow
                     }
                 }
                 ApplyUserDataRefresh(UserDataRefreshScope.Dictionary);
-                ShowMessage("Dictionary saved", "The change was saved locally.", InfoBarSeverity.Success);
+                ShowMessage(Loc.T("Dictionary saved"), Loc.T("The change was saved locally."), InfoBarSeverity.Success);
             }
             finally
             {
@@ -644,9 +646,9 @@ public sealed partial class MainWindow
         if (result == ContentDialogResult.Secondary && existing is not null)
         {
             if (await ConfirmAsync(
-                    $"Delete \u201C{existing.Replacement}\u201D?",
-                    "This removes the word and all its mishearings from Your Words.",
-                    "Delete").ConfigureAwait(true))
+                    Loc.Format("Delete \u201C{0}\u201D?", existing.Replacement),
+                    Loc.T("This removes the word and all its mishearings from Your Words."),
+                    Loc.T("Delete")).ConfigureAwait(true))
             {
                 var focusBeside = FocusBesideOnceDeleted(
                     _dictionaryPageView?.DictionaryList,
@@ -659,11 +661,11 @@ public sealed partial class MainWindow
                     focusBeside();
                     WordsRemovedFromDictionary?.Invoke(removed.Value);
                     RefreshLearnMemoryUi();
-                    ShowMessage("Word deleted", $"\u201C{existing.Replacement}\u201D was removed.", InfoBarSeverity.Informational);
+                    ShowMessage(Loc.T("Word deleted"), Loc.Format("\u201C{0}\u201D was removed.", existing.Replacement), InfoBarSeverity.Informational);
                 }
                 else if (removed.Saved)
                 {
-                    ShowMessage("Nothing was removed", "That word changed or was removed while you were editing it.", InfoBarSeverity.Warning);
+                    ShowMessage(Loc.T("Nothing was removed"), Loc.T("That word changed or was removed while you were editing it."), InfoBarSeverity.Warning);
                 }
             }
         }
@@ -723,12 +725,12 @@ public sealed partial class MainWindow
         var headerTextStack = new StackPanel { Spacing = (double)Application.Current.Resources["BrandSpacingXs"] };
         headerTextStack.Children.Add(new TextBlock
         {
-            Text = isNew ? "New snippet" : "Edit snippet",
+            Text = isNew ? Loc.T("New snippet") : Loc.T("Edit snippet"),
             Style = (Style)Application.Current.Resources["BrandRowTitleStyle"],
         });
         headerTextStack.Children.Add(new TextBlock
         {
-            Text = "Say your keyword followed by your trigger to paste saved text anywhere.",
+            Text = Loc.T("Say your keyword followed by your trigger to paste saved text anywhere."),
             Style = (Style)Application.Current.Resources["BrandHelperStyle"],
             TextWrapping = TextWrapping.Wrap,
         });
@@ -737,7 +739,7 @@ public sealed partial class MainWindow
 
         var triggerBox = new TextBox
         {
-            Header = "Trigger",
+            Header = Loc.T("Trigger"),
             HeaderTemplate = headerTemplate,
             MaxLength = 128,
             PlaceholderText = "my email",
@@ -761,7 +763,7 @@ public sealed partial class MainWindow
         {
             var typedTrigger = triggerBox.Text.Trim();
             var shownTrigger = string.IsNullOrEmpty(typedTrigger) ? "my email" : typedTrigger;
-            liveSayPreviewText.Text = $"You\u2019ll say: \u201C{keyword} {shownTrigger}\u201D";
+            liveSayPreviewText.Text = Loc.Format("You\u2019ll say: \u201C{0} {1}\u201D", keyword, shownTrigger);
         }
 
         UpdateSayPreview();
@@ -769,12 +771,12 @@ public sealed partial class MainWindow
 
         var bodyBox = new TextBox
         {
-            Header = "Expands to",
+            Header = Loc.T("Expands to"),
             HeaderTemplate = headerTemplate,
             AcceptsReturn = true,
             MaxLength = 10000,
             MinHeight = 110,
-            PlaceholderText = "Kind regards,",
+            PlaceholderText = Loc.T("Kind regards,"),
             TextWrapping = TextWrapping.Wrap,
             Text = existing?.Body ?? string.Empty,
         };
@@ -786,9 +788,9 @@ public sealed partial class MainWindow
         };
         foreach (var (label, placeholder) in new[]
         {
-            ("Today's date", SnippetPlaceholder.Date),
-            ("Time now", SnippetPlaceholder.Time),
-            ("Last copied", SnippetPlaceholder.Clipboard),
+            (Loc.T("Today's date"), SnippetPlaceholder.Date),
+            (Loc.T("Time now"), SnippetPlaceholder.Time),
+            (Loc.T("Last copied"), SnippetPlaceholder.Clipboard),
         })
         {
             var button = new Button
@@ -796,7 +798,7 @@ public sealed partial class MainWindow
                 Content = label,
                 Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
             };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Insert {label}");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, Loc.Format("Insert {0}", label));
             var captured = placeholder;
             button.Click += (_, _) =>
             {
@@ -809,7 +811,7 @@ public sealed partial class MainWindow
 
         var fillInHint = new TextBlock
         {
-            Text = "A fill-in becomes the date, the time, or what you copied. AI Polish never rewrites snippets.",
+            Text = Loc.T("A fill-in becomes the date, the time, or what you copied. AI Polish never rewrites snippets."),
             Style = (Style)Application.Current.Resources["BrandHelperStyle"],
             TextWrapping = TextWrapping.Wrap,
         };
@@ -849,14 +851,14 @@ public sealed partial class MainWindow
             XamlRoot = WindowRoot.XamlRoot ?? Content.XamlRoot,
             RequestedTheme = WindowRoot.ActualTheme,
             Title = dialogHeader,
-            PrimaryButtonText = isNew ? "Add snippet" : "Save",
-            SecondaryButtonText = isNew ? string.Empty : "Delete snippet",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = isNew ? Loc.T("Add snippet") : Loc.T("Save"),
+            SecondaryButtonText = isNew ? string.Empty : Loc.T("Delete snippet"),
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
             Content = dialogBody,
         };
         // The title is a drawn header, so the dialog is named in words for a screen reader.
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dialog, isNew ? "New snippet" : "Edit snippet");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dialog, isNew ? Loc.T("New snippet") : Loc.T("Edit snippet"));
         BrandDialog.UseFullWidth(dialog);
 
         var isSaving = false;
@@ -902,7 +904,7 @@ public sealed partial class MainWindow
 
                 if (saved.Value.TargetMissing)
                 {
-                    Refuse("That snippet changed or was removed while you were editing it. Cancel and try again.");
+                    Refuse(Loc.T("That snippet changed or was removed while you were editing it. Cancel and try again."));
                     args.Cancel = true;
                     return;
                 }
@@ -916,7 +918,7 @@ public sealed partial class MainWindow
 
                 PublishSettings();
                 ApplyUserDataRefresh(UserDataRefreshScope.Snippets);
-                ShowMessage("Snippet saved", "The change was saved locally.", InfoBarSeverity.Success);
+                ShowMessage(Loc.T("Snippet saved"), Loc.T("The change was saved locally."), InfoBarSeverity.Success);
             }
             finally
             {
@@ -935,7 +937,7 @@ public sealed partial class MainWindow
                 _snippetsPageView?.AddSnippetToolbarButton);
             if (await CommitVocabularyAsync(
                 _session.Vocabulary.RemoveSnippetAsync(existing),
-                "Snippet deleted",
+                Loc.T("Snippet deleted"),
                 scope: UserDataRefreshScope.Snippets).ConfigureAwait(true))
             {
                 focusBeside();
@@ -992,9 +994,9 @@ public sealed partial class MainWindow
     private void UpdateQuickAddShortcutBadge()
     {
         var gesture = _settings?.Preferences?.Dictation?.QuickAddGesture;
-        var label = string.IsNullOrWhiteSpace(gesture)
+        var label = HotkeyGestureText.Readable(string.IsNullOrWhiteSpace(gesture)
             ? DictationPreferences.Default.QuickAddGesture
-            : gesture;
+            : gesture);
         if (QuickAddCurrentShortcutText is not null)
         {
             QuickAddCurrentShortcutText.Text = label;

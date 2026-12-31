@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Core.Settings;
 
 /// <summary>The comparison form for snippet matching, and the ONE place it is defined.</summary>
@@ -232,13 +234,13 @@ public static class SnippetRefusalCopy
     public static string Describe(SnippetRefusal refusal, SnippetEntry? clash) => refusal switch
     {
         SnippetRefusal.TriggerEmpty =>
-            "Give the snippet something to say. A trigger of only punctuation can never match.",
+            Loc.T("Give the snippet something to say. A trigger of only punctuation can never match."),
         SnippetRefusal.ExpansionEmpty =>
-            "Add the text this snippet should paste. An empty snippet would delete the words you said.",
+            Loc.T("Add the text this snippet should paste. An empty snippet would delete the words you said."),
         SnippetRefusal.DuplicateTrigger =>
-            $"You already have a snippet for those words: \u201C{clash?.Name}\u201D. Change one of them.",
+            Loc.Format("You already have a snippet for those words: \u201C{0}\u201D. Change one of them.", clash?.Name),
         SnippetRefusal.KeywordNotOneWord =>
-            "Your keyword has to be a single word. Pick one you would not say by accident.",
+            Loc.T("Your keyword has to be a single word. Pick one you would not say by accident."),
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Not a snippet refusal."),
     };
 }

@@ -3044,7 +3044,9 @@ public sealed partial class DesignSystemTokenTests
             var symbol = wordsModel.GetSymbolInfo(enumExpr).Symbol as IFieldSymbol;
             Assert.NotNull(symbol);
             Assert.True(SymbolEqualityComparer.Default.Equals(symbol!.ContainingType, strictnessType));
-            var labelLiteral = Assert.IsType<LiteralExpressionSyntax>(tuple.Arguments[1].Expression);
+            var lookup = Assert.IsType<InvocationExpressionSyntax>(tuple.Arguments[1].Expression);
+            Assert.Equal("Loc.T", lookup.Expression.ToString());
+            var labelLiteral = Assert.IsType<LiteralExpressionSyntax>(Assert.Single(lookup.ArgumentList.Arguments).Expression);
             offered.Add((symbol.Name, labelLiteral.Token.ValueText));
         }
 

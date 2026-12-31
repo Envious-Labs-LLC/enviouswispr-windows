@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -23,9 +24,9 @@ public sealed record DictionarySelectionBarState(
 /// </summary>
 public static class DictionarySelectionPresentation
 {
-    public const string ShowSelectedButtonText = "Show selected";
-    public const string SelectAllLabel = "Select all";
-    public const string SelectMatchesLabel = "Select matches";
+    public static string ShowSelectedButtonText => Loc.T("Show selected");
+    public static string SelectAllLabel => Loc.T("Select all");
+    public static string SelectMatchesLabel => Loc.T("Select matches");
 
     /// <summary>Removes IDs that are no longer present in the custom words list.</summary>
     public static HashSet<string> PruneSelectedIds(
@@ -111,12 +112,12 @@ public static class DictionarySelectionPresentation
         }
         else if (!activeShowSelected && hiddenCount > 0)
         {
-            summary = $"{normalizedSelected} selected ({hiddenCount} hidden)";
+            summary = Loc.Format("{0} selected ({1} hidden)", normalizedSelected, hiddenCount);
         }
         else
         {
             summary = normalizedSelected > 1 || activeShowSelected
-                ? $"{normalizedSelected} selected"
+                ? Loc.Format("{0} selected", normalizedSelected)
                 : string.Empty;
         }
 

@@ -298,10 +298,10 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         Assert.Single(dictImports);
 
         var snippetsImports = snippetsDoc.Descendants(PresentationNs + "Button")
-            .Where(b => ((string?)b.Attribute("Content"))?.StartsWith("Import", StringComparison.Ordinal) == true)
+            .Where(b => ((string?)b.Attribute("Content"))?.StartsWith("{l:T Text='Import", StringComparison.Ordinal) == true)
             .ToArray();
         Assert.Single(snippetsImports);
-        Assert.Equal("Import...", (string?)snippetsImports[0].Attribute("Content"));
+        Assert.Equal("{l:T Text='Import...'}", (string?)snippetsImports[0].Attribute("Content"));
 
         var dictCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml.cs"));
         Assert.Contains("_selectedWordIds", dictCs, StringComparison.Ordinal);
