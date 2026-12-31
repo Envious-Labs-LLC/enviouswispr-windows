@@ -92,8 +92,8 @@ public sealed class JsonSettingsStore : ISettingsStore
             {
                 if (_userDataPath is not null && File.Exists(_userDataPath))
                 {
-                    // NOT A NEW PERSON: their words are here, so what they chose to keep is unknown, not the default.
-                    var careful = KeepingEverything(AppSettings.FreshInstall);
+                    // NOT A NEW PERSON: their words are here, so what they chose is unknown, not a new install's defaults.
+                    var careful = KeepingEverything(AppSettings.Default);
                     var recoveredUserData = await ReadUserDataFileAsync(_userDataPath, cancellationToken).ConfigureAwait(false);
                     var recovered = ApplyUserDataPostLoadNormalization(careful with { UserData = recoveredUserData ?? ReusableUserData.Empty });
                     if (recoveredUserData is null ||
@@ -110,7 +110,7 @@ public sealed class JsonSettingsStore : ISettingsStore
 
                 UpdateSavedSnapshots(null, null, needsSplitMigration: false);
                 // THE ONE PLACE A FRESH INSTALL IS KNOWN: no file has ever been written here. It gets the example
-                // snippets; every other status below starts from the plain defaults (SnippetStarters).
+                // snippets and automatic updates; every other status below starts from the plain defaults (SnippetStarters).
                 return new SettingsLoadResult(AppSettings.FreshInstall, SettingsLoadStatus.Missing);
             }
 
