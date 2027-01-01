@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Meetings;
+
 namespace EnviousWispr.Core.Settings;
 
 public sealed record AppSettings(
@@ -64,7 +66,7 @@ public sealed record AppSettings(
     /// <remarks>APP STATE, NOT A PREFERENCE: it records what happened on this PC and must not travel in a portable profile.</remarks>
     string? GivenUpUpdateVersion = null)
 {
-    public const int CurrentSchemaVersion = 51;
+    public const int CurrentSchemaVersion = 52;
 
     /// <summary>The most headsets Fast Bluetooth Mode remembers, and the longest name it keeps.</summary>
     public const int MaximumFastBluetoothHeadsets = 16;
@@ -93,9 +95,9 @@ public sealed record AppSettings(
 
     public PortableProfile ToPortableProfile() => new(
         PortableProfile.CurrentSchemaVersion,
-        // The recording notice is a promise by the person at this PC, and an input channel belongs to this PC's
-        // microphones, so neither leaves in a profile.
-        WithRecordingNotice(Preferences, accepted: false) with { InputChannelByDeviceId = null },
+        // The recording notice is a promise by the person at this PC, an input channel belongs to this PC's
+        // microphones and an added call app to its folders, so none of them leaves in a profile.
+        WithAddedCallApps(WithRecordingNotice(Preferences, accepted: false), apps: null) with { InputChannelByDeviceId = null },
         UserData);
 
     /// <summary>Takes over an imported profile, keeping what belongs to this PC.</summary>
@@ -106,7 +108,9 @@ public sealed record AppSettings(
     /// </param>
     public AppSettings Apply(PortableProfile profile, bool shorterKeepTimeAccepted = false)
     {
-        var preferences = WithRecordingNotice(profile.Preferences, Preferences.EffectiveMeetings.RecordingNoticeAccepted);
+        var preferences = WithAddedCallApps(
+            WithRecordingNotice(profile.Preferences, Preferences.EffectiveMeetings.RecordingNoticeAccepted),
+            Preferences.EffectiveMeetings.AddedCallApps);
         preferences = preferences with { InputChannelByDeviceId = Preferences.InputChannelByDeviceId };
         var keptDays = Preferences.History.RetentionDays;
         if (!shorterKeepTimeAccepted && RetentionDays.Shortens(keptDays, preferences.History.RetentionDays))
@@ -122,6 +126,11 @@ public sealed record AppSettings(
                 : profile.UserData.WithHasSeededStarterSnippets(true),
         };
     }
+
+    private static UserPreferences WithAddedCallApps(UserPreferences preferences, IReadOnlyList<AddedCallApp>? apps) =>
+        ReferenceEquals(preferences.EffectiveMeetings.AddedCallApps, apps)
+            ? preferences
+            : preferences with { Meetings = preferences.EffectiveMeetings with { AddedCallApps = apps } };
 
     private static UserPreferences WithRecordingNotice(UserPreferences preferences, bool accepted) =>
         preferences.EffectiveMeetings.RecordingNoticeAccepted == accepted

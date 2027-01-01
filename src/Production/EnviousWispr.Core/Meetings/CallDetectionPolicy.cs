@@ -20,6 +20,9 @@ public sealed record CallDetectionDecision(
     int RemainingSeconds = 0,
     bool IsQuietCheck = false)
 {
+    /// <summary>The offered call is an app the person added, so the app knows no name to title a meeting with.</summary>
+    public bool IsAddedApp { get; init; }
+
     public static CallDetectionDecision None { get; } = new(CallDetectionActionKind.None);
 }
 
@@ -95,6 +98,20 @@ public sealed class CallDetectionPolicy
         return mode != MeetingCallDetectionMode.Off ||
                _askPromptVisible ||
                _countdownStartedAtUtc.HasValue;
+    }
+
+    /// <summary>The added app a recording is following, by its identity.</summary>
+    public string? FollowedAddedApp =>
+        _detectorOwnedRecording && _trackedCall is { IsAddedApp: true } call ? call.CallingRoomKey : null;
+
+    /// <summary>The followed app was taken off the list: the recording goes on as one started by hand.</summary>
+    /// <returns>True when an end countdown was running, and so has to be withdrawn.</returns>
+    public bool ForgetFollowedCall()
+    {
+        var countingDown = _countdownStartedAtUtc.HasValue;
+        // The same as a hand start with detection off; the time is not used then.
+        NotifyRecordingStartedManually(MeetingCallDetectionMode.Off, activeCall: null, default);
+        return countingDown;
     }
 
     public void NotifyRecordingStartedFromAsk(string? appName, DateTimeOffset nowUtc)
@@ -202,7 +219,8 @@ public sealed class CallDetectionPolicy
         _handStartedAtUtc = null;
         _keptCall = null;
 
-        if (mode != MeetingCallDetectionMode.Off && activeCall is not null)
+        // An added app only ever offers itself: a hand start beside it stays a hand recording.
+        if (mode != MeetingCallDetectionMode.Off && activeCall is { IsAddedApp: false })
         {
             Follow(activeCall, nowUtc);
             return;
@@ -381,7 +399,10 @@ public sealed class CallDetectionPolicy
 
             _askPromptVisible = true;
             _offeredCallKey = callKey;
-            return new CallDetectionDecision(CallDetectionActionKind.ShowAskPrompt, activeCall.AppName);
+            return new CallDetectionDecision(CallDetectionActionKind.ShowAskPrompt, activeCall.AppName)
+            {
+                IsAddedApp = activeCall.IsAddedApp,
+            };
         }
 
         _askPromptVisible = false;
@@ -606,6 +627,7 @@ public sealed class CallDetectionPolicy
 
     private static string BuildCallKey(DetectedCallSignal signal) =>
         signal.IsTeamsApp ? signal.AppName :
+        signal.IsAddedApp ? $"added:{signal.CallingRoomKey}" :
         string.IsNullOrWhiteSpace(signal.CallingRoomKey)
             ? $"{signal.ProcessId}:{signal.ProcessName}:{signal.AppName}"
             : $"{signal.ProcessId}:{signal.ProcessName}:{signal.AppName}:{signal.CallingRoomKey}";

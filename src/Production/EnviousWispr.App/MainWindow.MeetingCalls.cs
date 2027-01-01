@@ -42,6 +42,7 @@ public sealed partial class MainWindow
         }
 
         UpdateCallDetectionControls(snapshot.Preferences.CallDetectionMode);
+        ShowAddedCallApps(view, snapshot.Preferences.EffectiveAddedCallApps);
         SyncFollowCallMuteSwitch(view, snapshot.Preferences.FollowCallMuteInMeetings);
         RefreshMeetingMuteStatusBadge(view, snapshot);
         RefreshMeetingAboutYouVisibility(snapshot.Preferences.SummaryProvider);
@@ -190,7 +191,7 @@ public sealed partial class MainWindow
         var modeHint = mode switch
         {
             MeetingCallDetectionMode.Ask =>
-                Loc.T("Shows a prompt when Zoom, Teams, Google Meet, Slack, Webex, or Discord uses your microphone."),
+                Loc.T("Shows a prompt when Zoom, Teams, Google Meet, Slack, Webex, Discord, or an app you added uses your microphone."),
             MeetingCallDetectionMode.AutoStart =>
                 Loc.T("Starts and stops EnviousMeet by itself for a call. When it cannot tell that it is a call, it asks first."),
             _ => Loc.T("Manual recording only. Microphone activity in call apps is not monitored."),

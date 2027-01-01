@@ -166,7 +166,14 @@ public static class AppSettingsValidator
          (meetings.SummaryUserName is null || meetings.SummaryUserName.Length <= 128) &&
          (meetings.SummaryUserContext is null || meetings.SummaryUserContext.Length <= 256) &&
          MeetingTranscriptEngineCatalog.IsValidPreferenceEngineId(meetings.TranscriptEngineId) &&
-         MeetingTranscriptEngineCatalog.IsValidPreferenceLanguageCode(meetings.TranscriptLanguageCode));
+         MeetingTranscriptEngineCatalog.IsValidPreferenceLanguageCode(meetings.TranscriptLanguageCode) &&
+         (meetings.AddedCallApps is null ||
+             (meetings.AddedCallApps.Count <= AddedCallApp.MaximumCount &&
+              meetings.AddedCallApps.All(app => app is not null &&
+                  !string.IsNullOrWhiteSpace(app.Name) && app.Name.Length <= AddedCallApp.MaximumNameLength &&
+                  !string.IsNullOrWhiteSpace(app.FileName) &&
+                  !string.IsNullOrWhiteSpace(app.AppId ?? app.Folder) &&
+                  app.Identity.Length <= AddedCallApp.MaximumIdentityLength))));
 
     private static bool IsValidRecentLanguages(IReadOnlyList<string>? recentLanguages)
     {
