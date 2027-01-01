@@ -181,6 +181,77 @@ public sealed class ScreenSpellingTests
         Assert.Empty(spelling.Finish(draft, []));
     }
 
+    // A word the person saved, or the app learned from this screen, is on screen itself. It must be written there too:
+    // learning a name once stopped the app from writing it. Port of the macOS table for #5772.
+    [Theory]
+    [InlineData("Caoimhe Gallagher|Wojciech Nowak", "Hi Quiva. The table is new.", "Caoimhe", "Hi Caoimhe. The table is new.")]
+    [InlineData("Caoimhe Gallagher|Wojciech Nowak", "Hi Voychek. The table is new.", "Wojciech", "Hi Wojciech. The table is new.")]
+    [InlineData("Look at k9s today", "Open K nine s now.", "k9s", "Open k9s now.")]
+    [InlineData("Siobhan Kessler", "Ask Shivon Kesler today.", "Siobhan Kessler", "Ask Siobhan Kessler today.")]
+    [InlineData("Rohan Datta", "I spoke with Rohan Dada today.", "Rohan Datta", "I spoke with Rohan Datta today.")]
+    [InlineData("Rohan Datta", "I spoke with Rohan Dada today.", "Datta", "I spoke with Rohan Datta today.")]
+    // Another saved word that sounds the same may be the one that was said.
+    [InlineData("Caoimhe Gallagher|Wojciech Nowak", "Hi Quiva. The table is new.", "Queeva", "Hi Quiva. The table is new.")]
+    [InlineData("Caoimhe Gallagher|Wojciech Nowak", "Hi Quiva. The table is new.", "Caoimhe|Queeva", "Hi Quiva. The table is new.")]
+    public void ASavedWordThatIsOnScreenIsWrittenLikeAnyOtherName(string visible, string said, string saved, string shown)
+    {
+        var spelling = Spelling(Text(visible.Split('|')));
+
+        var edits = spelling.Finish(spelling.Draft(said, saved.Split('|')), []);
+
+        Assert.Equal(shown, Written(said, edits));
+    }
+
+    [Theory]
+    [InlineData(0.9, 0.5, "Ask Sean about lunch.")]
+    // The surest yes is for the name that was not saved, so the saved one may not win either.
+    [InlineData(0.5, 0.9, "Ask Shawn about lunch.")]
+    [InlineData(0.9, 0.95, "Ask Shawn about lunch.")]
+    public void ASavedNameBesideAnotherOfTheSameSoundNeedsTheSurestYes(double sean, double shaun, string shown)
+    {
+        const string said = "Ask Shawn about lunch.";
+        var spelling = Spelling(Text("Sean Keller", "Shaun Reyes"));
+        var draft = spelling.Draft(said, ["Sean"]);
+        Assert.Equal(["Sean", "Shaun"], draft.Questions.Select(question => question.Word).Order().Distinct());
+
+        var answers = Indices(draft).Select(i => Yes(draft, i, draft.Questions[i].Word == "Sean" ? sean : shaun)).ToList();
+
+        Assert.Equal(shown, Written(said, spelling.Finish(draft, answers)));
+    }
+
+    // The AI polish made list lines of the spoken sentences. The name check learned on spoken sentences, so it reads
+    // what was said; the change still goes into the polished text.
+    [Theory]
+    [InlineData("- Ask Joakim about it.", "Second, ask Joakim about it.", "Second, ask Joakim about it.")]
+    // The same misspelling twice: each one in its own sentence.
+    [InlineData("- Joakim is free.\n- Ask Joakim.", "First, Joakim is free. Second, ask Joakim.", "First, Joakim is free.|Second, ask Joakim.")]
+    // A sentence the polish left alone is asked about as it stands.
+    [InlineData("Ask Joakim about it. Thanks.", "Ask Joakim about it. Um, thanks.", "Ask Joakim about it.")]
+    // Said twice and written once, or not said like this at all: nobody knows which place it was.
+    [InlineData("- Ask Joakim.", "Ask Joakim. No, ask Joakim.", "- Ask Joakim.")]
+    [InlineData("- Ask Joakim.", "Second, ask Walkin.", "- Ask Joakim.")]
+    [InlineData("- Ask Joakim.", null, "- Ask Joakim.")]
+    public void AWordNobodyKnowsIsJudgedInTheSentenceThatWasSaid(string written, string? before, string contexts)
+    {
+        var spelling = Spelling(Text("Joaquin Keller"));
+
+        var draft = spelling.Draft(written, [], before: before);
+
+        Assert.Equal(contexts.Split('|'), draft.Questions.OrderBy(question => question.RangeStart).Select(question => question.ContextText));
+        Assert.All(draft.Questions, question => Assert.Equal("Joakim", question.OriginalSpan));
+        var edits = spelling.Finish(draft, [.. Indices(draft).Select(i => Yes(draft, i, 0.99))]);
+        Assert.Equal(written.Replace("Joakim", "Joaquin", StringComparison.Ordinal), Written(written, edits));
+    }
+
+    [Fact]
+    public void ARealNameIsJudgedInTheTextThatIsWritten()
+    {
+        var draft = Spelling(Text("Bryan Kessler"))
+            .Draft("- Ask Bryan Keller about it.", [], before: "Second, ask Bryan Keller about it.");
+
+        Assert.Equal("- Ask Bryan Keller about it.", draft.Questions[0].ContextText);
+    }
+
     [Fact]
     public void TwoPeopleWithOneSoundNeedAYesForJustOneOfThem()
     {

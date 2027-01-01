@@ -950,7 +950,8 @@ public sealed class VocabularyPresenter
         Core.Learning.LearnTargetState expectedTarget,
         IReadOnlyList<CustomWordEntry> packTerms,
         DateTimeOffset learnedAt,
-        Func<bool>? stillWanted = null)
+        Func<bool>? stillWanted = null,
+        WordCategory? newCategory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(original);
         ArgumentException.ThrowIfNullOrWhiteSpace(corrected);
@@ -1090,7 +1091,7 @@ public sealed class VocabularyPresenter
                     new LearnedSaveOutcome(LearnedSaveStatus.Saved, null, restoredEntry, RedeleteBuiltinOnUndo: true));
             }
 
-            var category = packTarget?.Category ?? WordCategoryFormatting.Classify(trimmedCorrected);
+            var category = packTarget?.Category ?? newCategory ?? WordCategoryFormatting.Classify(trimmedCorrected);
             CustomWordEntry created;
             if (packTarget is not null)
             {

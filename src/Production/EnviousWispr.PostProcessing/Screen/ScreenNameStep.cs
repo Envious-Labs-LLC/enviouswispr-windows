@@ -80,10 +80,11 @@ public sealed class ScreenNameStep
         ScreenNameSound.Compare(heard, shown);
 
     /// <param name="text">The text that would be written without the names.</param>
-    /// <param name="saved">The words the user added. A name on screen never replaces one.</param>
+    /// <param name="saved">The words the user added. Another name on screen never replaces one.</param>
     /// <param name="kept">Places another step already changes (file names).</param>
     /// <param name="codingApp">The window belongs to a code editor.</param>
     /// <param name="code">Set when the window shows code, so its code names are looked for too.</param>
+    /// <param name="before">The words before the AI polish: what was said, for the name check.</param>
     public async Task<ScreenNameChanges> FindAsync(
         string text,
         ScreenTake take,
@@ -91,6 +92,7 @@ public sealed class ScreenNameStep
         IReadOnlyList<ScreenSpan> kept,
         bool codingApp,
         ScreenCodeRequest? code = null,
+        string? before = null,
         CancellationToken cancellationToken = default)
     {
         var started = _time.GetTimestamp();
@@ -106,7 +108,7 @@ public sealed class ScreenNameStep
         try
         {
             changes = await FindWithinAsync(
-                text, take, saved, [.. kept, .. found.Edits.Select(edit => edit.Span)], codingApp, deadline.Token,
+                text, take, saved, [.. kept, .. found.Edits.Select(edit => edit.Span)], codingApp, before, deadline.Token,
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
@@ -174,6 +176,7 @@ public sealed class ScreenNameStep
         IReadOnlyCollection<string>? saved,
         IReadOnlyList<ScreenSpan> kept,
         bool codingApp,
+        string? before,
         CancellationToken deadline,
         CancellationToken cancellationToken)
     {
@@ -196,7 +199,7 @@ public sealed class ScreenNameStep
                     }
 
                     var built = new ScreenSpelling(take.Items, codingApp, known);
-                    return (known, built, built.IsEmpty ? null : built.Draft(text, saved, kept));
+                    return (known, built, built.IsEmpty ? null : built.Draft(text, saved, kept, before));
                 },
                 CancellationToken.None).WaitAsync(deadline).ConfigureAwait(false);
         }

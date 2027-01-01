@@ -13,20 +13,26 @@ public sealed class ScreenNameDraft
 {
     internal ScreenNameDraft(
         List<LearnedWordCheckQuestion> questions,
+        List<ScreenSpan> spots,
         List<double> sureEnough,
         ScreenSpelling.Applied applied,
         ScreenNames.Saved saved)
     {
         Questions = questions;
+        Spots = spots;
         SureEnough = sureEnough;
         Applied = applied;
         Saved = saved;
     }
 
-    /// <summary>The text after the first two steps. The questions point into it.</summary>
+    /// <summary>The text after the first two steps.</summary>
     public string Text => Applied.Text;
 
+    /// <summary>A question reads the sentence of <see cref="Text"/>, or the one that was said before the AI polish.</summary>
     public IReadOnlyList<LearnedWordCheckQuestion> Questions { get; }
+
+    /// <summary>For each question, the place in <see cref="Text"/> that it is about.</summary>
+    internal IReadOnlyList<ScreenSpan> Spots { get; }
 
     /// <summary>For each question, how sure the name check must be.</summary>
     internal IReadOnlyList<double> SureEnough { get; }
@@ -64,9 +70,11 @@ public sealed class ScreenSpelling
     public bool IsEmpty => _names.IsEmpty && _receiver.IsEmpty;
 
     /// <param name="text">The finished text.</param>
-    /// <param name="saved">The words the user added. A name on screen never replaces one.</param>
+    /// <param name="saved">The words the user added. Another name on screen never replaces one.</param>
     /// <param name="kept">Places that somebody else already changes (file names). No edit and no question touches them.</param>
-    public ScreenNameDraft Draft(string text, IReadOnlyCollection<string>? saved, IReadOnlyList<ScreenSpan>? kept = null)
+    /// <param name="before">The words before the AI polish, or null.</param>
+    public ScreenNameDraft Draft(
+        string text, IReadOnlyCollection<string>? saved, IReadOnlyList<ScreenSpan>? kept = null, string? before = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         var own = new ScreenNames.Saved(saved ?? []);
@@ -95,11 +103,49 @@ public sealed class ScreenSpelling
         var alike = _names.Alike(drafted, own, [.. applied.Places.Select(place => place.Drafted)]);
         var questions = alike.Select((like, index) =>
         {
-            var (start, length) = Sentence(drafted, like.Span);
+            var (asked, spot) = SaidPlace(before, applied, like.Span) is { } said ? (before!, said) : (drafted, like.Span);
+            var (start, length) = Sentence(asked, spot);
             return new LearnedWordCheckQuestion(
-                index + 1, drafted, like.Span.Start, like.Span.End - like.Span.Start, start, length, like.Shown);
+                index + 1, asked, spot.Start, spot.End - spot.Start, start, length, like.Shown);
         }).ToList();
-        return new ScreenNameDraft(questions, [.. alike.Select(like => like.SureEnough)], applied, own);
+        return new ScreenNameDraft(
+            questions, [.. alike.Select(like => like.Span)], [.. alike.Select(like => like.SureEnough)], applied, own);
+    }
+
+    // Where the same words stand before the AI polish, when the polish wrote their sentence anew. It makes "Second, pay
+    // Kuiva $1,800." the list line "- Pay Kuiva $1,800.", and the name check learned on spoken sentences: 0.98 becomes
+    // 0.50. Only for a word that no dictionary has. A real name ("Petrov") may be somebody else than the visible
+    // "Petrovic", and the spoken sentence makes the check surer of both.
+    private ScreenSpan? SaidPlace(string? before, Applied applied, ScreenSpan span)
+    {
+        var heard = applied.Text[span.Start..span.End];
+        if (before is null || _names.IsKnownSpelling(heard))
+        {
+            return null;
+        }
+
+        var given = applied.Edit(span, heard).Span;
+        var words = new HashSet<string>([ScreenNameSound.Plain(heard)], StringComparer.Ordinal);
+        var places = ScreenText.Places(words, applied.Given);
+        var saidPlaces = ScreenText.Places(words, before);
+        var index = places.IndexOf(given);
+        // Said twice and written once: nobody knows which one this is.
+        if (index < 0 || places.Count != saidPlaces.Count)
+        {
+            return null;
+        }
+
+        var said = saidPlaces[index];
+        return before[said.Start..said.End] == heard &&
+            SentenceText(before, said) != SentenceText(applied.Given, given)
+                ? said
+                : null;
+
+        static string SentenceText(string text, ScreenSpan spot)
+        {
+            var (start, length) = Sentence(text, spot);
+            return text.Substring(start, length);
+        }
     }
 
     /// <summary>The changes from left to right, never overlapping. Without decisions: the sure ones only.</summary>
@@ -127,13 +173,23 @@ public sealed class ScreenSpelling
             .ToDictionary(group => group.Key, group => group.First().Score);
         var answers = draft.Questions
             .Where(question => scores.GetValueOrDefault(question.Id) is { } score && score >= draft.SureEnough[question.Id - 1])
-            .Select(question => (Question: question, Score: scores[question.Id]!.Value))
+            .Select(question => (Spot: draft.Spots[question.Id - 1], Shown: question.Word, Score: scores[question.Id]!.Value))
             .ToList();
-        foreach (var (question, _) in answers.OrderByDescending(answer => answer.Score))
+        foreach (var (spot, shown, _) in answers.OrderByDescending(answer => answer.Score))
         {
-            if (!answers.Any(other => NobodyKnows(question, other.Question)))
+            if (answers.Any(other => other.Spot.Overlaps(spot) && NobodyKnows(shown, other.Shown)))
             {
-                Change(SpanOf(question), question.Word);
+                continue;
+            }
+
+            if (draft.Saved.SoundsLike(ScreenNameSound.Plain(draft.Text[spot.Start..spot.End]), shown))
+            {
+                // The surest yes is for another name than the saved one that was said: no weaker yes wins.
+                taken.Add(spot);
+            }
+            else
+            {
+                Change(spot, shown);
             }
         }
 
@@ -181,9 +237,6 @@ public sealed class ScreenSpelling
 
     /// <summary>A place that no question and no later step touches. Without an edit it stays as it was given.</summary>
     internal sealed record Place(ScreenSpan Given, ScreenSpan Drafted, ScreenNameEdit? Edit);
-
-    private static ScreenSpan SpanOf(LearnedWordCheckQuestion question) =>
-        new(question.RangeStart, question.RangeStart + question.RangeLength);
 
     // The sentence around a place. The greeting of a mail stands on a line of its own, but its comma does not end the
     // sentence, and the name check is much less sure about "Hi Miss Zek Shaw," alone.
@@ -243,10 +296,8 @@ public sealed class ScreenSpelling
     }
 
     // Two answers for the same words, with names that sound the same: "Shawn" beside Sean and Shaun.
-    private static bool NobodyKnows(LearnedWordCheckQuestion one, LearnedWordCheckQuestion other) =>
-        SpanOf(one).Overlaps(SpanOf(other)) &&
-        ScreenNameSound.Plain(one.Word) != ScreenNameSound.Plain(other.Word) &&
-        ScreenNameSound.Similarity(one.Word, other.Word) >= 1;
+    private static bool NobodyKnows(string one, string other) =>
+        ScreenNameSound.Plain(one) != ScreenNameSound.Plain(other) && ScreenNameSound.Similarity(one, other) >= 1;
 }
 
 /// <summary>
@@ -264,5 +315,12 @@ public static class ScreenNameLearning
             !string.Equals(heard, shown, StringComparison.OrdinalIgnoreCase) &&
             heard.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).All(word =>
                 !words.IsOrdinary(word) && !ScreenGivenNames.Contains(word) && !words.IsKnownSpelling(word));
+    }
+
+    /// <summary>Is this a person's first name? Without it the Dictionary files a lone name such as "Wojciech" as a brand.</summary>
+    public static bool IsPerson(string shown)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        return ScreenGivenNames.Contains(shown);
     }
 }
