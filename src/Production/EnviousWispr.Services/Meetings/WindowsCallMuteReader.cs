@@ -45,8 +45,6 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private int _buttonReadInFlight;
     private readonly ZoomAppMuteButton? _zoomApp;
     private int _zoomReadInFlight;
-    // The Zoom process in whose windows a finished UI Automation read found no mute button.
-    private int? _zoomWithoutButtons;
 
     private static readonly TimeSpan ZoomReadBudget = TimeSpan.FromMilliseconds(250);
 
@@ -154,24 +152,14 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         }
 
         var (uiaState, sawButton, finished) = await ReadViaUiAutomationAsync(program, cancellationToken).ConfigureAwait(false);
-        var isZoomApp = !program.IsBrowser && program.AppName == "Zoom";
-        if (isZoomApp && sawButton)
-        {
-            _zoomWithoutButtons = null;
-        }
-        else if (isZoomApp && finished)
-        {
-            _zoomWithoutButtons = program.ProcessId;
-        }
-
         if (uiaState != CallSelfMuteState.Unknown)
         {
             return uiaState;
         }
 
-        // The Zoom app gives UI Automation no buttons. A read that ran out of time proves nothing, so one must have
-        // finished first; buttons that it does show and that disagree stay unknown.
-        if (isZoomApp && !sawButton && _zoomWithoutButtons == program.ProcessId && _zoomApp is not null)
+        // The Zoom app gives UI Automation no buttons. A read that ran out of time proves nothing, so this one must
+        // have finished; buttons that it does show and that disagree stay unknown.
+        if (!program.IsBrowser && program.AppName == "Zoom" && finished && !sawButton && _zoomApp is not null)
         {
             var zoomState = await ReadZoomAppAsync(_zoomApp, cancellationToken).ConfigureAwait(false);
             if (zoomState != CallSelfMuteState.Unknown)
@@ -636,6 +624,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
                 finished &= windowFinished;
             }
 
+            finished &= Stopwatch.GetTimestamp() < deadlineTicks;
             sawButton |= windowState != CallSelfMuteState.Unknown;
             if (windowState == CallSelfMuteState.Unknown)
             {
@@ -723,7 +712,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         return (
             EvaluateWindowControls(isBrowserWindow, controls),
             controls.Any(control => ClassifyControlLabel(control.Label) != CallSelfMuteState.Unknown),
-            true);
+            visited < MaxUiaNodesVisited);
     }
 
     private List<IntPtr> FindMatchingCallWindowHandles(DetectedCallSignal activeCall)

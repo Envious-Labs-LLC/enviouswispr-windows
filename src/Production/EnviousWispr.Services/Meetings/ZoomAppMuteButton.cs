@@ -16,7 +16,8 @@ internal interface IZoomElement
 
     int State { get; }
 
-    IReadOnlyList<IZoomElement> Children();
+    /// <summary>Null when some child could not be read.</summary>
+    IReadOnlyList<IZoomElement>? Children();
 }
 
 /// <summary>The windows of the Zoom app, as the mute reader needs them.</summary>
@@ -39,7 +40,8 @@ internal interface IZoomWindows
 /// user's own video tile. A wrong "muted" silences someone who is talking, so "muted" needs an element on
 /// screen, read again on every call, from a search that saw the whole toolbar and tiles; anything unclear answers
 /// <see cref="CallSelfMuteState.Unknown"/>. Anyone can put "(me)" in their own name, so a tile says "muted" only
-/// after it has agreed with the visible button. Nothing read from Zoom leaves this class but that state.
+/// after it has shown "unmuted" beside the visible "unmuted" button, which a muted participant's tile never does.
+/// Nothing read from Zoom leaves this class but that state.
 /// </summary>
 internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvider? timeProvider = null)
 {
@@ -129,7 +131,7 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
                 seen.Add(judged);
             }
 
-            return Answer(seen);
+            return Answer(seen, complete: true);
         }
 
         return Search(cancellationToken);
@@ -179,6 +181,12 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
                 }
 
                 var children = element.Children();
+                if (children is null)
+                {
+                    complete = false;
+                    continue;
+                }
+
                 if (path.Length >= MaxDepth)
                 {
                     complete &= children.Count == 0;
@@ -198,32 +206,34 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
         // A search that was cut off may have missed the element that disagrees: it can only say "unmuted".
         if (!complete)
         {
-            var partial = Answer(seen);
+            var partial = Answer(seen, complete: false);
             return partial == CallSelfMuteState.Unmuted ? partial : CallSelfMuteState.Unknown;
         }
 
         _kept = found;
-        return Answer(seen);
+        return Answer(seen, complete: true);
     }
 
     // Any element may say "unmuted"; only one on screen may say "muted", and a tile only when it is proven the
     // user's own; both at once is no answer.
-    private CallSelfMuteState Answer(List<Seen> seen)
+    private CallSelfMuteState Answer(List<Seen> seen, bool complete)
     {
         var buttons = seen.Where(entry => entry.Kind == Kind.Button && entry.OnScreen)
             .Select(entry => entry.Muted)
             .Distinct()
             .ToList();
-        if (buttons.Count == 1)
+        if (buttons is [false])
         {
-            var tiles = seen.Where(entry => entry.Kind == Kind.OwnTile && entry.OnScreen).ToList();
-            if (tiles.Any(tile => tile.Muted != buttons[0]))
+            foreach (var tile in seen.Where(entry => entry.Kind == Kind.OwnTile && entry.OnScreen))
             {
-                _ownTiles.Clear();
-            }
-            else if (_ownTiles.Count < MaxOwnLabels)
-            {
-                _ownTiles.UnionWith(tiles.Select(tile => tile.Who));
+                if (tile.Muted)
+                {
+                    _ownTiles.Remove(tile.Who);
+                }
+                else if (complete && _ownTiles.Count < MaxOwnLabels)
+                {
+                    _ownTiles.Add(tile.Who);
+                }
             }
         }
 
@@ -276,7 +286,7 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
 
             if (at > 0 && IsOwn(name[..at], words.Me))
             {
-                return Of(Kind.OwnTile, muted, name[..at]);
+                return element.Role != PushButtonRole ? Of(Kind.OwnTile, muted, name[..at]) : null;
             }
         }
 
@@ -393,7 +403,7 @@ internal sealed class NativeZoomWindows : IZoomWindows
         // A state that cannot be read counts as not on screen.
         public int State => Ask<object>(() => accessible.get_accState(childId)) is int state ? state : 0x8000;
 
-        public IReadOnlyList<IZoomElement> Children()
+        public IReadOnlyList<IZoomElement>? Children()
         {
             if (childId != 0)
             {
@@ -403,9 +413,14 @@ internal sealed class NativeZoomWindows : IZoomWindows
             try
             {
                 var count = accessible.accChildCount;
-                if (count is <= 0 or > MaxChildren)
+                if (count <= 0)
                 {
                     return [];
+                }
+
+                if (count > MaxChildren)
+                {
+                    return null;
                 }
 
                 var children = new object[count];
@@ -423,11 +438,11 @@ internal sealed class NativeZoomWindows : IZoomWindows
                     }
                 }
 
-                return elements;
+                return elements.Count == count ? elements : null;
             }
             catch (Exception exception) when (IsAccessibilityFailure(exception))
             {
-                return [];
+                return null;
             }
         }
 
