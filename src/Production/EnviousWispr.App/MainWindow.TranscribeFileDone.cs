@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         /// <summary>How many people were heard. A second cleanup does not listen again, so the first run's count stays.</summary>
         public int Speakers => Result.Speakers is { } labels
             ? labels.Turns.Select(turn => turn.Voice).Distinct().Count()
-            : Result.Times is null ? 0 : 1;
+            : Result.Times is null || Result.SpeakerNotice != SpeakerNotice.None ? 0 : 1;
 
         public string Unpolished => Result.UnpolishedText ?? Result.Text;
 

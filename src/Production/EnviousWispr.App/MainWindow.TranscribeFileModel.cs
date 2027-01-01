@@ -17,6 +17,11 @@ public sealed partial class MainWindow
             _fileSpeechModel,
             _fileLanguage ?? _settings?.Preferences.Dictation.WhisperLanguage);
 
+    // Dictation's engine may be running from a place the model list does not know.
+    private bool HasFileSpeechModel(FileSpeechModelPresentation speech) =>
+        speech.Rows.Any(row => row.IsSelected) ||
+        (speech.Chosen is null && _latestEngineReadiness == SpeechEngineReadiness.Ready);
+
     // The one that will really run: another model can be standing in for the one dictation is set to.
     private FinalAsrEngine DictationFileEngine() => FileSpeechModelPresentation.RunningModel(
         SelectedFinalEngine(),

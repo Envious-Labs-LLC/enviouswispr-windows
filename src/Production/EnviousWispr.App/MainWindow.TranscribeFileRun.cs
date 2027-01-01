@@ -118,6 +118,14 @@ public sealed partial class MainWindow
             return;
         }
 
+        var speech = CurrentFileSpeechModel();
+        if (!HasFileSpeechModel(speech))
+        {
+            FileImportJourney().NoteStartRefused("engine_not_ready");
+            ShowFileProblem(TranscribeFileProblemKind.ModelNotInstalled);
+            return;
+        }
+
         if (TranscribeFile is not { } transcribe)
         {
             FileImportJourney().NoteStartRefused("engine_not_ready");
@@ -125,7 +133,6 @@ public sealed partial class MainWindow
             return;
         }
 
-        var speech = CurrentFileSpeechModel();
         var engine = speech.Chosen ?? DictationFileEngine();
         // A language of its own needs the model named: dictation's engine keeps its own language.
         var request = new FileRunRequest(
@@ -429,7 +436,11 @@ public sealed partial class MainWindow
 
         _filePage.EndRun(hasWords: true, stopped: wasStopped && !kept);
         document.Notice = why ?? (kept ? null : Loc.T("The earlier version is still here."));
-        document.View = TranscribeFileTextView.Cleaned;
+        if (kept)
+        {
+            document.View = TranscribeFileTextView.Cleaned;
+        }
+
         FinishFileRun(kept || stopped ? null : TranscribeFileProblemKind.PolishFailed, stopped);
     }
 

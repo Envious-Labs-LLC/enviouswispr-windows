@@ -86,7 +86,7 @@ public sealed partial class MainWindow
 
     private TranscribeFileSetupAction CurrentFileAction(FileSpeechModelPresentation speech, FilePolishChoice polish)
     {
-        if (!_filePage.HasDocument && !speech.Rows.Any(row => row.IsSelected) && _transcribeFileUatMock is null)
+        if (!_filePage.HasDocument && !HasFileSpeechModel(speech) && _transcribeFileUatMock is null)
         {
             return TranscribeFileSetupAction.ChooseSpeechModel;
         }
