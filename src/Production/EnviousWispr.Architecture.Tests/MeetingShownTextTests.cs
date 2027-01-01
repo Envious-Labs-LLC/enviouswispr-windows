@@ -4,6 +4,7 @@ using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Pipeline.NoteApps;
+using EnviousWispr.Presentation;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -95,6 +96,21 @@ public sealed class MeetingShownTextTests
 
         Assert.Equal(6, stored.Distinct().Count());
         Assert.All(stored, sentence => Assert.NotEqual(sentence, MeetingShownText.Sentence(sentence)));
+    });
+
+    [Fact]
+    public void TheStoredNoteAboutAnotherEngineIsShownInTheAppsLanguage() => InGerman(() =>
+    {
+        var missing = MeetingTranscriptEngineCatalog.BuildUnavailableFallbackNote(FinalAsrEngine.Parakeet, FinalAsrEngine.Whisper, notInstalled: true);
+        var unavailable = MeetingTranscriptEngineCatalog.BuildUnavailableFallbackNote(FinalAsrEngine.Parakeet, FinalAsrEngine.Whisper, notInstalled: false);
+        var language = MeetingTranscriptEngineCatalog.BuildUnsupportedLanguageFallbackNote(FinalAsrEngine.Whisper, FinalAsrEngine.Parakeet, "ja");
+
+        Assert.EndsWith("nicht auf diesem PC installiert ist.", MeetingShownText.FallbackNote(missing), StringComparison.Ordinal);
+        Assert.EndsWith("nicht verfügbar war.", MeetingShownText.FallbackNote(unavailable), StringComparison.Ordinal);
+        Assert.Contains(" kein Japanisch versteht.", MeetingShownText.FallbackNote(language), StringComparison.Ordinal);
+        Assert.Equal(
+            MeetingShownText.FallbackNote(missing),
+            MeetingFormatters.FormatTrackWarning(Meeting() with { SystemStatus = MeetingTrackStatus.Off, EngineFallbackNote = missing }));
     });
 
     [Fact]

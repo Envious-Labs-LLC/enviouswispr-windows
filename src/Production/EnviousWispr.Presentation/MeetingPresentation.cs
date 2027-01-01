@@ -67,7 +67,7 @@ public static class MeetingFormatters
             : null;
         var fallback = string.IsNullOrWhiteSpace(record.EngineFallbackNote)
             ? null
-            : record.EngineFallbackNote.Trim();
+            : MeetingShownText.FallbackNote(record.EngineFallbackNote.Trim());
         string?[] notes = [micOnly, .. MeetingMissingParts.Lines(record), fallback];
         var warning = string.Join(' ', notes.Where(static note => note is not null));
         return warning.Length == 0 ? null : warning;

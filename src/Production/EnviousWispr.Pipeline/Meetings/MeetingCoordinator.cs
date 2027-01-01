@@ -4,6 +4,7 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -1386,7 +1387,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         public void Report(TimeSpan value)
         {
             var total = (long)(length?.TotalMinutes ?? 0);
-            var count = total > 0 ? $"{Math.Min(total, (long)value.TotalMinutes)} of {total} minutes" : null;
+            var count = total > 0 ? Loc.Format("{0} of {1} minutes", Math.Min(total, (long)value.TotalMinutes), total) : null;
             if (count != coordinator.TranscriptionCount)
             {
                 coordinator.TranscriptionCount = count;
@@ -1420,7 +1421,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         var total = length / 60_000;
         var all = Math.Max(1, pass.Record.MicSegments.Concat(pass.Record.SystemSegments).Sum(segment => segment.FrameCount));
         // The whole length is shared out before it is cut to minutes, so 1:59 does not stay at 0 until the end.
-        var count = total > 0 ? $"{Math.Min(total, length * pass.HeardSamples / all / 60_000)} of {total} minutes" : null;
+        var count = total > 0 ? Loc.Format("{0} of {1} minutes", Math.Min(total, length * pass.HeardSamples / all / 60_000), total) : null;
         if (count != TranscriptionCount)
         {
             TranscriptionCount = count;

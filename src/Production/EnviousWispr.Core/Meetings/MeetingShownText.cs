@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using EnviousWispr.Core.Localization;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Core.Meetings;
@@ -7,7 +9,7 @@ namespace EnviousWispr.Core.Meetings;
 /// What the app itself writes about a meeting, its line labels and the sentence in place of a missing transcript, as a
 /// person reads it in the app's language. What is stored, and what a summary is written from, stays English.
 /// </summary>
-public static class MeetingShownText
+public static partial class MeetingShownText
 {
     /// <summary>What a line is headed with on screen and in a copy, note or export. A typed name stays as typed.</summary>
     public static string Speaker(MeetingTrackKind track, int? voice, IReadOnlyDictionary<int, string>? names)
@@ -45,4 +47,35 @@ public static class MeetingShownText
             _ => stored,
         };
     }
+
+    /// <summary>
+    /// The stored note about which engine transcribed a meeting (see <see cref="MeetingTranscriptEngineCatalog"/>);
+    /// other words come back unchanged.
+    /// </summary>
+    public static string FallbackNote(string stored)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        if (FallbackSentence().Match(stored) is not { Success: true } note)
+        {
+            return stored;
+        }
+
+        var used = note.Groups["used"].Value;
+        var asked = note.Groups["asked"].Value;
+        if (note.Groups["language"] is { Success: true, Value: var english })
+        {
+            var code = LanguageCatalog.All.FirstOrDefault(entry => entry.EnglishName == english)?.Code;
+            return Loc.Format("Used {0} because {1} does not support {2}.", used, asked, LanguageScreenNames.InSentence(code, english));
+        }
+
+        return note.Groups["missing"].Success
+            ? Loc.Format("Used {0} because {1} is not installed on this PC.", used, asked)
+            : Loc.Format("Used {0} because {1} was unavailable.", used, asked);
+    }
+
+    [GeneratedRegex(
+        @"^Used (?<used>.+?) because (?<asked>.+?) (?:(?<missing>is not installed on this PC)|was unavailable|does not support (?<language>.+))\.$",
+        RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 1000)]
+    private static partial Regex FallbackSentence();
 }

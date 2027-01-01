@@ -80,5 +80,13 @@
   {"en": "Current summary", "de": "Bisherige Zusammenfassung", "es": "Resumen actual", "fr": "Résumé actuel"},
   {"en": "New draft", "de": "Neuer Entwurf", "es": "Nuevo borrador", "fr": "Nouveau brouillon"},
   {"en": "Write Markdown notes during or after the meeting...", "de": "Schreibe während oder nach dem Meeting Notizen in Markdown …", "es": "Escribe notas en Markdown durante o después de la reunión…", "fr": "Écrivez des notes en Markdown pendant ou après la réunion…"},
-  {"en": "Meeting notes", "de": "Meeting-Notizen", "es": "Notas de la reunión", "fr": "Notes de réunion"}
+  {"en": "Meeting notes", "de": "Meeting-Notizen", "es": "Notas de la reunión", "fr": "Notes de réunion"},
+  {"en": "Used {0} because {1} is not installed on this PC.", "de": "{0} verwendet, weil {1} nicht auf diesem PC installiert ist.", "es": "Se usó {0} porque {1} no está instalado en este PC.", "fr": "{0} a été utilisé, car {1} n’est pas installé sur ce PC."},
+  {"en": "Used {0} because {1} was unavailable.", "de": "{0} verwendet, weil {1} nicht verfügbar war.", "es": "Se usó {0} porque {1} no estaba disponible.", "fr": "{0} a été utilisé, car {1} n’était pas disponible."},
+  {"en": "Used {0} because {1} does not support {2}.", "de": "{0} verwendet, weil {1} kein {2} versteht.", "es": "Se usó {0} porque {1} no reconoce el {2}.", "fr": "{0} a été utilisé, car {1} ne reconnaît pas la langue « {2} »."},
+  {"en": "{0} of {1} minutes", "de": "{0} von {1} Minuten", "es": "{0} de {1} minutos", "fr": "{0} sur {1} minutes"},
+  {"en": "Your notes couldn't be saved. They stay here until a save works.", "de": "Deine Notizen konnten nicht gespeichert werden. Sie bleiben hier, bis das Speichern klappt.", "es": "No se han podido guardar tus notas. Permanecerán aquí hasta que se puedan guardar.", "fr": "Vos notes n’ont pas pu être enregistrées. Elles restent ici jusqu’à ce que l’enregistrement fonctionne."},
+  {"en": "Your saved notes could not be read.", "de": "Deine gespeicherten Notizen konnten nicht gelesen werden.", "es": "No se han podido leer tus notas guardadas.", "fr": "Vos notes enregistrées n’ont pas pu être lues."},
+  {"en": "Speaker names changed after this summary was written. Write the summary again to use the new names.", "de": "Die Sprechernamen wurden geändert, nachdem diese Zusammenfassung erstellt wurde. Erstelle sie neu, um die neuen Namen zu verwenden.", "es": "Los nombres de los participantes han cambiado después de crear este resumen. Vuelve a escribirlo para usar los nombres nuevos.", "fr": "Les noms des intervenants ont changé après la rédaction de ce résumé. Réécrivez-le pour utiliser les nouveaux noms."},
+  {"en": "Editing...", "de": "Wird bearbeitet…", "es": "Editando…", "fr": "Modification…"}
 ]
