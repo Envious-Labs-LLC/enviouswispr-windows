@@ -28,6 +28,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition x:Name="DoneSideThirdColumn" Width="0" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -55,6 +56,13 @@
                             </StackPanel>
                         </Button>
                         <Button x:Name="DoneSideShareButton" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" Click="Share_Click" Style="{StaticResource BrandQuietButtonStyle}" Content="{l:T Text='Share'}" />
+                        <!-- On one line the people are not there, so playing only one of them is a menu. -->
+                        <Button x:Name="DoneSideHearMenuButton" Grid.Column="3" VerticalAlignment="Stretch" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Who is talking'}" ToolTipService.ToolTip="{l:T Text='Who is talking'}" Visibility="Collapsed">
+                            <Button.Flyout>
+                                <MenuFlyout x:Name="DoneSideHearMenu" Placement="TopEdgeAlignedRight" />
+                            </Button.Flyout>
+                            <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="14" Glyph="&#xE716;" />
+                        </Button>
                     </Grid>
 
                     <StackPanel x:Name="DoneSideFileRows" Spacing="{StaticResource BrandSpacingS}">

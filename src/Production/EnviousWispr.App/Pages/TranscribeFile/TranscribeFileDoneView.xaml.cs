@@ -195,7 +195,7 @@ public sealed partial class TranscribeFileDoneView : UserControl
         // Beside the column the words begin at the top; under a picture of their own they begin below it.
         Grid.SetRow(DoneWords, side ? 0 : 1);
         Grid.SetRowSpan(DoneWords, side ? 3 : 1);
-        DoneBar.IsSmall = !side || isShort;
+        DoneBar.IsSmall = !side && isShort;
         DoneSide.Form = form;
         // In a narrow window the title keeps the whole line.
         Grid.SetRow(DonePill, narrow ? 1 : 0);

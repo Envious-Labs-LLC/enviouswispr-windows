@@ -30,7 +30,7 @@ public sealed partial class TranscribeFileDoneSide : UserControl
     // At least one name stays readable however low the window is.
     private const double LowestPeople = 140;
 
-    private readonly List<(SpeakerPersonRow Person, Button Button, FontIcon Glyph, TextBlock Name)> _hear = [];
+    private readonly List<(SpeakerPersonRow Person, Button Button, FontIcon Glyph, TextBlock Name, ToggleMenuFlyoutItem Item)> _hear = [];
     private readonly DispatcherQueueTimer _copied;
     // The same voices the card of names counts as not saved, for when that card is not there.
     private readonly HashSet<int> _unsavedVoices = [];
@@ -110,7 +110,6 @@ public sealed partial class TranscribeFileDoneSide : UserControl
         DoneSideNamesCheck.IsChecked = DoneSideNamesItem.IsChecked = model.IncludeSpeakerNames;
         _showing = false;
         Arrange();
-        ShowPlayer(_player);
     }
 
     internal void ShowPlayer(FilePlayerSnapshot now)
@@ -129,9 +128,20 @@ public sealed partial class TranscribeFileDoneSide : UserControl
             DoneSideHearButtons.Visibility = plays;
         }
 
-        foreach (var (person, button, glyph, _) in _hear)
+        var menu = _form == TranscribeFileDoneSideForm.Slim ? plays : Visibility.Collapsed;
+        if (DoneSideHearMenuButton.Visibility != menu)
+        {
+            DoneSideHearMenuButton.Visibility = menu;
+        }
+
+        foreach (var (person, button, glyph, _, item) in _hear)
         {
             var heard = person.Voice == _hearing;
+            if (item.IsChecked != heard)
+            {
+                item.IsChecked = heard;
+            }
+
             var sign = heard ? "\uE769" : "\uE768";
             if (glyph.Glyph != sign)
             {
@@ -255,6 +265,7 @@ public sealed partial class TranscribeFileDoneSide : UserControl
         Grid.SetRow(DoneSideShareButton, slim ? 0 : 1);
         Grid.SetColumn(DoneSideShareButton, slim ? 2 : 1);
         ShowCopy(_copied.IsRunning);
+        ShowPlayer(_player);
         FitPeople();
     }
 
@@ -275,6 +286,7 @@ public sealed partial class TranscribeFileDoneSide : UserControl
         {
             _hear.Clear();
             DoneSideHearButtons.Children.Clear();
+            DoneSideHearMenu.Items.Clear();
             foreach (var person in people)
             {
                 var voice = person.Voice;
@@ -292,17 +304,21 @@ public sealed partial class TranscribeFileDoneSide : UserControl
                 };
                 button.Click += (_, _) => Hear(voice);
                 DoneSideHearButtons.Children.Add(button);
-                _hear.Add((person, button, glyph, name));
+                var item = new ToggleMenuFlyoutItem();
+                item.Click += (_, _) => Hear(voice);
+                DoneSideHearMenu.Items.Add(item);
+                _hear.Add((person, button, glyph, name, item));
             }
         }
 
         for (var i = 0; i < people.Count; i++)
         {
-            var (_, button, _, name) = _hear[i];
+            var (_, button, _, name, item) = _hear[i];
             name.Text = people[i].ToString();
             var spoken = Loc.Format("Play only {0}", name.Text);
             AutomationProperties.SetName(button, spoken);
             ToolTipService.SetToolTip(button, spoken);
+            item.Text = spoken;
         }
     }
 
@@ -322,6 +338,7 @@ public sealed partial class TranscribeFileDoneSide : UserControl
         var parts = PartsOf(voice);
         if (parts.Count == 0)
         {
+            ShowPlayer(_player);
             return;
         }
 
