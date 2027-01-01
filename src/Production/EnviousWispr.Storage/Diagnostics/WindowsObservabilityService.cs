@@ -32,6 +32,22 @@ public enum UsageUpdateFailure
     Failed,
 }
 
+/// <summary>What asked for an update to be installed.</summary>
+public enum UpdateInstallSource
+{
+    Button,
+    Automatic,
+}
+
+/// <summary>Why automatic updates stopped trying a version, which is then offered openly.</summary>
+public enum AutomaticUpdateEnd
+{
+    DownloadFailed,
+    Unverified,
+    NotUnpacked,
+    WaitedTooLong,
+}
+
 /// <summary>
 /// Coordinates PostHog usage metrics and Sentry crash/error reporting on Windows.
 /// Observes lifecycle transitions, pipeline diagnostic records, settings changes, worker abnormal exits,
@@ -57,6 +73,11 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
     // An update attempt that has started and not ended. Exactly one ending is counted for it.
     private bool _updateAttemptOpen;
     private string? _updateAttemptFrom;
+    private UpdateInstallSource _updateAttemptSource;
+
+    // Said once in one run of the app: an offered version, and a check that keeps failing.
+    private readonly HashSet<string> _updatesOffered = new(StringComparer.Ordinal);
+    private bool _updateCheckFailingSaid;
 
     public WindowsObservabilityService(
         PostHogTelemetryClient postHog,
@@ -792,15 +813,20 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         return _postHog.Capture("model_delivery.attempt_completed", props);
     }
 
-    public bool RecordUpdateInstallStarted(string? fromVersion, string? toVersion)
+    public bool RecordUpdateInstallStarted(
+        string? fromVersion, string? toVersion, UpdateInstallSource source)
     {
         lock (_lock)
         {
             _updateAttemptOpen = true;
             _updateAttemptFrom = fromVersion;
+            _updateAttemptSource = source;
         }
 
-        var props = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["source"] = FormatInstallSource(source),
+        };
         AddVersion(props, "from_version", fromVersion);
         AddVersion(props, "to_version", toVersion);
         return _postHog.Capture("update.install_started", props);
@@ -810,6 +836,7 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
     public bool RecordUpdateInstallFailed(UsageUpdateFailure reason)
     {
         string? from;
+        UpdateInstallSource source;
         lock (_lock)
         {
             if (!_updateAttemptOpen)
@@ -819,9 +846,10 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
 
             _updateAttemptOpen = false;
             from = _updateAttemptFrom;
+            source = _updateAttemptSource;
         }
 
-        return CaptureUpdateFailure(from, reason);
+        return CaptureUpdateFailure(from, reason, source);
     }
 
     /// <summary>The updater takes over: the next start says whether the new version is here.</summary>
@@ -833,7 +861,69 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         }
     }
 
-    private bool CaptureUpdateFailure(string? fromVersion, UsageUpdateFailure reason)
+    /// <summary>A newer version was found. Said once for each version in one run.</summary>
+    public bool RecordUpdateOffered(string? fromVersion, string? toVersion, bool automatic)
+    {
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["automatic"] = automatic,
+        };
+        AddVersion(props, "from_version", fromVersion);
+        AddVersion(props, "to_version", toVersion);
+        lock (_lock)
+        {
+            if (!_updatesOffered.Add(props.GetValueOrDefault("to_version") as string ?? string.Empty))
+            {
+                return false;
+            }
+        }
+
+        return _postHog.Capture("update.offered", props);
+    }
+
+    /// <summary>The check for updates has gone unanswered for hours. Said once in one run.</summary>
+    public bool RecordUpdateCheckFailing(string? fromVersion)
+    {
+        lock (_lock)
+        {
+            if (_updateCheckFailingSaid)
+            {
+                return false;
+            }
+
+            _updateCheckFailingSaid = true;
+        }
+
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal);
+        AddVersion(props, "from_version", fromVersion);
+        return _postHog.Capture("update.check_failing", props);
+    }
+
+    /// <summary>Automatic updates stopped trying a version.</summary>
+    public bool RecordAutomaticUpdateGivenUp(string? fromVersion, string? toVersion, AutomaticUpdateEnd reason)
+    {
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["reason"] = reason switch
+            {
+                AutomaticUpdateEnd.DownloadFailed => "download_failed",
+                AutomaticUpdateEnd.Unverified => "unverified",
+                AutomaticUpdateEnd.NotUnpacked => "not_unpacked",
+                AutomaticUpdateEnd.WaitedTooLong => "waited_too_long",
+            },
+        };
+        AddVersion(props, "from_version", fromVersion);
+        AddVersion(props, "to_version", toVersion);
+        return _postHog.Capture("update.automatic_given_up", props);
+    }
+
+    private static string FormatInstallSource(UpdateInstallSource source) => source switch
+    {
+        UpdateInstallSource.Button => "button",
+        UpdateInstallSource.Automatic => "automatic",
+    };
+
+    private bool CaptureUpdateFailure(string? fromVersion, UsageUpdateFailure reason, UpdateInstallSource source)
     {
         var props = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -848,6 +938,7 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
                 UsageUpdateFailure.AppClosed => "app_closed",
                 UsageUpdateFailure.Failed => "failed",
             },
+            ["source"] = FormatInstallSource(source),
         };
         AddVersion(props, "from_version", fromVersion);
         return _postHog.Capture("update.install_failed", props);
@@ -857,9 +948,14 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
     public void RecordUpdateOutcomeOfStart(IReadOnlyList<string> arguments, string? runningVersion)
     {
         ArgumentNullException.ThrowIfNull(arguments);
+
+        // Only an update nobody watched starts the app again without its window.
+        var source = DirectUpdatePolicy.StartedInBackground(arguments)
+            ? UpdateInstallSource.Automatic
+            : UpdateInstallSource.Button;
         if (DirectUpdatePolicy.UpdateDidNotInstall(arguments, runningVersion))
         {
-            CaptureUpdateFailure(runningVersion, UsageUpdateFailure.NotInstalled);
+            CaptureUpdateFailure(runningVersion, UsageUpdateFailure.NotInstalled, source);
             return;
         }
 
@@ -872,7 +968,10 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
             return;
         }
 
-        var props = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["source"] = FormatInstallSource(source),
+        };
         AddVersion(props, "from_version", from);
         AddVersion(props, "to_version", runningVersion);
         _postHog.Capture("update.install_completed", props);

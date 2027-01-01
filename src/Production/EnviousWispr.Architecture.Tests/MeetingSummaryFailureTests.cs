@@ -162,6 +162,7 @@ public sealed class MeetingSummaryFailureTests
 
         Assert.Null(summaries.Begin(first));
         var other = summaries.Begin(second)!.Value;
+        Assert.True(summaries.IsWritingAny);
         Assert.True(summaries.Finish(first, "it failed", writing));
         summaries.Forget(second);
 
@@ -169,6 +170,7 @@ public sealed class MeetingSummaryFailureTests
         Assert.True(other.IsCancellationRequested);
         Assert.False(summaries.Finish(second, "it failed", other));
         Assert.Null(summaries.FailureFor(second));
+        Assert.False(summaries.IsWritingAny);
     }
 
     [Fact]

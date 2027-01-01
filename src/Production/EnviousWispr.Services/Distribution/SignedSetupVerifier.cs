@@ -71,7 +71,7 @@ public static class SignedSetupVerifier
         }
 
         setup?.Dispose();
-        DirectUpdateDownloader.TryDelete(path);
+        SetupPackage.TryDelete(path);
         return null;
     }
 

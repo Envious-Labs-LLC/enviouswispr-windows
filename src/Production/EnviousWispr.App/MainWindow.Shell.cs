@@ -5,6 +5,7 @@ using EnviousWispr.Presentation;
 using EnviousWispr.Services.Lifecycle;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -50,6 +51,50 @@ public sealed partial class MainWindow
         {
             Reveal();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// The launch's first show after an update that installed itself. The window is drawn once, cloaked and
+    /// without taking the keyboard, and then hidden, so nobody sees it and it opens as after being closed.
+    /// </summary>
+    public void StartHidden()
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (hwnd == 0 || !WindowCloak.TrySet(hwnd, cloaked: true))
+        {
+            // Without the cloak it would flash on the screen, so it is drawn when somebody opens it.
+            return;
+        }
+
+        _firstShow = () => _ = WindowCloak.TrySet(hwnd, cloaked: false);
+        try
+        {
+            var drawn = WindowCloak.FrameCommittedAsync(FirstFrameWaitLimit);
+            AppWindow.Show(activateWindow: false);
+            _ = HideAfterAsync(drawn);
+        }
+        catch
+        {
+            Reveal();
+            throw;
+        }
+    }
+
+    private async Task HideAfterAsync(Task drawn)
+    {
+        try
+        {
+            await drawn.ConfigureAwait(true);
+        }
+        finally
+        {
+            // Nothing is pending when somebody opened the window meanwhile, and then it stays on the screen.
+            if (_firstShow is not null)
+            {
+                AppWindow.Hide();
+                Reveal();
+            }
         }
     }
 
@@ -839,6 +884,15 @@ public sealed partial class MainWindow
                 provider != Core.Settings.PolishProvider.None &&
                 !readiness.IsReady;
             setupBorder.Visibility = showSetup ? Visibility.Visible : Visibility.Collapsed;
+            // Only the English word fits beside the row's name. In a longer language the chip is a mark that says
+            // the word when pointed at or read aloud, so the name is not cut off.
+            if (Loc.Language != "en")
+            {
+                setupText.Text = "!";
+                AutomationProperties.SetName(setupText, Loc.T("Set up"));
+                ToolTipService.SetToolTip(setupBorder, Loc.T("Set up"));
+            }
+
             var polishSelected = ReferenceEquals(selectedItem, AiPolishNavItem);
             setupBorder.Background = polishSelected
                 ? subtleOnAccent

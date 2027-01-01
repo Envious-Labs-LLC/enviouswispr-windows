@@ -63,7 +63,7 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var settingsDoc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
         var removeBtn = FindNamed(settingsDoc, "RemoveApiKeyButton");
         Assert.NotNull(removeBtn);
-        Assert.Equal("Remove key...", (string?)removeBtn!.Attribute("Content"));
+        Assert.Equal("{l:T Text='Remove key...'}", (string?)removeBtn!.Attribute("Content"));
         Assert.Equal("{StaticResource BrandDestructiveButtonStyle}", (string?)removeBtn.Attribute("Style"));
 
         var aiPolishCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.AiPolish.cs"));
@@ -177,7 +177,7 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var picker = FindNamed(settingsDoc, "PolishModelPicker");
         Assert.NotNull(notLoadedRow);
         Assert.NotNull(notLoadedText);
-        Assert.Equal("Key saved. No models loaded.", (string?)notLoadedText!.Attribute("Text"));
+        Assert.Equal("{l:T Text='Key saved. No models loaded.'}", (string?)notLoadedText!.Attribute("Text"));
         Assert.NotNull(picker);
         Assert.Equal("{StaticResource BrandTrimmedDisplayNameTemplate}", (string?)picker!.Attribute("ItemTemplate"));
         Assert.Equal("PolishModelPicker_DropDownOpened", (string?)picker.Attribute("DropDownOpened"));

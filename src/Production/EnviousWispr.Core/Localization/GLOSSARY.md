@@ -89,6 +89,7 @@ says "Paramètres" and "Configuración" for its own.
 | Dictation | Diktat | Dictée | Dictado |
 | Dictionary | Wörterbuch | Dictionnaire | Diccionario |
 | Your Words | Deine Wörter | Vos mots | Tus palabras |
+| Speaker (a person talking, not a loudspeaker) | Sprecher | Intervenant | Participante |
 | History | Verlauf | Historique | Historial |
 | Meetings | Meetings | Réunions | Reuniones |
 | Push to Talk | Zum Sprechen drücken | Appuyer pour parler | Pulsar para hablar |

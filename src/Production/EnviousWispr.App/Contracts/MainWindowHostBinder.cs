@@ -135,6 +135,7 @@ internal static class MainWindowHostBinder
             _window.LoadStartupRegistration = _system.LoadStartupRegistration;
             _window.ExportUserData = _system.ExportUserData;
             _window.DeleteAllData = _system.DeleteAllData;
+            _window.RelaunchForLanguage = _system.RelaunchForLanguage;
             Subscribe(h => _window.SpeedCheckRequested += h, _system.SpeedCheckRequested);
             _window.FeedbackDataDirectory = _system.FeedbackDataDirectory;
             _window.FeedbackDraftStore = _system.FeedbackDraftStore;
@@ -261,6 +262,7 @@ internal static class MainWindowHostBinder
             _window.LoadStartupRegistration = null;
             _window.ExportUserData = null;
             _window.DeleteAllData = null;
+            _window.RelaunchForLanguage = null;
             Unsubscribe(h => _window.SpeedCheckRequested -= h, _system.SpeedCheckRequested);
             _window.FeedbackDataDirectory = null;
             _window.FeedbackDraftStore = null;

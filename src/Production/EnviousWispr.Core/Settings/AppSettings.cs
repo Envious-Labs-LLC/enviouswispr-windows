@@ -45,9 +45,24 @@ public sealed record AppSettings(
     /// BESIDE THE PREFERENCES, NOT IN THEM. The ids belong to this PC and the names are personal ("Anna's AirPods"),
     /// so they never travel in a portable profile, and the settings-changed report reads only Preferences. Ref: #840.
     /// </remarks>
-    IReadOnlyDictionary<string, string>? FastBluetoothHeadsets = null)
+    IReadOnlyDictionary<string, string>? FastBluetoothHeadsets = null,
+
+    /// <summary>Whether a copy installed from our website installs updates by itself. Off until the person turns it on.</summary>
+    /// <remarks>
+    /// BESIDE THE PREFERENCES, NOT IN THEM, because it is a choice about this PC's copy: a portable profile must never
+    /// turn it on, and <see cref="UserPreferences.InstallUpdatesAutomatically"/> stays the Store's choice.
+    /// </remarks>
+    bool InstallWebsiteUpdatesAutomatically = false,
+
+    /// <summary>The newest version this PC has already shown a notification for, so each is announced once.</summary>
+    /// <remarks>APP STATE, NOT A PREFERENCE: nobody chooses it, and it must not travel in a portable profile.</remarks>
+    string? NotifiedUpdateVersion = null,
+
+    /// <summary>The version this PC stopped trying to install by itself, so it is offered with the usual cues.</summary>
+    /// <remarks>APP STATE, NOT A PREFERENCE: it records what happened on this PC and must not travel in a portable profile.</remarks>
+    string? GivenUpUpdateVersion = null)
 {
-    public const int CurrentSchemaVersion = 49;
+    public const int CurrentSchemaVersion = 50;
 
     /// <summary>The most headsets Fast Bluetooth Mode remembers, and the longest name it keeps.</summary>
     public const int MaximumFastBluetoothHeadsets = 16;

@@ -1,5 +1,6 @@
 using System.Globalization;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Runtime;
 
@@ -39,8 +40,8 @@ public sealed record EgOneMemoryPresentation(
 /// <summary>Pure #4525 memory bar geometry, threshold warnings, legend copy, and PC header formatting.</summary>
 public static class EgOneMemoryBarPresentation
 {
-    public const string WontFitNowMessage = "Won't fit right now. Close some apps or pick a smaller size.";
-    public const string TightOnThisPcMessage = "Tight on this PC";
+    public static string WontFitNowMessage => Loc.T("Won't fit right now. Close some apps or pick a smaller size.");
+    public static string TightOnThisPcMessage => Loc.T("Tight on this PC");
 
     public static EgOneMemoryPresentation Describe(
         string modelId,
@@ -71,7 +72,7 @@ public static class EgOneMemoryBarPresentation
         CultureInfo? culture = null,
         long replacedPeakBytes = 0)
     {
-        var effectiveCulture = culture ?? CultureInfo.InvariantCulture;
+        var effectiveCulture = culture ?? NumberCulture();
         var safeTotal = totalPhysicalBytes ?? 0UL;
         var safePeak = (ulong)Math.Max(0L, peakMemoryBytes);
         ulong? clampedUsed = safeTotal > 0 && systemUsedBytes is { } rawUsed
@@ -118,11 +119,11 @@ public static class EgOneMemoryBarPresentation
             : 0;
 
         var valueText = safeTotal > 0
-            ? string.Format(effectiveCulture, "{0} of {1} GB", needText, totalWholeGb)
-            : string.Format(effectiveCulture, "~{0} GB memory", needText);
+            ? Loc.Format("{0} of {1} GB", needText, totalWholeGb)
+            : Loc.Format("~{0} GB memory", needText);
 
         var lightestMark = isLightest && warning == EgOneMemoryWarning.None
-            ? "lightest"
+            ? Loc.T("lightest")
             : null;
 
         EgOneMemoryKey? key = null;
@@ -131,17 +132,17 @@ public static class EgOneMemoryBarPresentation
             key = activity switch
             {
                 EgOneServerActivity.Ready => new EgOneMemoryKey(
-                    InUseLabel: "Other apps",
-                    SizeLabel: $"{modelTitle}, running",
-                    PercentText: string.Format(effectiveCulture, "{0}% in use", pct)),
+                    InUseLabel: Loc.T("Other apps"),
+                    SizeLabel: Loc.Format("{0}, running", modelTitle),
+                    PercentText: Loc.Format("{0}% in use", pct)),
                 EgOneServerActivity.Starting => new EgOneMemoryKey(
-                    InUseLabel: "Other apps",
-                    SizeLabel: $"{modelTitle}, starting",
-                    PercentText: string.Format(effectiveCulture, "{0}% in use", pct)),
+                    InUseLabel: Loc.T("Other apps"),
+                    SizeLabel: Loc.Format("{0}, starting", modelTitle),
+                    PercentText: Loc.Format("{0}% in use", pct)),
                 _ => new EgOneMemoryKey(
-                    InUseLabel: "In use now",
-                    SizeLabel: $"{modelTitle} adds {needText} GB",
-                    PercentText: string.Format(effectiveCulture, "{0}% with this size", pct)),
+                    InUseLabel: Loc.T("In use now"),
+                    SizeLabel: Loc.Format("{0} adds {1} GB", modelTitle, needText),
+                    PercentText: Loc.Format("{0}% with this size", pct)),
             };
         }
 
@@ -192,7 +193,7 @@ public static class EgOneMemoryBarPresentation
             return HardwareSummaryFormatting.FormatSummary(totalRamGb, gpuKind, dedicatedVramGb, physicalCoreCount);
         }
 
-        var effectiveCulture = culture ?? CultureInfo.InvariantCulture;
+        var effectiveCulture = culture ?? NumberCulture();
         var totalWhole = Math.Max(
             1,
             (int)Math.Round(live.TotalPhysicalBytes / (double)EgOneMemoryFacts.BytesPerGiB, MidpointRounding.AwayFromZero));
@@ -202,8 +203,7 @@ public static class EgOneMemoryBarPresentation
             (double)clampedUsed / live.TotalPhysicalBytes * 100d,
             MidpointRounding.AwayFromZero);
         var suffix = HardwareSummaryFormatting.FormatGpuOrCpuSuffix(gpuKind, dedicatedVramGb, physicalCoreCount);
-        return string.Format(
-            effectiveCulture,
+        return Loc.Format(
             "This PC: {0} GB RAM \u00B7 {1} GB in use \u00B7 {2}%{3}",
             totalWhole,
             usedText,
@@ -254,16 +254,15 @@ public static class EgOneMemoryBarPresentation
         string baseText;
         if (safeTotal == 0)
         {
-            baseText = $"Needs about {needText} GB.";
+            baseText = Loc.Format("Needs about {0} GB.", needText);
         }
         else if (clampedUsed is { } used && projectedPercent is { } pct)
         {
             var usedText = FormatGiB(used, culture);
             var endPhrase = activity == EgOneServerActivity.Inactive
-                ? string.Format(culture, "{0}% with this size.", pct)
-                : string.Format(culture, "{0}% in use.", pct);
-            baseText = string.Format(
-                culture,
+                ? Loc.Format("{0}% with this size.", pct)
+                : Loc.Format("{0}% in use.", pct);
+            baseText = Loc.Format(
                 "Needs about {0} GB. PC is using {1} GB of {2} GB now. {3}",
                 needText,
                 usedText,
@@ -272,8 +271,7 @@ public static class EgOneMemoryBarPresentation
         }
         else
         {
-            baseText = string.Format(
-                culture,
+            baseText = Loc.Format(
                 "Needs about {0} GB of {1} GB.",
                 needText,
                 totalWholeGb);
@@ -283,6 +281,10 @@ public static class EgOneMemoryBarPresentation
             ? baseText
             : $"{baseText} {warningText}";
     }
+
+    private static CultureInfo NumberCulture() => Loc.Language is "de" or "es" or "fr"
+        ? CultureInfo.GetCultureInfo(Loc.Language)
+        : CultureInfo.InvariantCulture;
 
     private static double ShareOf(ulong part, ulong whole) =>
         whole == 0 ? 0d : Math.Clamp((double)part / whole, 0d, 1d);
@@ -295,7 +297,7 @@ public static class EgOneMemoryBarPresentation
         SystemMemoryReading? liveReading,
         CultureInfo? culture = null)
     {
-        var effectiveCulture = culture ?? CultureInfo.InvariantCulture;
+        var effectiveCulture = culture ?? NumberCulture();
         if (liveReading is { TotalPhysicalBytes: > 0 } live)
         {
             var totalWhole = Math.Max(
@@ -306,8 +308,7 @@ public static class EgOneMemoryBarPresentation
             var percent = (int)Math.Round(
                 (double)clampedUsed / live.TotalPhysicalBytes * 100d,
                 MidpointRounding.AwayFromZero);
-            return string.Format(
-                effectiveCulture,
+            return Loc.Format(
                 "This PC \u00B7 {0} of {1} GB in use ({2}%)",
                 usedText,
                 totalWhole,
@@ -317,10 +318,10 @@ public static class EgOneMemoryBarPresentation
         if (totalRamGb > 0.05d)
         {
             var whole = Math.Max(1, (int)Math.Round(totalRamGb, MidpointRounding.AwayFromZero));
-            return string.Format(effectiveCulture, "This PC \u00B7 {0} GB RAM", whole);
+            return Loc.Format("This PC \u00B7 {0} GB RAM", whole);
         }
 
-        return "This PC \u00B7 Local memory";
+        return Loc.T("This PC \u00B7 Local memory");
     }
 
     public static string FormatMemoryUsageSentence(
@@ -330,16 +331,15 @@ public static class EgOneMemoryBarPresentation
         CultureInfo? culture = null)
     {
         ArgumentNullException.ThrowIfNull(memory);
-        var effectiveCulture = culture ?? CultureInfo.InvariantCulture;
         if (memory.ProjectedPercent is { } percent)
         {
             return isInUse
-                ? string.Format(effectiveCulture, "{0}% of memory in use now", percent)
-                : string.Format(effectiveCulture, "{0}% of memory in use with this model", percent);
+                ? Loc.Format("{0}% of memory in use now", percent)
+                : Loc.Format("{0}% of memory in use with this model", percent);
         }
 
         return string.IsNullOrWhiteSpace(fallbackModelMemoryText)
             ? memory.ValueText
-            : $"{fallbackModelMemoryText} model memory";
+            : Loc.Format("{0} model memory", fallbackModelMemoryText);
     }
 }
