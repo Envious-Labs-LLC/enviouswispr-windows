@@ -1420,7 +1420,6 @@ public sealed partial class MainWindow
     /// <param name="afterRefusal">Theme, pill and lists of words stay as they are: a refused save changed none of them.</param>
     private void ApplySettingsToControls(bool afterRefusal = false)
     {
-        RefreshRecordingNotice();
         _isApplyingSettings = true;
         try
         {

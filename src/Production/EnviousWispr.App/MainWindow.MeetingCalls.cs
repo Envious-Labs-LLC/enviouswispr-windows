@@ -294,7 +294,6 @@ public sealed partial class MainWindow
         UpdateCallDetectionControls(mode);
         await _meetingHost.SaveMeetingPreferencesAsync(p => p with { CallDetectionMode = mode })
             .ConfigureAwait(true);
-        RefreshRecordingNotice();
     }
 
     public bool TryShowMeetingCallAskCard(string? appName)
@@ -428,7 +427,6 @@ public sealed partial class MainWindow
         view.MeetingsPanelPermissions.Visibility = normalized == "permissions" ? Visibility.Visible : Visibility.Collapsed;
 
         ApplyResponsiveTabStripLayout(view.MeetingsTabStrip);
-        RefreshRecordingNotice();
         if (normalized == "permissions")
         {
             RefreshMeetingsPermissionsUi();
@@ -451,7 +449,11 @@ public sealed partial class MainWindow
         var rowState = PermissionRowPresentation.ForSettingsMicrophone(
             readiness,
             _latestMicrophoneConsent);
-        SetLiveText(MeetingsPermissionMicText, rowState.StatusText);
+        // The badge says it all while the microphone works; words only when something needs doing.
+        SetLiveRegion(
+            MeetingsPermissionMicText,
+            rowState.StatusText,
+            rowState.ShowAllowedBadge && readiness.IsReady ? Visibility.Collapsed : Visibility.Visible);
         view.MeetingsPermissionMicAllowedBadge.Visibility = rowState.ShowAllowedBadge
             ? Visibility.Visible
             : Visibility.Collapsed;

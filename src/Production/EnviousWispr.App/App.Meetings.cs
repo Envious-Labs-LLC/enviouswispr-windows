@@ -81,7 +81,7 @@ public partial class App
             GetHistoryRetentionDays: () => _settings.Preferences.History.RetentionDays,
             TimeProvider.System,
             OnLiveSamples: OnMeetingLiveSamples,
-            GetExternalStartBlocker: GetMeetingStartBlocker,
+            GetExternalStartBlocker: GetUpdateInstallMeetingStartBlocker,
             GetMeetingPreferences: () => _settings.Preferences.EffectiveMeetings,
             ResolvePassEngineAsync: ResolveMeetingEngineForPassAsync,
             IsSpeechEngineChanging: () => _engineReconfiguration.CurrentCount == 0,
@@ -269,17 +269,6 @@ public partial class App
         });
     }
 
-    private bool IsRecordingNoticePending =>
-        !_settings.Preferences.EffectiveMeetings.RecordingNoticeAccepted;
-
-    private string? GetMeetingStartBlocker() =>
-        MeetingRecordingNotice.StartBlocker(_settings.Preferences.EffectiveMeetings)
-        ?? GetUpdateInstallMeetingStartBlocker();
-
-    /// <summary>A start by hand was refused: take the person to the box they have to tick.</summary>
-    private void ShowRecordingNoticeForHandStart() =>
-        PostToLiveWindow(window => window.ShowRecordingNoticeForHandStart());
-
     private bool TryRefuseDictationDuringMeeting(PushToTalkSignal signal)
     {
         if (signal != PushToTalkSignal.Pressed ||
@@ -334,11 +323,7 @@ public partial class App
             }
 
             var startResult = await _meetingCoordinator.StartMeetingAsync().ConfigureAwait(false);
-            if (!startResult.Succeeded && IsRecordingNoticePending)
-            {
-                ShowRecordingNoticeForHandStart();
-            }
-            else if (!startResult.Succeeded)
+            if (!startResult.Succeeded)
             {
                 NotifyMeetingActionNotice(
                     Loc.T("Meeting recording could not start"),

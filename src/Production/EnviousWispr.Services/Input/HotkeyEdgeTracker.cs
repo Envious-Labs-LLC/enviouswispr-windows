@@ -651,6 +651,13 @@ internal sealed class HotkeyEdgeTracker
             return null;
         }
 
+        if (gesture.IsSecondTapLockHeld)
+        {
+            // Already hands-free: Space asks for what this press did, so it is taken and changes nothing.
+            _suppressedSpaceKey = true;
+            return new HotkeyEdgeDecision(Consume: true);
+        }
+
         if (!gesture.TryLockWhileHeld(_now()))
         {
             return null;

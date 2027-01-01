@@ -48,11 +48,9 @@ public sealed partial class MainWindow
         var read = NotionSetupNow();
         var on = read.Setup is { IsOn: true } setup ? setup : null;
         view.NoteAppsNotionOnText.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible;
-        view.NoteAppsNotionStatusText.Text = on is null
-            ? Words.SignInHint
-            : MeetingNoteAppsText.NotionDescription(on);
+        view.NoteAppsNotionStatusText.Text = on is null ? string.Empty : MeetingNoteAppsText.NotionDescription(on);
+        view.NoteAppsNotionStatusText.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible;
         view.NoteAppsNotionHelpText.Text = Words.Help;
-        view.NoteAppsNotionHelpText.Visibility = on is null ? Visibility.Visible : Visibility.Collapsed;
         view.NoteAppsNotionButton.Content = on is null ? Loc.T("Set up") : Loc.T("Change");
         view.NoteAppsNotionButton.IsEnabled = Notion is not null && read.State != NoteAppsStoreState.NewerVersion;
         AutomationProperties.SetName(view.NoteAppsNotionButton, on is null ? Words.SetUpTitle : Words.ChangeTitle);
