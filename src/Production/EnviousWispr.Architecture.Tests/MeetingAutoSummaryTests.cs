@@ -40,6 +40,21 @@ public sealed class MeetingAutoSummaryTests
     }
 
     [Fact]
+    public async Task OnlyASummaryNobodyPressedForIsAskedOfTheAutomaticProvider()
+    {
+        await WithWorldAsync(async world =>
+        {
+            var meeting = await world.AddAsync("we talked");
+
+            await world.Writer.WakeAsync().WaitAsync(Limit);
+            Assert.Equal((0, 1), (world.Pressed, world.ByItself));
+
+            await world.PressAsync(meeting).WaitAsync(Limit);
+            Assert.Equal((1, 1), (world.Pressed, world.ByItself));
+        });
+    }
+
+    [Fact]
     public async Task ATryWhoseEndCouldNotBeSavedIsNotMadeAgainBeforeTheNextStart()
     {
         await WithWorldAsync(async world =>
@@ -231,7 +246,12 @@ public sealed class MeetingAutoSummaryTests
         public World(MeetingStore store)
         {
             Store = store;
-            _service = new MeetingSummaryService(store, () => Preferences, _ => Provider, (_, _, _) => Task.CompletedTask);
+            _service = new MeetingSummaryService(
+                store,
+                () => Preferences,
+                _ => { Pressed++; return Provider; },
+                (_, _, _) => Task.CompletedTask,
+                createAutomaticProvider: _ => { ByItself++; return Provider; });
             Writer = NewWriter();
         }
 
@@ -242,6 +262,13 @@ public sealed class MeetingAutoSummaryTests
         public MeetingAutoSummaryWriter Writer { get; }
 
         public volatile bool Dictating;
+
+        /// <summary>How often a provider was made for a press of the button, and for a summary nobody pressed for.</summary>
+        public int Pressed { get; private set; }
+
+        public int ByItself { get; private set; }
+
+        public Task<MeetingSummaryOutcome> PressAsync(Guid meetingId) => _service.GenerateSummaryAsync(meetingId);
 
         /// <summary>Completes when a summary has found a dictation running and is waiting for its end.</summary>
         public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

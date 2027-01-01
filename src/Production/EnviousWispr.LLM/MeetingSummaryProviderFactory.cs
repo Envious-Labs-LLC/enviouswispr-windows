@@ -17,6 +17,37 @@ public static class MeetingSummaryProviderFactory
     // A model on this PC writes far more slowly than a cloud service; the Mac allows the same (#700).
     private static readonly TimeSpan OllamaSummaryRequestTimeout = TimeSpan.FromSeconds(300);
 
+    // A summary the app writes by itself lets the model go soon: nobody is waiting to ask for another.
+    private const string AutomaticSummaryKeepAliveTime = "2m";
+
+    /// <summary>
+    /// How long Ollama is asked to hold the model after an automatic summary. Dictation polish counts on a model
+    /// staying loaded, and Ollama goes by the last request, so a model polish also uses keeps polish's time.
+    /// </summary>
+    /// <param name="dictation">The Ollama address and model dictation polish uses; null when it uses neither.</param>
+    public static string AutomaticSummaryKeepAlive(
+        MeetingPreferences meetings,
+        string? defaultOllamaEndpoint,
+        (string? Endpoint, string Model)? dictation)
+    {
+        ArgumentNullException.ThrowIfNull(meetings);
+        if (dictation is not { } polish ||
+            !OllamaModelCatalog.SameModel(polish.Model, meetings.SummaryModelId?.Trim() ?? string.Empty))
+        {
+            return AutomaticSummaryKeepAliveTime;
+        }
+
+        // Both addresses are on this PC, where the port names the server. One that cannot be read counts as the same.
+        var address = string.IsNullOrWhiteSpace(meetings.SummaryOllamaEndpoint)
+            ? defaultOllamaEndpoint
+            : meetings.SummaryOllamaEndpoint;
+        return OllamaEndpointPolicy.TryNormalize(address, out var summaryServer) &&
+            OllamaEndpointPolicy.TryNormalize(polish.Endpoint, out var polishServer) &&
+            summaryServer!.Port != polishServer!.Port
+                ? AutomaticSummaryKeepAliveTime
+                : OllamaPolishOptions.ResidentKeepAlive;
+    }
+
     public static bool IsSupportedSummaryProvider(PolishProvider provider, string? modelId)
     {
         return provider switch
@@ -77,7 +108,8 @@ public static class MeetingSummaryProviderFactory
         IApiKeyStore apiKeyStore,
         IChatGptSessionTokenSource? chatGptSessionSource = null,
         string? defaultOllamaEndpoint = null,
-        Func<bool>? stillChosen = null)
+        Func<bool>? stillChosen = null,
+        string ollamaKeepAlive = OllamaPolishOptions.ResidentKeepAlive)
     {
         ArgumentNullException.ThrowIfNull(meetingPreferences);
         ArgumentNullException.ThrowIfNull(apiKeyStore);
@@ -120,7 +152,8 @@ public static class MeetingSummaryProviderFactory
                         : meetingPreferences.SummaryOllamaEndpoint,
                     meetingPreferences.SummaryModelId!.Trim(),
                     OllamaSummaryRequestTimeout,
-                    stillChosen)),
+                    stillChosen,
+                    ollamaKeepAlive)),
             _ => null,
         };
     }

@@ -2,6 +2,7 @@ using EnviousWispr.Core.Localization;
 using EnviousWispr.App.Composition;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Meetings;
@@ -95,20 +96,10 @@ public partial class App
         _meetingSummaryService = new MeetingSummaryService(
             _meetingStore,
             () => _settings.Preferences.EffectiveMeetings,
-            prefs =>
-            {
-                // ONE READ for the provider and for the question it asks, so they name the same place (#652).
-                var polish = _settings.Preferences.Polish;
-                return MeetingSummaryProviderFactory.Create(
-                    prefs,
-                    polish.OpenAiAuthMode,
-                    _credentialStore,
-                    EnsureChatGptSessionStore(),
-                    polish.OllamaEndpoint,
-                    SummaryStillChosen(prefs, polish));
-            },
+            prefs => CreateSummaryProvider(prefs, automatic: false),
             _meetingCoordinator.ApplySuggestedTitleAsync,
-            TimeProvider.System);
+            TimeProvider.System,
+            createAutomaticProvider: prefs => CreateSummaryProvider(prefs, automatic: true));
 
         _autoSummaries = new MeetingAutoSummaryWriter(
             new MeetingAutoSummaryEnvironment(
@@ -145,6 +136,26 @@ public partial class App
             sqliteHistory.MeetingIdsRemoved += OnHistoryMeetingIdsRemoved;
             sqliteHistory.Cleared += OnHistoryCleared;
         }
+    }
+
+    /// <summary>The provider for one summary; <paramref name="automatic"/> when nobody pressed for it.</summary>
+    private IPromptCompletionProvider? CreateSummaryProvider(MeetingPreferences prefs, bool automatic)
+    {
+        // ONE READ for the provider and for the question it asks, so they name the same place (#652).
+        var polish = _settings.Preferences.Polish;
+        return MeetingSummaryProviderFactory.Create(
+            prefs,
+            polish.OpenAiAuthMode,
+            _credentialStore,
+            EnsureChatGptSessionStore(),
+            polish.OllamaEndpoint,
+            SummaryStillChosen(prefs, polish),
+            automatic
+                ? MeetingSummaryProviderFactory.AutomaticSummaryKeepAlive(
+                    prefs,
+                    polish.OllamaEndpoint,
+                    EffectivePolishProvider(polish) == PolishProvider.Ollama ? ConfiguredOllama(polish) : null)
+                : OllamaPolishOptions.ResidentKeepAlive);
     }
 
     /// <summary>

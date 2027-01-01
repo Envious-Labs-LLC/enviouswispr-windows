@@ -54,6 +54,7 @@ public sealed class MeetingSummaryService
     private readonly IMeetingStore _store;
     private readonly Func<MeetingPreferences> _getPreferences;
     private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createProvider;
+    private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createAutomaticProvider;
     private readonly TimeProvider _timeProvider;
     private readonly Func<Guid, string, CancellationToken, Task> _applySuggestedTitle;
 
@@ -62,13 +63,15 @@ public sealed class MeetingSummaryService
         Func<MeetingPreferences> getPreferences,
         Func<MeetingPreferences, IPromptCompletionProvider?> createProvider,
         Func<Guid, string, CancellationToken, Task> applySuggestedTitle,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        Func<MeetingPreferences, IPromptCompletionProvider?>? createAutomaticProvider = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _getPreferences = getPreferences ?? throw new ArgumentNullException(nameof(getPreferences));
         _createProvider = createProvider ?? throw new ArgumentNullException(nameof(createProvider));
         _applySuggestedTitle = applySuggestedTitle ?? throw new ArgumentNullException(nameof(applySuggestedTitle));
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _createAutomaticProvider = createAutomaticProvider ?? _createProvider;
     }
 
     /// <param name="waitsForTurn">Told true when another summary is being written first, and false at this one's turn.</param>
@@ -190,7 +193,7 @@ public sealed class MeetingSummaryService
             return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.UnsupportedModel);
         }
 
-        var provider = _createProvider(preferences);
+        var provider = (automatic is null ? _createProvider : _createAutomaticProvider)(preferences);
         if (provider is null)
         {
             return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.ProviderNotConfigured);
