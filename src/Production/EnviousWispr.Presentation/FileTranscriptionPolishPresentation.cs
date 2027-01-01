@@ -1,4 +1,5 @@
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -63,10 +64,10 @@ public sealed record FileTranscriptionPolishMockData(
 /// </summary>
 public static class FileTranscriptionPolishPresentation
 {
-    public const string CleanWithPolishLabel = "Clean up with AI Polish";
-    public const string PolishingStatusText = "Polishing transcript...";
-    public const string CleanedTabLabel = "Cleaned";
-    public const string OriginalTabLabel = "Original";
+    public static string CleanWithPolishLabel => Loc.T("Clean up with AI Polish");
+    public static string PolishingStatusText => Loc.T("Polishing transcript...");
+    public static string CleanedTabLabel => Loc.T("Cleaned");
+    public static string OriginalTabLabel => Loc.T("Original");
 
     public static bool IsCloudOrHostedProvider(PolishProvider provider, bool isOllamaHosted) =>
         provider is PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini
@@ -77,15 +78,15 @@ public static class FileTranscriptionPolishPresentation
         PolishProvider.OpenAI => "OpenAI",
         PolishProvider.Anthropic => "Anthropic",
         PolishProvider.Gemini => "Gemini",
-        PolishProvider.Ollama when isOllamaHosted => "Ollama's servers",
-        _ => "your AI Polish provider",
+        PolishProvider.Ollama when isOllamaHosted => Loc.T("Ollama's servers"),
+        _ => Loc.T("your AI Polish provider"),
     };
 
     public static string CloudDestinationLabelForProviderId(string? providerId, bool isOllamaHosted = false)
     {
         if (string.IsNullOrWhiteSpace(providerId))
         {
-            return "your cloud AI Polish provider";
+            return Loc.T("your cloud AI Polish provider");
         }
 
         if (providerId.Contains("openai", StringComparison.OrdinalIgnoreCase) ||
@@ -106,10 +107,10 @@ public static class FileTranscriptionPolishPresentation
 
         if (providerId.Contains("ollama", StringComparison.OrdinalIgnoreCase))
         {
-            return isOllamaHosted ? "Ollama's servers" : "Ollama";
+            return isOllamaHosted ? Loc.T("Ollama's servers") : "Ollama";
         }
 
-        return "your cloud AI Polish provider";
+        return Loc.T("your cloud AI Polish provider");
     }
 
     public static FileTranscriptionPolishToggleState DescribeToggleState(
@@ -145,7 +146,7 @@ public static class FileTranscriptionPolishPresentation
                     IsChecked: userPreference ?? false,
                     readiness.Provider,
                     CleanWithPolishLabel,
-                    $"Off by default. Turn on to send the finished transcript to {destination} for AI Polish.",
+                    Loc.Format("Off by default. Turn on to send the finished transcript to {0} for AI Polish.", destination),
                     readiness.StatusText,
                     IsCloudProvider: true,
                     DestinationLabel: destination);
@@ -156,7 +157,7 @@ public static class FileTranscriptionPolishPresentation
                 IsChecked: userPreference ?? true,
                 readiness.Provider,
                 CleanWithPolishLabel,
-                $"Polishes punctuation and paragraphing locally with {readiness.StatusText} after transcription.",
+                Loc.Format("Polishes punctuation and paragraphing locally with {0} after transcription.", readiness.StatusText),
                 readiness.StatusText,
                 IsCloudProvider: false,
                 DestinationLabel: null);
@@ -169,20 +170,20 @@ public static class FileTranscriptionPolishPresentation
                 IsChecked: false,
                 PolishProvider.None,
                 CleanWithPolishLabel,
-                "AI Polish is Off. Enable and configure a provider in AI Polish settings to polish files.",
-                "Off");
+                Loc.T("AI Polish is Off. Enable and configure a provider in AI Polish settings to polish files."),
+                Loc.T("Off"));
         }
 
         var helperText = readiness.Provider switch
         {
             PolishProvider.EgOne or PolishProvider.S1Mini =>
-                "Finish local AI Polish setup in AI Polish settings before cleaning file transcripts.",
+                Loc.T("Finish local AI Polish setup in AI Polish settings before cleaning file transcripts."),
             PolishProvider.Ollama when !isOllamaHosted =>
-                "Choose a working Ollama endpoint and model in AI Polish settings before cleaning file transcripts.",
+                Loc.T("Choose a working Ollama endpoint and model in AI Polish settings before cleaning file transcripts."),
             _ when isCloud =>
-                $"Finish {destination} setup in AI Polish settings, then turn this on if you want to send files for cloud AI Polish.",
+                Loc.Format("Finish {0} setup in AI Polish settings, then turn this on if you want to send file transcripts for cloud AI Polish.", destination),
             _ =>
-                $"Finish AI Polish setup ({readiness.StatusText}) in AI Polish settings before cleaning file transcripts.",
+                Loc.Format("Finish AI Polish setup ({0}) in AI Polish settings before cleaning file transcripts.", readiness.StatusText),
         };
 
         return new FileTranscriptionPolishToggleState(
@@ -207,26 +208,26 @@ public static class FileTranscriptionPolishPresentation
         if (resultUsedCloud)
         {
             var destination = string.IsNullOrWhiteSpace(resultCloudProviderId)
-                ? toggleState.DestinationLabel ?? "your cloud AI Polish provider"
+                ? toggleState.DestinationLabel ?? Loc.T("your cloud AI Polish provider")
                 : CloudDestinationLabelForProviderId(resultCloudProviderId, isOllamaHosted);
             return new FileTranscriptionPrivacyNotice(
-                "Audio stayed on this PC",
-                $"Transcription ran locally; Clean up with AI Polish sent this transcript to {destination}.",
+                Loc.T("Audio stayed on this PC"),
+                Loc.Format("Transcription ran locally; Clean up with AI Polish sent this transcript to {0}.", destination),
                 IsLocalOnly: false);
         }
 
         if (toggleState.IsCloudProvider && toggleState.IsEnabled && toggleState.IsChecked)
         {
-            var destination = toggleState.DestinationLabel ?? "your cloud AI Polish provider";
+            var destination = toggleState.DestinationLabel ?? Loc.T("your cloud AI Polish provider");
             return new FileTranscriptionPrivacyNotice(
-                "Audio stays on this PC",
-                $"Transcription stays local. Turning on Clean up with AI Polish sends the finished transcript to {destination}.",
+                Loc.T("Audio stays on this PC"),
+                Loc.Format("Transcription stays local. Turning on Clean up with AI Polish sends the finished transcript to {0}.", destination),
                 IsLocalOnly: false);
         }
 
         return new FileTranscriptionPrivacyNotice(
-            "Secure. Private. Local.",
-            "Your audio and text both stay on this PC.",
+            Loc.T("Secure. Private. Local."),
+            Loc.T("Your audio and text both stay on this PC."),
             IsLocalOnly: true);
     }
 
@@ -277,44 +278,17 @@ public static class FileTranscriptionPolishPresentation
             return "off";
         }
 
-        var status = readiness.StatusText;
-        if (status.Contains("No key", StringComparison.OrdinalIgnoreCase))
+        return readiness.Block switch
         {
-            return "no_key";
-        }
-
-        if (status.Contains("Key rejected", StringComparison.OrdinalIgnoreCase))
-        {
-            return "key_rejected";
-        }
-
-        if (status.Contains("Sign in", StringComparison.OrdinalIgnoreCase) ||
-            status.Contains("Signed out", StringComparison.OrdinalIgnoreCase))
-        {
-            return "sign_in";
-        }
-
-        if (status.Contains("Limit reached", StringComparison.OrdinalIgnoreCase))
-        {
-            return "limit_reached";
-        }
-
-        if (status.Contains("Plan", StringComparison.OrdinalIgnoreCase))
-        {
-            return "plan_unavailable";
-        }
-
-        if (status.Contains("model", StringComparison.OrdinalIgnoreCase))
-        {
-            return "needs_model";
-        }
-
-        if (status.Contains("endpoint", StringComparison.OrdinalIgnoreCase))
-        {
-            return "invalid_endpoint";
-        }
-
-        return "needs_setup";
+            PolishBlockReason.NoKey => "no_key",
+            PolishBlockReason.KeyRejected => "key_rejected",
+            PolishBlockReason.SignIn => "sign_in",
+            PolishBlockReason.LimitReached => "limit_reached",
+            PolishBlockReason.PlanUnavailable => "plan_unavailable",
+            PolishBlockReason.NeedsModel => "needs_model",
+            PolishBlockReason.InvalidEndpoint => "invalid_endpoint",
+            _ => "needs_setup",
+        };
     }
 
     public static bool DoesFollowDictationPolishPolicy(
@@ -353,8 +327,8 @@ public static class FileTranscriptionPolishPresentation
         if (showTabs)
         {
             var chipText = activeView == FileTranscriptionResultViewMode.Original
-                ? "Viewing original transcript"
-                : "Cleaned with AI Polish";
+                ? Loc.T("Viewing original transcript")
+                : Loc.T("Cleaned with AI Polish");
             return new FileTranscriptionPolishResultBanner(
                 ShowViewTabs: true,
                 StatusChipText: chipText,

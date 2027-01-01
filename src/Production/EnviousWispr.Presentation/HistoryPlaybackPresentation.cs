@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
@@ -228,12 +229,26 @@ public sealed class SingleActivePlaybackTracker
     }
 }
 
+/// <summary>Why AI Polish cannot run. Telemetry reads this, never the words shown.</summary>
+public enum PolishBlockReason
+{
+    NeedsSetup,
+    NoKey,
+    KeyRejected,
+    SignIn,
+    LimitReached,
+    PlanUnavailable,
+    NeedsModel,
+    InvalidEndpoint,
+}
+
 /// <summary>Readiness snapshot tying History status badge and card Re-polish button together.</summary>
 public sealed record HistoryPolishReadiness(
     PolishProvider Provider,
     string StatusText,
     bool IsEnabled,
-    bool IsReady)
+    bool IsReady,
+    PolishBlockReason Block = PolishBlockReason.NeedsSetup)
 {
     public bool CanRepolishEntry(bool isGlobalBusy, bool isTemporary) =>
         IsEnabled && IsReady && !isGlobalBusy && !isTemporary;
@@ -445,27 +460,28 @@ public static class HistoryPlaybackPresentation
         {
             PolishProvider.None => new(
                 PolishProvider.None,
-                "Off",
+                Loc.T("Off"),
                 IsEnabled: false,
                 IsReady: false),
             PolishProvider.EgOne => new(
                 PolishProvider.EgOne,
-                isEgOneReady ? "EG-1" : "EG-1 · Setup needed",
+                isEgOneReady ? "EG-1" : Loc.Format("{0} · Setup needed", "EG-1"),
                 IsEnabled: true,
                 IsReady: isEgOneReady),
             // The same readiness, asked of the model the app runs for this choice.
             PolishProvider.S1Mini => new(
                 PolishProvider.S1Mini,
-                isEgOneReady ? "S1-mini" : "S1-mini · Setup needed",
+                isEgOneReady ? "S1-mini" : Loc.Format("{0} · Setup needed", "S1-mini"),
                 IsEnabled: true,
                 IsReady: isEgOneReady),
             PolishProvider.Ollama => new(
                 PolishProvider.Ollama,
-                !isOllamaEndpointValid ? "Ollama · Check endpoint"
-                    : !hasModel ? "Ollama · Pick a model"
+                !isOllamaEndpointValid ? Loc.Format("{0} · Check endpoint", "Ollama")
+                    : !hasModel ? Loc.Format("{0} · Pick a model", "Ollama")
                     : "Ollama",
                 IsEnabled: true,
-                IsReady: isOllamaEndpointValid && hasModel),
+                IsReady: isOllamaEndpointValid && hasModel,
+                !isOllamaEndpointValid ? PolishBlockReason.InvalidEndpoint : PolishBlockReason.NeedsModel),
             PolishProvider.OpenAI when openAiAuthMode == OpenAiAuthMode.ChatGptPlan => DescribeChatGptPlanReadiness(
                 chatGptSession, chatGptStorageUnreadable, hasModel, isCloudModelUnavailable),
             PolishProvider.OpenAI => DescribeCloudReadiness(
@@ -474,7 +490,7 @@ public static class HistoryPlaybackPresentation
                 provider, "Anthropic", hasCloudCredential, isCloudKeyRejected, hasModel, isCloudModelUnavailable),
             PolishProvider.Gemini => DescribeCloudReadiness(
                 provider, "Gemini", hasCloudCredential, isCloudKeyRejected, hasModel, isCloudModelUnavailable),
-            _ => new(provider, "Off", IsEnabled: false, IsReady: false),
+            _ => new(provider, Loc.T("Off"), IsEnabled: false, IsReady: false),
         };
     }
 
@@ -539,39 +555,39 @@ public static class HistoryPlaybackPresentation
     {
         if (storageUnreadable)
         {
-            return new(PolishProvider.OpenAI, "OpenAI · Sign in", IsEnabled: true, IsReady: false);
+            return new(PolishProvider.OpenAI, Loc.Format("{0} · Sign in", "OpenAI"), IsEnabled: true, IsReady: false, PolishBlockReason.SignIn);
         }
 
         var current = session ?? ChatGptSessionSnapshot.Empty;
         if (current.Status == ChatGptSessionStatus.SignedOutByServer)
         {
-            return new(PolishProvider.OpenAI, "OpenAI · Signed out", IsEnabled: true, IsReady: false);
+            return new(PolishProvider.OpenAI, Loc.Format("{0} · Signed out", "OpenAI"), IsEnabled: true, IsReady: false, PolishBlockReason.SignIn);
         }
 
         if (current.Status != ChatGptSessionStatus.Ready)
         {
-            return new(PolishProvider.OpenAI, "OpenAI · Sign in", IsEnabled: true, IsReady: false);
+            return new(PolishProvider.OpenAI, Loc.Format("{0} · Sign in", "OpenAI"), IsEnabled: true, IsReady: false, PolishBlockReason.SignIn);
         }
 
         if (current.Block is not null)
         {
-            var suffix = current.Block switch
+            var (status, reason) = current.Block switch
             {
-                ChatGptPlanBlock.LimitReached => "Limit reached",
-                ChatGptPlanBlock.NotEligible => "Plan unavailable",
-                _ => "Plan use off",
+                ChatGptPlanBlock.LimitReached => (Loc.Format("{0} · Limit reached", "OpenAI"), PolishBlockReason.LimitReached),
+                ChatGptPlanBlock.NotEligible => (Loc.Format("{0} · Plan unavailable", "OpenAI"), PolishBlockReason.PlanUnavailable),
+                _ => (Loc.Format("{0} · Plan use off", "OpenAI"), PolishBlockReason.PlanUnavailable),
             };
-            return new(PolishProvider.OpenAI, $"OpenAI · {suffix}", IsEnabled: true, IsReady: false);
+            return new(PolishProvider.OpenAI, status, IsEnabled: true, IsReady: false, reason);
         }
 
         if (!hasModel)
         {
-            return new(PolishProvider.OpenAI, "OpenAI · Pick a model", IsEnabled: true, IsReady: false);
+            return new(PolishProvider.OpenAI, Loc.Format("{0} · Pick a model", "OpenAI"), IsEnabled: true, IsReady: false, PolishBlockReason.NeedsModel);
         }
 
         if (isModelUnavailable)
         {
-            return new(PolishProvider.OpenAI, "OpenAI · Model unavailable", IsEnabled: true, IsReady: false);
+            return new(PolishProvider.OpenAI, Loc.Format("{0} · Model unavailable", "OpenAI"), IsEnabled: true, IsReady: false, PolishBlockReason.NeedsModel);
         }
 
         return new(PolishProvider.OpenAI, "OpenAI", IsEnabled: true, IsReady: true);
@@ -587,22 +603,22 @@ public static class HistoryPlaybackPresentation
     {
         if (!hasCloudCredential)
         {
-            return new(provider, $"{displayName} · No key", IsEnabled: true, IsReady: false);
+            return new(provider, Loc.Format("{0} · No key", displayName), IsEnabled: true, IsReady: false, PolishBlockReason.NoKey);
         }
 
         if (isCloudKeyRejected)
         {
-            return new(provider, $"{displayName} · Key rejected", IsEnabled: true, IsReady: false);
+            return new(provider, Loc.Format("{0} · Key rejected", displayName), IsEnabled: true, IsReady: false, PolishBlockReason.KeyRejected);
         }
 
         if (!hasModel)
         {
-            return new(provider, $"{displayName} · Pick a model", IsEnabled: true, IsReady: false);
+            return new(provider, Loc.Format("{0} · Pick a model", displayName), IsEnabled: true, IsReady: false, PolishBlockReason.NeedsModel);
         }
 
         if (isCloudModelUnavailable)
         {
-            return new(provider, $"{displayName} · Model unavailable", IsEnabled: true, IsReady: false);
+            return new(provider, Loc.Format("{0} · Model unavailable", displayName), IsEnabled: true, IsReady: false, PolishBlockReason.NeedsModel);
         }
 
         return new(provider, displayName, IsEnabled: true, IsReady: true);

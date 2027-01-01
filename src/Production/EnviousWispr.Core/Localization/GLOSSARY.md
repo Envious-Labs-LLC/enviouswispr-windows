@@ -44,6 +44,7 @@ reads from a file (spoken commands, CSV headers, emoji names), and text sent to 
 | Live Preview | Live-Vorschau | Aperçu en direct | Vista previa en tiempo real |
 | Model ID | Modell-ID | ID du modèle | ID del modelo |
 | About you | Über dich | À propos de vous | Sobre ti |
+| video | Video | vidéo | vídeo (as the Mac app mostly writes it) |
 
 ## Words for Windows itself: say what the person's Windows shows
 
@@ -100,6 +101,7 @@ says "Paramètres" and "Configuración" for its own.
 | Dictation | Diktat | Dictée | Dictado |
 | Dictionary | Wörterbuch | Dictionnaire | Diccionario |
 | Your Words | Deine Wörter | Vos mots | Tus palabras |
+| Speaker (a person talking, not a loudspeaker) | Sprecher | Intervenant | Participante |
 | History | Verlauf | Historique | Historial |
 | Meetings | Meetings | Réunions | Reuniones |
 | Push to Talk | Zum Sprechen drücken | Appuyer pour parler | Pulsar para hablar |

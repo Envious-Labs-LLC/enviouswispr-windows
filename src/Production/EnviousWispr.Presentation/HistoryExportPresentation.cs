@@ -746,8 +746,8 @@ public static class StagedTextExportWorkflow
         {
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "File could not be saved",
-                ErrorMessage: "Choose a valid file path before saving.");
+                ErrorTitle: Loc.T("File could not be saved"),
+                ErrorMessage: Loc.T("Choose a valid file path before saving."));
         }
 
         string fullDestinationPath;
@@ -762,16 +762,16 @@ public static class StagedTextExportWorkflow
         {
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "File could not be saved",
-                ErrorMessage: "That destination path is not valid.");
+                ErrorTitle: Loc.T("File could not be saved"),
+                ErrorMessage: Loc.T("That destination path is not valid."));
         }
 
         if (string.IsNullOrWhiteSpace(destinationDirectory))
         {
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "File could not be saved",
-                ErrorMessage: "Choose a folder inside a valid drive or directory.");
+                ErrorTitle: Loc.T("File could not be saved"),
+                ErrorMessage: Loc.T("Choose a folder inside a valid drive or directory."));
         }
 
         var stagedPath = Path.Combine(destinationDirectory, $".enviouswispr-export-{Guid.NewGuid():N}.tmp");
@@ -797,8 +797,8 @@ public static class StagedTextExportWorkflow
             {
                 return new HistoryAudioExportResult(
                     HistoryAudioExportOutcome.DestinationChangedDuringExport,
-                    ErrorTitle: "Destination file changed",
-                    ErrorMessage: "Another change happened at that location while preparing the file, so EnviousWispr left the existing file untouched.");
+                    ErrorTitle: Loc.T("Destination file changed"),
+                    ErrorMessage: Loc.T("Another change happened at that location while preparing the file, so EnviousWispr left the existing file untouched."));
             }
 
             var (failed, fallback) = await HistoryAudioExportWorkflow.CommitStagedReplacementAsync(
@@ -817,10 +817,10 @@ public static class StagedTextExportWorkflow
                 return new HistoryAudioExportResult(
                     HistoryAudioExportOutcome.WriteFailed,
                     PreservedOriginalBackupPath: preservedFallbackPath,
-                    ErrorTitle: "File could not be saved",
+                    ErrorTitle: Loc.T("File could not be saved"),
                     ErrorMessage: preservedFallbackPath is { } preserved
-                        ? $"Windows could not replace the chosen file. The previous file could not be restored automatically and was kept beside it as “{Path.GetFileName(preserved)}”."
-                        : "Windows could not write the file to that location. Any existing file there was left intact.");
+                        ? Loc.Format("Windows could not replace the chosen file. The previous file could not be restored automatically and was kept beside it as “{0}”.", Path.GetFileName(preserved))
+                        : Loc.T("Windows could not write the file to that location. Any existing file there was left intact."));
             }
 
             return new HistoryAudioExportResult(
@@ -844,8 +844,8 @@ public static class StagedTextExportWorkflow
                 cleanupEmptyPlaceholderOnFailure);
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "File could not be saved",
-                ErrorMessage: "Windows could not write the file at that location. Choose another folder and try again.");
+                ErrorTitle: Loc.T("File could not be saved"),
+                ErrorMessage: Loc.T("Windows could not write the file at that location. Choose another folder and try again."));
         }
         finally
         {

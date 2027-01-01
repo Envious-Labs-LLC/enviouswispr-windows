@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Services.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -9,14 +10,14 @@ namespace EnviousWispr.App;
 public sealed partial class MainWindow
 {
     /// <summary>What every copy button says when another program kept the clipboard busy (#618).</summary>
-    internal const string ClipboardBusyMessage = "Another app is using the clipboard. Try again.";
+    internal static string ClipboardBusyMessage => Loc.T("Another app is using the clipboard. Try again.");
 
     /// <summary>Reads the busy answer aloud from a control that stays on the page.</summary>
     internal static void AnnounceClipboardBusy(FrameworkElement source) =>
         Speak(source, ClipboardBusyMessage, AutomationNotificationKind.ActionAborted);
 
     /// <summary>Says what a button's "Copied" shows: a changed label inside a button is not read out.</summary>
-    internal static void AnnounceCopied(FrameworkElement source) => Speak(source, "Copied");
+    internal static void AnnounceCopied(FrameworkElement source) => Speak(source, Loc.T("Copied"));
 
     /// <summary>Reads words aloud once, from a control on the page the person is looking at.</summary>
     /// <remarks>
@@ -42,7 +43,7 @@ public sealed partial class MainWindow
             "EnviousWisprNotice");
     }
 
-    private const string OriginalCopiedNotice = "Original words copied to clipboard.";
+    private static string OriginalCopiedNotice => Loc.T("Original words copied to clipboard.");
 
     /// <summary>Copies a card's words. Busy: says so on the card and aloud, and never "Copied".</summary>
     private async Task<bool> TryCopyFromCardAsync(Guid entryId, string text)
@@ -70,7 +71,7 @@ public sealed partial class MainWindow
     {
         // The card has one notice line, and a playback or save message on it is not a copy's to remove.
         if (_cardInlineNotices.TryGetValue(entryId, out var notice)
-            && notice is ClipboardBusyMessage or OriginalCopiedNotice)
+            && (notice == ClipboardBusyMessage || notice == OriginalCopiedNotice))
         {
             ClearCardInlineNotice(entryId);
         }
@@ -152,7 +153,7 @@ public sealed partial class MainWindow
         if (TranscribeFileCopyIcon is not null && TranscribeFileCopyText is not null)
         {
             TranscribeFileCopyIcon.Glyph = "\uE8C8";
-            TranscribeFileCopyText.Text = "Copy";
+            TranscribeFileCopyText.Text = Loc.T("Copy");
         }
     }
 }

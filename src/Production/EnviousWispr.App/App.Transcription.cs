@@ -5,6 +5,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -83,7 +84,7 @@ public partial class App
 
     private static DictationStatus StandInStatus(FinalAsrEngine chosen, FinalAsrEngine running) =>
         DictationStatus.Advisory(
-            $"{SpeechModels.For(chosen).Name} is not downloaded, so {SpeechModels.For(running).Name} is taking dictation",
+            Loc.Format("{0} is not downloaded, so {1} is taking dictation", SpeechModels.For(chosen).Name, SpeechModels.For(running).Name),
             StatusActions.OpenTranscription);
 
     private bool HasActiveOrStartingDictation() =>
@@ -230,7 +231,7 @@ public partial class App
             {
                 SetStartupTranscriptionStatus(
                     DictationStatus.Advisory(
-                            "Local transcription model is not installed", StatusActions.OpenTranscription)
+                            Loc.T("Local transcription model is not installed"), StatusActions.OpenTranscription)
                         .AboutTheTranscriptionEngine());
                 _logger.Write(new AppLogEntry(
                     DateTimeOffset.UtcNow,
@@ -295,7 +296,7 @@ public partial class App
         {
             SetStartupTranscriptionStatus(
                 DictationStatus.Advisory(
-                        "Local transcription is unavailable on this machine", StatusActions.OpenTranscription)
+                        Loc.T("Local transcription is unavailable on this machine"), StatusActions.OpenTranscription)
                     .AboutTheTranscriptionEngine());
             _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Unavailable, engine);
             _logger.Write(new AppLogEntry(
@@ -318,7 +319,7 @@ public partial class App
         {
             var engineName = SpeechModels.For(engine).Name;
             SetStartupTranscriptionStatus(
-                DictationStatus.ColdStart("Getting dictation ready...", $"{engineName} is warming up")
+                DictationStatus.ColdStart(Loc.T("Getting dictation ready..."), Loc.Format("{0} is warming up", engineName))
                     .AboutTheTranscriptionEngine());
         }
 
@@ -355,7 +356,7 @@ public partial class App
                 RecheckModelAfterLoadFailure(modelDirectory);
                 SetStartupTranscriptionStatus(
                     DictationStatus.Advisory(
-                            "Local transcription could not start", StatusActions.OpenTranscription)
+                            Loc.T("Local transcription could not start"), StatusActions.OpenTranscription)
                         .AboutTheTranscriptionEngine());
                 _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Unavailable, engine);
                 _logger.Write(new AppLogEntry(
@@ -403,8 +404,8 @@ public partial class App
                     ? shortOfMemory
                     : degradedReason == DiagnosticRuntimeSelectionReason.ProcessorSelectedAfterGpuFailedToStart && !checkedCardFailed
                     ? DictationStatus.Advisory(
-                        "Your graphics card did not start, so dictation is slower", StatusActions.OpenTranscription)
-                    : DictationStatus.Quiet("Local transcription ready on the processor"))
+                        Loc.T("Your graphics card did not start, so dictation is slower"), StatusActions.OpenTranscription)
+                    : DictationStatus.Quiet(Loc.T("Local transcription ready on the processor")))
                     .AboutTheTranscriptionEngine());
             _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Ready, engine);
             SignalPerformanceUatEvent("ENVIOUSWISPR_UAT_RUNTIME_READY_EVENT");
@@ -447,7 +448,7 @@ public partial class App
                 ? moved
                 : announceReadiness && !Leaving
                     ? DictationStatus.EngineReady()
-                    : DictationStatus.Quiet("Local transcription ready"))
+                    : DictationStatus.Quiet(Loc.T("Local transcription ready")))
             .AboutTheTranscriptionEngine());
         _window?.SetTranscriptionReadiness(SpeechEngineReadiness.Ready, engine);
         SignalPerformanceUatEvent("ENVIOUSWISPR_UAT_RUNTIME_READY_EVENT");

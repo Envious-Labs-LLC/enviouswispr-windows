@@ -556,7 +556,7 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
         XElement? FindByName(string name) => mainDoc.Descendants().SingleOrDefault(e => (string?)e.Attribute(xamlNs + "Name") == name);
 
         Assert.NotNull(FindByName("TranscribeFileStagedPanel"));
-        Assert.Equal("Start transcription", (string?)FindByName("TranscribeFileStartButton")?.Attribute("Content"));
+        Assert.Equal("{l:T Text='Start transcription'}", (string?)FindByName("TranscribeFileStartButton")?.Attribute("Content"));
         Assert.NotNull(FindByName("TranscribeFileExportSubtitlesButton"));
         Assert.Equal("TranscribeFileExportSrtMenuItem_Click", (string?)FindByName("TranscribeFileExportSrtItem")?.Attribute("Click"));
         Assert.Equal("TranscribeFileExportVttMenuItem_Click", (string?)FindByName("TranscribeFileExportVttItem")?.Attribute("Click"));

@@ -328,19 +328,19 @@ public sealed class Wave14FFileImportJourneyTests
         Assert.Equal("off", FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(
             new HistoryPolishReadiness(PolishProvider.None, "Off", IsEnabled: false, IsReady: false)));
         Assert.Equal("no_key", FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(
-            new HistoryPolishReadiness(PolishProvider.OpenAI, "OpenAI \u00B7 No key", IsEnabled: true, IsReady: false)));
+            new HistoryPolishReadiness(PolishProvider.OpenAI, "OpenAI \u00B7 No key", IsEnabled: true, IsReady: false, PolishBlockReason.NoKey)));
         Assert.Equal("key_rejected", FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(
-            new HistoryPolishReadiness(PolishProvider.Anthropic, "Anthropic \u00B7 Key rejected", IsEnabled: true, IsReady: false)));
+            new HistoryPolishReadiness(PolishProvider.Anthropic, "Anthropic \u00B7 Key rejected", IsEnabled: true, IsReady: false, PolishBlockReason.KeyRejected)));
         Assert.Equal("sign_in", FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(
-            new HistoryPolishReadiness(PolishProvider.OpenAI, "OpenAI \u00B7 Sign in", IsEnabled: true, IsReady: false)));
+            new HistoryPolishReadiness(PolishProvider.OpenAI, "OpenAI \u00B7 Sign in", IsEnabled: true, IsReady: false, PolishBlockReason.SignIn)));
         Assert.Equal("limit_reached", FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(
-            new HistoryPolishReadiness(PolishProvider.OpenAI, "OpenAI \u00B7 Limit reached", IsEnabled: true, IsReady: false)));
+            new HistoryPolishReadiness(PolishProvider.OpenAI, "OpenAI \u00B7 Limit reached", IsEnabled: true, IsReady: false, PolishBlockReason.LimitReached)));
         Assert.Equal("plan_unavailable", FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(
-            new HistoryPolishReadiness(PolishProvider.OpenAI, "OpenAI \u00B7 Plan unavailable", IsEnabled: true, IsReady: false)));
+            new HistoryPolishReadiness(PolishProvider.OpenAI, "OpenAI \u00B7 Plan unavailable", IsEnabled: true, IsReady: false, PolishBlockReason.PlanUnavailable)));
         Assert.Equal("needs_model", FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(
-            new HistoryPolishReadiness(PolishProvider.Gemini, "Gemini \u00B7 Pick a model", IsEnabled: true, IsReady: false)));
+            new HistoryPolishReadiness(PolishProvider.Gemini, "Gemini \u00B7 Pick a model", IsEnabled: true, IsReady: false, PolishBlockReason.NeedsModel)));
         Assert.Equal("invalid_endpoint", FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(
-            new HistoryPolishReadiness(PolishProvider.Ollama, "Ollama \u00B7 Check endpoint", IsEnabled: true, IsReady: false)));
+            new HistoryPolishReadiness(PolishProvider.Ollama, "Ollama \u00B7 Check endpoint", IsEnabled: true, IsReady: false, PolishBlockReason.InvalidEndpoint)));
         Assert.Equal("needs_setup", FileTranscriptionPolishPresentation.ClassifyPolishBlockCategory(
             new HistoryPolishReadiness(PolishProvider.EgOne, "EG-1 \u00B7 Setup needed", IsEnabled: true, IsReady: false)));
 

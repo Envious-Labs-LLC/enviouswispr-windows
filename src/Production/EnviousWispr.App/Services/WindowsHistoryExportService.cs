@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
@@ -145,7 +146,7 @@ internal static class WindowsHistoryExportService
             var reason = built.FailureReason ?? SubtitleUnavailableReason.MissingOrInvalidTiming;
             return new SubtitleSaveResult(
                 SubtitleSaveOutcome.Unavailable,
-                ErrorTitle: "Subtitles unavailable",
+                ErrorTitle: Loc.T("Subtitles unavailable"),
                 ErrorMessage: reason.ToUserMessage(),
                 UnavailableReason: reason);
         }
@@ -182,8 +183,8 @@ internal static class WindowsHistoryExportService
 
         return new SubtitleSaveResult(
             SubtitleSaveOutcome.WriteFailed,
-            ErrorTitle: writeResult.ErrorTitle ?? "Subtitles could not be saved",
-            ErrorMessage: writeResult.ErrorMessage ?? "Windows could not save the subtitle file at that location. Choose another folder and try again.");
+            ErrorTitle: writeResult.ErrorTitle ?? Loc.T("Subtitles could not be saved"),
+            ErrorMessage: writeResult.ErrorMessage ?? Loc.T("Windows could not save the subtitle file at that location. Choose another folder and try again."));
     }
 
     public static bool TryRevealInExplorer(string fullPath)
