@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Meetings;
+
 namespace EnviousWispr.Pipeline.Meetings;
 
 /// <summary>
@@ -62,7 +64,11 @@ public readonly record struct MeetingSummaryAnswer(string? Title, string? Subtit
             if (header.IsTitle)
             {
                 seenTitle = true;
-                title = header.Value;
+                // Models name a call after the other side's transcript label ("Call with Call audio").
+                title = header.Value?.Contains(
+                    MeetingTrackKind.System.SpeakerLabel(), StringComparison.OrdinalIgnoreCase) == true
+                    ? null
+                    : header.Value;
             }
             else
             {
@@ -115,12 +121,14 @@ public readonly record struct MeetingSummaryAnswer(string? Title, string? Subtit
         }
 
         var value = line[prefix.Length..].Trim();
-        // A bolded label leaves a mark with no partner ("**Subtitle:** ...").
+        // A bolded label or line leaves a mark with no partner ("**Subtitle:** ...").
         foreach (var mark in BoldMarks)
         {
-            if (value.StartsWith(mark, StringComparison.Ordinal) && Count(value, mark) % 2 == 1)
+            if (Count(value, mark) % 2 == 1)
             {
-                value = value[mark.Length..].Trim();
+                value = value.StartsWith(mark, StringComparison.Ordinal) ? value[mark.Length..].Trim()
+                    : value.EndsWith(mark, StringComparison.Ordinal) ? value[..^mark.Length].Trim()
+                    : value;
             }
         }
 

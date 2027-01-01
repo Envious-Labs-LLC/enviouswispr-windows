@@ -25,6 +25,9 @@ public sealed class MeetingSummaryLineTests
     // Bold marks around a label or its words are the model's, not the meeting's.
     [InlineData("**Title:** **Launch**\nSubtitle: **The launch moves.**\nBody", "Launch", "The launch moves.", "Body")]
     [InlineData("Subtitle: **Friday** is **out**\nBody", null, "**Friday** is **out**", "Body")]
+    // Seen from a real model: the name it made out of the transcript's label for the other side.
+    [InlineData("Title: Call with Call audio\nSubtitle: Budget goes out today.\nBody", null, "Budget goes out today.", "Body")]
+    [InlineData("**Subtitle: The **launch** moves.**\nBody", null, "The **launch** moves.", "Body")]
     public void AnAnswersNameAndLineAreTakenOffTheSummary(string answer, string? title, string? line, string summary) =>
         Assert.Equal(new MeetingSummaryAnswer(title, line, summary), MeetingSummaryAnswer.Parse(answer));
 
