@@ -405,7 +405,8 @@
                                             </StackPanel>
                                             <ProgressRing x:Name="BulkDeleteHistoryProgress" Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center" IsActive="False" Visibility="Collapsed" />
                                         </Grid>
-                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                        <!-- Wraps: these names are too long for one line in some languages (#834). -->
+                                        <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}">
                                             <Button x:Name="HistorySelectAllButton" Content="{l:T Text='Select all matching'}" Click="SelectAllMatchingButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" />
                                             <Button x:Name="DeleteSelectedHistoryButton" Content="{l:T Text='Delete selected'}" Click="DeleteSelectedHistoryButton_Click" Style="{StaticResource BrandDestructiveButtonStyle}" Padding="12,6" IsEnabled="False" />
                                             <Button x:Name="ClearHistoryButton" Click="ClearHistoryButton_Click" AutomationProperties.Name="{l:T Text='Delete all history'}" Style="{StaticResource BrandDestructiveButtonStyle}" Padding="12,6">
@@ -414,7 +415,7 @@
                                                     <TextBlock Text="{l:T Text='Delete all history'}" />
                                                 </StackPanel>
                                             </Button>
-                                        </StackPanel>
+                                        </controls:WrapPanel>
                                     </StackPanel>
                                 </Border>
 
