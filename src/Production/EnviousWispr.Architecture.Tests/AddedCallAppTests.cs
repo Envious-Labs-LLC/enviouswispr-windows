@@ -2,6 +2,7 @@ using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Services.Meetings;
+using EnviousWispr.Services.Settings;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -183,6 +184,123 @@ public sealed class AddedCallAppTests
         }
     }
 
+    [Theory]
+    [InlineData(MeetingCallDetectionMode.Ask, "ms-teams_modulehost", "teams")]
+    [InlineData(MeetingCallDetectionMode.Ask, "chrome", "browser")]
+    [InlineData(MeetingCallDetectionMode.AutoStart, "webex", "webex")]
+    public async Task ASwitchedOffAppIsNeitherAskedAboutNorStartedAndOthersStillAre(
+        MeetingCallDetectionMode mode, string process, string id)
+    {
+        var rig = new Rig(mode);
+        rig.Added.Clear();
+        rig.OpenWindows.Add(new OpenWindowInfo(50, "chrome", "Meet", "https://meet.google.com/abc-defg-hij"));
+        var call = new ActiveCaptureProcess(50, process);
+        rig.Off.Add(id);
+
+        Assert.Equal(CallDetectionActionKind.None, (await rig.PollAsync(call)).Action);
+        Assert.NotNull(await rig.Detector.ProbeActiveCallAsync()); // Mute and names still see it.
+
+        // It does not hide another call, and switching it on offers the call that is still going.
+        var other = new ActiveCaptureProcess(51, id == "webex" ? "ms-teams" : "webex");
+        Assert.NotEqual(CallDetectionActionKind.None, (await rig.PollAsync(call, other)).Action);
+        rig.Detector.NotifyAskDismissed();
+        await rig.PollAsync();
+        rig.Off.Clear();
+        Assert.NotEqual(CallDetectionActionKind.None, (await rig.PollAsync(call)).Action);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SwitchingAnAppOffLeavesItsRecordingRunning(bool added)
+    {
+        var rig = new Rig(MeetingCallDetectionMode.Ask);
+        var call = added ? Rig.Phone : new ActiveCaptureProcess(50, "ms-teams");
+        await rig.PollAsync(call);
+        rig.Detector.NotifyRecordingStartedFromAsk(added ? "phone app" : "Microsoft Teams");
+        rig.Recording = true;
+
+        // Before the first look at the recording, and the call then ends.
+        if (added)
+        {
+            rig.Added[0] = rig.Added[0] with { IsOff = true };
+        }
+        else
+        {
+            rig.Off.Add("teams");
+        }
+
+        for (var i = 0; i < 30; i++)
+        {
+            var holders = i < 5 ? new[] { call } : [];
+            Assert.Equal(CallDetectionActionKind.None, (await rig.PollAsync(holders)).Action);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, CallDetectionActionKind.ShowEndCountdown)] // Control: a sole call is taken up and its end offered.
+    [InlineData(true, CallDetectionActionKind.None)]
+    public async Task ASwitchedOffCallBesideAnotherKeepsAHandRecordingGoing(bool second, CallDetectionActionKind expected)
+    {
+        var rig = new Rig(MeetingCallDetectionMode.Ask);
+        rig.Off.Add("browser");
+        rig.OpenWindows.Add(new OpenWindowInfo(50, "zoom", "Zoom Meeting", null));
+        rig.OpenWindows.Add(new OpenWindowInfo(51, "chrome", "Meet", "https://meet.google.com/abc-defg-hij"));
+        ActiveCaptureProcess[] beside = second ? [new(51, "chrome")] : [];
+        rig.Detector.NotifyRecordingStartedManually();
+        rig.Recording = true;
+        await rig.PollAsync([new(50, "zoom"), .. beside]);
+        await rig.PollAsync([new(50, "zoom"), .. beside]);
+
+        var ending = CallDetectionActionKind.None;
+        for (var i = 0; i < 20 && ending == CallDetectionActionKind.None; i++)
+        {
+            ending = (await rig.PollAsync(beside)).Action;
+        }
+
+        Assert.Equal(expected, ending);
+    }
+
+    [Fact]
+    public async Task ASwitchedOffGoogleVoiceCallIsStillSeenForTheCallersName()
+    {
+        var rig = new Rig(MeetingCallDetectionMode.Ask);
+        rig.Off.Add("browser");
+        rig.OpenWindows.Add(new OpenWindowInfo(51, "chrome", "Google Voice - Calls", "https://voice.google.com/u/0/calls"));
+
+        Assert.Equal(CallDetectionActionKind.None, (await rig.PollAsync(new ActiveCaptureProcess(51, "chrome"))).Action);
+
+        Assert.Equal("Google Voice", rig.Detector.LatestSignal?.AppName);
+    }
+
+    [Fact]
+    public async Task ASwitchedOffAddedAppIsNotOffered()
+    {
+        var rig = new Rig(MeetingCallDetectionMode.Ask);
+        await rig.PollAsync(Rig.Phone);
+
+        rig.Added[0] = rig.Added[0] with { IsOff = true };
+
+        Assert.Equal(CallDetectionActionKind.DismissAskPrompt, (await rig.PollAsync(Rig.Phone)).Action);
+        Assert.Equal(CallDetectionActionKind.None, (await rig.PollAsync(Rig.Phone)).Action);
+    }
+
+    [Fact]
+    public async Task TheSwitchesAreSavedAndReadBackAndAnUnknownOneIsRefused()
+    {
+        var all = CallAppCatalog.Switches.Select(app => app.Id).ToArray();
+        static AppSettings With(params string[] off) => AppSettings.Default with
+        {
+            Preferences = AppSettings.Default.Preferences with { Meetings = new(CallAppsOff: off) },
+        };
+        var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "settings.json");
+
+        await new JsonSettingsStore(path).SaveAsync(With(all));
+        Assert.Equal(all, (await new JsonSettingsStore(path).LoadAsync()).Settings.Preferences.EffectiveMeetings.EffectiveCallAppsOff);
+        Assert.NotNull(AppSettingsValidator.Validate(With("phone"), AppErrorStage.SettingsSave));
+        Assert.Empty(AppSettings.Default.Preferences.EffectiveMeetings.EffectiveCallAppsOff);
+    }
+
     [Fact]
     public async Task AProgramWindowsWillNotDescribeIsAskedAgainOnlyWhenItTakesTheMicrophoneAgain()
     {
@@ -239,11 +357,15 @@ public sealed class AddedCallAppTests
             Added.Add(AddedCallApp.From(Program(20, @"C:\Apps\Acme\phone.exe")));
             Detector = new WindowsCallDetector(
                 this, this, () => mode, () => Recording, () => false, _clock,
-                addedApps: () => [.. Added], programs: Programs, windowsFolder: Windows);
+                addedApps: () => [.. Added], programs: Programs, windowsFolder: Windows, callAppsOff: () => [.. Off]);
             Detector.DecisionRaised += decision => _last = decision;
         }
 
         public List<AddedCallApp> Added { get; } = [];
+
+        public List<string> Off { get; } = [];
+
+        public List<OpenWindowInfo> OpenWindows { get; } = [];
 
         public Programs Programs { get; } = new(
             Program(20, @"C:\Apps\Acme\phone.exe"),
@@ -266,6 +388,6 @@ public sealed class AddedCallAppTests
         public Task<IReadOnlyList<ActiveCaptureProcess>> GetActiveCaptureProcessesAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(_captures);
 
-        public IReadOnlyList<OpenWindowInfo> GetVisibleWindows() => [];
+        public IReadOnlyList<OpenWindowInfo> GetVisibleWindows() => [.. OpenWindows];
     }
 }

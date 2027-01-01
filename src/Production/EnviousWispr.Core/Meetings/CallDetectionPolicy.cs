@@ -104,7 +104,10 @@ public sealed class CallDetectionPolicy
     public string? FollowedAddedApp =>
         _detectorOwnedRecording && _trackedCall is { IsAddedApp: true } call ? call.CallingRoomKey : null;
 
-    /// <summary>The followed app was taken off the list: the recording goes on as one started by hand.</summary>
+    /// <summary>The call a recording is following; one just started from the card follows the call that was offered.</summary>
+    public DetectedCallSignal? FollowedCall => _detectorOwnedRecording ? _trackedCall ?? _lastObservedCall : null;
+
+    /// <summary>The followed app was switched off or taken off the list: the recording goes on as one started by hand.</summary>
     /// <returns>True when an end countdown was running, and so has to be withdrawn.</returns>
     public bool ForgetFollowedCall()
     {
