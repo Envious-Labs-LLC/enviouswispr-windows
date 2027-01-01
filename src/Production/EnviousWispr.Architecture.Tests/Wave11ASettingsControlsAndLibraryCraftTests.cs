@@ -326,20 +326,6 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var headingIndex = elements.IndexOf(chooseSoundHeading);
         var instructionIndex = elements.IndexOf(chimeInstruction!);
         Assert.Equal(headingIndex + 1, instructionIndex);
-
-        var dropZone = FindNamed(settingsDoc, "TranscribeFileDropZone")!;
-        Assert.Equal("TranscribeFileDropZone_PointerEntered", (string?)dropZone.Attribute("PointerEntered"));
-        Assert.Equal("TranscribeFileDropZone_PointerExited", (string?)dropZone.Attribute("PointerExited"));
-        Assert.Equal("TranscribeFileDropZone_PointerCaptureLost", (string?)dropZone.Attribute("PointerCaptureLost"));
-        Assert.Equal("TranscribeFileDropZone_DragOver", (string?)dropZone.Attribute("DragOver"));
-        Assert.Equal("TranscribeFileDropZone_DragLeave", (string?)dropZone.Attribute("DragLeave"));
-        Assert.Equal("TranscribeFileDropZone_Drop", (string?)dropZone.Attribute("Drop"));
-
-        var pagesCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Pages.cs"));
-        Assert.Contains("BrandAccentBrush", pagesCode, StringComparison.Ordinal);
-        Assert.Contains("BrandAccentLightBrush", pagesCode, StringComparison.Ordinal);
-        // The idle state repaints the outline itself: clearing would drop the XAML value too (#508).
-        Assert.Contains("TranscribeFileDashedBorder.Stroke = ResolveWindowThemeBrush(\"BrandControlBorderBrush\")", pagesCode, StringComparison.Ordinal);
     }
 
     [Fact]

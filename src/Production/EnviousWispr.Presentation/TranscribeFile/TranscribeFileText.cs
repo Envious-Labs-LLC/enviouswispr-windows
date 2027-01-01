@@ -137,7 +137,7 @@ public static class TranscribeFileText
         new(Loc.T("Speaker labels"), Loc.T("Automatic"), Loc.T("When two or more people talk"), CanChange: false);
 
     /// <summary>Where the words go for AI polish.</summary>
-    internal static string Destination(PolishProvider provider, bool? isOllamaHosted)
+    public static string Destination(PolishProvider provider, bool? isOllamaHosted)
     {
         if (provider == PolishProvider.Ollama && isOllamaHosted is null)
         {
@@ -238,11 +238,12 @@ public static class TranscribeFileText
     }
 
     /// <summary>The line under the Done heading.</summary>
-    public static string DoneFacts(string name, TimeSpan? length, int words, int speakers) =>
+    /// <param name="words">Null for a language that puts no spaces between words.</param>
+    public static string DoneFacts(string name, TimeSpan? length, int? words, int speakers) =>
         Join(
             name,
             length is { } known ? Duration(known) : null,
-            Loc.Plural(words, "{0} word", "{0} words"),
+            words is { } count ? Loc.Plural(count, "{0} word", "{0} words") : null,
             speakers > 0 ? Loc.Plural(speakers, "{0} speaker", "{0} speakers") : null);
 
     public static int CountWords(string? text) =>
@@ -287,12 +288,14 @@ public static class FilePolishRows
     /// <param name="dictation">Dictation's AI polish; None leaves only the row that turns it off.</param>
     /// <param name="isOllamaHosted">Null while where an Ollama model runs has not been checked.</param>
     /// <param name="status">The readiness in a few words, as the AI Polish page says it.</param>
+    /// <param name="why">What has to be finished first, when the choice is not ready.</param>
     public static IReadOnlyList<TranscribeFilePolishRow> Build(
         PolishProvider dictation,
         bool? isOllamaHosted,
         bool isReady,
         string status,
-        bool isOff)
+        bool isOff,
+        string? why = null)
     {
         var none = new TranscribeFilePolishRow(
             null,
@@ -312,7 +315,7 @@ public static class FilePolishRows
                 dictation,
                 PolishProviderCopy.DisplayName(dictation),
                 status,
-                TranscribeFileText.Destination(dictation, isOllamaHosted),
+                isReady ? TranscribeFileText.Destination(dictation, isOllamaHosted) : why ?? TranscribeFileText.Destination(dictation, isOllamaHosted),
                 isReady,
                 !isOff),
             none,

@@ -113,6 +113,7 @@ public sealed class TranscribeFileRulesTests
         Assert.Equal("5 sec \u00b7 30 KB \u00b7 AAC \u00b7 22.1 kHz \u00b7 mono", facts.Detail);
         Assert.Equal("a \u00b7 1 hr 12 min \u00b7 1 word", TranscribeFileText.DoneFacts("a", Minutes(72), 1, 0));
         Assert.Equal("a \u00b7 2 words \u00b7 2 speakers", TranscribeFileText.DoneFacts("a", null, 2, 2));
+        Assert.Equal("a \u00b7 1 speaker", TranscribeFileText.DoneFacts("a", null, words: null, 1));
     }
 
     [Fact]

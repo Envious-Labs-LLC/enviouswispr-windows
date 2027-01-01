@@ -16,7 +16,6 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class Wave5ADropZoneTrayAndRemotePasteTests
 {
     private static readonly XNamespace XamlNs = "http://schemas.microsoft.com/winfx/2006/xaml";
-    private static readonly string[] SupportedChipLabels = ["WAV", "MP3", "M4A", "AAC", "WMA", "FLAC"];
     private static readonly string[] AllRemoteProcesses =
     [
         "mstsc",
@@ -39,40 +38,17 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
     ];
 
     [Fact]
-    public void TranscribeFileUploadUsesSingleDropZoneWithoutFourTileGridAndExposesNewToggles()
+    public void TheFilePageHasItsFourStepsAndTheSettingsExposeTheNewToggles()
     {
         var root = FindRepositoryRoot();
         var doc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
 
         static string? NameOf(XElement element) => (string?)element.Attribute(XamlNs + "Name");
 
-        var transcribeSection = doc.Descendants().Single(e => NameOf(e) == "TranscribeFileSection");
-        var transcribeAllText = string.Join(
-            "\n",
-            transcribeSection.Descendants()
-                .Select(e => (string?)e.Attribute("Text"))
-                .Where(t => !string.IsNullOrWhiteSpace(t)));
-
-        Assert.Contains(transcribeSection.Descendants(), e => NameOf(e) == "TranscribeFileDropZone");
-        Assert.Contains("Secure. Private. Local.", transcribeAllText, StringComparison.Ordinal);
-        foreach (var fmt in SupportedChipLabels)
+        foreach (var step in new[] { "StartStep", "SetupStep", "WorkingStep", "DoneStep" })
         {
-            Assert.Contains(
-                transcribeSection.Descendants(),
-                e => e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == fmt);
+            Assert.Single(doc.Descendants(), e => NameOf(e) == step);
         }
-
-        Assert.DoesNotContain("Your voice stays here", transcribeAllText, StringComparison.Ordinal);
-        Assert.DoesNotContain("Audio never leaves this PC.", transcribeAllText, StringComparison.Ordinal);
-        Assert.DoesNotContain("Optional AI polish", transcribeAllText, StringComparison.Ordinal);
-        Assert.DoesNotContain("Original kept", transcribeAllText, StringComparison.Ordinal);
-
-        Assert.Contains(transcribeSection.Descendants(), e => NameOf(e) == "TranscribeFileResultHeadingText");
-        Assert.Contains(transcribeSection.Descendants(), e => NameOf(e) == "TranscribeFileUnsavedNoticeBar");
-        Assert.Contains(transcribeSection.Descendants(), e => NameOf(e) == "TranscribeFileUnsavedNoticeText");
-        var reviewButton = Assert.Single(transcribeSection.Descendants(), e => NameOf(e) == "TranscribeFileGoToReviewButton");
-        Assert.Equal("{l:T Text='Go to Review'}", (string?)reviewButton.Attribute("Content"));
-        Assert.Contains(transcribeSection.Descendants(), e => NameOf(e) == "TranscribeFileResultScrollViewer");
 
         var updatesSection = doc.Descendants().Single(e => NameOf(e) == "UpdatesSection");
         Assert.Contains(updatesSection.Descendants(), e => NameOf(e) == "ShowTrayUpdateAlertToggle");

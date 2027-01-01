@@ -248,7 +248,7 @@ public sealed partial class MainWindow
         }
 
         RefreshLanguageControls();
-        UpdateTranscribeFileModelCard();
+        RefreshTranscribeFilePage();
         UpdateSpeechLoadRetry();
         SyncLiveInventoryToOnboarding();
         if (_onboarding.Step == OnboardingStep.GettingReady &&
@@ -267,7 +267,9 @@ public sealed partial class MainWindow
         _dictationActive = active;
         if (active)
         {
+            // This takes back a file that has not been heard yet, too.
             _audioPlayback.Stop();
+            _filePlayer?.Pause();
         }
 
         if (RunSetupAgainButton is not null)

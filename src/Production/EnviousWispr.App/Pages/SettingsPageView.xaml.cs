@@ -297,7 +297,7 @@ public sealed partial class SettingsPageView : UserControl
             }
         }
 
-        return null;
+        return TranscribeFileSectionView?.TranscribeFilePage.FindName(name);
     }
 
     internal void Detach()

@@ -91,22 +91,9 @@ public enum SpeakerNotice
     NoWordTimes,
 }
 
-/// <summary>Maps file transcription lifecycle events onto the honest 3-step progress bar.</summary>
+/// <summary>Names why a file could not start, for the usage counts.</summary>
 public static class FileTranscriptionStepState
 {
-    public const int ChooseFileStep = 1;
-    public const int TranscribingStep = 2;
-    public const int DoneStep = 3;
-
-    public static int StartStep => TranscribingStep;
-
-    public static int StepForProgress(FileTranscriptionProgress? progress) => TranscribingStep;
-
-    public static int StepForOutcome(FileTranscriptionOutcome outcome) =>
-        outcome == FileTranscriptionOutcome.Completed ? DoneStep : ChooseFileStep;
-
-    public static int ClampStep(int step) => Math.Clamp(step, ChooseFileStep, DoneStep);
-
     public static string ClassifyStartRefusal(SessionHoldAttempt? refusal) => refusal switch
     {
         { Refusal: SessionHoldRefusal.Dictation } => "dictation_active",
@@ -155,9 +142,6 @@ public sealed record FileTranscriptionResult(
     FileRunTimes? Times = null,
     int? WordsRead = null)
 {
-    public static string UnreadableFileSentence =>
-        Loc.T("We cannot open this file. It may be damaged, in use by another program, or a type this PC cannot play.");
-
     /// <summary>Opening or reading the file is what failed, so the speech engine is not to blame.</summary>
     public bool FileUnreadable => Outcome == FileTranscriptionOutcome.Failed &&
         FailureCategory is AppFailureCategory.InvalidData or AppFailureCategory.StorageUnavailable;
