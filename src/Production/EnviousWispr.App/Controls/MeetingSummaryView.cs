@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Media;
 
 namespace EnviousWispr.App.Controls;
 
@@ -17,6 +18,8 @@ public sealed class MeetingSummaryView : StackPanel
     private const string Bullet = "\u2022\u2002";
     private const string TickedSign = "\u2611\u2002";
     private const string UntickedSign = "\u2610\u2002";
+    // Both signs from one font: from the text font the ticked one comes out as a coloured emoji.
+    private const string SignFont = "Segoe UI Symbol";
     private const double BoxSize = 32;
     private readonly Dictionary<int, CheckBox> _boxes = [];
     private string _shown = string.Empty;
@@ -58,7 +61,7 @@ public sealed class MeetingSummaryView : StackPanel
 
         var markup = MeetingSummaryMarkup.Read(summary);
         FlowDirection = markup.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        var bulletWidth = MeasureBullet();
+        var bulletWidth = MeasureMark(Bullet);
         foreach (var section in markup.Sections)
         {
             var block = new StackPanel { Spacing = Token("BrandSpacingXs") };
@@ -187,16 +190,24 @@ public sealed class MeetingSummaryView : StackPanel
         foreach (var line in lines)
         {
             var top = line.AfterGap ? Token("BrandSpacingM") : line.IsBullet && previousWasBullet ? 2 : 0;
+            var mark = line.Item is not { } item ? Bullet : item.IsDone ? TickedSign : UntickedSign;
+            var markFont = line.Item is null ? null : new FontFamily(SignFont);
+            var width = markFont is null ? bulletWidth : MeasureMark(mark, markFont);
             var paragraph = new Paragraph
             {
                 // A wrapped bullet line starts under its words, not under the mark.
-                Margin = new Thickness(line.IsBullet ? bulletWidth * (line.Depth + 1) : 0, top, 0, 0),
-                TextIndent = line.IsBullet ? -bulletWidth : 0,
+                Margin = new Thickness(line.IsBullet ? width * (line.Depth + 1) : 0, top, 0, 0),
+                TextIndent = line.IsBullet ? -width : 0,
             };
             if (line.IsBullet)
             {
-                var mark = line.Item is not { } item ? Bullet : item.IsDone ? TickedSign : UntickedSign;
-                paragraph.Inlines.Add(new Run { Text = mark });
+                var sign = new Run { Text = mark };
+                if (markFont is not null)
+                {
+                    sign.FontFamily = markFont;
+                }
+
+                paragraph.Inlines.Add(sign);
             }
 
             foreach (var run in line.Runs)
@@ -218,15 +229,19 @@ public sealed class MeetingSummaryView : StackPanel
     }
 
     /// <summary>Measured, so the hanging indent follows the text size the person chose in Windows.</summary>
-    private static double MeasureBullet() => MeasureBody(Bullet + "x") - MeasureBody("x");
-
-    private static double MeasureBody(string text) => Probe(text).Width;
+    private static double MeasureMark(string mark, FontFamily? font = null) =>
+        Probe(mark + "x", font).Width - Probe("x", font).Width;
 
     private static double MeasureBodyHeight() => Probe("x").Height;
 
-    private static Windows.Foundation.Size Probe(string text)
+    private static Windows.Foundation.Size Probe(string text, FontFamily? font = null)
     {
         var probe = new TextBlock { Style = (Style)Application.Current.Resources["BrandBodyStyle"], Text = text };
+        if (font is not null)
+        {
+            probe.FontFamily = font;
+        }
+
         probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         return probe.DesiredSize;
     }
