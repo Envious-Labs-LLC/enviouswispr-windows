@@ -297,6 +297,9 @@ public sealed class MeetingAutoSummaryWriter(
 
                 var run = new MeetingAutoSummaryRun(environment, record.Id, owedFor);
                 _current = run;
+
+                // Counted before the try: one whose end cannot be written to disk is still not asked for twice.
+                _tried.Add(record.Id);
                 var result = await run.WaitUntilIdleAsync().ConfigureAwait(false)
                     ? await write(run).ConfigureAwait(false)
                     : MeetingAutoSummaryResult.Ran;
@@ -308,11 +311,11 @@ public sealed class MeetingAutoSummaryWriter(
 
                 if (result == MeetingAutoSummaryResult.AlreadyBeingWritten)
                 {
+                    _tried.Remove(record.Id);
                     passedOver.Add(record.Id);
                     continue;
                 }
 
-                _tried.Add(record.Id);
                 if (run.Dropped)
                 {
                     await DropAsync(record.Id).ConfigureAwait(false);

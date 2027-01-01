@@ -40,6 +40,24 @@ public sealed class MeetingAutoSummaryTests
     }
 
     [Fact]
+    public async Task ATryWhoseEndCouldNotBeSavedIsNotMadeAgainBeforeTheNextStart()
+    {
+        await WithWorldAsync(async world =>
+        {
+            await world.AddAsync("we talked");
+            var tries = 0;
+            var writer = world.NewWriter(_ => ++tries > 0
+                ? throw new IOException("the disk is full")
+                : Task.FromResult(MeetingAutoSummaryResult.Ran));
+
+            await writer.WakeAsync().WaitAsync(Limit);
+            await writer.WakeAsync().WaitAsync(Limit);
+
+            Assert.Equal(1, tries);
+        });
+    }
+
+    [Fact]
     public async Task ASummaryStoppedByQuittingIsStillOwedAndTheNextStartWritesIt()
     {
         await WithWorldAsync(async world =>
@@ -234,7 +252,8 @@ public sealed class MeetingAutoSummaryTests
 
         public static string Key => Destination(Local)!.Key;
 
-        public MeetingAutoSummaryWriter NewWriter() => new(
+        public MeetingAutoSummaryWriter NewWriter(
+            Func<MeetingAutoSummaryRun, Task<MeetingAutoSummaryResult>>? write = null) => new(
             new MeetingAutoSummaryEnvironment(
                 Store,
                 () => Preferences,
@@ -251,7 +270,7 @@ public sealed class MeetingAutoSummaryTests
                 () => false,
                 () => CancellationToken.None,
                 TimeSpan.FromMilliseconds(5)),
-            async run =>
+            write ?? (async run =>
             {
                 try
                 {
@@ -262,7 +281,7 @@ public sealed class MeetingAutoSummaryTests
                 {
                     return MeetingAutoSummaryResult.CannotWrite;
                 }
-            });
+            }));
 
         public async Task<Guid> AddAsync(string said, int minutesAgo = 0)
         {
