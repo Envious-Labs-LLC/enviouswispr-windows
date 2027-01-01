@@ -268,7 +268,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
     public void WhatsNewPresentationShowcases2026ParityCapabilitiesInPlainEnglish()
     {
         var showcase = WhatsNewPresentation.BuildShowcase();
-        Assert.Equal("Version 1.0.1", showcase.ReleaseVersionTitle);
+        Assert.Equal("Version 1.1.0", showcase.ReleaseVersionTitle);
         // Built on each call, so the rows are compared, not the lists that hold them.
         Assert.Equal(
             WhatsNewPresentation.GetHighlightSections().SelectMany(section => section.Items),
@@ -352,7 +352,7 @@ public sealed class Wave13BWhatsNewAndUpdateNudgeTests
         Assert.Contains("WhatsNewBuildInfoText", namedElements);
         Assert.Contains("WhatsNewOpenUpdatesButton", namedElements);
         Assert.Contains("Inline History diary", whatsNewXaml, StringComparison.Ordinal);
-        Assert.Contains("Version 1.0.1", whatsNewXaml, StringComparison.Ordinal);
+        Assert.Contains("Version 1.1.0", whatsNewXaml, StringComparison.Ordinal);
 
         var whatsNewCodeBehind = File.ReadAllText(touchedFiles[3]);
         Assert.Contains("WhatsNewPresentation.BuildShowcase()", whatsNewCodeBehind, StringComparison.Ordinal);

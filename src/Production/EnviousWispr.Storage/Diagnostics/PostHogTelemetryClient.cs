@@ -44,7 +44,7 @@ public sealed record WindowsObservabilityIdentity(
     {
         var channel = releaseIdentity ?? ReleaseIdentity.Stable;
         var version = string.IsNullOrWhiteSpace(appVersion)
-            ? (typeof(WindowsObservabilityIdentity).Assembly.GetName().Version?.ToString(3) ?? "1.0.1")
+            ? (typeof(WindowsObservabilityIdentity).Assembly.GetName().Version?.ToString(3) ?? "1.1.0")
             : appVersion.Trim();
         var osVersionObj = System.Environment.OSVersion.Version;
         var osVersion = osVersionObj.ToString();

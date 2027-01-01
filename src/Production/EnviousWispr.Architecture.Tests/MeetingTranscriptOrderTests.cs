@@ -1,6 +1,8 @@
+using System.Reflection;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -19,6 +21,7 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
     private readonly RuntimeResourceArbiter _arbiter = new();
     private readonly MeetingStore _store;
     private readonly SqliteHistoryStore _history;
+    private readonly ChangingHistory _seen;
     private readonly MeetingCoordinator _coordinator;
     private ITranscriptionEngine _engine = new TurnEngine();
     private FinalAsrEngine _kind = FinalAsrEngine.Parakeet;
@@ -27,8 +30,11 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
     {
         _store = new(Path.Combine(_root, "Meetings"));
         _history = new(Path.Combine(_root, "history.db"));
+        var seen = DispatchProxy.Create<IHistoryStore, ChangingHistory>();
+        _seen = (ChangingHistory)(object)seen;
+        _seen.Inner = _history;
         _coordinator = new(new MeetingCoordinatorEnvironment(
-            new WasapiMeetingRecorder(_captures, TimeProvider.System), _store, _history, _arbiter,
+            new WasapiMeetingRecorder(_captures, TimeProvider.System), _store, seen, _arbiter,
             () => _engine, () => _kind, _ => Task.FromResult<AudioDeviceId?>(null),
             () => [], MeetingWaveMixer.ReadMono16KhzWav, () => false, () => _arbiter.CurrentBackgroundToken, () => 30));
     }
@@ -212,6 +218,70 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
         Assert.Equal(line, Assert.Single(rebuilt).SearchKeywords);
     }
 
+    // When this fails, the words a person had AI polish write again and kept in History are gone without a word.
+    [Theory]
+    [InlineData(null, "Pricing call", "The price stays.")]
+    [InlineData("My own name", "My own name", null)]
+    public async Task ASummaryOrANewNameKeepsTheTextKeptInHistory(string? renamed, string name, string? line)
+    {
+        var record = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet)
+            with { State = MeetingLifecycleState.Ready, TranscriptText = "[00:00] You: um the price.", Title = "Zoom call" };
+        await _store.SaveRecordAsync(record);
+        await _history.AddAsync(MeetingCoordinator.BuildHistoryEntry(record), 30, DateTimeOffset.UtcNow);
+        Assert.True((await _history.UpdateRepolishedAsync(
+            record.HistoryEntryId, record.TranscriptText!, "[00:00] You: The price.", true, "openai", "gpt-4o")).Succeeded);
+
+        if (renamed is not null)
+        {
+            Assert.True(await _coordinator.RenameMeetingAsync(record.Id, renamed));
+        }
+        else
+        {
+            var service = new MeetingSummaryService(_store, () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o"),
+                _ => new AnswerProvider("Title: Pricing call\nSubtitle: The price stays.\n## Overview\nOld."),
+                _coordinator.ApplySummaryHeaderAsync);
+            Assert.True((await service.GenerateSummaryAsync(record.Id)).Succeeded);
+        }
+
+        var listed = (await _history.GetAsync(record.HistoryEntryId))!;
+        Assert.Equal(
+            ("[00:00] You: The price.", true, "openai", name, line),
+            (listed.Text, listed.WasPolished, listed.PolishProviderId, listed.TargetAppName, listed.SearchKeywords));
+    }
+
+    // The row changes while its new name is being saved: newer words stay, and a row deleted meanwhile stays away.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANewNameNeverWritesOverARowThatChangedMeanwhile(bool thenDeleted)
+    {
+        var record = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet)
+            with { State = MeetingLifecycleState.Ready, TranscriptText = "as heard" };
+        await _store.SaveRecordAsync(record);
+        await _history.AddAsync(MeetingCoordinator.BuildHistoryEntry(record), 30, DateTimeOffset.UtcNow);
+        var id = record.HistoryEntryId;
+        await _history.UpdateRepolishedAsync(id, "as heard", "kept first", true, "openai", "gpt-4o");
+        _seen.DuringFirstReplace = async replace =>
+        {
+            await _history.UpdateRepolishedAsync(id, "kept first", "kept second", true, "openai", "gpt-4o");
+            var answer = await replace();
+            Assert.Equal(HistoryRepolishUpdateStatus.Stale, answer.Status);
+            if (thenDeleted)
+            {
+                await _history.DeleteAsync(id);
+            }
+
+            return answer;
+        };
+
+        Assert.True(await _coordinator.RenameMeetingAsync(record.Id, "My own name"));
+
+        var listed = await _history.GetAsync(id);
+        Assert.Null(_seen.DuringFirstReplace);
+        Assert.Equal(thenDeleted ? null : ("kept second", "My own name"),
+            listed is null ? null : ((string, string?)?)(listed.Text, listed.TargetAppName));
+    }
+
     [Fact]
     public async Task ALineAloneDoesNotBringBackARowRemovedFromHistory()
     {
@@ -251,6 +321,25 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
         }
         catch (IOException)
         {
+        }
+    }
+
+    /// <summary>The real History, with one chance to change a row while the coordinator is writing to it.</summary>
+    public class ChangingHistory : DispatchProxy
+    {
+        public IHistoryStore Inner { get; set; } = null!;
+
+        public Func<Func<Task<HistoryRepolishUpdateResult>>, Task<HistoryRepolishUpdateResult>>? DuringFirstReplace { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name == nameof(IHistoryStore.ReplaceAsync) && DuringFirstReplace is { } during)
+            {
+                DuringFirstReplace = null;
+                return during(() => (Task<HistoryRepolishUpdateResult>)targetMethod.Invoke(Inner, args)!);
+            }
+
+            return targetMethod.Invoke(Inner, args);
         }
     }
 
