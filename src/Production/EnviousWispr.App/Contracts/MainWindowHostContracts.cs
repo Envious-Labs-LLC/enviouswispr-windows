@@ -13,6 +13,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Presentation;
+using EnviousWispr.Presentation.TranscribeFile;
 using EnviousWispr.Services.Feedback;
 using EnviousWispr.Services.UserData;
 
@@ -29,7 +30,8 @@ internal sealed record WindowDictationHost(
     Action<bool>? OnboardingKeyRehearsalActiveChanged = null,
     Action<string?>? OnboardingPracticeLanguageOverrideChanged = null,
     Func<string, DictationRecordingMode, Task<(bool Applied, string? Error)>>? ApplyOnboardingRecordingKey = null,
-    Func<string, FinalAsrEngine?, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile = null,
+    Func<FileRunRequest, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile = null,
+    Func<FileTranscriptionResult, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileCleanAgainResult>>? CleanFileTranscriptAgain = null,
     Action<DictationStatus?>? OverlayStatusChanged = null,
     Action? DismissRemoteDesktopDiscoveryPermanently = null,
     Action? StarCardStarChosen = null,
