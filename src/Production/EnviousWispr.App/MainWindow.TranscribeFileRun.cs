@@ -453,6 +453,10 @@ public sealed partial class MainWindow
         {
             var run = new HistoryRepolishRun(OnPart: part => DispatcherQueue.TryEnqueue(() =>
             {
+                // Before each part goes out, so a run that is stopped or fails later still says where the words went.
+                document.NoteSent(
+                    job.Polish,
+                    FileTranscriptionPolishPresentation.IsCloudOrHostedProvider(job.Polish.Dictation, job.Polish.IsHosted));
                 if (ReferenceEquals(_fileJob, job))
                 {
                     job.Note(job.Counts with { SectionActive = part.Part, SectionsDone = part.Part - 1, SectionsTotal = part.Parts });
@@ -481,6 +485,13 @@ public sealed partial class MainWindow
                 return (false, written.Status is HistoryRepolishStatus.Stopped or HistoryRepolishStatus.Written
                     ? null
                     : RepolishFailureText(written.Status));
+            }
+
+            // History asks with both versions side by side. Here nobody is asked, so a version cleaned only in part never
+            // takes the place of a whole one.
+            if (proposal.Note is not null && document.Result is { WasPolished: true, PolishFallbackReason: null })
+            {
+                return (false, Loc.T("AI Polish could not clean every part, so the version you had was kept."));
             }
 
             var kept = await _session.History.KeepRepolishAsync(proposal).ConfigureAwait(true);

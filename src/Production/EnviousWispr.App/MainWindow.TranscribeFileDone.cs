@@ -1,3 +1,4 @@
+using EnviousWispr.App.Controls;
 using EnviousWispr.App.Pages;
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.History;
@@ -9,7 +10,9 @@ using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation;
 using EnviousWispr.Presentation.TranscribeFile;
 using EnviousWispr.Services.Input;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Windows.Storage.Pickers;
 
 namespace EnviousWispr.App;
@@ -21,7 +24,7 @@ public sealed partial class MainWindow
     private bool _isExportingFileSubtitles;
 
     /// <summary>The finished transcript on the page, with how the person wants to read it.</summary>
-    private sealed class FileDocument(TranscribeFileMedia media, FileTranscriptionResult result)
+    private sealed class FileDocument(TranscribeFileMedia media, FileTranscriptionResult result, int? speakersHeard)
     {
         private TranscribeFileTextView _view;
         private IReadOnlyList<FileTranscriptLine>? _lines;
@@ -50,10 +53,15 @@ public sealed partial class MainWindow
 
         public bool IncludeNames { get; set; } = true;
 
-        /// <summary>How many people were heard. A second cleanup does not listen again, so the first run's count stays.</summary>
+        /// <summary>
+        /// How many people were heard, or 0 when that is not known. A second cleanup does not listen again, so the first
+        /// run's count stays. A stopped run has no times, and then the count is what it had found by then.
+        /// </summary>
         public int Speakers => Result.Speakers is { } labels
             ? labels.Turns.Select(turn => turn.Voice).Distinct().Count()
-            : Result.Times is null || Result.SpeakerNotice != SpeakerNotice.None ? 0 : 1;
+            : Result.SpeakerNotice != SpeakerNotice.None ? 0
+            : Result.Times is not null ? 1
+            : speakersHeard ?? 0;
 
         public string Unpolished => Result.UnpolishedText ?? Result.Text;
 
@@ -123,7 +131,7 @@ public sealed partial class MainWindow
 
     private void HoldFileDocument(FileTranscriptionResult result, FileJob job, string? notice)
     {
-        _fileDocument = new FileDocument(job.Media, result) { Notice = notice };
+        _fileDocument = new FileDocument(job.Media, result, job.Counts.Speakers) { Notice = notice };
         _fileDocument.Ran(job.Polish);
     }
 
@@ -137,9 +145,26 @@ public sealed partial class MainWindow
         done.SaveTextRequested += async (_, _) => await SaveFileTranscriptAsync().ConfigureAwait(true);
         done.SaveSubtitlesRequested += async format => await ExportCurrentTranscribeFileSubtitlesAsync(format).ConfigureAwait(true);
         done.ShareRequested += (_, _) => ShareFileTranscript();
-        done.GoToReviewRequested += (_, _) => done.StartBringIntoView();
+        done.GoToReviewRequested += (_, _) => GoToFileTranscript(done);
         done.ProblemHelpRequested += (_, _) => _ = AskAboutFileProblemAsync();
         done.VideoHiddenChanged += FileMemory.RememberVideoHidden;
+    }
+
+    // To the first words, with the keyboard on them; to the copy button when they take no focus.
+    private static void GoToFileTranscript(TranscribeFileDoneView done)
+    {
+        if (done.FindName("DoneDocument") is FileTranscriptDocument transcript)
+        {
+            transcript.StartBringIntoView();
+            transcript.Children.OfType<ScrollViewer>().FirstOrDefault()?.ChangeView(null, 0, null, disableAnimation: true);
+            transcript.UpdateLayout();
+            if (FocusManager.FindFirstFocusableElement(transcript) is Control first && first.Focus(FocusState.Programmatic))
+            {
+                return;
+            }
+        }
+
+        ((done.FindName("DoneSide") as FrameworkElement)?.FindName("DoneSideCopyButton") as Control)?.Focus(FocusState.Programmatic);
     }
 
     private void ChangeFileDocument(Action<FileDocument> change)
@@ -188,7 +213,7 @@ public sealed partial class MainWindow
             TranscribeFileText.DoneFacts(
                 document.Media.Name,
                 document.Media.Duration,
-                HasCountedWords(result.DetectedLanguage) ? TranscribeFileText.CountWords(document.IsAsHeard ? document.Unpolished : result.Text) : null,
+                HasCountedWords(result.DetectedLanguage ?? result.SpokenLanguage) ? TranscribeFileText.CountWords(document.IsAsHeard ? document.Unpolished : result.Text) : null,
                 document.Speakers),
             TranscribeFileText.DoneChips(
                 SpeechModels.For(result.SpeechModel ?? DictationFileEngine()).Name, outcome, provider, document.Date),

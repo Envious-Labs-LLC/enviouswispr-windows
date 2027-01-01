@@ -50,6 +50,21 @@ public sealed class Wave5ADropZoneTrayAndRemotePasteTests
             Assert.Single(doc.Descendants(), e => NameOf(e) == step);
         }
 
+        // A transcript that is not in History says so on Done, with a button that leads to the words.
+        var appDir = Path.Combine(root, "src", "Production", "EnviousWispr.App");
+        var done = File.ReadAllText(Path.Combine(appDir, "MainWindow.TranscribeFileDone.cs"));
+        Assert.Contains("_transcribeFileSaveGuard.HistorySaveNotice,", done, StringComparison.Ordinal);
+        Assert.Contains("_transcribeFileSaveGuard.ShowGoToReviewAction,", done, StringComparison.Ordinal);
+        Assert.Contains("done.GoToReviewRequested += (_, _) => GoToFileTranscript(done);", done, StringComparison.Ordinal);
+        Assert.Contains("FocusManager.FindFirstFocusableElement(transcript)", done, StringComparison.Ordinal);
+        Assert.Single(doc.Descendants(), e => NameOf(e) == "DoneNoticeText");
+        var reviewButton = Assert.Single(doc.Descendants(), e => NameOf(e) == "DoneReviewButton");
+        Assert.Equal("{l:T Text='Go to Review'}", (string?)reviewButton.Attribute("Content"));
+        Assert.Equal("Review_Click", (string?)reviewButton.Attribute("Click"));
+        // The handler finds these two by name.
+        Assert.Equal("FileTranscriptDocument", Assert.Single(doc.Descendants(), e => NameOf(e) == "DoneDocument").Name.LocalName);
+        Assert.Equal("Button", Assert.Single(doc.Descendants(), e => NameOf(e) == "DoneSideCopyButton").Name.LocalName);
+
         var updatesSection = doc.Descendants().Single(e => NameOf(e) == "UpdatesSection");
         Assert.Contains(updatesSection.Descendants(), e => NameOf(e) == "ShowTrayUpdateAlertToggle");
         Assert.Contains(

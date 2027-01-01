@@ -1,5 +1,6 @@
 using System.Reflection;
 using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation.TranscribeFile;
 using Microsoft.CodeAnalysis;
@@ -70,6 +71,48 @@ public sealed class TranscribeFilePageTests : IDisposable
         Assert.True((bool)sent["played_audio"]!);
         Assert.Equal(1, sent["repolishes"]);
     }
+
+    [Fact]
+    public void EveryFileTypeThePageNamesIsOneTheAppTakes()
+    {
+        Assert.Equal(
+            ["mp4", "mov", "m4v", "mkv", "webm", "avi", "wmv", "wav", "mp3", "m4a", "flac", "wma", "mpg"],
+            TranscribeFileProblems.Formats);
+        Assert.All(TranscribeFileProblems.Formats, type => Assert.True(MediaFileHandoffPolicy.IsSupportedExtension($".{type}"), type));
+
+        var start = ReadApp("Pages", "TranscribeFile", "TranscribeFileStartView.xaml.cs");
+        Assert.Contains("foreach (var type in TranscribeFileProblems.Formats)", start, StringComparison.Ordinal);
+        Assert.Contains("Text = type, Style = (Style)Application.Current.Resources[\"BrandHelperStyle\"]", start, StringComparison.Ordinal);
+        Assert.Contains("Formats.Children.Add(text);", start, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CleaningASavedFileAgainSaysWhereTheWordsWentAndKeepsAWholeVersion()
+    {
+        var run = ReadApp("MainWindow.TranscribeFileRun.cs");
+        var start = run.IndexOf("CleanSavedFileAgainAsync(FileJob job", StringComparison.Ordinal);
+        var again = run[start..run.IndexOf("CleanUnsavedFileAgainAsync(FileJob job", StringComparison.Ordinal)];
+
+        // As each part goes out, not when a new version is kept: a run stopped after one part has sent it.
+        var sent = again.IndexOf("document.NoteSent(", StringComparison.Ordinal);
+        Assert.InRange(sent, again.IndexOf("OnPart: part =>", StringComparison.Ordinal), again.IndexOf("PrepareRepolishAsync(", StringComparison.Ordinal));
+
+        var whole = again.IndexOf(
+            "if (proposal.Note is not null && document.Result is { WasPolished: true, PolishFallbackReason: null })", StringComparison.Ordinal);
+        Assert.InRange(whole, 0, again.IndexOf("KeepRepolishAsync(", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AStoppedRunKeepsItsLanguageAndItsSpeakerCount()
+    {
+        var done = ReadApp("MainWindow.TranscribeFileDone.cs");
+        Assert.Contains("HasCountedWords(result.DetectedLanguage ?? result.SpokenLanguage)", done, StringComparison.Ordinal);
+        Assert.Contains("new FileDocument(job.Media, result, job.Counts.Speakers)", done, StringComparison.Ordinal);
+        Assert.Contains(": speakersHeard ?? 0;", done, StringComparison.Ordinal);
+    }
+
+    private static string ReadApp(params string[] path) =>
+        File.ReadAllText(Path.Combine([FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", .. path]));
 
     private Memory Open() => new Memory(Activator.CreateInstance(MemoryType.Value, _directory)!);
 
