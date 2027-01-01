@@ -3,9 +3,11 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Networking;
 
 namespace EnviousWispr.LLM.EgM;
@@ -18,17 +20,19 @@ public sealed record EgMSummaryProviderExecutionInfo(
     int AttemptCount);
 
 /// <summary>
-/// EG-M meeting summary provider implementing <see cref="IPromptCompletionProvider"/> and
-/// structured <see cref="SummarizeAsync"/> over the private per-attempt <see cref="EgMServerManager"/>
-/// and the <c>v5.2m</c> recipe in <see cref="EgMSummaryRecipe"/>.
+/// EG-M meeting summary provider implementing <see cref="IEgMSummaryProvider"/>,
+/// <see cref="IPromptCompletionProvider"/>, and structured <see cref="SummarizeAsync(EgMSummaryGenerationRequest, IPromptCompletionProvider?, CancellationToken)"/>
+/// over the private per-attempt <see cref="EgMServerManager"/> and the <c>v5.2m</c> recipe in
+/// <see cref="EgMSummaryRecipe"/>.
 /// </summary>
-public sealed class EgMSummaryProvider : IPromptCompletionProvider
+public sealed class EgMSummaryProvider : IEgMSummaryProvider
 {
     private readonly IEgMServerRuntime _runtime;
     private readonly EgMServerOptions _options;
     private readonly HttpClient _httpClient;
     private readonly TimeSpan _callTimeout;
     private readonly TimeSpan _slotPollInterval;
+    private readonly bool _ownsRuntime;
     private bool _disposed;
 
     public EgMSummaryProvider(
@@ -39,16 +43,35 @@ public sealed class EgMSummaryProvider : IPromptCompletionProvider
             new EgMServerManager(options ?? throw new ArgumentNullException(nameof(options)), messageHandler),
             options,
             messageHandler,
-            callTimeout)
+            callTimeout,
+            slotPollInterval: TimeSpan.FromMilliseconds(450),
+            ownsRuntime: true)
+    {
+    }
+
+    public EgMSummaryProvider(
+        IEgMServerRuntime runtime,
+        EgMServerOptions options,
+        HttpMessageHandler? messageHandler = null,
+        TimeSpan? callTimeout = null,
+        bool ownsRuntime = true)
+        : this(
+            runtime,
+            options,
+            messageHandler,
+            callTimeout,
+            slotPollInterval: TimeSpan.FromMilliseconds(450),
+            ownsRuntime)
     {
     }
 
     internal EgMSummaryProvider(
         IEgMServerRuntime runtime,
         EgMServerOptions options,
-        HttpMessageHandler? messageHandler = null,
-        TimeSpan? callTimeout = null,
-        TimeSpan? slotPollInterval = null)
+        HttpMessageHandler? messageHandler,
+        TimeSpan? callTimeout,
+        TimeSpan slotPollInterval,
+        bool ownsRuntime = true)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(options);
@@ -56,7 +79,8 @@ public sealed class EgMSummaryProvider : IPromptCompletionProvider
         _options = options;
         _callTimeout = callTimeout ?? EgMRuntimeDefaults.DefaultCallTimeout;
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_callTimeout, TimeSpan.Zero);
-        _slotPollInterval = slotPollInterval ?? TimeSpan.FromMilliseconds(450);
+        _slotPollInterval = slotPollInterval;
+        _ownsRuntime = ownsRuntime;
         _httpClient = SharedHttpClients.CreateClient(
             messageHandler,
             HttpClientProfile.NoRedirectNoCookies,
@@ -119,6 +143,59 @@ public sealed class EgMSummaryProvider : IPromptCompletionProvider
                 await lease.DisposeAsync().ConfigureAwait(false);
             }
         }
+    }
+
+    public async Task<PromptCompletionResult> SummarizeAsync(
+        EgMSummaryRequest request,
+        IPromptCompletionProvider? callTransport,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(request);
+
+        var generationRequest = new EgMSummaryGenerationRequest(
+            Transcript: request.Transcript,
+            Notes: request.Notes,
+            Facts: request.CreatedAtUtc != default
+                ? new EgMSummaryPromptFacts(
+                    StartedAt: request.CreatedAtUtc,
+                    UserName: request.UserName,
+                    UserContext: request.UserContext)
+                : null,
+            CallWithLine: request.CallWithLine,
+            SpeakerNames: request.SpeakerNames,
+            UserName: request.UserName,
+            UserContext: request.UserContext,
+            CustomVocabularyHint: request.CustomVocabularyHint,
+            LanguageCode: request.LanguageCode,
+            HasUserTypedTitle: request.HasUserTypedTitle,
+            ContextTokens: _options.ContextTokens);
+
+        EgMSummaryGenerationResult result;
+        try
+        {
+            result = await SummarizeAsync(generationRequest, callTransport, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new PromptCompletionResult(
+                PromptCompletionStatus.Cancelled,
+                Error: new AppError(AppErrorCode.Cancelled, AppErrorStage.MeetingSummary, CanRetry: false));
+        }
+
+        if (result.Succeeded && !string.IsNullOrWhiteSpace(result.SummaryText))
+        {
+            return new PromptCompletionResult(
+                PromptCompletionStatus.Succeeded,
+                FormatCompletionAnswer(result, request.HasUserTypedTitle));
+        }
+
+        var status = MapGenerationFailureStatus(result.FailureReason);
+        var error = result.Error ?? new AppError(
+            MapGenerationFailureCode(result.FailureReason),
+            AppErrorStage.MeetingSummary,
+            CanRetry: status is PromptCompletionStatus.TimedOut or PromptCompletionStatus.Unavailable or PromptCompletionStatus.OutputTruncated or PromptCompletionStatus.Empty or PromptCompletionStatus.Failed);
+        return new PromptCompletionResult(status, Error: error);
     }
 
     public async Task<EgMSummaryGenerationResult> SummarizeAsync(
@@ -522,6 +599,67 @@ public sealed class EgMSummaryProvider : IPromptCompletionProvider
                responseBody.Contains("exceed", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static string FormatCompletionAnswer(EgMSummaryGenerationResult result, bool hasUserTypedTitle)
+    {
+        var sb = new StringBuilder();
+        var title = hasUserTypedTitle ? null : SanitizeSingleHeaderLine(result.SuggestedTitle);
+        var subtitle = SanitizeSingleHeaderLine(result.Subtitle);
+
+        if (title is not null)
+        {
+            sb.Append("Title: ").AppendLine(title);
+        }
+
+        if (subtitle is not null)
+        {
+            sb.Append("Subtitle: ").AppendLine(subtitle);
+        }
+
+        if (sb.Length > 0)
+        {
+            sb.AppendLine();
+        }
+
+        sb.Append(result.SummaryText!.Trim());
+        return sb.ToString();
+    }
+
+    private static string? SanitizeSingleHeaderLine(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var singleLine = value.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return singleLine.Length == 0 ? null : singleLine;
+    }
+
+    private static PromptCompletionStatus MapGenerationFailureStatus(EgMSummaryFailureReason reason) => reason switch
+    {
+        EgMSummaryFailureReason.EmptyTranscript or EgMSummaryFailureReason.Empty => PromptCompletionStatus.Empty,
+        EgMSummaryFailureReason.InputTooLarge or EgMSummaryFailureReason.TooLong => PromptCompletionStatus.InputTooLarge,
+        EgMSummaryFailureReason.OutputTruncated => PromptCompletionStatus.OutputTruncated,
+        EgMSummaryFailureReason.TimedOut => PromptCompletionStatus.TimedOut,
+        EgMSummaryFailureReason.ProviderUnavailable => PromptCompletionStatus.Unavailable,
+        EgMSummaryFailureReason.WindowTooSmall or EgMSummaryFailureReason.Rejected => PromptCompletionStatus.Rejected,
+        EgMSummaryFailureReason.Cancelled => PromptCompletionStatus.Cancelled,
+        _ => PromptCompletionStatus.Failed,
+    };
+
+    private static AppErrorCode MapGenerationFailureCode(EgMSummaryFailureReason reason) => reason switch
+    {
+        EgMSummaryFailureReason.EmptyTranscript or EgMSummaryFailureReason.WindowTooSmall => AppErrorCode.InvalidData,
+        EgMSummaryFailureReason.InputTooLarge or EgMSummaryFailureReason.TooLong => AppErrorCode.PolishInputTooLarge,
+        EgMSummaryFailureReason.OutputTruncated => AppErrorCode.PolishOutputTruncated,
+        EgMSummaryFailureReason.Empty => AppErrorCode.PolishEmptyResponse,
+        EgMSummaryFailureReason.TimedOut => AppErrorCode.PolishTimedOut,
+        EgMSummaryFailureReason.ProviderUnavailable => AppErrorCode.PolishProviderUnavailable,
+        EgMSummaryFailureReason.Rejected => AppErrorCode.PolishBadRequest,
+        EgMSummaryFailureReason.Cancelled => AppErrorCode.Cancelled,
+        _ => AppErrorCode.PolishFailed,
+    };
+
     private static AppErrorCode MapStartFailureCode(EgMStartFailure failure) => failure switch
     {
         EgMStartFailure.ServerMissing => AppErrorCode.PolishServerMissing,
@@ -551,7 +689,11 @@ public sealed class EgMSummaryProvider : IPromptCompletionProvider
 
         _disposed = true;
         _httpClient.Dispose();
-        await _runtime.DisposeAsync().ConfigureAwait(false);
+        if (_ownsRuntime)
+        {
+            await _runtime.DisposeAsync().ConfigureAwait(false);
+        }
+
         GC.SuppressFinalize(this);
     }
 

@@ -49,8 +49,13 @@ public sealed class MeetingAutoSummaryRun(MeetingAutoSummaryEnvironment environm
     public bool Dropped => _dropped;
 
     /// <summary>The provider, asked for each part only when this run may send it.</summary>
-    public IPromptCompletionProvider Guard(IPromptCompletionProvider provider, MeetingPreferences builtWith) =>
-        new GuardedProvider(this, provider, environment.DestinationOf(builtWith));
+    public IPromptCompletionProvider Guard(IPromptCompletionProvider provider, MeetingPreferences builtWith)
+    {
+        var destination = environment.DestinationOf(builtWith);
+        return provider is IEgMSummaryProvider egmProvider
+            ? new GuardedEgMProvider(this, egmProvider, destination)
+            : new GuardedProvider(this, provider, destination);
+    }
 
     /// <summary>
     /// A model on this PC waits out a dictation or a meeting transcription before the meeting is taken up, so the
@@ -87,7 +92,22 @@ public sealed class MeetingAutoSummaryRun(MeetingAutoSummaryEnvironment environm
             (_started || preferences.WriteSummaryWhenMeetingEnds);
     }
 
-    private sealed class GuardedProvider(
+    private sealed class GuardedEgMProvider(
+        MeetingAutoSummaryRun run,
+        IEgMSummaryProvider inner,
+        MeetingSummaryDestination? destination)
+        : GuardedProvider(run, inner, destination), IEgMSummaryProvider
+    {
+        public Task<PromptCompletionResult> SummarizeAsync(
+            EgMSummaryRequest request,
+            IPromptCompletionProvider? callTransport,
+            CancellationToken cancellationToken = default) =>
+            ExecuteGuardedAsync(
+                ct => inner.SummarizeAsync(request, callTransport, ct),
+                cancellationToken);
+    }
+
+    private class GuardedProvider(
         MeetingAutoSummaryRun run,
         IPromptCompletionProvider inner,
         MeetingSummaryDestination? destination) : IPromptCompletionProvider
@@ -96,10 +116,17 @@ public sealed class MeetingAutoSummaryRun(MeetingAutoSummaryEnvironment environm
 
         public ValueTask DisposeAsync() => inner.DisposeAsync();
 
-        public async Task<PromptCompletionResult> CompletePromptAsync(
+        public Task<PromptCompletionResult> CompletePromptAsync(
             string systemPrompt,
             string userMessage,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            ExecuteGuardedAsync(
+                ct => inner.CompletePromptAsync(systemPrompt, userMessage, ct),
+                cancellationToken);
+
+        protected async Task<PromptCompletionResult> ExecuteGuardedAsync(
+            Func<CancellationToken, Task<PromptCompletionResult>> call,
+            CancellationToken cancellationToken)
         {
             var environment = run.Environment;
             var poll = run.Poll;
@@ -129,7 +156,7 @@ public sealed class MeetingAutoSummaryRun(MeetingAutoSummaryEnvironment environm
                 run._started = true;
                 if (!local)
                 {
-                    return await inner.CompletePromptAsync(systemPrompt, userMessage, cancellationToken).ConfigureAwait(false);
+                    return await call(cancellationToken).ConfigureAwait(false);
                 }
 
                 using var giveWay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, preempted);
@@ -137,8 +164,11 @@ public sealed class MeetingAutoSummaryRun(MeetingAutoSummaryEnvironment environm
                 var watch = WatchForDictationAsync(environment, poll, giveWay, finished.Token);
                 try
                 {
-                    var result = await inner.CompletePromptAsync(systemPrompt, userMessage, giveWay.Token).ConfigureAwait(false);
-                    if (result.Succeeded || !giveWay.IsCancellationRequested || cancellationToken.IsCancellationRequested)
+                    var result = await call(giveWay.Token).ConfigureAwait(false);
+                    if (result.Succeeded ||
+                        !giveWay.IsCancellationRequested ||
+                        cancellationToken.IsCancellationRequested ||
+                        IsPermanentFailureResult(result))
                     {
                         return result;
                     }
@@ -153,6 +183,14 @@ public sealed class MeetingAutoSummaryRun(MeetingAutoSummaryEnvironment environm
                 }
             }
         }
+
+        private static bool IsPermanentFailureResult(PromptCompletionResult result) =>
+            result.Status is PromptCompletionStatus.CredentialMissing or PromptCompletionStatus.Rejected ||
+            (result.Status == PromptCompletionStatus.Unavailable &&
+             result.Error?.Code is AppErrorCode.ModelPackUnavailable
+                 or AppErrorCode.PolishServerMissing
+                 or AppErrorCode.LowMemory
+                 or AppErrorCode.PolishServerOutdated);
 
         private static async Task WatchForDictationAsync(
             MeetingAutoSummaryEnvironment environment,
@@ -202,6 +240,22 @@ public sealed class MeetingAutoSummaryWriter(
     private bool _sweeping;
     private bool _lookAtAll;
     private MeetingAutoSummaryRun? _current;
+
+    /// <summary>True when a failure cannot succeed on retry without user action or a hardware/model change.</summary>
+    public static bool IsPermanentFailure(MeetingSummaryFailureReason reason) => reason switch
+    {
+        MeetingSummaryFailureReason.EmptyTranscript
+            or MeetingSummaryFailureReason.ProviderNotConfigured
+            or MeetingSummaryFailureReason.UnsupportedModel
+            or MeetingSummaryFailureReason.InputTooLarge
+            or MeetingSummaryFailureReason.CredentialMissing
+            or MeetingSummaryFailureReason.Rejected
+            or MeetingSummaryFailureReason.NotesUnreadable
+            or MeetingSummaryFailureReason.OllamaTooOld
+            or MeetingSummaryFailureReason.EgMNotInstalled
+            or MeetingSummaryFailureReason.EgMMemoryTooLow => true,
+        _ => false,
+    };
 
     /// <summary>Look at every meeting for an owed summary. Returns when none can be written.</summary>
     public Task WakeAsync() => Wake(null);
@@ -341,11 +395,15 @@ public sealed class MeetingAutoSummaryWriter(
     /// <summary>The oldest owed meeting that can be written now. One that is no longer owed is forgotten.</summary>
     private async Task<MeetingRecord?> NextAsync(HashSet<Guid> passedOver)
     {
+        var currentProvider = environment.GetPreferences().SummaryProvider;
         MeetingRecord? next = null;
         foreach (var id in _owed.ToArray())
         {
             var record = await environment.Store.TryGetAsync(id).ConfigureAwait(false);
-            if (record is not { SummaryPending: true, DeletionRequested: false })
+            if (record is not { SummaryPending: true, DeletionRequested: false } ||
+                (record.SummaryFailure is { } priorFailure &&
+                 IsPermanentFailure(priorFailure) &&
+                 (record.SummaryFailureProvider is null || record.SummaryFailureProvider == currentProvider)))
             {
                 _owed.Remove(id);
             }

@@ -1,10 +1,12 @@
 using System.Security;
 using System.Text;
+using System.Text.RegularExpressions;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Core.Speakers;
+using EnviousWispr.PostProcessing;
 
 namespace EnviousWispr.Pipeline.Meetings;
 
@@ -13,7 +15,7 @@ namespace EnviousWispr.Pipeline.Meetings;
 /// incorporating optional "About you" identity context, chunked map-reduce for long transcripts,
 /// typed overflow/truncation failures, and non-destructive Compare staging (#4719).
 /// </summary>
-public sealed class MeetingSummaryService
+public sealed partial class MeetingSummaryService
 {
     public const int DefaultChunkCharacters = 18_000;
     public const int StrictChunkCharacters = 8_000;
@@ -41,12 +43,18 @@ public sealed class MeetingSummaryService
         "## Decisions (bullets)\n" +
         "## Action items (bullets; name the owner when someone said they would do it)";
 
-    // Ollama answers one request at a time, so a second meeting waits here instead of using up its time limit there.
-    private static readonly SemaphoreSlim OllamaTurn = new(1, 1);
+    // Local summary models (Ollama and EG-M) answer one request at a time so concurrent meetings wait
+    // instead of competing for local memory/GPU or consuming their timeout waiting on the server.
+    private static readonly SemaphoreSlim LocalTurn = new(1, 1);
+    private static readonly AsyncLocal<bool> HoldingLocalTurn = new();
     private readonly IMeetingStore _store;
     private readonly Func<MeetingPreferences> _getPreferences;
     private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createProvider;
     private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createAutomaticProvider;
+    private readonly Func<MeetingPreferences, bool, (IPromptCompletionProvider? Provider, MeetingSummaryFailureReason FailureReason)>? _resolveProvider;
+    private readonly Func<string?>? _getCustomVocabularyHint;
+    private readonly Func<IReadOnlyList<CustomWordEntry>>? _getCustomWords;
+    private readonly Func<MeetingPreferences, bool>? _isLocalDestination;
     private readonly Action<Exception>? _onFault;
     private readonly TimeProvider _timeProvider;
     private readonly Func<Guid, string?, string?, string, CancellationToken, Task> _applySummaryHeader;
@@ -56,6 +64,10 @@ public sealed class MeetingSummaryService
     /// meeting was about, and the summary they were written with.
     /// </param>
     /// <param name="onFault">Told of an error nobody foresaw, so that its kind can be noted.</param>
+    /// <param name="resolveProvider">Optional resolver returning the provider alongside any pre-flight failure reason.</param>
+    /// <param name="getCustomVocabularyHint">Optional formatted dictionary hint passed to <see cref="IEgMSummaryProvider"/>.</param>
+    /// <param name="getCustomWords">Optional custom words formatted as a dictionary hint when <paramref name="getCustomVocabularyHint"/> is unset.</param>
+    /// <param name="isLocalDestination">Optional predicate identifying local-execution summary destinations for turn serialization.</param>
     public MeetingSummaryService(
         IMeetingStore store,
         Func<MeetingPreferences> getPreferences,
@@ -63,7 +75,11 @@ public sealed class MeetingSummaryService
         Func<Guid, string?, string?, string, CancellationToken, Task> applySummaryHeader,
         TimeProvider? timeProvider = null,
         Func<MeetingPreferences, IPromptCompletionProvider?>? createAutomaticProvider = null,
-        Action<Exception>? onFault = null)
+        Action<Exception>? onFault = null,
+        Func<MeetingPreferences, bool, (IPromptCompletionProvider? Provider, MeetingSummaryFailureReason FailureReason)>? resolveProvider = null,
+        Func<string?>? getCustomVocabularyHint = null,
+        Func<IReadOnlyList<CustomWordEntry>>? getCustomWords = null,
+        Func<MeetingPreferences, bool>? isLocalDestination = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _getPreferences = getPreferences ?? throw new ArgumentNullException(nameof(getPreferences));
@@ -72,6 +88,10 @@ public sealed class MeetingSummaryService
         _timeProvider = timeProvider ?? TimeProvider.System;
         _createAutomaticProvider = createAutomaticProvider ?? _createProvider;
         _onFault = onFault;
+        _resolveProvider = resolveProvider;
+        _getCustomVocabularyHint = getCustomVocabularyHint;
+        _getCustomWords = getCustomWords;
+        _isLocalDestination = isLocalDestination;
     }
 
     /// <param name="waitsForTurn">Told true when another summary is being written first, and false at this one's turn.</param>
@@ -85,19 +105,37 @@ public sealed class MeetingSummaryService
         // Read when asked for: a summary that waits its turn goes where the person sent it, not where a later
         // choice points, which may be off this PC.
         var preferences = _getPreferences();
-        if (preferences.SummaryProvider != PolishProvider.Ollama)
+        if (!ShouldSerializeAtEntry(preferences) || HoldingLocalTurn.Value)
         {
-            return await WriteAndSettleAsync(meetingId, preferences, automatic, cancellationToken).ConfigureAwait(false);
+            return await WriteAndSettleAsync(meetingId, preferences, automatic, waitsForTurn, cancellationToken)
+                .ConfigureAwait(false);
         }
 
+        return await RunWithLocalTurnAsync(
+            waitsForTurn,
+            () => WriteAndSettleAsync(meetingId, preferences, automatic, waitsForTurn, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private bool ShouldSerializeAtEntry(MeetingPreferences preferences) =>
+        preferences.SummaryProvider is PolishProvider.Ollama or PolishProvider.EgM ||
+        (_isLocalDestination?.Invoke(preferences) ?? false);
+
+    private static async Task<T> RunWithLocalTurnAsync<T>(
+        IProgress<bool>? waitsForTurn,
+        Func<Task<T>> action,
+        CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
-        var waits = !OllamaTurn.Wait(0, CancellationToken.None);
+        var waits = !LocalTurn.Wait(0, CancellationToken.None);
         if (waits)
         {
             waitsForTurn?.Report(true);
-            await OllamaTurn.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await LocalTurn.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        var previouslyHeld = HoldingLocalTurn.Value;
+        HoldingLocalTurn.Value = true;
         try
         {
             // Inside, so a listener that throws cannot keep the turn.
@@ -106,11 +144,12 @@ public sealed class MeetingSummaryService
                 waitsForTurn?.Report(false);
             }
 
-            return await WriteAndSettleAsync(meetingId, preferences, automatic, cancellationToken).ConfigureAwait(false);
+            return await action().ConfigureAwait(false);
         }
         finally
         {
-            OllamaTurn.Release();
+            HoldingLocalTurn.Value = previouslyHeld;
+            LocalTurn.Release();
         }
     }
 
@@ -122,12 +161,13 @@ public sealed class MeetingSummaryService
         Guid meetingId,
         MeetingPreferences preferences,
         MeetingAutoSummaryRun? automatic,
+        IProgress<bool>? waitsForTurn,
         CancellationToken cancellationToken)
     {
         MeetingSummaryOutcome outcome;
         try
         {
-            outcome = await WriteSummaryAsync(meetingId, preferences, automatic, cancellationToken).ConfigureAwait(false);
+            outcome = await WriteSummaryAsync(meetingId, preferences, automatic, waitsForTurn, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (
             !(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
@@ -162,6 +202,7 @@ public sealed class MeetingSummaryService
         Guid meetingId,
         MeetingPreferences preferences,
         MeetingAutoSummaryRun? automatic,
+        IProgress<bool>? waitsForTurn,
         CancellationToken cancellationToken)
     {
         var record = await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
@@ -196,10 +237,27 @@ public sealed class MeetingSummaryService
             return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.UnsupportedModel);
         }
 
-        var provider = (automatic is null ? _createProvider : _createAutomaticProvider)(preferences);
+        IPromptCompletionProvider? provider;
+        var createFailure = preferences.SummaryProvider == PolishProvider.EgM
+            ? MeetingSummaryFailureReason.EgMNotInstalled
+            : MeetingSummaryFailureReason.ProviderNotConfigured;
+        if (_resolveProvider is not null)
+        {
+            var resolved = _resolveProvider(preferences, automatic is not null);
+            provider = resolved.Provider;
+            if (provider is null && resolved.FailureReason != MeetingSummaryFailureReason.None)
+            {
+                createFailure = resolved.FailureReason;
+            }
+        }
+        else
+        {
+            provider = (automatic is null ? _createProvider : _createAutomaticProvider)(preferences);
+        }
+
         if (provider is null)
         {
-            return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.ProviderNotConfigured);
+            return MeetingSummaryOutcome.Failed(createFailure);
         }
 
         if (automatic is not null)
@@ -208,16 +266,45 @@ public sealed class MeetingSummaryService
         }
 
         var callWithLine = MeetingCallerFormatter.FormatSummaryCallWithLine(record.CallParties);
+        var hasUserTypedTitle = !string.IsNullOrWhiteSpace(record.Title) &&
+            (record.HasCustomTitle || !CallAppCatalog.IsDetectedCallTitle(record.Title));
+
         await using (provider.ConfigureAwait(false))
         {
-            var completion = await RunSummarizeWithChunkFallbackAsync(
-                provider,
-                preferences,
-                Instructions(record),
-                transcript,
-                notes,
-                callWithLine,
-                cancellationToken).ConfigureAwait(false);
+            PromptCompletionResult completion;
+            if (provider is IEgMSummaryProvider egmProvider)
+            {
+                var egmRequest = new EgMSummaryRequest(
+                    Transcript: transcript ?? string.Empty,
+                    Notes: notes ?? string.Empty,
+                    CreatedAtUtc: record.CreatedAtUtc,
+                    CallWithLine: callWithLine,
+                    UserName: TrimOrNull(preferences.SummaryUserName),
+                    UserContext: TrimOrNull(preferences.SummaryUserContext),
+                    SpeakerNames: record.SpeakerNames,
+                    CustomVocabularyHint: ResolveCustomVocabularyHint(),
+                    LanguageCode: DetectLanguageCode(record, transcript, notes),
+                    HasUserTypedTitle: hasUserTypedTitle);
+
+                completion = HoldingLocalTurn.Value
+                    ? await egmProvider.SummarizeAsync(egmRequest, callTransport: null, cancellationToken)
+                        .ConfigureAwait(false)
+                    : await RunWithLocalTurnAsync(
+                        waitsForTurn,
+                        () => egmProvider.SummarizeAsync(egmRequest, callTransport: null, cancellationToken),
+                        cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                completion = await RunSummarizeWithChunkFallbackAsync(
+                    provider,
+                    preferences,
+                    Instructions(record),
+                    transcript,
+                    notes,
+                    callWithLine,
+                    cancellationToken).ConfigureAwait(false);
+            }
 
             if (!completion.Succeeded || string.IsNullOrWhiteSpace(completion.Content))
             {
@@ -225,6 +312,11 @@ public sealed class MeetingSummaryService
             }
 
             var (title, subtitle, body) = MeetingSummaryAnswer.Parse(completion.Content);
+            if (provider is IEgMSummaryProvider && hasUserTypedTitle)
+            {
+                title = null;
+            }
+
             if (string.IsNullOrWhiteSpace(body))
             {
                 return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
@@ -607,6 +699,10 @@ public sealed class MeetingSummaryService
     {
         PromptCompletionStatus.Unavailable when result.Error?.Code == AppErrorCode.PolishServerOutdated =>
             MeetingSummaryFailureReason.OllamaTooOld,
+        PromptCompletionStatus.Unavailable when result.Error?.Code is AppErrorCode.ModelPackUnavailable or AppErrorCode.PolishServerMissing =>
+            MeetingSummaryFailureReason.EgMNotInstalled,
+        PromptCompletionStatus.Unavailable when result.Error?.Code == AppErrorCode.LowMemory =>
+            MeetingSummaryFailureReason.EgMMemoryTooLow,
         PromptCompletionStatus.InputTooLarge => MeetingSummaryFailureReason.InputTooLarge,
         PromptCompletionStatus.OutputTruncated => MeetingSummaryFailureReason.OutputTruncated,
         PromptCompletionStatus.TimedOut => MeetingSummaryFailureReason.TimedOut,
@@ -616,4 +712,116 @@ public sealed class MeetingSummaryService
         PromptCompletionStatus.Cancelled => MeetingSummaryFailureReason.Cancelled,
         _ => MeetingSummaryFailureReason.Failed,
     };
+
+    private string? ResolveCustomVocabularyHint()
+    {
+        var explicitHint = TrimOrNull(_getCustomVocabularyHint?.Invoke());
+        if (explicitHint is not null)
+        {
+            return explicitHint;
+        }
+
+        var words = _getCustomWords?.Invoke();
+        if (words is null || words.Count == 0)
+        {
+            return null;
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var picked = new List<string>();
+        var charCount = 0;
+        foreach (var word in words)
+        {
+            var preferredCategory = word.Category is WordCategory.Brand
+                or WordCategory.Person
+                or WordCategory.Acronym
+                or WordCategory.Domain;
+            if (!preferredCategory && word.Origin != CustomWordOrigin.User)
+            {
+                continue;
+            }
+
+            var canonical = word.Replacement.Trim();
+            if (canonical.Length < 2 || !seen.Add(canonical))
+            {
+                continue;
+            }
+
+            var added = picked.Count == 0 ? canonical.Length : canonical.Length + 2;
+            if (charCount + added > 280 || picked.Count >= 35)
+            {
+                break;
+            }
+
+            picked.Add(canonical);
+            charCount += added;
+        }
+
+        return picked.Count == 0 ? null : string.Join(", ", picked);
+    }
+
+    private static string? DetectLanguageCode(MeetingRecord record, string? transcript, string? notes)
+    {
+        var sampleSource = !string.IsNullOrWhiteSpace(transcript) ? transcript : notes;
+        if (!string.IsNullOrWhiteSpace(sampleSource))
+        {
+            var slice = sampleSource.Length <= 8_000 ? sampleSource : sampleSource[..8_000];
+            var stripped = StripTranscriptMetadataPrefixes(slice);
+            var sample = string.IsNullOrWhiteSpace(stripped) ? slice : stripped;
+            var identified = LanguageIdentifier.Shared?.IdentifyRaw(sample);
+            if (identified is { } match &&
+                !string.IsNullOrWhiteSpace(match.Language) &&
+                double.IsFinite(match.Confidence) &&
+                match.Confidence >= LanguageIdentifier.HybridAgreementThreshold)
+            {
+                return match.Language;
+            }
+        }
+
+        var explicitCode = TrimOrNull(record.TranscriptLanguageCode);
+        return explicitCode is not null &&
+               !string.Equals(explicitCode, LanguageCatalog.AutomaticCode, StringComparison.OrdinalIgnoreCase)
+            ? explicitCode
+            : null;
+    }
+
+    private static string StripTranscriptMetadataPrefixes(string text)
+    {
+        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        var sb = new StringBuilder(text.Length);
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            line = LeadingClockPrefixRegex().Replace(line, string.Empty).TrimStart();
+            line = LeadingSpeakerPrefixRegex().Replace(line, string.Empty).TrimStart();
+            if (line.Length > 0)
+            {
+                if (sb.Length > 0)
+                {
+                    sb.Append(' ');
+                }
+
+                sb.Append(line);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string? TrimOrNull(string? value)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
+
+    [GeneratedRegex(@"^\[\d{1,3}:\d{2}(?::\d{2})?\]\s*", RegexOptions.None, matchTimeoutMilliseconds: 2000)]
+    private static partial Regex LeadingClockPrefixRegex();
+
+    [GeneratedRegex(@"^[^:\n]{1,64}:\s*", RegexOptions.None, matchTimeoutMilliseconds: 2000)]
+    private static partial Regex LeadingSpeakerPrefixRegex();
 }
