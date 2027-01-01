@@ -849,6 +849,8 @@ public sealed partial class MainWindow
                 };
                 _parked = step == NotionSetupStep.Close;
                 next?.Focus(FocusState.Programmatic);
+                // In a small window, lines above can go (after a sign-out) and leave this control scrolled out of sight.
+                next?.StartBringIntoView();
             });
         }
 
