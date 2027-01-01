@@ -175,7 +175,7 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
             { IsBackground = true };
             _thread.SetApartmentState(ApartmentState.STA);
             _thread.Start();
-            Handles = ready.Task.GetAwaiter().GetResult();
+            Handles = ready.Task.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
         }
 
         public IReadOnlyList<IntPtr> Handles { get; }
