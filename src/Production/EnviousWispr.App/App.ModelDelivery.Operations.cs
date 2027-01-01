@@ -35,14 +35,14 @@ public partial class App
             }
 
             _modelDownload?.Cancel();
-            _modelDelivery = RunAfterExistingDeliveryAsync(existing, DeliverModelsAsync);
+            _modelDelivery = RunAfterExistingDeliveryAsync(existing, () => RunScheduledDeliveryAsync(DeliverModelsAsync));
             return;
         }
 
         // ONE TRACKED TASK, from the request to the replaced engines: the exit policy cancels its
         // download and the lifetime joins the whole of it under Quiesce, so a delivery is never
         // tearing engines down or building them beside the exit's own disposals.
-        _modelDelivery = DeliverModelsAsync();
+        _modelDelivery = RunScheduledDeliveryAsync(DeliverModelsAsync);
     }
 
     private async Task DeliverModelsAsync()
@@ -194,11 +194,11 @@ public partial class App
             }
 
             _modelDownload?.Cancel();
-            _modelDelivery = RunAfterExistingDeliveryAsync(existing, start);
+            _modelDelivery = RunAfterExistingDeliveryAsync(existing, () => RunScheduledDeliveryAsync(start));
             return;
         }
 
-        _modelDelivery = start();
+        _modelDelivery = RunScheduledDeliveryAsync(start);
     }
 
     private async Task RunAfterExistingDeliveryAsync(Task existing, Func<Task> next)
@@ -908,6 +908,7 @@ public partial class App
                     Percent: percent,
                     CanCancel: true,
                     Stage: SpeechModelDelivery.Downloading);
+                if (!EgMModelCatalog.IsModelId(_activeDownloadModelId)) { window.SetEgMOtherDownloadInFlight(true); }
                 if (string.Equals(_activeDownloadModelId, WhisperModelIds.Preview, StringComparison.Ordinal))
                 {
                     window.SetLivePreviewWhisperDelivery(presentation);

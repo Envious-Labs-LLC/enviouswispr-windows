@@ -55,6 +55,7 @@ public sealed partial class MeetingSummaryService
     private readonly Func<string?>? _getCustomVocabularyHint;
     private readonly Func<IReadOnlyList<CustomWordEntry>>? _getCustomWords;
     private readonly Func<MeetingPreferences, bool>? _isLocalDestination;
+    private readonly Func<bool>? _isEgMDownloadingOrActivating;
     private readonly Action<Exception>? _onFault;
     private readonly TimeProvider _timeProvider;
     private readonly Func<Guid, string?, string?, string, CancellationToken, Task> _applySummaryHeader;
@@ -68,6 +69,7 @@ public sealed partial class MeetingSummaryService
     /// <param name="getCustomVocabularyHint">Optional formatted dictionary hint passed to <see cref="IEgMSummaryProvider"/>.</param>
     /// <param name="getCustomWords">Optional custom words formatted as a dictionary hint when <paramref name="getCustomVocabularyHint"/> is unset.</param>
     /// <param name="isLocalDestination">Optional predicate identifying local-execution summary destinations for turn serialization.</param>
+    /// <param name="isEgMDownloadingOrActivating">Optional predicate returning true while EG-M is actively downloading or verifying on disk so automatic summaries stay queued.</param>
     public MeetingSummaryService(
         IMeetingStore store,
         Func<MeetingPreferences> getPreferences,
@@ -79,19 +81,21 @@ public sealed partial class MeetingSummaryService
         Func<MeetingPreferences, bool, (IPromptCompletionProvider? Provider, MeetingSummaryFailureReason FailureReason)>? resolveProvider = null,
         Func<string?>? getCustomVocabularyHint = null,
         Func<IReadOnlyList<CustomWordEntry>>? getCustomWords = null,
-        Func<MeetingPreferences, bool>? isLocalDestination = null)
+        Func<MeetingPreferences, bool>? isLocalDestination = null,
+        Func<bool>? isEgMDownloadingOrActivating = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _getPreferences = getPreferences ?? throw new ArgumentNullException(nameof(getPreferences));
         _createProvider = createProvider ?? throw new ArgumentNullException(nameof(createProvider));
         _applySummaryHeader = applySummaryHeader ?? throw new ArgumentNullException(nameof(applySummaryHeader));
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _createAutomaticProvider = createAutomaticProvider ?? _createProvider;
+        _createAutomaticProvider = createAutomaticProvider ?? createProvider;
         _onFault = onFault;
         _resolveProvider = resolveProvider;
         _getCustomVocabularyHint = getCustomVocabularyHint;
         _getCustomWords = getCustomWords;
         _isLocalDestination = isLocalDestination;
+        _isEgMDownloadingOrActivating = isEgMDownloadingOrActivating;
     }
 
     /// <param name="waitsForTurn">Told true when another summary is being written first, and false at this one's turn.</param>
@@ -257,6 +261,14 @@ public sealed partial class MeetingSummaryService
 
         if (provider is null)
         {
+            if (automatic is not null &&
+                preferences.SummaryProvider == PolishProvider.EgM &&
+                createFailure == MeetingSummaryFailureReason.EgMNotInstalled &&
+                _isEgMDownloadingOrActivating?.Invoke() == true)
+            {
+                return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Cancelled);
+            }
+
             return MeetingSummaryOutcome.Failed(createFailure);
         }
 

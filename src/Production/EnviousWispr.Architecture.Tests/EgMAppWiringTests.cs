@@ -127,6 +127,7 @@ public sealed class EgMAppWiringTests
         Assert.Contains("MeetingEgMCardPresentation.Describe(", mainEgM, StringComparison.Ordinal);
         Assert.Contains("MeetingEgMCardPresentation.DescribeRemovalDialog(", mainEgM, StringComparison.Ordinal);
         Assert.Contains("CancelProvider(PolishProvider.EgM)", mainEgM, StringComparison.Ordinal);
+        Assert.Contains("SetEgMOtherDownloadInFlight", mainEgM, StringComparison.Ordinal);
         Assert.DoesNotContain("_meetingSummaries.CancelAll()", mainEgM, StringComparison.Ordinal);
         Assert.Contains("EgMState: CurrentEgMModelState()", mainEngine, StringComparison.Ordinal);
 

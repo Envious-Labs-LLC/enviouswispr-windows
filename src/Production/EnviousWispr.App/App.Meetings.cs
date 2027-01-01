@@ -125,7 +125,8 @@ public partial class App
                 var provider = ResolveSummaryProvider(prefs, automatic, out var failureReason);
                 return (provider, failureReason);
             },
-            getCustomWords: () => _settings.UserData.EffectiveCustomWords());
+            getCustomWords: () => _settings.UserData.EffectiveCustomWords(),
+            isEgMDownloadingOrActivating: () => IsEgMDownloadOrActivationInFlight);
 
         _autoSummaries = new MeetingAutoSummaryWriter(
             new MeetingAutoSummaryEnvironment(
@@ -421,6 +422,27 @@ public partial class App
             DeliveryStage: SpeechModelDelivery.Missing,
             BundleSizeText: bundleSizeText);
     }
+
+    private async Task RunScheduledDeliveryAsync(Func<Task> operation)
+    {
+        try
+        {
+            await operation().ConfigureAwait(true);
+        }
+        finally
+        {
+            if (!Leaving)
+            {
+                var otherDownloadInFlight = _modelDownload is not null &&
+                    !EgMModelCatalog.IsModelId(_activeDownloadModelId);
+                _window?.SetEgMOtherDownloadInFlight(otherDownloadInFlight);
+            }
+        }
+    }
+
+    private bool IsEgMDownloadOrActivationInFlight =>
+        _egMDelivery?.Stage is SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating ||
+        (_modelDownload is not null && EgMModelCatalog.IsModelId(_activeDownloadModelId));
 
     private async Task RefreshEgMInventoryAsync()
     {

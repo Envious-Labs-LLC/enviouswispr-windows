@@ -88,6 +88,17 @@ public sealed partial class MainWindow
         RefreshActiveMeetingDetailSummaryCard();
     }
 
+    public void SetEgMOtherDownloadInFlight(bool inFlight)
+    {
+        if (_shuttingDownProductWindows || _isOtherModelDownloadForEgM == inFlight)
+        {
+            return;
+        }
+
+        _isOtherModelDownloadForEgM = inFlight;
+        RefreshMeetingEgMCard();
+    }
+
     public void ShowEgMNotice(string message)
     {
         _latestEgMNotice = string.IsNullOrWhiteSpace(message) ? null : message.Trim();

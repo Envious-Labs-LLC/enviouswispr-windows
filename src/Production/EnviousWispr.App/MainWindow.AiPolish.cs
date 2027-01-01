@@ -463,6 +463,7 @@ public sealed partial class MainWindow
         _hasEgOneInventorySnapshot = true;
         UpdateEgOneCards();
         UpdateS1MiniCard();
+        RefreshMeetingEgMCard();
         UpdateActivePolishProviderBadgeIfEgOneSelected();
         SyncLiveInventoryToOnboarding();
     }
@@ -486,6 +487,7 @@ public sealed partial class MainWindow
         _hasEgOneInventorySnapshot = true;
         UpdateEgOneCards();
         UpdateS1MiniCard();
+        RefreshMeetingEgMCard();
         UpdateActivePolishProviderBadgeIfEgOneSelected();
         SyncLiveInventoryToOnboarding();
     }

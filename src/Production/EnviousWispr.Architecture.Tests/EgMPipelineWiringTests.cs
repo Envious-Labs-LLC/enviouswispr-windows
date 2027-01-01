@@ -771,4 +771,67 @@ public sealed class EgMPipelineWiringTests
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
+
+    [Fact]
+    public async Task AutomaticSummaryStaysPendingWhileEgMIsActivelyDownloading()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            using var store = new MeetingStore(directory);
+            var meeting = MeetingRecord.CreateNew(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                DateTimeOffset.UtcNow,
+                FinalAsrEngine.Parakeet,
+                "Downloading EG-M Call") with
+            {
+                State = MeetingLifecycleState.Ready,
+                RawTranscriptText = "Alice: Wait for the local summary model download to complete.",
+                TranscriptText = "Alice: Wait for the local summary model download to complete.",
+                SummaryPending = true,
+                SummaryPendingFor = EgMModelCatalog.ModelId,
+            };
+            await store.SaveRecordAsync(meeting);
+
+            var appliedHeaders = 0;
+            var prefs = new MeetingPreferences(SummaryProvider: PolishProvider.EgM, WriteSummaryWhenMeetingEnds: true);
+            var service = new MeetingSummaryService(
+                store,
+                () => prefs,
+                _ => null,
+                (_, _, _, _, _) =>
+                {
+                    appliedHeaders++;
+                    return Task.CompletedTask;
+                },
+                TimeProvider.System,
+                resolveProvider: (_, _) => (null, MeetingSummaryFailureReason.EgMNotInstalled),
+                isEgMDownloadingOrActivating: () => true);
+
+            var autoRun = new MeetingAutoSummaryRun(
+                new MeetingAutoSummaryEnvironment(
+                    store,
+                    () => prefs,
+                    m => MeetingSummaryProviderFactory.Destination(m, AppSettings.Default.Preferences.Polish),
+                    () => false,
+                    () => false,
+                    () => CancellationToken.None),
+                meeting.Id,
+                EgMModelCatalog.ModelId);
+
+            var outcome = await service.GenerateSummaryAsync(
+                meeting.Id,
+                automatic: autoRun);
+
+            Assert.False(outcome.Succeeded);
+            Assert.Equal(MeetingSummaryFailureReason.Cancelled, outcome.FailureReason);
+            Assert.Equal(0, appliedHeaders);
+
+            var settled = await store.TryGetAsync(meeting.Id);
+            Assert.NotNull(settled);
+            Assert.True(settled!.SummaryPending);
+            Assert.Equal(EgMModelCatalog.ModelId, settled.SummaryPendingFor);
+            Assert.Null(settled.SummaryFailure);
+        });
+    }
 }
