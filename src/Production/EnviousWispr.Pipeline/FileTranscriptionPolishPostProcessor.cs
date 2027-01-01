@@ -1134,6 +1134,15 @@ public static class FileCleanAgain
             return new(given, FileCleanAgainStatus.NotCleaned, outcome.FallbackReason);
         }
 
+        // This transcript is kept nowhere else: a version cleaned only in part never takes the place of a whole one.
+        if (outcome.FallbackReason is not null && given is { WasPolished: true, PolishFallbackReason: null })
+        {
+            return new(
+                given,
+                FileCleanAgainStatus.NotCleaned,
+                Loc.T("AI Polish could not clean every part, so the version you had was kept."));
+        }
+
         var speakers = given.Speakers;
         if (speakers is not null && asHeard is not null)
         {

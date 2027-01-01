@@ -186,6 +186,7 @@ public sealed class FileRunProgressTests
     [InlineData("stop as it answers", FileCleanAgainStatus.Stopped)]
     [InlineData("throws", FileCleanAgainStatus.NotCleaned)]
     [InlineData("the AI changed", FileCleanAgainStatus.NotCleaned)]
+    [InlineData("only a part came back", FileCleanAgainStatus.NotCleaned)]
     public async Task CleaningAgainWithNoNewVersionLeavesTheOldResult(string how, FileCleanAgainStatus status)
     {
         using var stop = new CancellationTokenSource();
@@ -207,6 +208,8 @@ public sealed class FileRunProgressTests
                         break;
                     case "throws":
                         throw new InvalidOperationException("the service failed");
+                    case "only a part came back":
+                        return Task.FromResult(Cleaned(turns) with { FallbackReason = "some sections" });
                     default:
                         return Task.FromResult(Cleaned(turns) with { WasPolished = false, FallbackReason = "changed" });
                 }
