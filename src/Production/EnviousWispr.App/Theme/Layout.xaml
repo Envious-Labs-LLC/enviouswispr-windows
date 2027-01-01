@@ -9,6 +9,8 @@
     <x:Double x:Key="BrandWindowMinHeight">480</x:Double>
     <!-- Dictionary keeps its pinned header only while the page has this much height; shorter, it scrolls whole. -->
     <x:Double x:Key="BrandDictionaryMinHeight">600</x:Double>
+    <!-- Room for two words of the Your Words table, however tall everything above it is. -->
+    <x:Double x:Key="BrandWordListMinHeight">120</x:Double>
     <CornerRadius x:Key="BrandSectionRadius">14</CornerRadius>
     <CornerRadius x:Key="BrandButtonRadius">8</CornerRadius>
     <CornerRadius x:Key="BrandCheckBoxRadius">4</CornerRadius>

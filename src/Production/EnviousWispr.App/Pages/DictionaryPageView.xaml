@@ -10,13 +10,13 @@
     <Grid x:Name="DictionaryPage" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Dictionary page'}" Visibility="Collapsed">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
-            <ScrollViewer x:Name="DictionaryPageScroll" x:FieldModifier="internal" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" SizeChanged="DictionaryPageScroll_SizeChanged">
+            <ScrollViewer x:Name="DictionaryPageScroll" x:FieldModifier="internal" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" SizeChanged="DictionaryHeight_SizeChanged">
             <Grid x:Name="DictionaryPageBody" Margin="0,0,16,0" Height="{StaticResource BrandDictionaryMinHeight}" VerticalAlignment="Top" RowSpacing="{StaticResource BrandSpacingL}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <StackPanel Grid.Row="0" Spacing="{StaticResource BrandSpacingL}">
+                <StackPanel Grid.Row="0" SizeChanged="DictionaryHeight_SizeChanged" Spacing="{StaticResource BrandSpacingL}">
                     <Grid ColumnSpacing="{StaticResource BrandSpacingL}" Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -70,7 +70,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <Border x:Name="SwitchingAppBannerCard" x:FieldModifier="internal" Grid.Row="0" Padding="0" Style="{StaticResource BrandSettingsCardStyle}">
+                        <Border x:Name="SwitchingAppBannerCard" x:FieldModifier="internal" Grid.Row="0" SizeChanged="DictionaryHeight_SizeChanged" Padding="0" Style="{StaticResource BrandSettingsCardStyle}">
                             <Button Click="WordsFromAnotherAppButton_Click" Background="{ThemeResource BrandHitTestBrush}" BorderThickness="0" Padding="14,12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{l:T Text='Switching from another dictation app? Import from another app'}" AutomationProperties.HelpText="{l:T Text='Bring your vocabulary over from another dictation app.'}">
                                 <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                     <Grid.ColumnDefinitions>
@@ -91,13 +91,13 @@
                                 </controls:SettingRow>
                             </Button>
                         </Border>
-                        <Border Grid.Row="1" Padding="20" Style="{StaticResource BrandSectionCardStyle}">
+                        <Border x:Name="WordsCard" Grid.Row="1" Padding="20" Style="{StaticResource BrandSectionCardStyle}">
                             <Grid RowSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
-                                <StackPanel Grid.Row="0" Spacing="{StaticResource BrandSpacingM}">
+                                <StackPanel Grid.Row="0" SizeChanged="DictionaryHeight_SizeChanged" Spacing="{StaticResource BrandSpacingM}">
                                     <Grid x:Name="WordListHeaderGrid" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingS}" SizeChanged="WordListHeaderGrid_SizeChanged">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
@@ -164,7 +164,7 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
-                                    <Border x:Name="WordTableHeader" Style="{StaticResource BrandWordTableHeaderStyle}" Visibility="Collapsed">
+                                    <Border x:Name="WordTableHeader" SizeChanged="DictionaryHeight_SizeChanged" Style="{StaticResource BrandWordTableHeaderStyle}" Visibility="Collapsed">
                                         <controls:WordTableLine x:Name="WordTableHeading">
                                             <TextBlock Style="{StaticResource BrandWordTableHeadingStyle}" Text="{l:T Text='Word'}" />
                                             <TextBlock Style="{StaticResource BrandWordTableHeadingStyle}" Text="{l:T Text='Category'}" />
