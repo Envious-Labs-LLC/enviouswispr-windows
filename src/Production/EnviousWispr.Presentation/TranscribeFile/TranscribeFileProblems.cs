@@ -67,7 +67,7 @@ public static class TranscribeFileProblems
             TranscribeFileProblemAction.TryAgain),
         TranscribeFileProblemKind.ModelNotInstalled => new(
             Loc.Format("{0} is not on this PC", modelName),
-            Loc.T("You can also use a model that you already have."),
+            Loc.T("Choose a model that is already on this PC."),
             TranscribeFileProblemAction.ChangeModel,
             IsWarning: false),
         TranscribeFileProblemKind.ModelDidNotLoad => new(

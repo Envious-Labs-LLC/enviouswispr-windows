@@ -23,7 +23,7 @@
   {"en": "EnviousWispr is busy", "de": "EnviousWispr ist beschäftigt", "es": "EnviousWispr está ocupado", "fr": "EnviousWispr est occupé"},
   {"en": "Wait until it finishes. Nothing here is lost.", "de": "Warte, bis es fertig ist. Hier geht nichts verloren.", "es": "Espera a que termine. Aquí no se pierde nada.", "fr": "Attendez la fin. Rien n’est perdu."},
   {"en": "{0} is not on this PC", "de": "{0} ist nicht auf diesem PC", "es": "{0} no está en este PC", "fr": "{0} n’est pas sur ce PC"},
-  {"en": "You can also use a model that you already have.", "de": "Du kannst auch ein Modell verwenden, das du schon hast.", "es": "También puedes usar un modelo que ya tengas.", "fr": "Vous pouvez aussi utiliser un modèle que vous avez déjà."},
+  {"en": "Choose a model that is already on this PC.", "de": "Wähle ein Modell, das schon auf diesem PC ist.", "es": "Elige un modelo que ya esté en este PC.", "fr": "Choisissez un modèle qui est déjà sur ce PC."},
   {"en": "The speech model did not start", "de": "Das Sprachmodell wurde nicht gestartet", "es": "El modelo de voz no arrancó", "fr": "Le modèle vocal n’a pas démarré"},
   {"en": "Your file is fine and it is still here. Nothing is lost.", "de": "Deine Datei ist in Ordnung und noch da. Nichts ist verloren.", "es": "Tu archivo está bien y sigue aquí. No se ha perdido nada.", "fr": "Votre fichier est intact et toujours là. Rien n’est perdu."},
   {"en": "The file did not finish", "de": "Die Datei wurde nicht fertig", "es": "El archivo no se completó", "fr": "Le fichier n’a pas abouti"},
