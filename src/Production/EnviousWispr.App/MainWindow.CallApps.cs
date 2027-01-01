@@ -45,6 +45,10 @@ public sealed partial class MainWindow
         }
     }
 
+    // The window's own copy of the settings is not updated by a meeting setting; the meeting host's is.
+    private IReadOnlyList<AddedCallApp> SavedCallApps() =>
+        _meetingHost?.GetRuntimeSnapshot().Preferences.EffectiveAddedCallApps ?? [];
+
     // Two programs with one name are told apart by where they are, on screen and to a screen reader.
     private static string Where(AddedCallApp app) =>
         app.Folder is { } folder ? $"{folder}\\{app.FileName}" : app.FileName;
@@ -132,8 +136,7 @@ public sealed partial class MainWindow
             var filled = false;
             try
             {
-                var candidates = await ListCallAppCandidatesAsync(
-                    _settings.Preferences.EffectiveMeetings.EffectiveAddedCallApps).ConfigureAwait(true);
+                var candidates = await ListCallAppCandidatesAsync(SavedCallApps()).ConfigureAwait(true);
                 var names = candidates.Select(candidate => candidate.App).ToList();
                 foreach (var candidate in candidates)
                 {
@@ -230,7 +233,7 @@ public sealed partial class MainWindow
         }).ConfigureAwait(true);
         if (_meetingsPageView is { } view && !_shuttingDownProductWindows)
         {
-            ShowAddedCallApps(view, _settings.Preferences.EffectiveMeetings.EffectiveAddedCallApps);
+            ShowAddedCallApps(view, SavedCallApps());
         }
     }
 
