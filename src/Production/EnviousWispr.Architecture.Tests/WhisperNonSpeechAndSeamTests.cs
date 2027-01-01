@@ -167,7 +167,7 @@ public sealed class WhisperNonSpeechAndSeamTests
     [InlineData("\u0295 \u0294", "")]
     [InlineData("[", "")]
     [InlineData("[Sounds of a car crash] There are a lot", "There are a lot")]
-    [InlineData("so I [Humming] said", "so I   said")]
+    [InlineData("so I [Humming] (coughs) said", "so I said")]
     [InlineData("no", "no")]
     [InlineData("\u5BF9", "\u5BF9")]
     [InlineData("\U00020BB7", "\U00020BB7")]
