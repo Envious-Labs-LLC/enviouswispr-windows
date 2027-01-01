@@ -40,13 +40,16 @@ public sealed class MeetingRecordingNoticeTests
         Assert.Contains("ShowOnboardingIntro", names);
     }
 
-    // Without this, updating would start recording calls that the unticked box had held back.
+    // Without this, updating would start recording calls the unticked box had held back, or leave people on an "off"
+    // they never chose.
     [Theory]
     [InlineData(52, MeetingCallDetectionMode.AutoStart, false, MeetingCallDetectionMode.Ask)]
     [InlineData(52, MeetingCallDetectionMode.AutoStart, true, MeetingCallDetectionMode.AutoStart)]
-    [InlineData(52, MeetingCallDetectionMode.Off, false, MeetingCallDetectionMode.Off)]
+    [InlineData(52, MeetingCallDetectionMode.Off, false, MeetingCallDetectionMode.Ask)]
+    [InlineData(52, MeetingCallDetectionMode.Off, true, MeetingCallDetectionMode.Off)]
+    [InlineData(AppSettings.CurrentSchemaVersion, MeetingCallDetectionMode.Off, false, MeetingCallDetectionMode.Off)]
     [InlineData(AppSettings.CurrentSchemaVersion, MeetingCallDetectionMode.AutoStart, false, MeetingCallDetectionMode.AutoStart)]
-    public async Task AutoStartThatTheBoxHeldBackBecomesAsk(
+    public async Task WhoeverNeverTickedTheBoxGetsAsk(
         int savedBy, MeetingCallDetectionMode saved, bool ticked, MeetingCallDetectionMode expected)
     {
         var directory = Directory.CreateTempSubdirectory("ew-notice-");

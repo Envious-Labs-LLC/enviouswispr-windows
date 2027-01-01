@@ -210,44 +210,41 @@
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" AutomationProperties.AccessibilityView="Raw" />
-                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingS}">
-                                    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
-                                        <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Call detection'}" VerticalAlignment="Center" />
-                                            <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Call detection'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
-                                                <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
-                                                <Button.Flyout>
-                                                    <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                        <StackPanel Spacing="{StaticResource BrandSpacingS}">
-                                                            <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Detects when conferencing apps such as Zoom, Teams, Slack, Webex, Discord, or browser calls activate your microphone so you can prompt or auto-start recording.'}" TextWrapping="Wrap" />
-                                                            <TextBlock x:Name="CallDetectionModeHintText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Manual recording only. Microphone activity in call apps is not monitored.'}" TextWrapping="Wrap" />
-                                                        </StackPanel>
-                                                    </Flyout>
-                                                </Button.Flyout>
-                                            </Button>
-                                        </Grid>
-                                    </StackPanel>
-                                    <controls:ChoiceRow Spacing="{StaticResource BrandSpacingXs}">
-                                        <Button x:Name="CallDetectionOffButton" x:FieldModifier="internal" Click="CallDetectionOffButton_Click" Content="{l:T Text='Off'}" AutomationProperties.Name="{l:T Text='Call detection off. Manual recording only.'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
-                                        <Button x:Name="CallDetectionAskButton" x:FieldModifier="internal" Click="CallDetectionAskButton_Click" AutomationProperties.Name="{l:T Text='Ask before recording when a call uses your microphone.'}" Style="{StaticResource BrandSegmentedButtonStyle}">
-                                            <TextBlock Text="{l:T Text='Ask before recording'}" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.AccessibilityView="Raw" />
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Center" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='When a call starts'}" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About When a call starts'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                            <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                            <Button.Flyout>
+                                                <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                        <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Ask offers to record when a call app uses your microphone. Start by itself can record without asking, except on calling sites like Google Voice, which always ask first. With Off, nothing asks and nothing starts by itself.'}" TextWrapping="Wrap" />
+                                                        <TextBlock x:Name="CallDetectionModeHintText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Manual recording only. Microphone activity in call apps is not monitored.'}" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Flyout>
+                                            </Button.Flyout>
                                         </Button>
-                                        <Button x:Name="CallDetectionAutoStartButton" x:FieldModifier="internal" Click="CallDetectionAutoStartButton_Click" AutomationProperties.Name="{l:T Text='Start recording by itself for a call, and ask first when unsure.'}" Style="{StaticResource BrandSegmentedButtonStyle}">
-                                            <TextBlock Text="{l:T Text='Start automatically'}" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.AccessibilityView="Raw" />
-                                        </Button>
-                                    </controls:ChoiceRow>
+                                    </Grid>
                                 </StackPanel>
-                            </Grid>
+                                <Border Grid.Column="2" CornerRadius="9" Background="{ThemeResource BrandInputBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3" VerticalAlignment="Center">
+                                    <controls:ChoiceRow Spacing="{StaticResource BrandSpacingXs}">
+                                        <Button x:Name="CallDetectionOffButton" x:FieldModifier="internal" Click="CallDetectionOffButton_Click" Content="{l:T Text='Off'}" AutomationProperties.Name="{l:T Text='Off. Manual recording only.'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                                        <Button x:Name="CallDetectionAskButton" x:FieldModifier="internal" Click="CallDetectionAskButton_Click" Content="{l:T Text='Ask'}" AutomationProperties.Name="{l:T Text='Ask before recording when a call uses your microphone.'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                                        <Button x:Name="CallDetectionAutoStartButton" x:FieldModifier="internal" Click="CallDetectionAutoStartButton_Click" Content="{l:T Text='Start by itself'}" AutomationProperties.Name="{l:T Text='Start by itself for a call, and ask first when unsure.'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                                    </controls:ChoiceRow>
+                                </Border>
+                            </controls:SettingRow>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 
@@ -668,14 +665,14 @@
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
                                                     <StackPanel Spacing="{StaticResource BrandSpacingS}">
                                                         <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Call detection watches for known conferencing apps and browser call windows. A recording also reads window titles and browser addresses to find your call, also when Call detection is off.'}" TextWrapping="Wrap" />
-                                                        <TextBlock x:Name="MeetingsCallAppsStatusText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Manual recording only. Turn on Call detection in General to prompt or auto-start on calls.'}" TextWrapping="Wrap" />
+                                                        <TextBlock x:Name="MeetingsCallAppsStatusText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Manual recording only. Microphone activity in call apps is not monitored.'}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
                                     </Grid>
                                 </StackPanel>
-                                <Button Grid.Column="2" Click="GoToMeetingsGeneralTabButton_Click" Content="{l:T Text='Call detection'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                <Button Grid.Column="2" Click="GoToMeetingsGeneralTabButton_Click" Content="{l:T Text='When a call starts'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </controls:SettingRow>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
