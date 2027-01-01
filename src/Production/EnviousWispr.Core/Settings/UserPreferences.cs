@@ -2,6 +2,7 @@ using EnviousWispr.Core.Polish;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EnviousWispr.Core.Input;
+using EnviousWispr.Core.Meetings;
 
 namespace EnviousWispr.Core.Settings;
 
@@ -609,8 +610,13 @@ public sealed record MeetingPreferences(
     // Write a summary by itself when a meeting ends (#904). Deliberately off on Windows for now: the app promises
     // that a cloud summary is sent only when the person asks, and turning this on is asking. The Mac's default is on.
     // This is the only place the default is decided.
-    bool WriteSummaryWhenMeetingEnds = false)
+    bool WriteSummaryWhenMeetingEnds = false,
+    // Programs the person added as call apps (#913). They name folders on this PC, so they stay out of a profile.
+    IReadOnlyList<AddedCallApp>? AddedCallApps = null)
 {
+    [JsonIgnore]
+    public IReadOnlyList<AddedCallApp> EffectiveAddedCallApps => AddedCallApps ?? [];
+
     /// <summary>The model named for this service before, or null when none was.</summary>
     public string? RememberedSummaryModel(PolishProvider provider) => provider switch
     {

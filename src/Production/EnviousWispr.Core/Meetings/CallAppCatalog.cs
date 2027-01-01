@@ -33,6 +33,9 @@ public sealed record DetectedCallSignal(
 {
     /// <summary>The Teams app. It has more than one program, and a change between them is the same call.</summary>
     public bool IsTeamsApp => !IsBrowser && AppName == "Microsoft Teams";
+
+    /// <summary>A program the person added. It is known by <see cref="CallingRoomKey"/> alone, and is only ever offered.</summary>
+    public bool IsAddedApp { get; init; }
 }
 
 public sealed record BrowserCallMatch(
@@ -155,6 +158,11 @@ public static class CallAppCatalog
          !title.Contains(" (", StringComparison.Ordinal));
 
     public static IReadOnlyDictionary<string, string> CallingSiteHostsByDomain => CallingSiteHosts;
+
+    /// <summary>A name that stands for a service the app knows.</summary>
+    public static bool IsBuiltInName(string name) =>
+        NativeCallProcessNames.Values.Concat(CallingSiteHosts.Values).Append("Google Meet").Append("Google Voice")
+            .Contains(name, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The name the app itself gives a meeting it started from a detected call.</summary>
     public static string DetectedCallTitle(string appName) => $"{appName} call";

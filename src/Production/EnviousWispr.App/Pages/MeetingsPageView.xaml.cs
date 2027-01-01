@@ -87,6 +87,9 @@ public sealed partial class MeetingsPageView : UserControl
     private void FollowCallMuteSwitch_Toggled(object sender, RoutedEventArgs e) =>
         Host.FollowCallMuteSwitch_Toggled(sender, e);
 
+    private void AddCallAppButton_Click(object sender, RoutedEventArgs e) =>
+        Host.AddCallAppButton_Click(sender, e);
+
     private void MeetingSummaryChangeButton_Click(object sender, RoutedEventArgs e) =>
         Host.MeetingSummaryChangeButton_Click(sender, e);
 

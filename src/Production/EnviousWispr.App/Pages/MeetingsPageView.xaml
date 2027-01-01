@@ -650,6 +650,23 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE710;" AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Your own call apps'}" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='EnviousMeet asks before recording when one of these uses your microphone. It never starts recording by itself for them.'}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="AddedCallAppsEmptyText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='No apps added yet.'}" TextWrapping="Wrap" />
+                                    <StackPanel x:Name="AddedCallAppsList" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" />
+                                    <Button x:Name="AddCallAppButton" x:FieldModifier="internal" Click="AddCallAppButton_Click" Content="{l:T Text='Add an app…'}" Style="{StaticResource BrandQuietButtonStyle}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
                                 <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE774;" AutomationProperties.AccessibilityView="Raw" />
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                                     <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Browser calls'}" />

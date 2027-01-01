@@ -24,6 +24,7 @@ public partial class App
     private MeetingCallerCoordinator? _meetingCallerCoordinator;
     private MeetingCallNamesCoordinator? _meetingCallNamesCoordinator;
     private string? _pendingCallAppName;
+    private bool _pendingCallIsAddedApp;
     private bool _wasMeetingRecording;
     private bool _nextMeetingStartOwnedByCallDetector;
     private bool _activeMeetingIsGoogleVoiceCall;
@@ -59,7 +60,9 @@ public partial class App
             hasRecentMeetingAudio: HasRecentMeetingAudioActivity,
             callSoundHeardAtUtc: MeetingCallSoundHeardAtUtc,
             showsLeaveButton: _callMuteReader.ShowsLeaveButtonAsync,
-            timeProvider: TimeProvider.System);
+            timeProvider: TimeProvider.System,
+            addedApps: () => _settings.Preferences.EffectiveMeetings.EffectiveAddedCallApps,
+            programs: new WindowsProgramReader());
         _callDetector.DecisionRaised += OnCallDetectorDecisionRaised;
         _callDetector.Start();
 
@@ -351,6 +354,7 @@ public partial class App
         {
             case CallDetectionActionKind.ShowAskPrompt:
                 _pendingCallAppName = decision.AppName;
+                _pendingCallIsAddedApp = decision.IsAddedApp;
                 PostToLiveWindow(window =>
                 {
                     if (window.TryShowMeetingCallAskCard(decision.AppName))
@@ -488,12 +492,14 @@ public partial class App
                 _callDetector?.NotifyRecordingStartedFromAsk(appName);
             }
 
-            var initialTitle = string.IsNullOrWhiteSpace(appName) ? null : CallAppCatalog.DetectedCallTitle(appName);
+            // An added app's meeting is titled like one started by hand: the app keeps no name to recognise it by.
+            var addedApp = !isAutoStart && _pendingCallIsAddedApp;
+            var initialTitle = addedApp || string.IsNullOrWhiteSpace(appName) ? null : CallAppCatalog.DetectedCallTitle(appName);
             var startResult = await _meetingCoordinator
                 .StartMeetingAsync(
                     captureSystemAudio: true,
                     initialTitle: initialTitle,
-                    isDefaultCallTitle: true,
+                    isDefaultCallTitle: !addedApp,
                     cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             if (startResult.Succeeded && isAutoStart)
