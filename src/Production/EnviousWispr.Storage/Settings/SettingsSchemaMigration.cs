@@ -102,11 +102,12 @@ internal static class SettingsSchemaMigration
         };
 
     /// <summary>
-    /// Up to 1.1.0 nothing was recorded until the consent box was ticked, whatever call detection was set to. The box
-    /// is gone, so "start by itself" that never ran becomes "ask", and no update starts a recording nobody had before.
+    /// Up to 1.1.0 nothing was recorded until the consent box was ticked, and ticking it turned "off" into "ask". The
+    /// box is gone, so whoever never ticked it gets "ask", the start value: an "off" nobody chose does not stay, and no
+    /// update starts a recording by itself that the box had held back.
     /// </summary>
-    internal static UserPreferences ApplyBlockedAutoStartToAsk(UserPreferences preferences) =>
-        preferences.Meetings is { CallDetectionMode: MeetingCallDetectionMode.AutoStart, RecordingNoticeAccepted: false } meetings
+    internal static UserPreferences ApplyUntickedNoticeToAsk(UserPreferences preferences) =>
+        preferences.Meetings is { RecordingNoticeAccepted: false } meetings
             ? preferences with { Meetings = meetings with { CallDetectionMode = MeetingCallDetectionMode.Ask } }
             : preferences;
 

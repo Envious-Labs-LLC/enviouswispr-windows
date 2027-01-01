@@ -356,7 +356,7 @@ public sealed class JsonSettingsStore : ISettingsStore
             {
                 settings = settings with
                 {
-                    Preferences = SettingsSchemaMigration.ApplyBlockedAutoStartToAsk(settings.Preferences),
+                    Preferences = SettingsSchemaMigration.ApplyUntickedNoticeToAsk(settings.Preferences),
                 };
             }
 
