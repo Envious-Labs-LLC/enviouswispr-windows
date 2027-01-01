@@ -28,6 +28,9 @@ public sealed class SpeakerPersonRow(int voice, int? colour, string typed, strin
     /// <summary>What the voice is called while it has no name.</summary>
     public string DefaultName { get; } = defaultName ?? Loc.Format("Speaker {0}", voice);
 
+    /// <summary>Names to pick from for this voice, as read from the call; none where nothing was read.</summary>
+    public IReadOnlyList<string> Offered { get; init; } = [];
+
     public override string ToString() => Typed.Length == 0 ? DefaultName : Typed;
 }
 
@@ -43,6 +46,8 @@ public static class SpeakerTranscriptPresentation
     public static string NoWordTimesSentence => Loc.T("Speaker labels need the Parakeet or Whisper model.");
 
     public static string NamePlaceholder => Loc.T("Speaker name");
+
+    public static string CallNamesLabel => Loc.T("Names from the call");
 
     public static string RenameName => Loc.T("Rename speaker");
 

@@ -165,7 +165,10 @@
                                         <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                         <Button.Flyout>
                                             <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Start or stop a meeting from History or the system tray icon. Past meeting transcripts, playback, and notes appear in History under Meetings." TextWrapping="Wrap" />
+                                                <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Start or stop a meeting from History or the system tray icon. Past meeting transcripts, playback, and notes appear in History under Meetings." TextWrapping="Wrap" />
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="EnviousWispr learns names only while at least part of the call window is visible. If the window is minimized or completely covered for the whole call, people get numbers instead of names. Names need Microsoft Teams shown in English, German, French or Spanish." TextWrapping="Wrap" />
+                                                </StackPanel>
                                             </Flyout>
                                         </Button.Flyout>
                                     </Button>
@@ -581,7 +584,7 @@
                                             <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Call detection watches for known conferencing apps and browser call windows. With Follow call mute on, a recording also reads window titles and browser addresses to find your call, also when Call detection is off." TextWrapping="Wrap" />
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Call detection watches for known conferencing apps and browser call windows. A recording also reads window titles and browser addresses to find your call, also when Call detection is off." TextWrapping="Wrap" />
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
@@ -743,6 +746,7 @@
                                         </Button>
                                     </Grid>
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Audio tracks stay on your PC. A cloud summary, if you choose one in Summaries, sends the transcript, your notes, the names of the people on the call and what you entered in About you to that provider." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="In Microsoft Teams calls in a browser, EnviousWispr also reads who is talking, so a meeting can show people's names instead of numbered speakers when it can tell them apart. It reads this on your PC and never sends it to Envious Labs." TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

@@ -91,13 +91,73 @@ public static class MeetingSpeakers
         }
 
         var kept = names.Count == 0 ? null : names;
+        // Emptied stays emptied, also after Transcribe again; typing the name again takes that back.
+        var dismissed = (record.DismissedCallNames ?? [])
+            .Where(one => !string.Equals(one, name, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (name.Length == 0 && record.SpeakerNames?.GetValueOrDefault(voice) is { } emptied)
+        {
+            dismissed.Add(emptied);
+        }
+
         return record with
         {
+            DismissedCallNames = dismissed.Count == 0 ? null : dismissed,
             SpeakerNames = kept,
             SpeakerRevision = record.SpeakerRevision + 1,
             TranscriptText = MeetingTextUtilities.ComposePlainTranscript(record.Turns, kept),
             RawTranscriptText = MeetingTextUtilities.ComposePlainTranscript(MeetingTextUtilities.AsHeard(record.Turns), kept),
         };
+    }
+
+    /// <summary>
+    /// The names read from a meeting's call to pick from for one voice: each once, without those another voice already
+    /// has. The person still types anything they like.
+    /// </summary>
+    public static IReadOnlyList<string> Offered(
+        IReadOnlyList<string>? callNames,
+        IReadOnlyDictionary<int, string>? names,
+        int voice)
+    {
+        var elsewhere = (names ?? new Dictionary<int, string>())
+            .Where(name => name.Key != voice)
+            .Select(name => name.Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return
+        [
+            .. (callNames ?? [])
+                .Select(SpeakerLabels.CleanName)
+                .Where(name => name.Length > 0 && !elsewhere.Contains(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase),
+        ];
+    }
+
+    /// <summary>
+    /// The names a meeting has, with those read from its call page added to the voices that have none. A name a
+    /// person typed stays, a name already on a voice is not given to a second one, and a name a person emptied is
+    /// not put back.
+    /// </summary>
+    public static IReadOnlyDictionary<int, string>? WithCallNames(
+        IReadOnlyDictionary<int, string>? names,
+        IReadOnlyList<string>? dismissed,
+        IReadOnlyDictionary<int, string> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var result = names is null ? [] : new Dictionary<int, string>(names);
+        foreach (var (voice, found) in read.OrderBy(pair => pair.Key))
+        {
+            var name = SpeakerLabels.CleanName(found);
+            if (name.Length == 0 || result.ContainsKey(voice) ||
+                result.Values.Contains(name, StringComparer.OrdinalIgnoreCase) ||
+                (dismissed?.Contains(name, StringComparer.OrdinalIgnoreCase) ?? false))
+            {
+                continue;
+            }
+
+            result[voice] = name;
+        }
+
+        return result.Count == 0 ? null : result;
     }
 
     /// <summary>One side's sound as one recording in meeting time, so a voice's times are the meeting's.</summary>
