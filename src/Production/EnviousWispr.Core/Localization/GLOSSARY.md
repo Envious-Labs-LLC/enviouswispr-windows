@@ -44,6 +44,7 @@ reads from a file (spoken commands, CSV headers, emoji names), and text sent to 
 | Live Preview | Live-Vorschau | Aperçu en direct | Vista previa en tiempo real |
 | Model ID | Modell-ID | ID du modèle | ID del modelo |
 | About you | Über dich | À propos de vous | Sobre ti |
+| video | Video | vidéo | vídeo (as the Mac app mostly writes it) |
 
 ## Words for Windows itself: say what the person's Windows shows
 
