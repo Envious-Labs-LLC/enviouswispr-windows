@@ -422,7 +422,7 @@ public sealed partial class MainWindow
         {
             AudioDone = media.Duration ?? document.Result.AudioDone,
             Words = document.Result.WordsRead,
-            Speakers = document.Speakers,
+            Speakers = document.Speakers is > 0 and var heard ? heard : null,
             Turns = turns,
         });
         var (kept, why) = _transcribeFileSaveGuard.IsSavedToHistory && _transcribeFileSaveGuard.HistoryEntryId is { } entry

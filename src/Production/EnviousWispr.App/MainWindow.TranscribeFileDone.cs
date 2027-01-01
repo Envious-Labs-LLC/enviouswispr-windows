@@ -58,7 +58,7 @@ public sealed partial class MainWindow
         /// run's count stays. A stopped run has no times, and then the count is what it had found by then.
         /// </summary>
         public int Speakers => Result.Speakers is { } labels
-            ? labels.Turns.Select(turn => turn.Voice).Distinct().Count()
+            ? SpeakerTranscriptPresentation.People(labels).Count
             : Result.SpeakerNotice != SpeakerNotice.None ? 0
             : Result.Times is not null ? 1
             : speakersHeard ?? 0;
