@@ -2,6 +2,8 @@ using EnviousWispr.Core.Localization;
 using EnviousWispr.App.Composition;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Diagnostics;
+using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Meetings;
@@ -25,6 +27,7 @@ public partial class App
     private WasapiMeetingRecorder? _meetingRecorder;
     private MeetingCoordinator? _meetingCoordinator;
     private MeetingSummaryService? _meetingSummaryService;
+    private MeetingAutoSummaryWriter? _autoSummaries;
     private MeetingExportService? _meetingExportService;
     private NoteSendService? _noteSendService;
     private ObsidianDestination? _obsidian;
@@ -79,27 +82,42 @@ public partial class App
             ResolvePassEngineAsync: ResolveMeetingEngineForPassAsync,
             IsSpeechEngineChanging: () => _engineReconfiguration.CurrentCount == 0,
             IsHistoryEnabled: () => _settings.Preferences.History.IsEnabled,
-            DetectSpeakers: DetectSpeakersAsync));
+            DetectSpeakers: DetectSpeakersAsync,
+            GetSummaryOwedFor: () =>
+            {
+                var preferences = _settings.Preferences;
+                var meetings = preferences.EffectiveMeetings;
+                return meetings.WriteSummaryWhenMeetingEnds
+                    ? MeetingSummaryProviderFactory.Destination(meetings, preferences.Polish)?.Key
+                    : null;
+            }));
 
         InitializeCallDetectionAndLiveWords();
 
         _meetingSummaryService = new MeetingSummaryService(
             _meetingStore,
             () => _settings.Preferences.EffectiveMeetings,
-            prefs =>
-            {
-                // ONE READ for the provider and for the question it asks, so they name the same place (#652).
-                var polish = _settings.Preferences.Polish;
-                return MeetingSummaryProviderFactory.Create(
-                    prefs,
-                    polish.OpenAiAuthMode,
-                    _credentialStore,
-                    EnsureChatGptSessionStore(),
-                    polish.OllamaEndpoint,
-                    SummaryStillChosen(prefs, polish));
-            },
+            prefs => CreateSummaryProvider(prefs, automatic: false),
             _meetingCoordinator.ApplySuggestedTitleAsync,
-            TimeProvider.System);
+            TimeProvider.System,
+            createAutomaticProvider: prefs => CreateSummaryProvider(prefs, automatic: true),
+            onAutomaticFault: RecordAutoSummaryFault);
+
+        _autoSummaries = new MeetingAutoSummaryWriter(
+            new MeetingAutoSummaryEnvironment(
+                _meetingStore,
+                () => _settings.Preferences.EffectiveMeetings,
+                meetings => MeetingSummaryProviderFactory.Destination(meetings, _settings.Preferences.Polish),
+                IsDictationActive: () =>
+                    _sessionController?.CurrentSession is not null ||
+                    _sessionCoordinator?.IsProcessing == true,
+                HasMeetingWork: () => _meetingCoordinator?.HasFinalPassWork == true,
+                GetPreemptionToken: () => _resourceArbiter.CurrentBackgroundToken),
+            run => !Leaving && _window is { } window
+                ? window.WriteOwedMeetingSummaryAsync(run, RecordAutoSummaryFault)
+                : Task.FromResult(MeetingAutoSummaryResult.CannotWrite));
+        // Raised when a meeting becomes ready and again when its speakers are named.
+        _meetingCoordinator.MeetingUpdated += updated => _ = _autoSummaries.WakeAsync(updated);
 
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
         // Obsidian's vault list is under Windows' roaming folder, read from the variable so a test run can move it.
@@ -120,6 +138,38 @@ public partial class App
             sqliteHistory.MeetingIdsRemoved += OnHistoryMeetingIdsRemoved;
             sqliteHistory.Cleared += OnHistoryCleared;
         }
+    }
+
+    // The kind of error and never its message, which could carry words or an address.
+    private void RecordAutoSummaryFault(Exception exception) => _logger.Write(new AppLogEntry(
+        DateTimeOffset.UtcNow,
+        AppEventCode.MeetingAutoSummaryFailed,
+        AppFailureCategory.Unknown,
+        Fault: DeliveryFault.KindOf(exception)));
+
+    /// <summary>The provider for one summary; <paramref name="automatic"/> when nobody pressed for it.</summary>
+    private IPromptCompletionProvider? CreateSummaryProvider(MeetingPreferences prefs, bool automatic)
+    {
+        // ONE READ for the provider and for the question it asks, so they name the same place (#652).
+        var polish = _settings.Preferences.Polish;
+        return MeetingSummaryProviderFactory.Create(
+            prefs,
+            polish.OpenAiAuthMode,
+            _credentialStore,
+            EnsureChatGptSessionStore(),
+            polish.OllamaEndpoint,
+            SummaryStillChosen(prefs, polish),
+            // Read for each request: polish may be moved to this model while a long summary is being written.
+            automatic
+                ? () =>
+                {
+                    var now = _settings.Preferences.Polish;
+                    return MeetingSummaryProviderFactory.AutomaticSummaryKeepAlive(
+                        prefs,
+                        polish.OllamaEndpoint,
+                        EffectivePolishProvider(now) == PolishProvider.Ollama ? ConfiguredOllama(now) : null);
+                }
+                : null);
     }
 
     /// <summary>
@@ -198,6 +248,8 @@ public partial class App
                     .ConfigureAwait(false);
                 await ApplyMeetingUatFixtureIfConfiguredAsync(_startupCancellation.Token)
                     .ConfigureAwait(false);
+                // Summaries a quit or a crash left unwritten.
+                _ = _autoSummaries?.WakeAsync();
             }
             catch (OperationCanceledException) when (_startupCancellation.IsCancellationRequested)
             {
@@ -804,6 +856,7 @@ public partial class App
 
         using (lease)
         {
+            var wroteByItself = _settings.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds;
             var result = await presentation.Settings.SaveAsync(
                 current => current with
                 {
@@ -816,6 +869,11 @@ public partial class App
             {
                 _settings = presentation.Settings.Current;
                 _meetingLiveWordsController?.NotifyPreferencesChanged();
+                if (wroteByItself && !_settings.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds &&
+                    _autoSummaries is { } queue)
+                {
+                    _ = Task.Run(queue.SwitchedOffAsync, CancellationToken.None);
+                }
             }
             else if (result.Refusal is { } refusal)
             {
@@ -966,10 +1024,13 @@ public partial class App
         public Task<MeetingSummaryOutcome> GenerateSummaryAsync(
             Guid meetingId,
             IProgress<bool>? waitsForTurn = null,
+            MeetingAutoSummaryRun? automatic = null,
             CancellationToken cancellationToken = default) =>
             _app._meetingSummaryService is { } svc
-                ? svc.GenerateSummaryAsync(meetingId, waitsForTurn, cancellationToken)
+                ? svc.GenerateSummaryAsync(meetingId, waitsForTurn, automatic, cancellationToken)
                 : Task.FromResult(MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed));
+
+        public void WakeAutoSummaries() => _ = _app._autoSummaries?.WakeAsync();
 
         public Task<bool> AcceptSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
             _app._meetingSummaryService is { } svc

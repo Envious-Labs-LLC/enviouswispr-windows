@@ -54,6 +54,8 @@ public sealed class MeetingSummaryService
     private readonly IMeetingStore _store;
     private readonly Func<MeetingPreferences> _getPreferences;
     private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createProvider;
+    private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createAutomaticProvider;
+    private readonly Action<Exception>? _onAutomaticFault;
     private readonly TimeProvider _timeProvider;
     private readonly Func<Guid, string, CancellationToken, Task> _applySuggestedTitle;
 
@@ -62,19 +64,25 @@ public sealed class MeetingSummaryService
         Func<MeetingPreferences> getPreferences,
         Func<MeetingPreferences, IPromptCompletionProvider?> createProvider,
         Func<Guid, string, CancellationToken, Task> applySuggestedTitle,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        Func<MeetingPreferences, IPromptCompletionProvider?>? createAutomaticProvider = null,
+        Action<Exception>? onAutomaticFault = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _getPreferences = getPreferences ?? throw new ArgumentNullException(nameof(getPreferences));
         _createProvider = createProvider ?? throw new ArgumentNullException(nameof(createProvider));
         _applySuggestedTitle = applySuggestedTitle ?? throw new ArgumentNullException(nameof(applySuggestedTitle));
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _createAutomaticProvider = createAutomaticProvider ?? _createProvider;
+        _onAutomaticFault = onAutomaticFault;
     }
 
     /// <param name="waitsForTurn">Told true when another summary is being written first, and false at this one's turn.</param>
+    /// <param name="automatic">Set when the app writes this one by itself, which never offers a comparison.</param>
     public async Task<MeetingSummaryOutcome> GenerateSummaryAsync(
         Guid meetingId,
         IProgress<bool>? waitsForTurn = null,
+        MeetingAutoSummaryRun? automatic = null,
         CancellationToken cancellationToken = default)
     {
         // Read when asked for: a summary that waits its turn goes where the person sent it, not where a later
@@ -82,7 +90,7 @@ public sealed class MeetingSummaryService
         var preferences = _getPreferences();
         if (preferences.SummaryProvider != PolishProvider.Ollama)
         {
-            return await WriteSummaryAsync(meetingId, preferences, cancellationToken).ConfigureAwait(false);
+            return await WriteAndSettleAsync(meetingId, preferences, automatic, cancellationToken).ConfigureAwait(false);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -101,7 +109,7 @@ public sealed class MeetingSummaryService
                 waitsForTurn?.Report(false);
             }
 
-            return await WriteSummaryAsync(meetingId, preferences, cancellationToken).ConfigureAwait(false);
+            return await WriteAndSettleAsync(meetingId, preferences, automatic, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -109,9 +117,59 @@ public sealed class MeetingSummaryService
         }
     }
 
+    /// <summary>
+    /// A try that ended, either way, is no longer owed, and a failed one is said on the meeting. One that was
+    /// stopped (the app closing, or the automatic one no longer wanted) leaves both as they are.
+    /// </summary>
+    private async Task<MeetingSummaryOutcome> WriteAndSettleAsync(
+        Guid meetingId,
+        MeetingPreferences preferences,
+        MeetingAutoSummaryRun? automatic,
+        CancellationToken cancellationToken)
+    {
+        MeetingSummaryOutcome outcome;
+        try
+        {
+            outcome = await WriteSummaryAsync(meetingId, preferences, automatic, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (automatic is not null &&
+            !(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            // Nobody pressed for this one, so whatever went wrong, the try has failed and is said on the meeting.
+            // Left owed, it would be tried again at every start and meet the same end (#904).
+            _onAutomaticFault?.Invoke(exception);
+            outcome = MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            // A summary that cannot be saved has failed like any other, and is not asked for again to save it.
+            outcome = MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
+        }
+
+        if (outcome.FailureReason != MeetingSummaryFailureReason.Cancelled)
+        {
+            MeetingSummaryFailureReason? failure = outcome.Succeeded ? null : outcome.FailureReason;
+            await _store.UpdateAsync(
+                meetingId,
+                record => !record.SummaryPending && record.SummaryFailure == failure && failure is null
+                    ? null
+                    : record with
+                    {
+                        SummaryPending = false,
+                        SummaryPendingFor = null,
+                        SummaryFailure = failure,
+                        SummaryFailureProvider = failure is null ? null : preferences.SummaryProvider,
+                    },
+                CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return outcome;
+    }
+
     private async Task<MeetingSummaryOutcome> WriteSummaryAsync(
         Guid meetingId,
         MeetingPreferences preferences,
+        MeetingAutoSummaryRun? automatic,
         CancellationToken cancellationToken)
     {
         var record = await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
@@ -146,10 +204,15 @@ public sealed class MeetingSummaryService
             return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.UnsupportedModel);
         }
 
-        var provider = _createProvider(preferences);
+        var provider = (automatic is null ? _createProvider : _createAutomaticProvider)(preferences);
         if (provider is null)
         {
             return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.ProviderNotConfigured);
+        }
+
+        if (automatic is not null)
+        {
+            provider = automatic.Guard(provider, preferences);
         }
 
         var callWithLine = MeetingCallerFormatter.FormatSummaryCallWithLine(record.CallParties);
@@ -182,6 +245,14 @@ public sealed class MeetingSummaryService
             }
 
             var existingSummary = await _store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
+
+            // The app's own try is dropped quietly when the meeting got a summary meanwhile, or is being
+            // transcribed again: it never asks the person to choose between two.
+            if (automatic is not null && (!latestRecord.SummaryPending || !string.IsNullOrWhiteSpace(existingSummary)))
+            {
+                return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Cancelled);
+            }
+
             if (string.IsNullOrWhiteSpace(existingSummary))
             {
                 await _store.SaveSummaryAsync(meetingId, body, cancellationToken).ConfigureAwait(false);

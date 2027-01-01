@@ -501,12 +501,20 @@ public sealed partial class MainWindow
         {
             view.MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
         }
-        else if (_meetingSummaries.FailureFor(detail.Record.Id) is { } failure)
+        else if ((_meetingSummaries.FailureFor(detail.Record.Id) ?? SavedSummaryFailure(detail.Record)) is { } failure)
         {
             view.MeetingSummaryStatusText.Text = failure;
             view.MeetingSummaryStatusText.Visibility = Visibility.Visible;
         }
     }
+
+    /// <summary>A failed try as the meeting kept it, so it is still said after a restart. Ref: #904.</summary>
+    private string? SavedSummaryFailure(MeetingRecord record) =>
+        record.SummaryFailure is { } reason && !_meetingSummaries.IsWriting(record.Id) && _meetingHost is { } host
+            ? MeetingSummaryCopy.FailureMessage(
+                MeetingSummaryOutcome.Failed(reason),
+                record.SummaryFailureProvider ?? host.GetRuntimeSnapshot().Preferences.SummaryProvider)
+            : null;
 
     /// <summary>Made on the window's thread, so it reports there.</summary>
     private Progress<bool> ReportSummaryWait(Guid id, CancellationToken token) => new(waiting =>

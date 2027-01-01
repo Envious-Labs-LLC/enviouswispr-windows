@@ -14,8 +14,14 @@ public sealed record OllamaPolishOptions(
     TimeSpan? RequestTimeout = null,
 
     // Asked before each request is sent; false once the saved choice names another place. Ref: #652.
-    Func<bool>? StillChosen = null)
+    Func<bool>? StillChosen = null,
+
+    // How long Ollama holds the model in memory after a request; it goes by the last one it was sent, so this
+    // is asked for each request. Null for the resident time.
+    Func<string>? KeepAlive = null)
 {
+    public const string ResidentKeepAlive = "60m";
+
     public TimeSpan EffectiveRequestTimeout => RequestTimeout ?? TimeSpan.FromSeconds(15);
 }
 
@@ -671,7 +677,7 @@ public sealed class OllamaPolishProvider : IPolishProvider, IPromptCompletionPro
                 new { role = "user", content = userMessage },
             },
             ["stream"] = false,
-            ["keep_alive"] = "60m",
+            ["keep_alive"] = _options.KeepAlive?.Invoke() ?? OllamaPolishOptions.ResidentKeepAlive,
             ["options"] = options,
         };
         if (wholePrompt)

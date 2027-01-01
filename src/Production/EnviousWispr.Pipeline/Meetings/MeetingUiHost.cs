@@ -91,7 +91,11 @@ public interface IMeetingUiHost
     Task<MeetingSummaryOutcome> GenerateSummaryAsync(
         Guid meetingId,
         IProgress<bool>? waitsForTurn = null,
+        MeetingAutoSummaryRun? automatic = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>The window can write now: look for summaries meetings are still owed.</summary>
+    void WakeAutoSummaries();
 
     Task<bool> AcceptSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default);
 

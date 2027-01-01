@@ -57,6 +57,7 @@ public sealed partial class MainWindow
                 value.MeetingUpdated += OnMeetingHostItemUpdated;
                 value.LiveWordsUpdated += OnMeetingHostLiveWordsUpdated;
                 _ = DropAnotherServicesSummaryModelAsync(value);
+                value.WakeAutoSummaries();
             }
 
             UpdateHistoryMeetingToolbarState();
@@ -362,6 +363,7 @@ public sealed partial class MainWindow
                 : Visibility.Collapsed;
             view.PauseDictationDuringMeetingsToggle.IsOn = prefs.PauseDictationDuringMeetings;
             view.LiveWordsDuringMeetingsToggle.IsOn = prefs.LiveWordsEnabled;
+            view.WriteSummaryWhenMeetingEndsToggle.IsOn = prefs.WriteSummaryWhenMeetingEnds;
             view.MeetingSummaryProviderComboBox.SelectedIndex =
                 MeetingSummaryEngineCatalog.IndexFor(prefs.SummaryProvider);
             ShowSavedSetting(view.MeetingSummaryModelBox, prefs.SummaryModelId);
@@ -429,6 +431,18 @@ public sealed partial class MainWindow
 
         var isOn = _meetingsPageView?.PauseDictationDuringMeetingsToggle.IsOn ?? false;
         await _meetingHost.SaveMeetingPreferencesAsync(p => p with { PauseDictationDuringMeetings = isOn })
+            .ConfigureAwait(true);
+    }
+
+    internal async void WriteSummaryWhenMeetingEndsToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingMeetingControls || _meetingHost is null)
+        {
+            return;
+        }
+
+        var isOn = _meetingsPageView?.WriteSummaryWhenMeetingEndsToggle.IsOn ?? false;
+        await _meetingHost.SaveMeetingPreferencesAsync(p => p with { WriteSummaryWhenMeetingEnds = isOn })
             .ConfigureAwait(true);
     }
 
@@ -572,7 +586,7 @@ public sealed partial class MainWindow
         }
 
         RenderMeetingDetailSummaryReadiness(view, detail);
-        view.ShowSummary(detail.Summary);
+        ShowSummaryKeepingNotesInPlace(view, detail.Summary);
 
         if (detail.PendingCandidate is { } candidate)
         {
@@ -803,63 +817,6 @@ public sealed partial class MainWindow
         UpdateHistoryFilterSegmentButtons();
         OpenPage("history");
         await NotifyHistoryChangedAsync().ConfigureAwait(true);
-    }
-
-    internal async void MeetingGenerateSummaryButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_meetingHost is null || _meetingDetailView is null || _activeDetailMeetingId is not { } id ||
-            _meetingSummaries.IsWriting(id))
-        {
-            return;
-        }
-
-        if (await FlushPendingNotesSaveAsync().ConfigureAwait(true) == MeetingPageSave.Refused)
-        {
-            // No summary of the notes as they were before: the page shows words the disk does not have.
-            _meetingDetailView.MeetingSummaryStatusText.Text = NotesRefused;
-            _meetingDetailView.MeetingSummaryStatusText.Visibility = Visibility.Visible;
-            Speak(_meetingDetailView.MeetingSummaryStatusText, NotesRefused);
-            return;
-        }
-
-        if (_meetingSummaries.Begin(id) is not { } token)
-        {
-            return;
-        }
-
-        var service = _meetingHost.GetRuntimeSnapshot().Preferences.SummaryProvider;
-        _meetingDetailView.MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
-        RefreshActiveMeetingDetailSummaryCard();
-
-        string? failure = null;
-        var stillWanted = false;
-        try
-        {
-            var outcome = await _meetingHost.GenerateSummaryAsync(id, ReportSummaryWait(id, token), token).ConfigureAwait(true);
-            failure = outcome.Succeeded ? null : MeetingSummaryCopy.FailureMessage(outcome, service);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            // Deleted or closing: there is nobody to tell.
-        }
-        finally
-        {
-            stillWanted = _meetingSummaries.Finish(id, failure, token);
-        }
-
-        // A failure for a meeting that is not on screen is shown when the person comes back to it.
-        if (!stillWanted || _shuttingDownProductWindows || _meetingDetailView is null || _activeDetailMeetingId != id)
-        {
-            return;
-        }
-
-        RefreshActiveMeetingDetailSummaryCard();
-        if (failure is not null)
-        {
-            Speak(_meetingDetailView.MeetingSummaryStatusText, failure);
-        }
-
-        await LoadMeetingDetailAsync(id).ConfigureAwait(true);
     }
 
     internal async void MeetingCompareKeepNewButton_Click(object sender, RoutedEventArgs e)

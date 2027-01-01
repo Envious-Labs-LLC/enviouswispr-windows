@@ -104,7 +104,7 @@ public sealed class KeyboardAndScreenReaderTests
     [InlineData("Services/SpokenPunctuationConfigureDialog.cs", "rejectionText,\n                    editor.RejectionMessage")]
     [InlineData("MainWindow.OpenAiAuth.cs", "SetLiveText(ChatGptSubtitleText,")]
     [InlineData("Controls/FeedbackPopoverView.xaml.cs", "EmailValidationText,\n            showEmailError")]
-    [InlineData("MainWindow.Meetings.cs", "Speak(_meetingDetailView.MeetingSummaryStatusText,")]
+    [InlineData("MainWindow.MeetingSummary.cs", "Speak(_meetingDetailView.MeetingSummaryStatusText,")]
     [InlineData("MainWindow.Meetings.cs", "Speak(view.MeetingDetailStatusText,")]
     [InlineData("MainWindow.History.cs", "SetName(HistoryDateFilterButton")]
     [InlineData("MainWindow.History.cs", "SetName(HistoryAppFilterButton")]

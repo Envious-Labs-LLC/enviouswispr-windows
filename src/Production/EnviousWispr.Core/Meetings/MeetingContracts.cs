@@ -282,7 +282,14 @@ public sealed record MeetingRecord(
     // Typed names that fitted no voice when the meeting was transcribed again. Kept, not shown.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? UnplacedSpeakerNames = null,
     // Names a person emptied from a box. A name read from the call page is not put back for them.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DismissedCallNames = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DismissedCallNames = null,
+    // Where the summary this meeting is still owed was going when it ended: service, model and address, never a key
+    // or an account. With SummaryPending; a summary owed to one place is not sent to another. Ref: #904.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SummaryPendingFor = null,
+    // Why the last summary of this meeting was not written, so the meeting still says so after a restart.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MeetingSummaryFailureReason? SummaryFailure = null,
+    // The service that try went to, so the reason still names it after another one is chosen.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PolishProvider? SummaryFailureProvider = null)
 {
     public const int CurrentFormatVersion = 1;
 
@@ -441,6 +448,9 @@ public interface IMeetingRecorder
         string outputWavPath,
         CancellationToken cancellationToken = default);
 }
+
+/// <summary>The place a summary would be sent. <paramref name="Key"/> names it without any secret.</summary>
+public sealed record MeetingSummaryDestination(string Key, bool OnThisPc);
 
 public enum MeetingSummaryFailureReason
 {
