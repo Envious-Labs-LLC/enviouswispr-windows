@@ -47,8 +47,10 @@ public sealed record AppSettings(
     /// </remarks>
     IReadOnlyDictionary<string, string>? FastBluetoothHeadsets = null,
 
-    /// <summary>Whether a copy installed from our website installs updates by itself. Off until the person turns it on.</summary>
+    /// <summary>Whether a copy installed from our website installs updates by itself.</summary>
     /// <remarks>
+    /// ON FOR A NEW INSTALL ONLY (<see cref="FreshInstall"/>). Everyone who had the app before keeps what they have, and
+    /// a file without this choice means off, so an upgrade never starts to install updates unasked.
     /// BESIDE THE PREFERENCES, NOT IN THEM, because it is a choice about this PC's copy: a portable profile must never
     /// turn it on, and <see cref="UserPreferences.InstallUpdatesAutomatically"/> stays the Store's choice.
     /// </remarks>
@@ -77,15 +79,16 @@ public sealed record AppSettings(
         PreferredMicrophoneId: null,
         Observability: ObservabilityPreferences.Default);
 
-    /// <summary>What a person with no settings file at all starts on: the defaults plus the six example snippets.</summary>
+    /// <summary>What a person with no settings file at all starts on: the defaults, automatic updates and six example snippets.</summary>
     /// <remarks>
     /// ONLY FOR A PROFILE THAT HAS NEVER EXISTED. The store returns this for a missing file and nothing else; an
     /// unreadable, newer, migrated or reset file starts from <see cref="Default"/>, so an example is never added to
-    /// a list a person already had (<see cref="SnippetStarters"/>).
+    /// a list a person already had (<see cref="SnippetStarters"/>) and automatic updates never go on for them.
     /// </remarks>
     public static AppSettings FreshInstall { get; } = Default with
     {
         UserData = ReusableUserData.Empty.WithSnippets(SnippetStarters.All).WithHasSeededStarterSnippets(true),
+        InstallWebsiteUpdatesAutomatically = true,
     };
 
     public PortableProfile ToPortableProfile() => new(

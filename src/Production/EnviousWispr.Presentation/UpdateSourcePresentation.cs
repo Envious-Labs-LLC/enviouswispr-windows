@@ -19,7 +19,7 @@ public enum QuietUpdateStage
 public static class UpdateSourcePresentation
 {
     public static string DirectDownloadSourceText =>
-        Loc.T("EnviousWispr looks for a new version about once an hour. It installs one only when you choose Install update, unless you turn on automatic updates. Your settings, history, and models stay on this PC.");
+        Loc.T("EnviousWispr looks for a new version about once an hour. It installs one only when you choose Install update, unless automatic updates are on. Your settings, history, and models stay on this PC.");
 
     /// <summary>The row under Install updates automatically.</summary>
     public static string DirectAutomaticText =>
