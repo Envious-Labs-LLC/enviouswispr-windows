@@ -594,6 +594,8 @@ public sealed record MeetingPreferences(
     bool PauseDictationDuringMeetings = false,
     string? SummaryUserName = null,
     string? SummaryUserContext = null,
+    // Nothing reads this any more, and only the move from settings version 52 reads RecordingNoticeAccepted. They
+    // stay because a settings file that holds a name the app does not know is refused, and 1.1.0 saved both.
     bool ShowOnboardingIntro = true,
     MeetingCallDetectionMode CallDetectionMode = MeetingCallDetectionMode.Off,
     bool LiveWordsEnabled = true,

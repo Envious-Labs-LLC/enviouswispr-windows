@@ -1,61 +1,13 @@
 using System.Xml.Linq;
-using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Services.Settings;
 
 namespace EnviousWispr.Architecture.Tests;
 
 public sealed class MeetingRecordingNoticeTests
 {
     [Fact]
-    public void NothingRecordsUntilTheNoticeIsAccepted()
-    {
-        // The default is also what a missing or unreadable preference file gives.
-        Assert.False(AppSettings.Default.Preferences.EffectiveMeetings.RecordingNoticeAccepted);
-        Assert.NotNull(MeetingRecordingNotice.StartBlocker(MeetingPreferences.Default));
-        Assert.Null(MeetingRecordingNotice.StartBlocker(MeetingPreferences.Default with { RecordingNoticeAccepted = true }));
-    }
-
-    [Theory]
-    [InlineData(MeetingCallDetectionMode.Off, false, false)]
-    [InlineData(MeetingCallDetectionMode.Ask, false, true)]
-    [InlineData(MeetingCallDetectionMode.AutoStart, false, true)]
-    [InlineData(MeetingCallDetectionMode.AutoStart, true, false)]
-    public void BannerShowsOnlyWhileACallCouldComeBeforeTheNotice(
-        MeetingCallDetectionMode mode, bool accepted, bool expected) =>
-        Assert.Equal(expected, MeetingRecordingNotice.NeedsAttention(
-            MeetingPreferences.Default with { CallDetectionMode = mode, RecordingNoticeAccepted = accepted }));
-
-    [Theory]
-    [InlineData(MeetingCallDetectionMode.Off, false, MeetingCallDetectionMode.Ask)]
-    [InlineData(MeetingCallDetectionMode.Ask, false, MeetingCallDetectionMode.Ask)]
-    [InlineData(MeetingCallDetectionMode.AutoStart, false, MeetingCallDetectionMode.AutoStart)]
-    [InlineData(MeetingCallDetectionMode.Off, true, MeetingCallDetectionMode.Off)] // Switched off after accepting.
-    public void AcceptingTheNoticeStartsAskingUnlessAModeWasChosen(
-        MeetingCallDetectionMode mode, bool accepted, MeetingCallDetectionMode expected)
-    {
-        var saved = MeetingRecordingNotice.Accept(
-            MeetingPreferences.Default with { CallDetectionMode = mode, RecordingNoticeAccepted = accepted });
-
-        Assert.Equal((true, expected), (saved.RecordingNoticeAccepted, saved.CallDetectionMode));
-        // Somebody who never accepts the notice is not watched.
-        Assert.Equal(MeetingCallDetectionMode.Off, MeetingPreferences.Default.CallDetectionMode);
-    }
-
-    [Fact]
-    public void AcceptanceNeverTravelsInAProfile()
-    {
-        var accepted = WithAcceptance(AppSettings.Default, true);
-        var fresh = AppSettings.Default;
-
-        Assert.False(accepted.ToPortableProfile().Preferences.EffectiveMeetings.RecordingNoticeAccepted);
-
-        var carried = accepted.ToPortableProfile() with { Preferences = accepted.Preferences };
-        Assert.False(fresh.Apply(carried).Preferences.EffectiveMeetings.RecordingNoticeAccepted);
-        Assert.True(accepted.Apply(fresh.ToPortableProfile()).Preferences.EffectiveMeetings.RecordingNoticeAccepted);
-    }
-
-    [Fact]
-    public void PageShowsTheMacWordingBeforeTheBox()
+    public void TheMacWordingIsTheLastThingOnGeneralAndAsksForNothing()
     {
         var document = AppXamlSources.LoadMainWindowAndPagesDocument(FindRepositoryRoot());
         var notice = Assert.Single(document.Descendants(), e => NameOf(e) == "MeetingsRecordingNotice");
@@ -70,19 +22,56 @@ public sealed class MeetingRecordingNoticeTests
                 "Recording laws differ by place. In some places, everyone in a call or a room must agree before you record.",
                 "You are responsible for telling people and getting their consent where the law requires it. Envious Labs is not responsible for recordings you make without consent.",
                 "Check the laws that apply to you and to the people you record.",
-                "Got it. I'll get consent where the law needs it.",
-                "Record a meeting",
             ],
             words);
+        // Words only: nothing to tick or press, and nothing under them.
+        Assert.DoesNotContain(notice.Descendants(), e => e.Name.LocalName is "CheckBox" or "Button");
+        Assert.Equal("MeetingsPanelGeneral", NameOf(notice.Parent!));
+        Assert.Same(notice, notice.Parent!.Elements().Last());
     }
 
-    private static AppSettings WithAcceptance(AppSettings settings, bool accepted) => settings with
+    [Fact]
+    public void AFileSavedBeforeTheBoxWentStillOpens()
     {
-        Preferences = settings.Preferences with
+        // The settings file refuses names it does not know, so these two stay though nothing reads them.
+        var names = typeof(MeetingPreferences).GetProperties().Select(property => property.Name);
+
+        Assert.Contains("RecordingNoticeAccepted", names);
+        Assert.Contains("ShowOnboardingIntro", names);
+    }
+
+    // Without this, updating would start recording calls that the unticked box had held back.
+    [Theory]
+    [InlineData(52, MeetingCallDetectionMode.AutoStart, false, MeetingCallDetectionMode.Ask)]
+    [InlineData(52, MeetingCallDetectionMode.AutoStart, true, MeetingCallDetectionMode.AutoStart)]
+    [InlineData(52, MeetingCallDetectionMode.Off, false, MeetingCallDetectionMode.Off)]
+    [InlineData(AppSettings.CurrentSchemaVersion, MeetingCallDetectionMode.AutoStart, false, MeetingCallDetectionMode.AutoStart)]
+    public async Task AutoStartThatTheBoxHeldBackBecomesAsk(
+        int savedBy, MeetingCallDetectionMode saved, bool ticked, MeetingCallDetectionMode expected)
+    {
+        var directory = Directory.CreateTempSubdirectory("ew-notice-");
+        try
         {
-            Meetings = settings.Preferences.EffectiveMeetings with { RecordingNoticeAccepted = accepted },
-        },
-    };
+            var path = Path.Combine(directory.FullName, "settings.json");
+            var settings = AppSettings.Default with
+            {
+                SchemaVersion = savedBy,
+                Preferences = UserPreferences.Default with
+                {
+                    Meetings = new MeetingPreferences(CallDetectionMode: saved, RecordingNoticeAccepted: ticked),
+                },
+            };
+            await File.WriteAllTextAsync(path, System.Text.Json.JsonSerializer.Serialize(settings, JsonSettingsStore.SerializerOptions));
+
+            var loaded = await new JsonSettingsStore(path).LoadAsync();
+
+            Assert.Equal(expected, loaded.Settings.Preferences.EffectiveMeetings.CallDetectionMode);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
 
     // The words on the page, without the mark that has them translated.
     private static string Words(string shown) =>

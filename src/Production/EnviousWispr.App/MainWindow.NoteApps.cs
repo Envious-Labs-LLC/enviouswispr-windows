@@ -405,10 +405,8 @@ public sealed partial class MainWindow
         var read = obsidian.ReadSetup();
         var on = read.Setup.Obsidian is { IsOn: true } setup ? setup : null;
         view.NoteAppsObsidianOnText.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible;
-        view.NoteAppsObsidianStatusText.Text = on is null
-            ? MeetingNoteAppsText.VaultNotChosenHint
-            : MeetingNoteAppsText.SetupDescription(on);
-        view.NoteAppsObsidianHelpText.Visibility = on is null ? Visibility.Visible : Visibility.Collapsed;
+        view.NoteAppsObsidianStatusText.Text = on is null ? string.Empty : MeetingNoteAppsText.SetupDescription(on);
+        view.NoteAppsObsidianStatusText.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible;
         view.NoteAppsObsidianButton.Content = on is null ? Loc.T("Set up") : Loc.T("Change");
         view.NoteAppsObsidianButton.IsEnabled = read.State != NoteAppsStoreState.NewerVersion;
         AutomationProperties.SetName(view.NoteAppsObsidianButton, on is null ? Loc.T("Set up Obsidian") : Loc.T("Change Obsidian"));

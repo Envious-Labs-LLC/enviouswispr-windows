@@ -1873,7 +1873,12 @@ public sealed partial class DesignSystemTokenTests
                 icon is not null,
                 "A Grid reserves the row-icon column but has no FontIcon in it, so the row carries "
                     + "an empty gutter where its icon should be.");
-            Assert.Equal("Top", (string?)icon!.Attribute("VerticalAlignment"));
+            // A row that holds nothing but its title may centre the icon and the title together: its first line is
+            // its only line, so they still meet, and both meet the switch or button beside them.
+            var text = grid.Elements().FirstOrDefault(element => element.Name.LocalName == "StackPanel");
+            var centredTitleOnly = (string?)text?.Attribute("VerticalAlignment") == "Center" && text!.Elements().Count() == 1;
+            var alignment = (string?)icon!.Attribute("VerticalAlignment");
+            Assert.Equal(centredTitleOnly && alignment == "Center" ? "Center" : "Top", alignment);
             Assert.Equal(
                 "{StaticResource BrandRowIconInset}",
                 (string?)icon.Attribute("Margin"));

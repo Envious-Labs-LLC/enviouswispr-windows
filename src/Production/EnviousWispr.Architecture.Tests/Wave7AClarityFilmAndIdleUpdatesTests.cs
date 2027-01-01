@@ -172,8 +172,7 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
 
         var meetingsAppSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "App.Meetings.cs"));
-        Assert.Contains("GetExternalStartBlocker: GetMeetingStartBlocker", meetingsAppSource, StringComparison.Ordinal);
-        Assert.Contains("?? GetUpdateInstallMeetingStartBlocker();", meetingsAppSource, StringComparison.Ordinal);
+        Assert.Contains("GetExternalStartBlocker: GetUpdateInstallMeetingStartBlocker", meetingsAppSource, StringComparison.Ordinal);
 
         var meetingCoordinatorSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.Pipeline", "Meetings", "MeetingCoordinator.cs"));

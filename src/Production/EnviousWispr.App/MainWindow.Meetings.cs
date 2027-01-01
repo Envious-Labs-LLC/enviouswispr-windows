@@ -174,19 +174,6 @@ public sealed partial class MainWindow
         _ = RefreshHistoryAsync(showLoadingState: false);
     }
 
-    internal async void DismissMeetingsIntroButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_meetingHost is null)
-        {
-            return;
-        }
-
-        await _meetingHost.SaveMeetingPreferencesAsync(p => p with { ShowOnboardingIntro = false })
-            .ConfigureAwait(true);
-        // Gone only if that was saved.
-        RefreshMeetingsPage();
-    }
-
     private async Task ToggleMeetingRecordingFromUiAsync()
     {
         if (_meetingHost is null || _shuttingDownProductWindows)
@@ -274,11 +261,7 @@ public sealed partial class MainWindow
 
         UpdateHistoryMeetingToolbarState();
         RefreshMeetingsPage();
-        if (!startResult.Succeeded && !_meetingHost.GetRuntimeSnapshot().Preferences.RecordingNoticeAccepted)
-        {
-            ShowRecordingNoticeForHandStart();
-        }
-        else if (!startResult.Succeeded)
+        if (!startResult.Succeeded)
         {
             ShowMessage(
                 Loc.T("Meeting recording could not start"),
@@ -345,7 +328,6 @@ public sealed partial class MainWindow
 
     private void RefreshMeetingsPage()
     {
-        RefreshRecordingNotice();
         var view = _meetingsPageView;
         if (view is null || _meetingHost is null)
         {
@@ -358,9 +340,6 @@ public sealed partial class MainWindow
         _isUpdatingMeetingControls = true;
         try
         {
-            view.MeetingsIntroBanner.Visibility = prefs.ShowOnboardingIntro
-                ? Visibility.Visible
-                : Visibility.Collapsed;
             view.PauseDictationDuringMeetingsToggle.IsOn = prefs.PauseDictationDuringMeetings;
             view.LiveWordsDuringMeetingsToggle.IsOn = prefs.LiveWordsEnabled;
             view.WriteSummaryWhenMeetingEndsToggle.IsOn = prefs.WriteSummaryWhenMeetingEnds;

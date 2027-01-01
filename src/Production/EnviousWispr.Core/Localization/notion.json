@@ -15,7 +15,6 @@
   {"en": "This note is too long for Notion with the transcript.", "de": "Mit dem Transkript ist diese Notiz zu lang für Notion.", "es": "Con la transcripción, esta nota es demasiado larga para Notion.", "fr": "Avec la transcription, cette note est trop longue pour Notion."},
   {"en": "Send without transcript", "de": "Ohne Transkript senden", "es": "Enviar sin transcripción", "fr": "Envoyer sans la transcription"},
   {"en": "{0} workspace.", "de": "Workspace „{0}“.", "es": "Espacio de trabajo «{0}».", "fr": "Espace de travail « {0} »."},
-  {"en": "Sign in with your Notion account.", "de": "Melde dich mit deinem Notion-Account an.", "es": "Inicia sesión con tu cuenta de Notion.", "fr": "Connectez-vous avec votre compte Notion."},
   {"en": "A meeting note is a page in your Notion, under the page that you choose.", "de": "Jede Meeting-Notiz ist eine Seite in deinem Notion-Workspace, unter der Seite, die du auswählst.", "es": "Cada nota de reunión es una página en tu espacio de trabajo de Notion, dentro de la página que elijas.", "fr": "Chaque note de réunion est une page de votre espace Notion, sous la page que vous choisissez."},
   {"en": "Set up Notion", "de": "Notion einrichten", "es": "Configurar Notion", "fr": "Configurer Notion"},
   {"en": "Change Notion", "de": "Notion-Einrichtung ändern", "es": "Cambiar la configuración de Notion", "fr": "Modifier la configuration de Notion"},
