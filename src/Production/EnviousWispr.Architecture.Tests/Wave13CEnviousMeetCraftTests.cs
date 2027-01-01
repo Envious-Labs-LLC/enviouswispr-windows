@@ -353,7 +353,7 @@ public sealed class Wave13CEnviousMeetCraftTests
         Assert.Equal("{StaticResource BrandNeutralChipStyle}", (string?)statusChip.Attribute("Style"));
         Assert.Null(statusChip.Attribute("CornerRadius"));
         Assert.True(meetingsNamed.TryGetValue("MeetingSummaryChangeButton", out var changeBtn));
-        Assert.Equal("Change", (string?)changeBtn.Attribute("Content"));
+        Assert.Equal("{l:T Text='Change'}", (string?)changeBtn.Attribute("Content"));
         Assert.Equal("MeetingSummaryChangeButton_Click", (string?)changeBtn.Attribute("Click"));
 
         Assert.True(meetingsNamed.TryGetValue("MeetingSummaryChoicesPanel", out var choicesPanel));

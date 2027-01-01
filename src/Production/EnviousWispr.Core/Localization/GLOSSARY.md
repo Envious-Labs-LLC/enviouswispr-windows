@@ -28,6 +28,7 @@ it is "retouche IA".
 
 French puts a non-breaking space (U+00A0) before `: ; ? !` and inside `« »`, and writes the apostrophe `’`.
 Quote another control by its exact label in the same language: „…“ in German, « … » in French, «…» in Spanish.
+Spanish quotes are always «…», also around a word or a name, never “…”, even where the macOS sentence has them.
 
 ## Never translated
 

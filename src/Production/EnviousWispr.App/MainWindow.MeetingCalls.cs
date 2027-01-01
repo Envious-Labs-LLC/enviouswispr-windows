@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using System.Runtime.InteropServices;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Presentation;
@@ -189,10 +190,10 @@ public sealed partial class MainWindow
         var modeHint = mode switch
         {
             MeetingCallDetectionMode.Ask =>
-                "Shows a prompt when Zoom, Teams, Google Meet, Slack, Webex, or Discord uses your microphone.",
+                Loc.T("Shows a prompt when Zoom, Teams, Google Meet, Slack, Webex, or Discord uses your microphone."),
             MeetingCallDetectionMode.AutoStart =>
-                "Starts and stops EnviousMeet by itself for a call. When it cannot tell that it is a call, it asks first.",
-            _ => "Manual recording only. Microphone activity in call apps is not monitored.",
+                Loc.T("Starts and stops EnviousMeet by itself for a call. When it cannot tell that it is a call, it asks first."),
+            _ => Loc.T("Manual recording only. Microphone activity in call apps is not monitored."),
         };
         view.CallDetectionModeHintText.Text = modeHint;
         view.MeetingsCallAppsStatusText.Text = modeHint;
@@ -218,8 +219,8 @@ public sealed partial class MainWindow
         var liveText = _meetingHost.GetLiveWordsText();
         view.MeetingsLiveWordsText.Text = string.IsNullOrWhiteSpace(liveText)
             ? (current.IsLiveWordsAvailable
-                ? "Listening for speech from your mic and call audio..."
-                : "Live words require a local Live Preview model in Dictation Settings, Live Preview. Audio is still saved and transcribed when you stop.")
+                ? Loc.T("Listening for speech from your mic and call audio...")
+                : Loc.T("Live words require a local Live Preview model in Dictation Settings, Live Preview. Audio is still saved and transcribed when you stop."))
             : liveText;
         if (view.MeetingsLiveWordsScroll.XamlRoot is not null)
         {
@@ -336,7 +337,7 @@ public sealed partial class MainWindow
             ? null
             : MeetingCaptureCopy.Warning(snapshot.CaptureHealth ?? MeetingCaptureHealth.Fine, snapshot.CallSoundWanted)
                 ?? (snapshot.UsedMicOnlyFallback
-                    ? "Call audio loopback is unavailable on this device; recording microphone track only."
+                    ? Loc.T("Call audio loopback is unavailable on this device; recording microphone track only.")
                     : null);
         view.MeetingsWarningText.Visibility = warning is null ? Visibility.Collapsed : Visibility.Visible;
         view.MeetingsWarningText.Text = warning ?? string.Empty;

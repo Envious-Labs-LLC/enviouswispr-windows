@@ -46,6 +46,7 @@ public sealed class MeetingRecordingNoticeTests
         var words = notice.Descendants()
             .Select(e => (string?)e.Attribute("Text") ?? (string?)e.Attribute("Content"))
             .OfType<string>()
+            .Select(Words)
             .ToArray();
 
         Assert.Equal(
@@ -66,6 +67,10 @@ public sealed class MeetingRecordingNoticeTests
             Meetings = settings.Preferences.EffectiveMeetings with { RecordingNoticeAccepted = accepted },
         },
     };
+
+    // The words on the page, without the mark that has them translated.
+    private static string Words(string shown) =>
+        shown.StartsWith("{l:T Text='", StringComparison.Ordinal) ? shown["{l:T Text='".Length..^2] : shown;
 
     private static string? NameOf(XElement element) =>
         element.Attributes().FirstOrDefault(a => a.Name.LocalName == "Name")?.Value;
