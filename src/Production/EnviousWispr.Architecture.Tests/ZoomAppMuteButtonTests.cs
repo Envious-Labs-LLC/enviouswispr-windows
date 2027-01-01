@@ -91,7 +91,7 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
     [Fact]
     public void AnElementWhoseChildrenCannotBeReadKeepsMutedBack()
     {
-        ZoomWindow Broken() => new(new Node("Zoom Video Container", 10) { Unreadable = true }, Likely: true);
+        ZoomWindow Broken() => new(new Node("Zoom Video Container", 10) { Unreadable = true });
 
         Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Toolbar(Muted), Broken()));
         Assert.Equal(CallSelfMuteState.Unmuted, ReadOnce(Toolbar(Unmuted), Broken()));
@@ -111,16 +111,17 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
     public void ASearchThatWasCutOffCannotSayMuted()
     {
         var crowd = Enumerable.Range(0, 2000).Select(_ => new Node(string.Empty, 16)).ToArray();
-        ZoomWindow Crowded() => new(new Node("Zoom Video Container", 10, 0, crowd), Likely: true);
+        ZoomWindow Crowded() => new(new Node("Zoom Video Container", 10, 0, crowd));
 
         Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Toolbar(Muted), Crowded()));
         Assert.Equal(CallSelfMuteState.Unmuted, ReadOnce(Toolbar(Unmuted), Crowded()));
     }
 
+    // Seen live on 7.2.5: the walk of Zoom's windows takes longer than its time limit more often than not.
     [Fact]
-    public async Task ALateUiAutomationReadIsNotTakenForNoButton()
+    public async Task AUiAutomationReadThatRunsOutOfTimeDoesNotHoldTheZoomAnswerBack()
     {
-        using var late = new ManualResetEventSlim(initialState: true);
+        using var late = new ManualResetEventSlim(initialState: false);
         var reader = new WindowsCallMuteReader(
             new Microphone([new ActiveCaptureProcess(11, "zoom")]),
             captureMuteProbe: null,
@@ -131,17 +132,13 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
                 late.Wait();
                 return CallSelfMuteState.Unknown;
             },
-            readBudget: TimeSpan.FromMilliseconds(250),
+            readBudget: TimeSpan.FromMilliseconds(20),
             zoomWindows: new FakeZoom(Toolbar(Muted)));
-        var call = new DetectedCallSignal("Zoom", "zoom", false, 11);
 
-        // A read in time comes first: nothing of it is remembered for the late one.
-        Assert.Equal(CallSelfMuteState.Muted, (await reader.ReadSelfMuteAsync(call)).State);
-        late.Reset();
-        var reading = await reader.ReadSelfMuteAsync(call);
+        var reading = await reader.ReadSelfMuteAsync(new DetectedCallSignal("Zoom", "zoom", false, 11));
         late.Set();
 
-        Assert.Equal(CallSelfMuteState.Unknown, reading.State);
+        Assert.Equal(CallSelfMuteState.Muted, reading.State);
     }
 
     [Fact]
@@ -150,7 +147,7 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         ZoomWindow Home() => new(new Node("Zoom Workplace", 9, 0,
             new Node("Mute", Button), new Node("Unmute", Button), new Node("Mute all (Alt+M)", Button),
             new Node("Another Person, Computer audio unmuted,Video off", 34),
-            new Node("Another Person (Guest), Computer audio unmuted", 34)), Likely: false);
+            new Node("Another Person (Guest), Computer audio unmuted", 34)));
 
         Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Home()));
         Assert.Equal(CallSelfMuteState.Muted, ReadOnce(Home(), Toolbar(Muted), Home()));
@@ -211,7 +208,7 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
     public void AnUnfinishedRepeatThatSeesUnmutedTakesMutedBack()
     {
         var other = Toolbar(Unmuted);
-        var broken = new ZoomWindow(new Node("Zoom Video Container", 10) { Unreadable = true }, Likely: true);
+        var broken = new ZoomWindow(new Node("Zoom Video Container", 10) { Unreadable = true });
         other.IsShown = broken.IsShown = false;
         var clock = new StoppedClock();
         var reader = new ZoomAppMuteButton(new FakeZoom(Toolbar(Muted), other, broken), clock);
@@ -234,12 +231,21 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Equal(expected, reading.State);
     }
 
+    // With nothing to read the older way (a minimized meeting), UI Automation still speaks as it did.
     [Fact]
-    public async Task ZoomButtonsThatUiAutomationShowsAndThatDisagreeStayUnknown()
+    public async Task WithNothingFromZoomsWindowsUiAutomationStillAnswers()
     {
-        var reader = Reader("zoom", [CallSelfMuteState.Muted, CallSelfMuteState.Unmuted]);
+        var reader = new WindowsCallMuteReader(
+            new Microphone([new ActiveCaptureProcess(11, "zoom")]),
+            captureMuteProbe: null,
+            timeProvider: null,
+            visibleWindows: () => [new WindowsVisibleWindowSource.EnumeratedWindowInfo(1, 11, "zoom", "Zoom Meeting")],
+            inspectWindow: (_, _) => CallSelfMuteState.Muted,
+            zoomWindows: new FakeZoom());
+
         var reading = await reader.ReadSelfMuteAsync(new DetectedCallSignal("Zoom", "zoom", false, 11));
-        Assert.Equal(CallSelfMuteState.Unknown, reading.State);
+
+        Assert.Equal(CallSelfMuteState.Muted, reading.State);
     }
 
     // UI Automation is played by what it says of each window; the older interface always shows a muted toolbar.
@@ -257,10 +263,9 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         new ZoomAppMuteButton(new FakeZoom(windows), new StoppedClock()).Read(CancellationToken.None);
 
     private static ZoomWindow Toolbar(string button, int state = 0) => new(
-        new Node("Meeting tools", 9, 0, new Node(string.Empty, 16, 0, new Node(button, Button, state))),
-        Likely: true);
+        new Node("Meeting tools", 9, 0, new Node(string.Empty, 16, 0, new Node(button, Button, state))));
 
-    private static ZoomWindow Tile(string name) => new(new Node(name, 16, 0), Likely: true);
+    private static ZoomWindow Tile(string name) => new(new Node(name, 16, 0));
 
     private sealed class Node(string name, int role, int state = 0, params Node[] children) : IZoomElement
     {
@@ -277,17 +282,17 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         public IReadOnlyList<IZoomElement>? Children() => Unreadable ? null : children;
     }
 
-    private sealed record ZoomWindow(Node Root, bool Likely)
+    private sealed record ZoomWindow(Node Root)
     {
         public bool IsShown { get; set; } = true;
     }
 
     private sealed class FakeZoom(params ZoomWindow[] windows) : IZoomWindows
     {
-        public IReadOnlyList<(IntPtr Handle, bool Likely)> Shown() =>
+        public IReadOnlyList<IntPtr> Shown() =>
             [.. windows.Select((window, index) => (window, Handle: (IntPtr)(index + 1)))
                 .Where(entry => entry.window.IsShown)
-                .Select(entry => (entry.Handle, entry.window.Likely))];
+                .Select(entry => entry.Handle)];
 
         public bool IsShown(IntPtr window) => At(window).IsShown;
 

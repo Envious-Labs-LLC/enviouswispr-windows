@@ -17,6 +17,9 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private const int MaxUiaNodesVisited = 400;
     private const int MaxUiaDepth = 9;
     private static readonly TimeSpan LiveReadBudget = TimeSpan.FromMilliseconds(220);
+    private static readonly TimeSpan ZoomReadBudget = TimeSpan.FromMilliseconds(250);
+    // A first search of a large meeting runs on after the read has answered "unknown".
+    private static readonly TimeSpan ZoomSearchBudget = TimeSpan.FromSeconds(2);
 
     // Zoom's own words for the user's "mute my audio" and "unmute my audio" buttons, from the translation files
     // of its Mac app (7.2.5). Chinese is left out because its unmute word is the bare "unmute" that other rows'
@@ -41,14 +44,10 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private readonly Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>> _visibleWindows;
     private readonly Func<IntPtr, bool, CallSelfMuteState>? _inspectWindow;
     private readonly TimeSpan _readBudget;
-    private int _staReadInFlight;
-    private int _buttonReadInFlight;
     private readonly ZoomAppMuteButton? _zoomApp;
     private int _zoomReadInFlight;
-
-    private static readonly TimeSpan ZoomReadBudget = TimeSpan.FromMilliseconds(250);
-    // A first search of a large meeting runs on after the read has answered "unknown".
-    private static readonly TimeSpan ZoomSearchBudget = TimeSpan.FromSeconds(2);
+    private int _staReadInFlight;
+    private int _buttonReadInFlight;
 
     // Nothing waits for this read, so it may take longer than a mute read.
     private static readonly TimeSpan ButtonReadBudget = TimeSpan.FromSeconds(2);
@@ -153,21 +152,21 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             return CallSelfMuteState.Unknown;
         }
 
-        var (uiaState, sawButton, finished) = await ReadViaUiAutomationAsync(program, cancellationToken).ConfigureAwait(false);
-        if (uiaState != CallSelfMuteState.Unknown)
-        {
-            return uiaState;
-        }
-
-        // The Zoom app gives UI Automation no buttons. A read that ran out of time proves nothing, so this one must
-        // have finished; buttons that it does show and that disagree stay unknown.
-        if (!program.IsBrowser && program.AppName == "Zoom" && finished && !sawButton && _zoomApp is not null)
+        // The Zoom app gives UI Automation no buttons, and walking its windows usually takes that read's whole time
+        // limit, so the older interface is asked first.
+        if (!program.IsBrowser && program.AppName == "Zoom" && _zoomApp is not null)
         {
             var zoomState = await ReadZoomAppAsync(_zoomApp, cancellationToken).ConfigureAwait(false);
             if (zoomState != CallSelfMuteState.Unknown)
             {
                 return zoomState;
             }
+        }
+
+        var uiaState = await ReadViaUiAutomationAsync(program, cancellationToken).ConfigureAwait(false);
+        if (uiaState != CallSelfMuteState.Unknown)
+        {
+            return uiaState;
         }
 
         // Only treat per-app WASAPI capture mute == true as Muted (unmuted WASAPI cannot distinguish internal DSP mute).
@@ -527,26 +526,24 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         }
     }
 
-    // SawButton: some window showed a control that reads as a mute button, whatever the windows said together.
-    // Finished: every window was read within the time limit.
-    private async Task<(CallSelfMuteState State, bool SawButton, bool Finished)> ReadViaUiAutomationAsync(
+    private async Task<CallSelfMuteState> ReadViaUiAutomationAsync(
         DetectedCallSignal activeCall,
         CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested ||
             Interlocked.CompareExchange(ref _staReadInFlight, 1, 0) != 0)
         {
-            return (CallSelfMuteState.Unknown, false, false);
+            return CallSelfMuteState.Unknown;
         }
 
-        var tcs = new TaskCompletionSource<(CallSelfMuteState, bool, bool)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tcs = new TaskCompletionSource<CallSelfMuteState>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budgetCts.CancelAfter(_readBudget);
         var budgetToken = budgetCts.Token;
 
         var thread = new Thread(() =>
         {
-            var result = (CallSelfMuteState.Unknown, false, false);
+            var result = CallSelfMuteState.Unknown;
             try
             {
                 result = InspectCallWindowsOnSta(activeCall, budgetToken);
@@ -577,7 +574,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         catch
         {
             Interlocked.Exchange(ref _staReadInFlight, 0);
-            return (CallSelfMuteState.Unknown, false, false);
+            return CallSelfMuteState.Unknown;
         }
 
         try
@@ -587,23 +584,21 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         }
         catch
         {
-            return (CallSelfMuteState.Unknown, false, false);
+            return CallSelfMuteState.Unknown;
         }
     }
 
-    private (CallSelfMuteState State, bool SawButton, bool Finished) InspectCallWindowsOnSta(
+    private CallSelfMuteState InspectCallWindowsOnSta(
         DetectedCallSignal activeCall,
         CancellationToken cancellationToken)
     {
         var candidates = FindMatchingCallWindowHandles(activeCall);
         if (candidates.Count == 0)
         {
-            return (CallSelfMuteState.Unknown, false, false);
+            return CallSelfMuteState.Unknown;
         }
 
         var observed = CallSelfMuteState.Unknown;
-        var sawButton = false;
-        var finished = true;
         var deadlineTicks = Stopwatch.GetTimestamp() +
             (long)(_readBudget.TotalSeconds * Stopwatch.Frequency);
 
@@ -611,24 +606,12 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         {
             if (cancellationToken.IsCancellationRequested || Stopwatch.GetTimestamp() >= deadlineTicks)
             {
-                return (CallSelfMuteState.Unknown, sawButton, false);
+                return CallSelfMuteState.Unknown;
             }
 
-            CallSelfMuteState windowState;
-            if (_inspectWindow is not null)
-            {
-                windowState = _inspectWindow(hwnd, activeCall.IsBrowser);
-            }
-            else
-            {
-                (windowState, var windowSawButton, var windowFinished) =
-                    InspectSingleWindowBfs(hwnd, activeCall.IsBrowser, deadlineTicks, cancellationToken);
-                sawButton |= windowSawButton;
-                finished &= windowFinished;
-            }
-
-            finished &= Stopwatch.GetTimestamp() < deadlineTicks;
-            sawButton |= windowState != CallSelfMuteState.Unknown;
+            var windowState = _inspectWindow is not null
+                ? _inspectWindow(hwnd, activeCall.IsBrowser)
+                : InspectSingleWindowBfs(hwnd, activeCall.IsBrowser, deadlineTicks, cancellationToken);
             if (windowState == CallSelfMuteState.Unknown)
             {
                 continue;
@@ -641,14 +624,14 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             else if (observed != windowState)
             {
                 // Conflicting states across windows must fail open.
-                return (CallSelfMuteState.Unknown, true, finished);
+                return CallSelfMuteState.Unknown;
             }
         }
 
-        return (observed, sawButton, finished);
+        return observed;
     }
 
-    private static (CallSelfMuteState State, bool SawButton, bool Finished) InspectSingleWindowBfs(
+    private static CallSelfMuteState InspectSingleWindowBfs(
         IntPtr hwnd,
         bool isBrowserWindow,
         long deadlineTicks,
@@ -661,12 +644,12 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         }
         catch
         {
-            return (CallSelfMuteState.Unknown, false, false);
+            return CallSelfMuteState.Unknown;
         }
 
         if (root is null)
         {
-            return (CallSelfMuteState.Unknown, false, false);
+            return CallSelfMuteState.Unknown;
         }
 
         var walker = TreeWalker.ControlViewWalker;
@@ -680,7 +663,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             if (cancellationToken.IsCancellationRequested ||
                 ((visited & 15) == 0 && Stopwatch.GetTimestamp() >= deadlineTicks))
             {
-                return (CallSelfMuteState.Unknown, false, false);
+                return CallSelfMuteState.Unknown;
             }
 
             var (current, depth) = queue.Dequeue();
@@ -712,10 +695,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             }
         }
 
-        return (
-            EvaluateWindowControls(isBrowserWindow, controls),
-            controls.Any(control => ClassifyControlLabel(control.Label) != CallSelfMuteState.Unknown),
-            visited < MaxUiaNodesVisited);
+        return EvaluateWindowControls(isBrowserWindow, controls);
     }
 
     private List<IntPtr> FindMatchingCallWindowHandles(DetectedCallSignal activeCall)

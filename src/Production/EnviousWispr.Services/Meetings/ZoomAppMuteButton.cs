@@ -24,10 +24,10 @@ internal interface IZoomElement
 internal interface IZoomWindows
 {
     /// <summary>
-    /// Every window of Zoom that is shown, not minimized and answering. <c>Likely</c> marks the meeting toolbar
-    /// and the video tiles, which are searched first.
+    /// The meeting toolbar and video tile windows that are shown, not minimized and answering. No other window of
+    /// Zoom is ever walked: walking them all costs Zoom about half a second of processor time.
     /// </summary>
-    IReadOnlyList<(IntPtr Handle, bool Likely)> Shown();
+    IReadOnlyList<IntPtr> Shown();
 
     bool IsShown(IntPtr window);
 
@@ -164,18 +164,11 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
         var found = new List<Place>();
         var seen = new List<Seen>();
         var complete = true;
-        var likelySaid = false;
-        foreach (var (window, likely) in windows.Shown().OrderByDescending(window => window.Likely))
+        foreach (var window in windows.Shown())
         {
-            // The rest of Zoom's windows are walked only when the toolbar and the tiles said nothing.
-            if (!likely && likelySaid)
-            {
-                break;
-            }
-
             if (windows.Root(window) is not { } root)
             {
-                complete &= !likely;
+                complete = false;
                 continue;
             }
 
@@ -218,7 +211,6 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
             }
 
             complete &= pending.Count == 0;
-            likelySaid |= likely && found.Count > 0;
         }
 
         // A search that was cut off may have missed the element that disagrees: it can only say "unmuted".
@@ -335,9 +327,16 @@ internal sealed class NativeZoomWindows : IZoomWindows
     private const uint RootAncestor = 2;
     private const int MaxChildren = 500;
 
-    public IReadOnlyList<(IntPtr Handle, bool Likely)> Shown()
+    // The toolbar and the tiles, in the meeting window and while a screen is shared (7.2.5).
+    private static readonly string[] MeetingWindowClasses =
+    [
+        "ZPControlPanelClass", "ZPFloatToolbarClass", "VideoContainerWndClass", "VideoRenderWndClass",
+        "ZPFloatVideoWndClass",
+    ];
+
+    public IReadOnlyList<IntPtr> Shown()
     {
-        var found = new List<(IntPtr Handle, bool Likely)>();
+        var found = new List<IntPtr>();
         var zoom = ZoomProcessIds();
         if (zoom.Count == 0)
         {
@@ -350,17 +349,10 @@ internal sealed class NativeZoomWindows : IZoomWindows
                 NativeMethods.GetWindowThreadProcessId(window, out var processId) != 0 &&
                 zoom.Contains(processId))
             {
-                found.Add((window, false));
+                Add(window);
                 _ = NativeMethods.EnumChildWindows(window, (child, childParameter) =>
                 {
-                    if (NativeMethods.IsWindowVisible(child))
-                    {
-                        var name = new char[64];
-                        var length = NativeMethods.GetClassNameW(child, name, name.Length);
-                        found.Add((child, new string(name, 0, length) is
-                            "ZPControlPanelClass" or "VideoContainerWndClass" or "VideoRenderWndClass"));
-                    }
-
+                    Add(child);
                     return true;
                 }, IntPtr.Zero);
             }
@@ -368,6 +360,17 @@ internal sealed class NativeZoomWindows : IZoomWindows
             return true;
         }, IntPtr.Zero);
         return found;
+
+        void Add(IntPtr window)
+        {
+            var name = new char[64];
+            var length = NativeMethods.GetClassNameW(window, name, name.Length);
+            if (MeetingWindowClasses.Contains(new string(name, 0, length), StringComparer.Ordinal) &&
+                NativeMethods.IsWindowVisible(window))
+            {
+                found.Add(window);
+            }
+        }
     }
 
     public bool IsShown(IntPtr window)
