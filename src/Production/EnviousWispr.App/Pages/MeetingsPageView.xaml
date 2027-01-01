@@ -165,7 +165,10 @@
                                         <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                         <Button.Flyout>
                                             <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Start or stop a meeting from History or the system tray icon. Past meeting transcripts, playback, and notes appear in History under Meetings." TextWrapping="Wrap" />
+                                                <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Start or stop a meeting from History or the system tray icon. Past meeting transcripts, playback, and notes appear in History under Meetings." TextWrapping="Wrap" />
+                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="EnviousWispr learns names only while at least part of the call window is visible. If the window is minimized or completely covered for the whole call, people get numbers instead of names. Names need Microsoft Teams shown in English, German, French or Spanish." TextWrapping="Wrap" />
+                                                </StackPanel>
                                             </Flyout>
                                         </Button.Flyout>
                                     </Button>
