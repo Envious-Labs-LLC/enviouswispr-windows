@@ -80,7 +80,8 @@ public partial class App
             name.Shown,
             expected,
             LearnVia.ScreenName,
-            stillWanted: () => (_presentation?.Settings.Current ?? _settings).Preferences.Dictation.LearnFromEditsEnabled));
+            stillWanted: () => (_presentation?.Settings.Current ?? _settings).Preferences.Dictation.LearnFromEditsEnabled,
+            category: ScreenNameLearning.IsPerson(name.Shown) ? WordCategory.Person : null));
     }
 
     private void OnScreenRecordingChanged(bool active)

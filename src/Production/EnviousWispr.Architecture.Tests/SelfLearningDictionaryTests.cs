@@ -6,6 +6,7 @@ using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing.Learning;
+using EnviousWispr.PostProcessing.Screen;
 using EnviousWispr.Presentation;
 using EnviousWispr.Presentation.Learning;
 using EnviousWispr.Services.Settings;
@@ -373,6 +374,27 @@ public sealed partial class SelfLearningDictionaryTests : IDisposable
     }
 
     // ── 7. Coordinator + Watcher Lifecycle (2-Strike Block + Undo + Toggle) ──
+
+    [Theory]
+    [InlineData("Voychek", "Wojciech", WordCategory.Person)]
+    [InlineData("Quiva", "Caoimhe", WordCategory.Person)]
+    [InlineData("Zedifi", "Zedify", WordCategory.Brand)]
+    public async Task AFirstNameLearnedFromTheScreenIsSavedAsAPerson(string heard, string shown, WordCategory saved)
+    {
+        var store = new InMemorySettingsStore();
+        var coordinator = new LearnedCorrectionCoordinator(
+            new VocabularyPresenter(new SettingsPresenter(store, AppSettings.Default)),
+            new StoreLearnMemory(Path.Combine(CreateTempDir(), StoreLearnMemory.FileName)),
+            () => [],
+            new CapturingLogger([]));
+
+        await coordinator.LearnAsync(
+            heard, shown, LearnTargetState.New, LearnVia.ScreenName,
+            category: ScreenNameLearning.IsPerson(shown) ? WordCategory.Person : null);
+
+        var word = Assert.Single(store.Current.UserData.CustomWords);
+        Assert.Equal((shown, saved), (word.Replacement, word.Category));
+    }
 
     [Fact]
     public async Task CoordinatorAndWatcherEnforceTwoStrikeUndoBlockManualRemovalsAndForget()

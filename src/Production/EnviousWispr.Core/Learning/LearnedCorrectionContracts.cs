@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Settings;
+
 namespace EnviousWispr.Core.Learning;
 
 public abstract record LearnTargetState
@@ -79,11 +81,13 @@ public interface ILearnedCorrectionPresenter
 
 public interface ILearnedCorrectionCoordinator
 {
+    /// <param name="category">What a new word is, when the caller knows it. Without it the Dictionary sorts the word itself.</param>
     Task<LearnedCorrectionOutcome> LearnAsync(
         string original,
         string corrected,
         LearnTargetState expectedTarget,
         LearnVia via,
         Func<bool>? stillWanted = null,
+        WordCategory? category = null,
         CancellationToken cancellationToken = default);
 }

@@ -457,6 +457,7 @@ public sealed class ContextAwareTextDelivery : ITextDelivery
                     CodingApps.ShowsCode(request.Target.ProcessName)
                         ? new ScreenCodeRequest(request.TextBeforePolish)
                         : null,
+                    request.TextBeforePolish,
                     cancellationToken).ConfigureAwait(false)
                 : null;
             var shape = ScreenShaping.Apply(
