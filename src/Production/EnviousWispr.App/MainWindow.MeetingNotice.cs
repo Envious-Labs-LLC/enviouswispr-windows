@@ -98,14 +98,22 @@ public sealed partial class MainWindow
             return;
         }
 
-        await _meetingHost.SaveMeetingPreferencesAsync(p => p with { RecordingNoticeAccepted = true })
-            .ConfigureAwait(true);
+        var modeBefore = _meetingHost.GetRuntimeSnapshot().Preferences.CallDetectionMode;
+        await _meetingHost.SaveMeetingPreferencesAsync(MeetingRecordingNotice.Accept).ConfigureAwait(true);
         RefreshRecordingNotice();
-        if (!_meetingHost.GetRuntimeSnapshot().Preferences.RecordingNoticeAccepted)
+        var saved = _meetingHost.GetRuntimeSnapshot().Preferences;
+        if (!saved.RecordingNoticeAccepted)
         {
             // The box has unticked itself; say why.
             ShowSettingsRefusal(SettingsSaveRefusal.StorageUnavailable);
             return;
+        }
+
+        if (saved.CallDetectionMode != modeBefore && _meetingsPageView is { } view)
+        {
+            // Accepting switched call detection on: show it on this page, and say it.
+            UpdateCallDetectionControls(saved.CallDetectionMode);
+            Speak(view.CallDetectionAskButton, view.CallDetectionModeHintText.Text);
         }
 
         if (_offerStartFromRecordingNotice)

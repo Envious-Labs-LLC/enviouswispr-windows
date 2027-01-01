@@ -25,6 +25,22 @@ public sealed class MeetingRecordingNoticeTests
         Assert.Equal(expected, MeetingRecordingNotice.NeedsAttention(
             MeetingPreferences.Default with { CallDetectionMode = mode, RecordingNoticeAccepted = accepted }));
 
+    [Theory]
+    [InlineData(MeetingCallDetectionMode.Off, false, MeetingCallDetectionMode.Ask)]
+    [InlineData(MeetingCallDetectionMode.Ask, false, MeetingCallDetectionMode.Ask)]
+    [InlineData(MeetingCallDetectionMode.AutoStart, false, MeetingCallDetectionMode.AutoStart)]
+    [InlineData(MeetingCallDetectionMode.Off, true, MeetingCallDetectionMode.Off)] // Switched off after accepting.
+    public void AcceptingTheNoticeStartsAskingUnlessAModeWasChosen(
+        MeetingCallDetectionMode mode, bool accepted, MeetingCallDetectionMode expected)
+    {
+        var saved = MeetingRecordingNotice.Accept(
+            MeetingPreferences.Default with { CallDetectionMode = mode, RecordingNoticeAccepted = accepted });
+
+        Assert.Equal((true, expected), (saved.RecordingNoticeAccepted, saved.CallDetectionMode));
+        // Somebody who never accepts the notice is not watched.
+        Assert.Equal(MeetingCallDetectionMode.Off, MeetingPreferences.Default.CallDetectionMode);
+    }
+
     [Fact]
     public void AcceptanceNeverTravelsInAProfile()
     {
