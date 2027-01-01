@@ -163,6 +163,23 @@ public sealed class ContextAwareTextDeliveryTests
         Assert.Equal(new ScreenNamePair("Kipolina", "Cipollina"), result.ScreenNameToLearn);
     }
 
+    /// <summary>The name check reads the sentence as it was said; the name goes into the list line the polish made.</summary>
+    [Fact]
+    public async Task TheNameCheckReadsWhatWasSaidBeforeThePolish()
+    {
+        var adapter = new FakeTargetAdapter(AvailableContext(left: "", right: ""));
+        var take = new ScreenTake(
+            Target, Target.FocusedElementId!, IsMailBody: false, [new ScreenItem(ScreenPart.Text, "Joaquin Keller")]);
+        var check = new ApprovesAll();
+        var names = new ScreenNameStep(check, () => ScreenSpellingTests.Sample, time: new Deterministic.ManualClock());
+
+        await new ContextAwareTextDelivery(adapter, screenNames: names).DeliverAsync(
+            Request("- Pay Joakim $1,800.") with { Screen = take, TextBeforePolish = "Second, pay Joakim $1,800." });
+
+        Assert.Equal(["Second, pay Joakim $1,800."], check.Asked);
+        Assert.Equal("- Pay Joaquin $1,800. ", adapter.LastCommit?.Text.Text);
+    }
+
     /// <summary>A terminal shows code, so a code name in it is written; a mail program does not (#810).</summary>
     [Theory]
     [InlineData("WindowsTerminal", "Set the retryCount to five. ")]
@@ -188,12 +205,17 @@ public sealed class ContextAwareTextDeliveryTests
 
         public bool ScoresAreComparable => true;
 
+        public List<string> Asked { get; } = [];
+
         public Task<LearnedWordCheckResult?> DecideAsync(
             IReadOnlyList<LearnedWordCheckQuestion> questions,
             string? language,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<LearnedWordCheckResult?>(new LearnedWordCheckResult(
+            CancellationToken cancellationToken = default)
+        {
+            Asked.AddRange(questions.Select(question => question.ContextText));
+            return Task.FromResult<LearnedWordCheckResult?>(new LearnedWordCheckResult(
                 [.. questions.Select(question => new LearnedWordCheckDecision(question.Id, true, 0.99))]));
+        }
     }
 
     /// <summary>Another box, another window, a snippet: what was read is used in none of them.</summary>

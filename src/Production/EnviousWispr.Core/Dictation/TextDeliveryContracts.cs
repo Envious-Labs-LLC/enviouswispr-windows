@@ -254,8 +254,8 @@ public sealed record CasualTake(char? LeftOffMark);
 /// defaulted, so no caller can deliver a snippet through the repair by leaving it out.
 /// </param>
 /// <param name="Screen">What was read from the window of this take, or null. It changes only what goes into the box that was read.</param>
-/// <param name="TextBeforePolish">The same words before the AI polish, which may have taken a word out of a file name.</param>
-/// <param name="SavedWords">The spellings the user added, in any case. A name read from the screen never replaces one.</param>
+/// <param name="TextBeforePolish">The same words before the AI polish, which may have taken a word out of a file name or a sentence apart.</param>
+/// <param name="SavedWords">The spellings the user added, in any case. Another name read from the screen never replaces one.</param>
 /// <param name="Casual">What Casual mode did to this take, or null when it is off.</param>
 public sealed record TextDeliveryRequest(
     ProcessedText Text,

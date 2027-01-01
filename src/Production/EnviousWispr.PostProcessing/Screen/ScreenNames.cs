@@ -304,8 +304,9 @@ internal sealed partial class ScreenNames
     }
 
     /// <summary>
-    /// The words the user added. A name on screen never replaces one, also when it was heard with another spelling or
-    /// with its numbers as words.
+    /// The words the user added. Another name on screen never replaces one, also when it was heard with another
+    /// spelling or with its numbers as words. A saved word that is itself on screen is written like any other visible
+    /// name: a name the app learned from the screen must not stop the same name from being written. Port of macOS #5772.
     /// </summary>
     internal sealed class Saved
     {
@@ -314,41 +315,41 @@ internal sealed partial class ScreenNames
 
         // The plain form of each word. It holds "" when a saved word has no letters ("1099").
         private readonly HashSet<string> _plain;
-        private readonly HashSet<string> _spoken;
-        private readonly List<List<ScreenNameSound.Reading>> _readings;
+        private readonly List<(string Word, string Spoken, List<ScreenNameSound.Reading> Readings)> _words;
 
         internal Saved(IReadOnlyCollection<string> words)
         {
             _plain = words.Select(ScreenNameSound.Plain).ToHashSet(StringComparer.Ordinal);
-            _spoken = words.Select(word => SpokenKey(Parts(word))).ToHashSet(StringComparer.Ordinal);
-            _readings = [.. words.Select(word => ScreenNameSound.Readings(word)).Where(readings => readings.Count > 0)];
+            _words = [.. words.Select(word => (word, SpokenKey(Parts(word)), ScreenNameSound.Readings(word)))];
         }
 
         /// <summary>Where a text has a saved word or phrase. No name changes any part of these places.</summary>
         internal List<ScreenSpan> Places(string text) => ScreenText.Places(_plain, text);
 
-        /// <summary>Do these words say a saved one? "K nine s" is the saved "K9s".</summary>
-        internal bool IsSaid(IReadOnlyList<ScreenText.Piece> said)
+        /// <summary>Do these words say a saved one that is not <paramref name="shown"/>? "K nine s" is the saved "K9s".</summary>
+        internal bool IsSaid(IReadOnlyList<ScreenText.Piece> said, string shown)
         {
-            if (_spoken.Count == 0)
+            if (_words.Count == 0)
             {
                 return false;
             }
 
-            var parts = said.SelectMany(piece => Parts(piece.Text)).Where(part => part != "dot").ToList();
-            return _spoken.Contains(SpokenKey(parts)) || SoundsLike(string.Concat(said.Select(piece => piece.Bare)));
+            var key = SpokenKey([.. said.SelectMany(piece => Parts(piece.Text)).Where(part => part != "dot")]);
+            return _words.Any(saved => saved.Word != shown && saved.Spoken == key) ||
+                SoundsLike(string.Concat(said.Select(piece => piece.Bare)), shown);
         }
 
-        /// <summary>Does this sound like a saved word?</summary>
-        internal bool SoundsLike(string heard)
+        /// <summary>Does this sound like a saved word that is not <paramref name="shown"/>?</summary>
+        internal bool SoundsLike(string heard, string shown)
         {
-            if (_readings.Count == 0)
+            if (_words.Count == 0)
             {
                 return false;
             }
 
             var sounds = ScreenNameSound.Readings(heard);
-            return _readings.Any(word => ScreenNameSound.Similarity(sounds, word, SameWord) >= SameWord);
+            return _words.Any(saved => saved.Word != shown && saved.Readings.Count > 0 &&
+                ScreenNameSound.Similarity(sounds, saved.Readings, SameWord) >= SameWord);
         }
     }
 
@@ -402,7 +403,7 @@ internal sealed partial class ScreenNames
                 for (var first = 0; first + count <= tokens.Count; first++)
                 {
                     if (IsOpen(first, count) && match(first, count) is { } shown &&
-                        !saved.IsSaid(tokens.GetRange(first, count)))
+                        !saved.IsSaid(tokens.GetRange(first, count), shown))
                     {
                         Apply(first, count, shown);
                     }
@@ -418,7 +419,7 @@ internal sealed partial class ScreenNames
         for (var first = 0; first + 1 < tokens.Count; first++)
         {
             if (IsOpen(first, 2) && FullName(tokens[first], tokens[first + 1]) is { } shown &&
-                !saved.IsSaid(tokens.GetRange(first, 2)))
+                !saved.IsSaid(tokens.GetRange(first, 2), $"{shown.First} {shown.Last}"))
             {
                 Apply(first, 1, shown.First);
                 Apply(first + 1, 1, shown.Last);
