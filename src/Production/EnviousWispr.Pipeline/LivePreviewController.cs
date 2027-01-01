@@ -311,6 +311,7 @@ public sealed class LivePreviewController : IAsyncDisposable
             var stabilizer = new LivePreviewAgreementStabilizer(holdOpeningWords: _holdUnsettledWords, holdNewestWord: calm && _holdUnsettledWords);
             var listening = _clock.GetTimestamp();
             string? lastPublishedText = null;
+            var stabilizedFromSample = 0;
             while (true)
             {
                 // ASKED BEFORE EVERY SNAPSHOT, not only inside the waits. An engine that finished
@@ -444,11 +445,20 @@ public sealed class LivePreviewController : IAsyncDisposable
                     }
                     else
                     {
-                        stabilizedText = stabilizer.Stabilize(
-                            update.Text,
-                            snapshotPrefix,
-                            snapshotBaseSample,
-                            heardAt: _clock.GetElapsedTime(listening, started));
+                        // A PASS THAT HEARD ONLY A SOUND SAYS NOTHING ABOUT THE WORDS BEFORE IT, so the screen and
+                        // the words still settling stay as they are. Once those words are committed, they go.
+                        var heard = LivePreviewTextFormatter.WithoutSoundNotes(update.Text);
+                        var onlyASound = heard.Length == 0 &&
+                            !string.IsNullOrWhiteSpace(update.Text) &&
+                            snapshotBaseSample == stabilizedFromSample;
+                        stabilizedText = onlyASound
+                            ? string.Empty
+                            : stabilizer.Stabilize(
+                                heard,
+                                snapshotPrefix,
+                                snapshotBaseSample,
+                                heardAt: _clock.GetElapsedTime(listening, started));
+                        stabilizedFromSample = snapshotBaseSample;
                     }
 
                     var displayText = LivePreviewTextFormatter.Format(
