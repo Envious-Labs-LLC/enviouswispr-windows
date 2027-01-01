@@ -620,8 +620,14 @@ public sealed record MeetingPreferences(
     // (#919); with no summary service chosen nothing is written or sent. This is the only place the default is decided.
     bool WriteSummaryWhenMeetingEnds = true,
     // Programs the person added as call apps (#913). They name folders on this PC, so they stay out of a profile.
-    IReadOnlyList<AddedCallApp>? AddedCallApps = null)
+    IReadOnlyList<AddedCallApp>? AddedCallApps = null,
+    // The call apps switched off on the Call Apps tab, by CallAppCatalog.Switches id. Everything else is on, so a
+    // call app a later version learns starts on. An added app carries its own switch.
+    IReadOnlyList<string>? CallAppsOff = null)
 {
+    [JsonIgnore]
+    public IReadOnlyList<string> EffectiveCallAppsOff => CallAppsOff ?? [];
+
     [JsonIgnore]
     public IReadOnlyList<AddedCallApp> EffectiveAddedCallApps => AddedCallApps ?? [];
 
