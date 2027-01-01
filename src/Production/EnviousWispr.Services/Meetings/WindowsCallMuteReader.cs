@@ -17,6 +17,9 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private const int MaxUiaNodesVisited = 400;
     private const int MaxUiaDepth = 9;
     private static readonly TimeSpan LiveReadBudget = TimeSpan.FromMilliseconds(220);
+    private static readonly TimeSpan ZoomReadBudget = TimeSpan.FromMilliseconds(250);
+    // A first search of a large meeting runs on after the read has answered "unknown".
+    private static readonly TimeSpan ZoomSearchBudget = TimeSpan.FromSeconds(2);
 
     // Zoom's own words for the user's "mute my audio" and "unmute my audio" buttons, from the translation files
     // of its Mac app (7.2.5). Chinese is left out because its unmute word is the bare "unmute" that other rows'
@@ -41,6 +44,8 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private readonly Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>> _visibleWindows;
     private readonly Func<IntPtr, bool, CallSelfMuteState>? _inspectWindow;
     private readonly TimeSpan _readBudget;
+    private readonly ZoomAppMuteButton? _zoomApp;
+    private int _zoomReadInFlight;
     private int _staReadInFlight;
     private int _buttonReadInFlight;
 
@@ -51,7 +56,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         ICaptureSessionSource captureSource,
         ICaptureSessionMuteProbe? captureMuteProbe = null,
         TimeProvider? timeProvider = null)
-        : this(captureSource, captureMuteProbe, timeProvider, visibleWindows: null, inspectWindow: null)
+        : this(captureSource, captureMuteProbe, timeProvider, visibleWindows: null, inspectWindow: null, zoomWindows: new NativeZoomWindows())
     {
     }
 
@@ -61,7 +66,8 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         TimeProvider? timeProvider,
         Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>>? visibleWindows,
         Func<IntPtr, bool, CallSelfMuteState>? inspectWindow,
-        TimeSpan? readBudget = null)
+        TimeSpan? readBudget = null,
+        IZoomWindows? zoomWindows = null)
     {
         _captureSource = captureSource ?? throw new ArgumentNullException(nameof(captureSource));
         _captureMuteProbe = captureMuteProbe;
@@ -69,6 +75,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         _visibleWindows = visibleWindows ?? WindowsVisibleWindowSource.EnumerateNativeVisibleWindows;
         _inspectWindow = inspectWindow;
         _readBudget = readBudget ?? LiveReadBudget;
+        _zoomApp = zoomWindows is null ? null : new ZoomAppMuteButton(zoomWindows, _timeProvider);
     }
 
     public async Task<CallSelfMuteReading> ReadSelfMuteAsync(
@@ -143,6 +150,17 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
                 StringComparison.OrdinalIgnoreCase)) != 1)
         {
             return CallSelfMuteState.Unknown;
+        }
+
+        // The Zoom app gives UI Automation no buttons, and walking its windows usually takes that read's whole time
+        // limit, so the older interface is asked first.
+        if (!program.IsBrowser && program.AppName == "Zoom" && _zoomApp is not null)
+        {
+            var zoomState = await ReadZoomAppAsync(_zoomApp, cancellationToken).ConfigureAwait(false);
+            if (zoomState != CallSelfMuteState.Unknown)
+            {
+                return zoomState;
+            }
         }
 
         var uiaState = await ReadViaUiAutomationAsync(program, cancellationToken).ConfigureAwait(false);
@@ -448,6 +466,64 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             "join meeting",
             "join call",
             "enter waiting room");
+    }
+
+    // Its own thread and time limit: a Zoom that stops answering holds one thread, and recording goes on.
+    private async Task<CallSelfMuteState> ReadZoomAppAsync(ZoomAppMuteButton zoomApp, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested ||
+            Interlocked.CompareExchange(ref _zoomReadInFlight, 1, 0) != 0)
+        {
+            return CallSelfMuteState.Unknown;
+        }
+
+        var answer = new TaskCompletionSource<CallSelfMuteState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            var result = CallSelfMuteState.Unknown;
+            try
+            {
+                using var repeat = new CancellationTokenSource(ZoomReadBudget);
+                using var search = new CancellationTokenSource(ZoomSearchBudget);
+                result = zoomApp.Read(repeat.Token, search.Token);
+            }
+            catch
+            {
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _zoomReadInFlight, 0);
+                answer.TrySetResult(result);
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "EnviousWispr-ZoomMuteReader",
+        };
+        if (OperatingSystem.IsWindows())
+        {
+            thread.SetApartmentState(ApartmentState.STA);
+        }
+
+        try
+        {
+            thread.Start();
+        }
+        catch
+        {
+            Interlocked.Exchange(ref _zoomReadInFlight, 0);
+            return CallSelfMuteState.Unknown;
+        }
+
+        try
+        {
+            return await answer.Task.WaitAsync(ZoomReadBudget + TimeSpan.FromMilliseconds(40), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            return CallSelfMuteState.Unknown;
+        }
     }
 
     private async Task<CallSelfMuteState> ReadViaUiAutomationAsync(
