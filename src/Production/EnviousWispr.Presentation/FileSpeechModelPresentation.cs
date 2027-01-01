@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -21,10 +22,10 @@ public sealed record FileSpeechModelPresentation(
     string ChooserLead,
     IReadOnlyList<FileSpeechModelRow> Rows)
 {
-    public const string CardTitle = "Speech model for this file";
-    public const string ChooserFootnote = "Only models on this PC are listed.";
+    public static string CardTitle => Loc.T("Speech model for this file");
+    public static string ChooserFootnote => Loc.T("Only models on this PC are listed.");
 
-    public static string LoadingText(FinalAsrEngine engine) => $"Loading {SpeechModels.For(engine).Name}...";
+    public static string LoadingText(FinalAsrEngine engine) => Loc.Format("Loading {0}...", SpeechModels.For(engine).Name);
 
     /// <summary>
     /// The model a file runs on when nothing else is picked: the one dictation reports ready, which is another one
@@ -32,10 +33,10 @@ public sealed record FileSpeechModelPresentation(
     /// </summary>
     public static FinalAsrEngine RunningModel(FinalAsrEngine set, FinalAsrEngine? ready) => ready ?? set;
 
-    public static string ConfirmText(string modelName) => $"Use {modelName}";
+    public static string ConfirmText(string modelName) => Loc.Format("Use {0}", modelName);
 
     public static string CouldNotLoadText(FinalAsrEngine engine) =>
-        $"Couldn't load {SpeechModels.For(engine).Name}. Nothing was transcribed.";
+        Loc.Format("Couldn't load {0}. Nothing was transcribed.", SpeechModels.For(engine).Name);
 
     /// <param name="installed">The models on this PC.</param>
     /// <param name="dictation">The model dictation is set to.</param>
@@ -59,15 +60,14 @@ public sealed record FileSpeechModelPresentation(
                 EnginePolishPresentation.DescribeEngine(speech.Engine).IconGlyph,
                 EnginePolishPresentation.DescribeModelChoice(speech.Engine).Tagline,
                 language != LanguageCatalog.AutomaticCode && !LanguageCatalog.IsSupported(speech.Engine, language)
-                    ? $"Doesn't know {LanguageCatalog.EnglishNameFor(language)}. Uses Automatic."
+                    ? Loc.Format("Doesn't know {0}. Uses Automatic.", LanguageScreenNames.InSentence(language, LanguageCatalog.EnglishNameFor(language)))
                     : null,
                 speech.Engine == selected))
             .ToArray();
 
         var dictationName = SpeechModels.For(dictation).Name;
-        var detail = picked is { } other
-            ? $"Only for this file. Dictation keeps {dictationName}."
-            : $"Same as dictation: {dictationName}";
+        var keeps = Loc.Format("Only for this file. Dictation keeps {0}.", dictationName);
+        var detail = picked is null ? Loc.Format("Same as dictation: {0}", dictationName) : keeps;
         if (picked is { } shown)
         {
             detail = $"{SpeechModels.For(shown).Name}. {detail}";
@@ -78,7 +78,7 @@ public sealed record FileSpeechModelPresentation(
             IsOffered: rows.Length > 1,
             picked,
             detail,
-            $"Only for this file. Dictation keeps {dictationName}.",
+            keeps,
             rows);
     }
 }

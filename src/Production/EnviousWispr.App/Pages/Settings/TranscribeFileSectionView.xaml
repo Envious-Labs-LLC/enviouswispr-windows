@@ -6,7 +6,8 @@
     xmlns:settings="using:EnviousWispr.Core.Settings"
     xmlns:local="using:EnviousWispr.App"
     xmlns:controls="using:EnviousWispr.App.Controls"
-    xmlns:presentation="using:EnviousWispr.Presentation">
+    xmlns:presentation="using:EnviousWispr.Presentation"
+    xmlns:l="using:EnviousWispr.App.Localization">
     <UserControl.Resources>
         <!-- One name colour per speaker; 0 is words nobody in particular is given. The bars are in Controls.xaml. -->
         <Style x:Key="SpeakerName0Style" TargetType="TextBlock" BasedOn="{StaticResource BrandRowLabelStyle}" />
@@ -22,7 +23,7 @@
     <StackPanel Spacing="{StaticResource BrandSpacingM}">
         <StackPanel x:Name="TranscribeafileEyebrow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
             <FontIcon x:Name="TranscribeafileEyebrowGlyph" x:FieldModifier="internal" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.SettingsTranscribeFileNavGlyph.Glyph, Mode=OneTime}" />
-            <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="TRANSCRIBE A FILE" />
+            <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="{l:T Text='TRANSCRIBE A FILE'}" />
         </StackPanel>
         <Border Style="{StaticResource BrandSettingsCardStyle}">
             <StackPanel Spacing="{StaticResource BrandSpacingM}">
@@ -39,7 +40,7 @@
                                 <Border x:Name="TranscribeStep1Badge" x:FieldModifier="internal" Width="22" Height="22" CornerRadius="11" Background="{ThemeResource BrandAccentSolidBrush}">
                                     <TextBlock x:Name="TranscribeStep1Num" x:FieldModifier="internal" Text="1" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource BrandOnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock x:Name="TranscribeStep1Label" x:FieldModifier="internal" Text="Choose file" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandAccentBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TranscribeStep1Label" x:FieldModifier="internal" Text="{l:T Text='Choose file'}" Style="{StaticResource BrandRowLabelStyle}" Foreground="{ThemeResource BrandAccentBrush}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="TranscribeStep2Container" x:FieldModifier="internal" Grid.Column="1" BorderBrush="{ThemeResource BrandHitTestBrush}" BorderThickness="0,0,0,2" Padding="8,6,8,10">
@@ -47,7 +48,7 @@
                                 <Border x:Name="TranscribeStep2Badge" x:FieldModifier="internal" Width="22" Height="22" CornerRadius="11" Background="{ThemeResource BrandDividerBrush}">
                                     <TextBlock x:Name="TranscribeStep2Num" x:FieldModifier="internal" Text="2" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource BrandTextTertiaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock x:Name="TranscribeStep2Label" x:FieldModifier="internal" Text="Transcribing" Style="{StaticResource BrandHelperStyle}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TranscribeStep2Label" x:FieldModifier="internal" Text="{l:T Text='Transcribing'}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="TranscribeStep3Container" x:FieldModifier="internal" Grid.Column="2" BorderBrush="{ThemeResource BrandHitTestBrush}" BorderThickness="0,0,0,2" Padding="8,6,8,10">
@@ -55,7 +56,7 @@
                                 <Border x:Name="TranscribeStep3Badge" x:FieldModifier="internal" Width="22" Height="22" CornerRadius="11" Background="{ThemeResource BrandDividerBrush}">
                                     <TextBlock x:Name="TranscribeStep3Num" x:FieldModifier="internal" Text="3" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource BrandTextTertiaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock x:Name="TranscribeStep3Label" x:FieldModifier="internal" Text="Done" Style="{StaticResource BrandHelperStyle}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TranscribeStep3Label" x:FieldModifier="internal" Text="{l:T Text='Done'}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
                     </controls:FitColumnsGrid>
@@ -85,10 +86,10 @@
                             <Border Width="52" Height="52" CornerRadius="14" Background="{ThemeResource BrandAccentLightBrush}" HorizontalAlignment="Center">
                                 <FontIcon Glyph="&#xE898;" Foreground="{ThemeResource BrandAccentBrush}" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <Button x:Name="TranscribeFileChooseButton" x:FieldModifier="internal" Click="TranscribeFileChooseButton_Click" Content="Choose a file" Style="{StaticResource BrandPrimaryButtonStyle}" HorizontalAlignment="Center" Padding="20,8,20,8" Margin="0,8,0,0" />
-                            <TextBlock Text="Click here or drag and drop an audio or video file" Style="{StaticResource BrandHelperStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                            <Button x:Name="TranscribeFileChooseButton" x:FieldModifier="internal" Click="TranscribeFileChooseButton_Click" Content="{l:T Text='Choose a file'}" Style="{StaticResource BrandPrimaryButtonStyle}" HorizontalAlignment="Center" Padding="20,8,20,8" Margin="0,8,0,0" />
+                            <TextBlock Text="{l:T Text='Click here or drag and drop an audio or video file'}" Style="{StaticResource BrandHelperStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
                             <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingXs}" VerticalSpacing="{StaticResource BrandSpacingXs}" CentersLines="True" HorizontalAlignment="Center" Margin="0,6,0,0">
-                                <TextBlock Text="Supported formats" Style="{StaticResource BrandHelperStyle}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{l:T Text='Supported formats'}" Style="{StaticResource BrandHelperStyle}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                 <Border Style="{StaticResource BrandNeutralChipStyle}" Padding="8,3"><TextBlock Text="WAV" Style="{StaticResource BrandHelperStyle}" FontFamily="Consolas, Cascadia Mono" Foreground="{ThemeResource BrandTextSecondaryBrush}" /></Border>
                                 <Border Style="{StaticResource BrandNeutralChipStyle}" Padding="8,3"><TextBlock Text="MP3" Style="{StaticResource BrandHelperStyle}" FontFamily="Consolas, Cascadia Mono" Foreground="{ThemeResource BrandTextSecondaryBrush}" /></Border>
                                 <Border Style="{StaticResource BrandNeutralChipStyle}" Padding="8,3"><TextBlock Text="M4A" Style="{StaticResource BrandHelperStyle}" FontFamily="Consolas, Cascadia Mono" Foreground="{ThemeResource BrandTextSecondaryBrush}" /></Border>
@@ -102,16 +103,16 @@
                                 <FontIcon Glyph="&#xE8D6;" Foreground="{ThemeResource BrandAccentBrush}" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <TextBlock x:Name="TranscribeFileStagedNameText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                            <TextBlock Text="Ready to transcribe. Choose whether to clean up with AI Polish below, then start when ready." Style="{StaticResource BrandHelperStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Text="{l:T Text='Ready to transcribe. Choose whether to clean up with AI Polish below, then start when ready.'}" Style="{StaticResource BrandHelperStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
                             <!-- Side by side when there is room; in a small window Start is on top and neither is cut off. -->
                             <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}" CentersLines="True" HorizontalAlignment="Center" Margin="0,6,0,0">
-                                <Button x:Name="TranscribeFileStartButton" x:FieldModifier="internal" Click="TranscribeFileStartButton_Click" Content="Start transcription" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="20,8,20,8" />
-                                <Button x:Name="TranscribeFileClearStagedButton" x:FieldModifier="internal" Click="TranscribeFileClearStagedButton_Click" Content="Choose another file" Style="{StaticResource BrandQuietButtonStyle}" />
+                                <Button x:Name="TranscribeFileStartButton" x:FieldModifier="internal" Click="TranscribeFileStartButton_Click" Content="{l:T Text='Start transcription'}" Style="{StaticResource BrandPrimaryButtonStyle}" Padding="20,8,20,8" />
+                                <Button x:Name="TranscribeFileClearStagedButton" x:FieldModifier="internal" Click="TranscribeFileClearStagedButton_Click" Content="{l:T Text='Choose another file'}" Style="{StaticResource BrandQuietButtonStyle}" />
                             </controls:WrapPanel>
                         </StackPanel>
                         <ProgressBar x:Name="TranscribeFileProgress" x:FieldModifier="internal" Maximum="1" Visibility="Collapsed" Width="280" Margin="0,10,0,0" HorizontalAlignment="Center" />
                         <TextBlock x:Name="TranscribeFileStatusText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" Visibility="Collapsed" />
-                        <Button x:Name="TranscribeFileCancelButton" x:FieldModifier="internal" Click="TranscribeFileCancelButton_Click" Content="Stop" Style="{StaticResource BrandQuietButtonStyle}" HorizontalAlignment="Center" Visibility="Collapsed" Margin="0,6,0,0" />
+                        <Button x:Name="TranscribeFileCancelButton" x:FieldModifier="internal" Click="TranscribeFileCancelButton_Click" Content="{l:T Text='Stop'}" Style="{StaticResource BrandQuietButtonStyle}" HorizontalAlignment="Center" Visibility="Collapsed" Margin="0,6,0,0" />
                     </StackPanel>
                 </Grid>
                 <Border x:Name="TranscribeFileModelCard" x:FieldModifier="internal" Visibility="Collapsed" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="14,10">
@@ -121,10 +122,10 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                            <TextBlock x:Name="TranscribeFileModelLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Speech model for this file" TextWrapping="Wrap" />
+                            <TextBlock x:Name="TranscribeFileModelLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Speech model for this file'}" TextWrapping="Wrap" />
                             <TextBlock x:Name="TranscribeFileModelDetailText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                         </StackPanel>
-                        <Button Grid.Column="1" x:Name="TranscribeFileModelChangeButton" x:FieldModifier="internal" Click="TranscribeFileModelChangeButton_Click" Content="Change" AutomationProperties.Name="Change the speech model for this file" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" x:Name="TranscribeFileModelChangeButton" x:FieldModifier="internal" Click="TranscribeFileModelChangeButton_Click" Content="{l:T Text='Change'}" AutomationProperties.Name="{l:T Text='Change the speech model for this file'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                     </Grid>
                 </Border>
                 <Border x:Name="TranscribeFilePolishCard" x:FieldModifier="internal" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="14,10">
@@ -134,8 +135,8 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                            <TextBlock x:Name="TranscribeFileCleanWithPolishLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Clean up with AI Polish" TextWrapping="Wrap" />
-                            <TextBlock x:Name="TranscribeFileCleanWithPolishHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Polishes punctuation and paragraphing after transcription." TextWrapping="Wrap" />
+                            <TextBlock x:Name="TranscribeFileCleanWithPolishLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Clean up with AI Polish'}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="TranscribeFileCleanWithPolishHelperText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Polishes punctuation and paragraphing after transcription.'}" TextWrapping="Wrap" />
                         </StackPanel>
                         <ToggleSwitch Grid.Column="1" x:Name="TranscribeFileCleanWithPolishToggle" x:FieldModifier="internal" AutomationProperties.LabeledBy="{x:Bind TranscribeFileCleanWithPolishLabel, Mode=OneTime}" HorizontalAlignment="Right" VerticalAlignment="Center" OnContent="" OffContent="" MinWidth="0" Style="{StaticResource BrandToggleSwitchStyle}" Toggled="TranscribeFileCleanWithPolishToggle_Toggled" />
                     </Grid>
@@ -146,7 +147,7 @@
                 <StackPanel Spacing="{StaticResource BrandSpacingM}">
                 <Border Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="16">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                        <TextBlock x:Name="TranscribeFileResultHeadingText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Transcript" />
+                        <TextBlock x:Name="TranscribeFileResultHeadingText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Transcript'}" />
                         <Border x:Name="TranscribeFileUnsavedNoticeBar" x:FieldModifier="internal" Background="{ThemeResource BrandWarningSoftBrush}" BorderBrush="{ThemeResource BrandWarningBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Visibility="Collapsed">
                             <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
@@ -156,7 +157,7 @@
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE7BA;" />
                                 <TextBlock Grid.Column="1" x:Name="TranscribeFileUnsavedNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandTextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                <Button Grid.Column="2" x:Name="TranscribeFileGoToReviewButton" x:FieldModifier="internal" Click="TranscribeFileGoToReviewButton_Click" Content="Go to Review" VerticalAlignment="Center" Style="{StaticResource BrandQuietButtonStyle}" />
+                                <Button Grid.Column="2" x:Name="TranscribeFileGoToReviewButton" x:FieldModifier="internal" Click="TranscribeFileGoToReviewButton_Click" Content="{l:T Text='Go to Review'}" VerticalAlignment="Center" Style="{StaticResource BrandQuietButtonStyle}" />
                             </controls:SettingRow>
                         </Border>
                         <Grid x:Name="TranscribeFileResultViewControls" x:FieldModifier="internal" Visibility="Collapsed" ColumnSpacing="{StaticResource BrandSpacingM}">
@@ -165,11 +166,11 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                <Button x:Name="TranscribeFileResultCleanedTab" x:FieldModifier="internal" Click="TranscribeFileResultCleanedTab_Click" Content="Cleaned" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandQuietActiveButtonStyle}" Padding="12,5" AutomationProperties.Name="Show AI cleaned transcript" />
-                                <Button x:Name="TranscribeFileResultOriginalTab" x:FieldModifier="internal" Click="TranscribeFileResultOriginalTab_Click" Content="Original" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,5" AutomationProperties.Name="Show original unpolished transcript" />
+                                <Button x:Name="TranscribeFileResultCleanedTab" x:FieldModifier="internal" Click="TranscribeFileResultCleanedTab_Click" Content="{l:T Text='Cleaned'}" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandQuietActiveButtonStyle}" Padding="12,5" AutomationProperties.Name="{l:T Text='Show AI cleaned transcript'}" />
+                                <Button x:Name="TranscribeFileResultOriginalTab" x:FieldModifier="internal" Click="TranscribeFileResultOriginalTab_Click" Content="{l:T Text='Original'}" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,5" AutomationProperties.Name="{l:T Text='Show original unpolished transcript'}" />
                             </StackPanel>
                             <Border Grid.Column="1" x:Name="TranscribeFilePolishStatusChip" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipStyle}" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <TextBlock x:Name="TranscribeFilePolishStatusText" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipTextStyle}" Text="Cleaned with AI Polish" TextWrapping="Wrap" />
+                                <TextBlock x:Name="TranscribeFilePolishStatusText" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipTextStyle}" Text="{l:T Text='Cleaned with AI Polish'}" TextWrapping="Wrap" />
                             </Border>
                         </Grid>
                         <Border x:Name="TranscribeFilePolishNoticeBanner" x:FieldModifier="internal" Padding="12,10" Style="{StaticResource BrandSettingsCardStyle}" Visibility="Collapsed">
@@ -185,7 +186,7 @@
                         <TextBlock x:Name="TranscribeFileSpeakerNoticeText" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                         <ScrollViewer x:Name="TranscribeFileResultScrollViewer" x:FieldModifier="internal" MaxHeight="360" VerticalScrollBarVisibility="Auto">
                             <StackPanel>
-                                <TextBlock x:Name="TranscribeFileResultText" x:FieldModifier="internal" AutomationProperties.Name="Transcript" IsTextSelectionEnabled="True" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="TranscribeFileResultText" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Transcript'}" IsTextSelectionEnabled="True" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
                                 <ItemsRepeater x:Name="TranscribeFileResultTurns" x:FieldModifier="internal" Visibility="Collapsed" ElementPrepared="TranscribeFileResultTurns_ElementPrepared">
                                     <ItemsRepeater.Layout>
                                         <StackLayout Spacing="{StaticResource BrandSpacingM}" />
@@ -201,7 +202,7 @@
                                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                                                         <!-- The name is a button: pressing it gives the voice a name. -->
-                                                        <Button Click="TranscribeFileSpeakerName_Click" Background="{ThemeResource SubtleFillColorTransparentBrush}" BorderThickness="0" Padding="2,0" Margin="-2,0,0,0" MinWidth="0" MinHeight="0" ToolTipService.ToolTip="Rename speaker">
+                                                        <Button Click="TranscribeFileSpeakerName_Click" Background="{ThemeResource SubtleFillColorTransparentBrush}" BorderThickness="0" Padding="2,0" Margin="-2,0,0,0" MinWidth="0" MinHeight="0" ToolTipService.ToolTip="{l:T Text='Rename speaker'}">
                                                             <TextBlock Text="{x:Bind Name}" MaxWidth="{StaticResource BrandSpeakerNameMaxWidth}" TextTrimming="CharacterEllipsis" />
                                                         </Button>
                                                         <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{x:Bind Time}" VerticalAlignment="Center" />
@@ -215,24 +216,24 @@
                             </StackPanel>
                         </ScrollViewer>
                         <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}">
-                            <Button x:Name="TranscribeFileCopyButton" x:FieldModifier="internal" Click="TranscribeFileCopyButton_Click" Style="{StaticResource BrandPrimaryButtonStyle}" AutomationProperties.Name="Copy transcript">
+                            <Button x:Name="TranscribeFileCopyButton" x:FieldModifier="internal" Click="TranscribeFileCopyButton_Click" Style="{StaticResource BrandPrimaryButtonStyle}" AutomationProperties.Name="{l:T Text='Copy transcript'}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                     <FontIcon x:Name="TranscribeFileCopyIcon" x:FieldModifier="internal" FontSize="14" Glyph="&#xE8C8;" />
-                                    <TextBlock x:Name="TranscribeFileCopyText" x:FieldModifier="internal" Text="Copy" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="TranscribeFileCopyText" x:FieldModifier="internal" Text="{l:T Text='Copy'}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="TranscribeFileSaveButton" x:FieldModifier="internal" Click="TranscribeFileSaveButton_Click" Content="Save as text..." Style="{StaticResource BrandQuietButtonStyle}" />
-                            <Button x:Name="TranscribeFileExportSubtitlesButton" x:FieldModifier="internal" Content="Export subtitles..." IsEnabled="False" Style="{StaticResource BrandQuietButtonStyle}">
+                            <Button x:Name="TranscribeFileSaveButton" x:FieldModifier="internal" Click="TranscribeFileSaveButton_Click" Content="{l:T Text='Save as text...'}" Style="{StaticResource BrandQuietButtonStyle}" />
+                            <Button x:Name="TranscribeFileExportSubtitlesButton" x:FieldModifier="internal" Content="{l:T Text='Export subtitles...'}" IsEnabled="False" Style="{StaticResource BrandQuietButtonStyle}">
                                 <Button.Flyout>
                                     <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                        <MenuFlyoutItem x:Name="TranscribeFileExportSrtItem" x:FieldModifier="internal" Text="SRT (.srt) · Video editors" Click="TranscribeFileExportSrtMenuItem_Click" />
-                                        <MenuFlyoutItem x:Name="TranscribeFileExportVttItem" x:FieldModifier="internal" Text="WebVTT (.vtt) · Web players" Click="TranscribeFileExportVttMenuItem_Click" />
+                                        <MenuFlyoutItem x:Name="TranscribeFileExportSrtItem" x:FieldModifier="internal" Text="{l:T Text='SRT (.srt) · Video editors'}" Click="TranscribeFileExportSrtMenuItem_Click" />
+                                        <MenuFlyoutItem x:Name="TranscribeFileExportVttItem" x:FieldModifier="internal" Text="{l:T Text='WebVTT (.vtt) · Web players'}" Click="TranscribeFileExportVttMenuItem_Click" />
                                     </MenuFlyout>
                                 </Button.Flyout>
                             </Button>
-                            <Button x:Name="TranscribeFileNewButton" x:FieldModifier="internal" Click="TranscribeFileNewButton_Click" Content="New transcription" Style="{StaticResource BrandQuietButtonStyle}" />
+                            <Button x:Name="TranscribeFileNewButton" x:FieldModifier="internal" Click="TranscribeFileNewButton_Click" Content="{l:T Text='New transcription'}" Style="{StaticResource BrandQuietButtonStyle}" />
                         </controls:WrapPanel>
-                        <CheckBox x:Name="TranscribeFileSpeakerNamesCheck" x:FieldModifier="internal" Visibility="Collapsed" IsChecked="True" Content="Include speaker names" />
+                        <CheckBox x:Name="TranscribeFileSpeakerNamesCheck" x:FieldModifier="internal" Visibility="Collapsed" IsChecked="True" Content="{l:T Text='Include speaker names'}" />
                     </StackPanel>
                 </Border>
                 <controls:SpeakerNameCard x:Name="TranscribeFileSpeakersCard" x:FieldModifier="internal" />
@@ -249,8 +250,8 @@
                 </Grid.ColumnDefinitions>
                 <FontIcon x:Name="TranscribeFilePrivacyIcon" x:FieldModifier="internal" Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandSuccessBrush}" Glyph="&#xE730;" />
                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                    <TextBlock x:Name="TranscribeFilePrivacyTitleText" x:FieldModifier="internal" Text="Secure. Private. Local." Foreground="{ThemeResource BrandSuccessBrush}" FontWeight="SemiBold" Style="{StaticResource BrandRowLabelStyle}" TextWrapping="Wrap" />
-                    <TextBlock x:Name="TranscribeFilePrivacyBodyText" x:FieldModifier="internal" Text="Your audio and text both stay on this PC." Foreground="{ThemeResource BrandTextSecondaryBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="TranscribeFilePrivacyTitleText" x:FieldModifier="internal" Text="{l:T Text='Secure. Private. Local.'}" Foreground="{ThemeResource BrandSuccessBrush}" FontWeight="SemiBold" Style="{StaticResource BrandRowLabelStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="TranscribeFilePrivacyBodyText" x:FieldModifier="internal" Text="{l:T Text='Your audio and text both stay on this PC.'}" Foreground="{ThemeResource BrandTextSecondaryBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                 </StackPanel>
             </Grid>
         </Border>

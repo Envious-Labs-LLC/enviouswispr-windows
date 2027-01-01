@@ -1,7 +1,7 @@
-using EnviousWispr.Core.Localization;
 using EnviousWispr.ASR;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.ModelDelivery;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;

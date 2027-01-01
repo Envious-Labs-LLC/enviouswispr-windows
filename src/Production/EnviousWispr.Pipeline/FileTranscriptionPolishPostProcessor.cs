@@ -2,6 +2,7 @@ using System.Text;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Core.Speakers;
@@ -388,14 +389,14 @@ public sealed class FileTranscriptionPolishPostProcessor
                 deterministicText,
                 deterministicText,
                 WasPolished: false,
-                FallbackReason: run.FailureReason ?? "AI Polish could not run, so your original transcript was kept.",
+                FallbackReason: run.FailureReason ?? Loc.T("AI Polish could not run, so your original transcript was kept."),
                 ProviderId: usedCloud ? setup.Provider.ProviderId : null,
                 ModelId: usedCloud ? setup.ModelId : null,
                 UsedCloud: usedCloud);
         }
 
         var partialNotice = run.Fallbacks > 0
-            ? "Some sections could not be polished and keep their original wording."
+            ? Loc.T("Some sections could not be polished and keep their original wording.")
             : null;
         var normalizedOriginal = deterministicText.Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n')
@@ -464,12 +465,12 @@ public sealed class FileTranscriptionPolishPostProcessor
         catch (OperationCanceledException)
         {
             noteRemoteDispatch();
-            return All("AI Polish timed out, so your original transcript was kept.");
+            return All(Loc.T("AI Polish timed out, so your original transcript was kept."));
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
             noteRemoteDispatch();
-            return All("AI Polish encountered an error, so your original transcript was kept.");
+            return All(Loc.T("AI Polish encountered an error, so your original transcript was kept."));
         }
 
         var attempts = new List<ChunkPolishAttempt>(sections.Count);
@@ -532,7 +533,7 @@ public sealed class FileTranscriptionPolishPostProcessor
                 chunkText,
                 Succeeded: false,
                 WasModified: false,
-                Reason: "AI Polish timed out, so your original transcript was kept.",
+                Reason: Loc.T("AI Polish timed out, so your original transcript was kept."),
                 TerminalFailure: false);
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
@@ -542,7 +543,7 @@ public sealed class FileTranscriptionPolishPostProcessor
                 chunkText,
                 Succeeded: false,
                 WasModified: false,
-                Reason: "AI Polish encountered an error, so your original transcript was kept.",
+                Reason: Loc.T("AI Polish encountered an error, so your original transcript was kept."),
                 TerminalFailure: false);
         }
 
@@ -578,7 +579,7 @@ public sealed class FileTranscriptionPolishPostProcessor
                 chunkText,
                 Succeeded: false,
                 WasModified: false,
-                Reason: "AI Polish could not run, so your original transcript was kept.",
+                Reason: Loc.T("AI Polish could not run, so your original transcript was kept."),
                 TerminalFailure: true);
         }
 
@@ -593,7 +594,7 @@ public sealed class FileTranscriptionPolishPostProcessor
                 chunkText,
                 Succeeded: false,
                 WasModified: false,
-                Reason: "AI Polish response was skipped by the safety check, keeping your original transcript.",
+                Reason: Loc.T("AI Polish response was skipped by the safety check, keeping your original transcript."),
                 TerminalFailure: false);
         }
 
@@ -657,27 +658,27 @@ public sealed class FileTranscriptionPolishPostProcessor
     {
         if (result.Status == PolishAttemptStatus.TimedOut || result.Error?.Code == AppErrorCode.PolishTimedOut)
         {
-            return "AI Polish timed out, so your original transcript was kept.";
+            return Loc.T("AI Polish timed out, so your original transcript was kept.");
         }
 
         return result.Error?.Code switch
         {
             AppErrorCode.PolishCredentialMissing or AppErrorCode.PolishCredentialUnreadable =>
-                "AI Polish credentials are missing, so your original transcript was kept.",
+                Loc.T("AI Polish credentials are missing, so your original transcript was kept."),
             AppErrorCode.PolishApiKeyRejected
                 or AppErrorCode.PolishAccessDenied
                 or AppErrorCode.PolishChatGptPlanAuthDenied
                 or AppErrorCode.PolishChatGptPlanSessionExpired
                 or AppErrorCode.PolishChatGptPlanNotEligible
                 or AppErrorCode.PolishChatGptPlanUseDisabled =>
-                "AI Polish rejected the current credentials, so your original transcript was kept.",
+                Loc.T("AI Polish rejected the current credentials, so your original transcript was kept."),
             AppErrorCode.PolishModelUnavailable or AppErrorCode.PolishEndpointInvalid or AppErrorCode.PolishRemoteModelDisallowed =>
-                "The selected AI Polish model is unavailable right now, so your original transcript was kept.",
+                Loc.T("The selected AI Polish model is unavailable right now, so your original transcript was kept."),
             AppErrorCode.PolishQuotaExceeded
                 or AppErrorCode.PolishRateLimited
                 or AppErrorCode.PolishChatGptPlanLimitReached =>
-                "AI Polish hit a provider usage limit, so your original transcript was kept.",
-            _ => "AI Polish could not run, so your original transcript was kept.",
+                Loc.T("AI Polish hit a provider usage limit, so your original transcript was kept."),
+            _ => Loc.T("AI Polish could not run, so your original transcript was kept."),
         };
     }
 

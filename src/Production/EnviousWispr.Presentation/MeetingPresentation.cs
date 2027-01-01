@@ -31,8 +31,8 @@ public static class MeetingFormatters
 
     public static string FormatRecordButtonLabel(bool isRecording, TimeSpan elapsed) =>
         isRecording
-            ? $"Stop meeting ({FormatElapsed(elapsed)})"
-            : "Record a meeting";
+            ? Loc.Format("Stop meeting ({0})", FormatElapsed(elapsed))
+            : Loc.T("Record a meeting");
 
     public static string FormatStatusLabel(MeetingRecord record, string? count = null)
     {

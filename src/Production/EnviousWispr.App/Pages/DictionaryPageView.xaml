@@ -5,8 +5,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:settings="using:EnviousWispr.Core.Settings"
     xmlns:local="using:EnviousWispr.App"
-    xmlns:controls="using:EnviousWispr.App.Controls">
-    <Grid x:Name="DictionaryPage" x:FieldModifier="internal" AutomationProperties.Name="Dictionary page" Visibility="Collapsed">
+    xmlns:controls="using:EnviousWispr.App.Controls"
+    xmlns:l="using:EnviousWispr.App.Localization">
+    <Grid x:Name="DictionaryPage" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Dictionary page'}" Visibility="Collapsed">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
             <ScrollViewer x:Name="DictionaryPageScroll" x:FieldModifier="internal" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" SizeChanged="DictionaryPageScroll_SizeChanged">
@@ -22,42 +23,42 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource BrandPageTitleStyle}" Text="Dictionary" />
-                            <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Custom terms and vocabulary the app uses to recognize what you say." TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource BrandPageTitleStyle}" Text="{l:T Text='Dictionary'}" />
+                            <TextBlock Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Custom terms and vocabulary the app uses to recognize what you say.'}" TextWrapping="Wrap" />
                         </StackPanel>
                         <Grid Grid.Column="1" Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped" VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="DictionaryEnabledToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Enable Dictionary" VerticalAlignment="Center" />
+                            <TextBlock x:Name="DictionaryEnabledToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Enable Dictionary'}" VerticalAlignment="Center" />
                             <ToggleSwitch x:Name="DictionaryEnabledToggle" x:FieldModifier="internal" Grid.Column="1" AutomationProperties.LabeledBy="{x:Bind DictionaryEnabledToggleLabel, Mode=OneTime}" Toggled="DictionaryEnabledToggle_Toggled" Style="{StaticResource BrandToggleSwitchStyle}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" />
                         </Grid>
                     </Grid>
                     <Border Style="{StaticResource BrandTabStripContainerStyle}">
                         <Grid x:Name="DictionaryTabStrip" x:FieldModifier="internal" SizeChanged="SettingsTabStrip_SizeChanged">
-                            <Button x:Name="DictTabYourWords" x:FieldModifier="internal" AutomationProperties.Name="Your Words tab" Click="DictionaryTab_Click" Tag="your-words" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTopTabActiveButtonStyle}">
+                            <Button x:Name="DictTabYourWords" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Your Words tab'}" Click="DictionaryTab_Click" Tag="your-words" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTopTabActiveButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE8F1;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Your Words" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Your Words'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictTabPacks" x:FieldModifier="internal" AutomationProperties.Name="Vocabulary Packs tab" Click="DictionaryTab_Click" Tag="packs" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictTabPacks" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Vocabulary Packs tab'}" Click="DictionaryTab_Click" Tag="packs" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon x:Name="DictTabPacksIcon" AutomationProperties.AccessibilityView="Raw" Glyph="&#xE74C;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Vocabulary Packs" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Vocabulary Packs'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictTabLearnFrom" x:FieldModifier="internal" AutomationProperties.Name="Learn from... tab" Click="DictionaryTab_Click" Tag="learn-from" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictTabLearnFrom" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Learn from... tab'}" Click="DictionaryTab_Click" Tag="learn-from" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE82D;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Learn from..." />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Learn from...'}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="DictTabQuickAdd" x:FieldModifier="internal" AutomationProperties.Name="Quick Add tab" Click="DictionaryTab_Click" Tag="quick-add" Style="{StaticResource BrandTopTabButtonStyle}">
+                            <Button x:Name="DictTabQuickAdd" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Quick Add tab'}" Click="DictionaryTab_Click" Tag="quick-add" Style="{StaticResource BrandTopTabButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                     <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE710;" FontSize="14" />
-                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="Quick Add" />
+                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text="{l:T Text='Quick Add'}" />
                                 </StackPanel>
                             </Button>
                         </Grid>
@@ -70,7 +71,7 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <Border x:Name="SwitchingAppBannerCard" x:FieldModifier="internal" Grid.Row="0" Padding="0" Style="{StaticResource BrandSettingsCardStyle}">
-                            <Button Click="WordsFromAnotherAppButton_Click" Background="{ThemeResource BrandHitTestBrush}" BorderThickness="0" Padding="14,12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Switching from another dictation app? Import from another app" AutomationProperties.HelpText="Bring your vocabulary over from another dictation app.">
+                            <Button Click="WordsFromAnotherAppButton_Click" Background="{ThemeResource BrandHitTestBrush}" BorderThickness="0" Padding="14,12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{l:T Text='Switching from another dictation app? Import from another app'}" AutomationProperties.HelpText="{l:T Text='Bring your vocabulary over from another dictation app.'}">
                                 <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -81,8 +82,8 @@
                                         <FontIcon FontSize="14" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8B5;" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Switching from another dictation app?" />
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Bring your existing words over from another dictation app in one click." TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Switching from another dictation app?'}" />
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Bring your existing words over from another dictation app in one click.'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <Border Grid.Column="2" VerticalAlignment="Center">
                                         <FontIcon FontSize="12" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE76C;" AutomationProperties.AccessibilityView="Raw" />
@@ -106,40 +107,40 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="WordCountText" x:FieldModifier="internal" Style="{StaticResource BrandSubsectionEyebrowStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" Text="0 WORDS" />
-                                        <StackPanel x:Name="WordListActionButtonsPanel" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                            <Button x:Name="OpenAddWordDialogButton" x:FieldModifier="internal" Click="OpenAddWordDialogButton_Click" Content="+ Add word" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
-                                            <Button x:Name="ImportWordsMenuButton" x:FieldModifier="internal" Content="Import..." Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Import words">
+                                        <TextBlock x:Name="WordCountText" x:FieldModifier="internal" Style="{StaticResource BrandSubsectionEyebrowStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" Text="{l:T Text='0 WORDS'}" />
+                                        <controls:WrapPanel x:Name="WordListActionButtonsPanel" x:FieldModifier="internal" Grid.Column="1" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}">
+                                            <Button x:Name="OpenAddWordDialogButton" x:FieldModifier="internal" Click="OpenAddWordDialogButton_Click" Content="{l:T Text='+ Add word'}" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
+                                            <Button x:Name="ImportWordsMenuButton" x:FieldModifier="internal" Content="{l:T Text='Import...'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="{l:T Text='Import words'}">
                                                 <Button.Flyout>
                                                     <MenuFlyout Opening="ImportWordsFlyout_Opening">
-                                                        <MenuFlyoutItem Text="Open a file" Click="ImportWordsButton_Click" />
-                                                        <MenuFlyoutItem Text="Paste a list" Click="PasteWordsButton_Click" />
-                                                        <MenuFlyoutItem Text="From another app" Click="WordsFromAnotherAppButton_Click" />
-                                                        <MenuFlyoutItem Text="Names from contacts" Click="ContactNamesButton_Click" />
-                                                        <MenuFlyoutItem x:Name="RemoveContactNamesMenuItem" Text="Remove imported contact names..." Click="RemoveContactNamesButton_Click" Visibility="Collapsed" />
+                                                        <MenuFlyoutItem Text="{l:T Text='Open a file'}" Click="ImportWordsButton_Click" />
+                                                        <MenuFlyoutItem Text="{l:T Text='Paste a list'}" Click="PasteWordsButton_Click" />
+                                                        <MenuFlyoutItem Text="{l:T Text='From another app'}" Click="WordsFromAnotherAppButton_Click" />
+                                                        <MenuFlyoutItem Text="{l:T Text='Names from contacts'}" Click="ContactNamesButton_Click" />
+                                                        <MenuFlyoutItem x:Name="RemoveContactNamesMenuItem" Text="{l:T Text='Remove imported contact names...'}" Click="RemoveContactNamesButton_Click" Visibility="Collapsed" />
                                                     </MenuFlyout>
                                                 </Button.Flyout>
                                             </Button>
-                                            <Button x:Name="ExportWordsButton" x:FieldModifier="internal" IsEnabled="False" Click="ExportWordsButton_Click" Content="Export" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
-                                            <Button x:Name="MassEditWordsToggle" x:FieldModifier="internal" Click="MassEditWordsToggle_Click" Content="Mass edit" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
-                                        </StackPanel>
+                                            <Button x:Name="ExportWordsButton" x:FieldModifier="internal" IsEnabled="False" Click="ExportWordsButton_Click" Content="{l:T Text='Export'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                            <Button x:Name="MassEditWordsToggle" x:FieldModifier="internal" Click="MassEditWordsToggle_Click" Content="{l:T Text='Mass edit'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                        </controls:WrapPanel>
                                     </Grid>
                                     <Grid>
-                                        <TextBox x:Name="DictionarySearchBox" x:FieldModifier="internal" AutomationProperties.Name="Search custom words" Padding="36,6,36,6" PlaceholderText="Search words or mishearings" TextChanged="DictionarySearchBox_TextChanged" />
-                                        <Button x:Name="DictionarySearchClearButton" x:FieldModifier="internal" Click="DictionarySearchClearButton_Click" AutomationProperties.Name="Clear word search" ToolTipService.ToolTip="Clear search" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Padding="6,4" Style="{StaticResource BrandHelpButtonStyle}" Visibility="Collapsed">
+                                        <TextBox x:Name="DictionarySearchBox" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Search custom words'}" Padding="36,6,36,6" PlaceholderText="{l:T Text='Search words or mishearings'}" TextChanged="DictionarySearchBox_TextChanged" />
+                                        <Button x:Name="DictionarySearchClearButton" x:FieldModifier="internal" Click="DictionarySearchClearButton_Click" AutomationProperties.Name="{l:T Text='Clear word search'}" ToolTipService.ToolTip="{l:T Text='Clear search'}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Padding="6,4" Style="{StaticResource BrandHelpButtonStyle}" Visibility="Collapsed">
                                             <FontIcon FontSize="12" Glyph="&#xE711;" />
                                         </Button>
                                         <FontIcon FontSize="14" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE721;" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                                     </Grid>
                                     <StackPanel x:Name="WordFilterChipsContainer" x:FieldModifier="internal" SizeChanged="WordFilterChipsContainer_SizeChanged" Spacing="{StaticResource BrandSpacingXs}">
                                         <StackPanel x:Name="WordFilterChipsPrimaryRow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                            <Button x:Name="WordFilterAllChip" x:FieldModifier="internal" Content="All categories" Click="WordFilterChip_Click" Tag="all" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="10,4,10,4" />
-                                            <Button x:Name="WordFilterGeneralChip" x:FieldModifier="internal" Content="General" Click="WordFilterChip_Click" Tag="general" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
-                                            <Button x:Name="WordFilterPersonChip" x:FieldModifier="internal" Content="Person" Click="WordFilterChip_Click" Tag="person" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
-                                            <Button x:Name="WordFilterBrandChip" x:FieldModifier="internal" Content="Brand" Click="WordFilterChip_Click" Tag="brand" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
-                                            <Button x:Name="WordFilterAcronymChip" x:FieldModifier="internal" Content="Acronym" Click="WordFilterChip_Click" Tag="acronym" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
-                                            <Button x:Name="WordFilterDomainChip" x:FieldModifier="internal" Content="Domain" Click="WordFilterChip_Click" Tag="domain" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
-                                            <Button x:Name="WordFilterAutoLearnedChip" x:FieldModifier="internal" Content="Auto-learned" Click="WordFilterChip_Click" Tag="auto-learned" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
+                                            <Button x:Name="WordFilterAllChip" x:FieldModifier="internal" Content="{l:T Text='All categories'}" Click="WordFilterChip_Click" Tag="all" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="10,4,10,4" />
+                                            <Button x:Name="WordFilterGeneralChip" x:FieldModifier="internal" Content="{l:T Text='General'}" Click="WordFilterChip_Click" Tag="general" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
+                                            <Button x:Name="WordFilterPersonChip" x:FieldModifier="internal" Content="{l:T Text='Person'}" Click="WordFilterChip_Click" Tag="person" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
+                                            <Button x:Name="WordFilterBrandChip" x:FieldModifier="internal" Content="{l:T Text='Brand'}" Click="WordFilterChip_Click" Tag="brand" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
+                                            <Button x:Name="WordFilterAcronymChip" x:FieldModifier="internal" Content="{l:T Text='Acronym'}" Click="WordFilterChip_Click" Tag="acronym" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
+                                            <Button x:Name="WordFilterDomainChip" x:FieldModifier="internal" Content="{l:T Text='Domain'}" Click="WordFilterChip_Click" Tag="domain" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
+                                            <Button x:Name="WordFilterAutoLearnedChip" x:FieldModifier="internal" Content="{l:T Text='Auto-learned'}" Click="WordFilterChip_Click" Tag="auto-learned" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
                                         </StackPanel>
                                         <StackPanel x:Name="WordFilterChipsOverflowRow" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed" />
                                     </StackPanel>
@@ -152,13 +153,13 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock x:Name="WordSelectionCountText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" VerticalAlignment="Center" Style="{StaticResource BrandHelperStyle}" Visibility="Collapsed" />
-                                            <Button x:Name="ShowSelectedWordsButton" Grid.Column="1" Click="ShowSelectedWordsButton_Click" Content="Show selected" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
-                                            <Button x:Name="SelectAllWordsButton" x:FieldModifier="internal" Grid.Column="2" IsEnabled="False" Click="SelectAllWordsButton_Click" AutomationProperties.HelpText="Selects every word in the list. Press again to clear the selection." Content="Select all" Style="{StaticResource BrandQuietButtonStyle}" />
-                                            <Button x:Name="RemoveWordButton" x:FieldModifier="internal" Grid.Column="3" IsEnabled="False" Click="RemoveWordButton_Click" Content="Delete selected" Style="{StaticResource BrandDestructiveButtonStyle}" />
+                                            <Button x:Name="ShowSelectedWordsButton" Grid.Column="1" Click="ShowSelectedWordsButton_Click" Content="{l:T Text='Show selected'}" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                                            <Button x:Name="SelectAllWordsButton" x:FieldModifier="internal" Grid.Column="2" IsEnabled="False" Click="SelectAllWordsButton_Click" AutomationProperties.HelpText="{l:T Text='Selects every word in the list. Press again to clear the selection.'}" Content="{l:T Text='Select all'}" Style="{StaticResource BrandQuietButtonStyle}" />
+                                            <Button x:Name="RemoveWordButton" x:FieldModifier="internal" Grid.Column="3" IsEnabled="False" Click="RemoveWordButton_Click" Content="{l:T Text='Delete selected'}" Style="{StaticResource BrandDestructiveButtonStyle}" />
                                         </Grid>
                                     </Border>
                                 </StackPanel>
-                                <ListView x:Name="DictionaryList" x:FieldModifier="internal" Grid.Row="1" SelectionChanged="ListSelectionChanged" AutomationProperties.Name="Custom dictionary entries" SelectionMode="None">
+                                <ListView x:Name="DictionaryList" x:FieldModifier="internal" Grid.Row="1" SelectionChanged="ListSelectionChanged" AutomationProperties.Name="{l:T Text='Custom dictionary entries'}" SelectionMode="None">
                                     <ListView.ItemsPanel><ItemsPanelTemplate><ItemsStackPanel CacheLength="2.0" /></ItemsPanelTemplate></ListView.ItemsPanel>
                                     <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
                                     <ListView.ItemTemplate>
@@ -175,7 +176,7 @@
                                                             <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Text="{Binding CategoryLabel}" />
                                                         </Border>
                                                         <Border Style="{StaticResource BrandAccentChipStyle}" Visibility="{Binding AutoLearnedVisibility}" VerticalAlignment="Center">
-                                                            <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Text="Learned" />
+                                                            <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Text="{l:T Text='Learned'}" />
                                                         </Border>
                                                     </StackPanel>
                                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
@@ -185,25 +186,25 @@
                                                         </Border>
                                                     </StackPanel>
                                                 </StackPanel>
-                                                <Button Grid.Column="1" Click="EditWordRowButton_Click" Content="Edit" Tag="{Binding Entry}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4,10,4" VerticalAlignment="Center" AutomationProperties.Name="{Binding EditName}" AutomationProperties.HelpText="Edit this word" />
+                                                <Button Grid.Column="1" Click="EditWordRowButton_Click" Content="{l:T Text='Edit'}" Tag="{Binding Entry}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4,10,4" VerticalAlignment="Center" AutomationProperties.Name="{Binding EditName}" AutomationProperties.HelpText="{l:T Text='Edit this word'}" />
                                             </Grid>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
-                                <Border x:Name="DictionaryNoMatchState" x:FieldModifier="internal" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="No matching words" Padding="24" Style="{StaticResource BrandSectionCardStyle}" Visibility="Collapsed">
+                                <Border x:Name="DictionaryNoMatchState" x:FieldModifier="internal" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="{l:T Text='No matching words'}" Padding="24" Style="{StaticResource BrandSectionCardStyle}" Visibility="Collapsed">
                                     <StackPanel MaxWidth="{StaticResource BrandInlineContentMaxWidth}" HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
                                         <Border Width="56" Height="56" HorizontalAlignment="Center" Style="{StaticResource BrandIconTileStyle}"><FontIcon Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE721;" /></Border>
-                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="No matching words" TextAlignment="Center" />
-                                        <TextBlock x:Name="DictionaryNoMatchText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="No custom words match your current search or category filter." TextAlignment="Center" TextWrapping="Wrap" />
-                                        <Button x:Name="ClearDictionaryFiltersButton" x:FieldModifier="internal" HorizontalAlignment="Center" Click="ClearDictionaryFiltersButton_Click" Content="Clear filters" Style="{StaticResource BrandQuietButtonStyle}" />
+                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='No matching words'}" TextAlignment="Center" />
+                                        <TextBlock x:Name="DictionaryNoMatchText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='No custom words match your current search or category filter.'}" TextAlignment="Center" TextWrapping="Wrap" />
+                                        <Button x:Name="ClearDictionaryFiltersButton" x:FieldModifier="internal" HorizontalAlignment="Center" Click="ClearDictionaryFiltersButton_Click" Content="{l:T Text='Clear filters'}" Style="{StaticResource BrandQuietButtonStyle}" />
                                     </StackPanel>
                                 </Border>
-                                <Border x:Name="DictionaryEmptyState" x:FieldModifier="internal" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="No custom words yet" Padding="24" Style="{StaticResource BrandSectionCardStyle}" Visibility="Collapsed">
+                                <Border x:Name="DictionaryEmptyState" x:FieldModifier="internal" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="{l:T Text='No custom words yet'}" Padding="24" Style="{StaticResource BrandSectionCardStyle}" Visibility="Collapsed">
                                     <StackPanel MaxWidth="{StaticResource BrandInlineContentMaxWidth}" HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
                                         <Border Width="56" Height="56" HorizontalAlignment="Center" Style="{StaticResource BrandIconTileStyle}"><FontIcon Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8D2;" /></Border>
-                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="No custom words yet" TextAlignment="Center" />
-                                        <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Enter what you say and what EnviousWispr should write, then add your first word." TextAlignment="Center" TextWrapping="Wrap" />
-                                        <Button HorizontalAlignment="Center" Click="FocusAddWordButton_Click" Content="Add your first word" Style="{StaticResource BrandQuietButtonStyle}" />
+                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='No custom words yet'}" TextAlignment="Center" />
+                                        <TextBlock Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Enter what you say and what EnviousWispr should write, then add your first word.'}" TextAlignment="Center" TextWrapping="Wrap" />
+                                        <Button HorizontalAlignment="Center" Click="FocusAddWordButton_Click" Content="{l:T Text='Add your first word'}" Style="{StaticResource BrandQuietButtonStyle}" />
                                     </StackPanel>
                                 </Border>
                             </Grid>
@@ -223,10 +224,10 @@
                                             <FontIcon FontSize="14" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7BA;" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
-                                            <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Dictionary is paused" />
-                                            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Turn on Enable Dictionary above to use vocabulary packs." TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Dictionary is paused'}" />
+                                            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Turn on Enable Dictionary above to use vocabulary packs.'}" TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <Button Grid.Column="2" Click="TurnOnDictionaryFromPausedBanner_Click" Content="Enable Dictionary" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
+                                        <Button Grid.Column="2" Click="TurnOnDictionaryFromPausedBanner_Click" Content="{l:T Text='Enable Dictionary'}" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
                                     </controls:SettingRow>
                                 </Border>
                                 <Border Padding="20" Style="{StaticResource BrandSectionCardStyle}" VerticalAlignment="Top">
@@ -234,9 +235,9 @@
                                         <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                                                 <FontIcon Glyph="{x:Bind DictTabPacksIcon.Glyph, Mode=OneTime}" Style="{StaticResource BrandSectionEyebrowGlyphStyle}" />
-                                                <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="VOCABULARY PACKS" />
+                                                <TextBlock Style="{StaticResource BrandSectionEyebrowStyle}" Text="{l:T Text='VOCABULARY PACKS'}" />
                                             </StackPanel>
-                                            <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Ready-made word lists for a field. Turn one on and EnviousWispr starts fixing the words it already knows that field gets wrong." TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Ready-made word lists for a field. Turn one on and EnviousWispr starts fixing the words it already knows that field gets wrong.'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <Border x:Name="PackListErrorBanner" Padding="12,10,12,10" Background="{ThemeResource BrandErrorSoftBrush}" BorderBrush="{ThemeResource BrandErrorBrush}" BorderThickness="1" CornerRadius="8" Visibility="Collapsed">
                                             <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingS}">
@@ -249,7 +250,7 @@
                                                     <FontIcon FontSize="15" Foreground="{ThemeResource BrandErrorBrush}" Glyph="&#xE783;" AutomationProperties.AccessibilityView="Raw" />
                                                 </Border>
                                                 <TextBlock x:Name="PackListErrorText" Grid.Column="1" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandErrorHelperStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                                <Button Grid.Column="2" Click="DismissPackListErrorButton_Click" AutomationProperties.Name="Dismiss pack save error" Style="{StaticResource BrandHelpButtonStyle}" VerticalAlignment="Center">
+                                                <Button Grid.Column="2" Click="DismissPackListErrorButton_Click" AutomationProperties.Name="{l:T Text='Dismiss pack save error'}" Style="{StaticResource BrandHelpButtonStyle}" VerticalAlignment="Center">
                                                     <FontIcon FontSize="12" Glyph="&#xE711;" />
                                                 </Button>
                                             </controls:SettingRow>
@@ -276,24 +277,24 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Button x:Name="PackDetailBackButton" x:FieldModifier="internal" Grid.Row="0" Grid.Column="0" Click="PackDetailBackButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,5,12,5" VerticalAlignment="Center" AutomationProperties.Name="Back to Vocabulary Packs">
+                                        <Button x:Name="PackDetailBackButton" x:FieldModifier="internal" Grid.Row="0" Grid.Column="0" Click="PackDetailBackButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,5,12,5" VerticalAlignment="Center" AutomationProperties.Name="{l:T Text='Back to Vocabulary Packs'}">
                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                                 <FontIcon FontSize="12" Glyph="&#xE76B;" VerticalAlignment="Center" />
-                                                <TextBlock Text="Packs" VerticalAlignment="Center" />
+                                                <TextBlock Text="{l:T Text='Packs'}" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Button>
                                         <StackPanel Grid.Row="0" Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                            <TextBlock x:Name="PackDetailTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="Vocabulary Pack" />
-                                            <TextBlock x:Name="PackDetailSubtitleText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="0 words" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="PackDetailTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='Vocabulary Pack'}" />
+                                            <TextBlock x:Name="PackDetailSubtitleText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='0 words'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <StackPanel x:Name="PackDetailActionsPanel" Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingM}" VerticalAlignment="Center">
-                                            <Button x:Name="PackDetailRestoreAllButton" x:FieldModifier="internal" Click="PackDetailRestoreAllButton_Click" Content="Restore all" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.HelpText="Restore all edited words in this pack to their shipped defaults" />
+                                            <Button x:Name="PackDetailRestoreAllButton" x:FieldModifier="internal" Click="PackDetailRestoreAllButton_Click" Content="{l:T Text='Restore all'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.HelpText="{l:T Text='Restore all edited words in this pack to their shipped defaults'}" />
                                             <Grid Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingS}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped" VerticalAlignment="Center">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock x:Name="PackDetailToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Pack on" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="PackDetailToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Pack on'}" VerticalAlignment="Center" />
                                                 <ToggleSwitch x:Name="PackDetailToggle" x:FieldModifier="internal" Grid.Column="1" AutomationProperties.LabeledBy="{x:Bind PackDetailToggleLabel, Mode=OneTime}" Toggled="PackDetailToggle_Toggled" Style="{StaticResource BrandToggleSwitchStyle}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" />
                                             </Grid>
                                         </StackPanel>
@@ -309,14 +310,14 @@
                                                 <FontIcon FontSize="15" Foreground="{ThemeResource BrandErrorBrush}" Glyph="&#xE783;" AutomationProperties.AccessibilityView="Raw" />
                                             </Border>
                                             <TextBlock x:Name="PackDetailErrorText" Grid.Column="1" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandErrorHelperStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                            <Button Grid.Column="2" Click="DismissPackDetailErrorButton_Click" AutomationProperties.Name="Dismiss pack save error" Style="{StaticResource BrandHelpButtonStyle}" VerticalAlignment="Center">
+                                            <Button Grid.Column="2" Click="DismissPackDetailErrorButton_Click" AutomationProperties.Name="{l:T Text='Dismiss pack save error'}" Style="{StaticResource BrandHelpButtonStyle}" VerticalAlignment="Center">
                                                 <FontIcon FontSize="12" Glyph="&#xE711;" />
                                             </Button>
                                         </controls:SettingRow>
                                     </Border>
                                     <Grid>
-                                        <TextBox x:Name="PackSearchBox" x:FieldModifier="internal" AutomationProperties.Name="Search words in pack" Padding="36,6,36,6" PlaceholderText="Search words or mishearings" TextChanged="PackSearchBox_TextChanged" />
-                                        <Button x:Name="PackSearchClearButton" x:FieldModifier="internal" Click="PackSearchClearButton_Click" AutomationProperties.Name="Clear pack search" ToolTipService.ToolTip="Clear search" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Padding="6,4" Style="{StaticResource BrandHelpButtonStyle}" Visibility="Collapsed">
+                                        <TextBox x:Name="PackSearchBox" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Search words in pack'}" Padding="36,6,36,6" PlaceholderText="{l:T Text='Search words or mishearings'}" TextChanged="PackSearchBox_TextChanged" />
+                                        <Button x:Name="PackSearchClearButton" x:FieldModifier="internal" Click="PackSearchClearButton_Click" AutomationProperties.Name="{l:T Text='Clear pack search'}" ToolTipService.ToolTip="{l:T Text='Clear search'}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Padding="6,4" Style="{StaticResource BrandHelpButtonStyle}" Visibility="Collapsed">
                                             <FontIcon FontSize="12" Glyph="&#xE711;" />
                                         </Button>
                                         <FontIcon FontSize="14" Foreground="{ThemeResource BrandTextTertiaryBrush}" Glyph="&#xE721;" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
@@ -327,14 +328,14 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel x:Name="PackFilterChipsPanel" Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
-                                            <Button x:Name="PackFilterAllChip" Content="All" Click="PackFilterChip_Click" Tag="all" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="10,4,10,4" />
-                                            <Button x:Name="PackFilterEditedChip" Content="Edited" Click="PackFilterChip_Click" Tag="edited" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
+                                            <Button x:Name="PackFilterAllChip" Content="{l:T Text='All'}" Click="PackFilterChip_Click" Tag="all" AutomationProperties.ItemStatus="Selected" Style="{StaticResource BrandTabStripActiveButtonStyle}" Padding="10,4,10,4" />
+                                            <Button x:Name="PackFilterEditedChip" Content="{l:T Text='Edited'}" Click="PackFilterChip_Click" Tag="edited" Style="{StaticResource BrandTabStripButtonStyle}" Padding="10,4,10,4" />
                                         </StackPanel>
                                         <TextBlock x:Name="PackWordsCountText" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
                                 <Grid Grid.Row="1">
-                                    <ListView x:Name="PackWordsList" x:FieldModifier="internal" AutomationProperties.Name="Vocabulary pack words" ItemContainerStyle="{StaticResource BrandHistoryListItemStyle}" SelectionMode="None">
+                                    <ListView x:Name="PackWordsList" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Vocabulary pack words'}" ItemContainerStyle="{StaticResource BrandHistoryListItemStyle}" SelectionMode="None">
                                         <ListView.ItemsPanel><ItemsPanelTemplate><ItemsStackPanel CacheLength="2.0" /></ItemsPanelTemplate></ListView.ItemsPanel>
                                         <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
                                         <ListView.ItemTemplate>
@@ -346,7 +347,7 @@
                                     <Border x:Name="PackWordsEmptyState" x:FieldModifier="internal" VerticalAlignment="Top" Padding="24" Style="{StaticResource BrandSettingsCardStyle}" Visibility="Collapsed">
                                         <StackPanel MaxWidth="{StaticResource BrandInlineContentMaxWidth}" HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
                                             <TextBlock x:Name="PackWordsEmptyText" Style="{StaticResource BrandBodyStyle}" TextAlignment="Center" TextWrapping="Wrap" />
-                                            <Button HorizontalAlignment="Center" Click="PackSearchClearButton_Click" Content="Clear search" Style="{StaticResource BrandQuietButtonStyle}" />
+                                            <Button HorizontalAlignment="Center" Click="PackSearchClearButton_Click" Content="{l:T Text='Clear search'}" Style="{StaticResource BrandQuietButtonStyle}" />
                                         </StackPanel>
                                     </Border>
                                 </Grid>
@@ -366,15 +367,15 @@
                                         <FontIcon FontSize="14" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7BA;" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Dictionary is paused" />
-                                        <TextBlock x:Name="DictLearnFromPausedText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Turn on Enable Dictionary above to use learned words." TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Dictionary is paused'}" />
+                                        <TextBlock x:Name="DictLearnFromPausedText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Turn on Enable Dictionary above to use learned words.'}" TextWrapping="Wrap" />
                                     </StackPanel>
-                                    <Button Grid.Column="2" x:Name="SelfLearningPausedTurnOnButton" Click="TurnOnDictionaryFromPausedBanner_Click" Content="Enable Dictionary" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
+                                    <Button Grid.Column="2" x:Name="SelfLearningPausedTurnOnButton" Click="TurnOnDictionaryFromPausedBanner_Click" Content="{l:T Text='Enable Dictionary'}" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
                                 </controls:SettingRow>
                             </Border>
                             <StackPanel Spacing="{StaticResource BrandSpacingXs}">
-                                <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Learn from..." />
-                                <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Let EnviousWispr pick up new words automatically as you correct text." TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='Learn from...'}" />
+                                <TextBlock Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Let EnviousWispr pick up new words automatically as you correct text.'}" TextWrapping="Wrap" />
                             </StackPanel>
                             <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                                 <StackPanel Spacing="{StaticResource BrandSpacingS}">
@@ -391,30 +392,30 @@
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock x:Name="LearnFromEditsToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Learn new words" VerticalAlignment="Center" />
-                                                <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Learn new words" ToolTipService.ToolTip="What is this?">
+                                                <TextBlock x:Name="LearnFromEditsToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Learn new words'}" VerticalAlignment="Center" />
+                                                <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Learn new words'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
                                                     <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                                     <Button.Flyout>
                                                         <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                            <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Watches briefly after pasting a dictation. If you fix a misheard word, EnviousWispr can learn the correction locally." TextWrapping="Wrap" />
+                                                            <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Watches briefly after pasting a dictation. If you fix a misheard word, EnviousWispr can learn the correction locally.'}" TextWrapping="Wrap" />
                                                         </Flyout>
                                                     </Button.Flyout>
                                                 </Button>
                                             </Grid>
-                                            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Automatically detects when you correct a dictation and adds the corrected word to your dictionary." TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Automatically detects when you correct a dictation and adds the corrected word to your dictionary.'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <ToggleSwitch x:Name="LearnFromEditsToggle" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind LearnFromEditsToggleLabel, Mode=OneTime}" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BrandToggleSwitchStyle}" />
                                     </controls:SettingRow>
-                                    <TextBlock x:Name="LearnFromEditsStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Available" />
+                                    <TextBlock x:Name="LearnFromEditsStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Available'}" />
                                     <Grid x:Name="LearnMemoryRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="LearnMemorySummaryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Learning memory: 0 blocked" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="LearnMemorySummaryText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Learning memory: 0 blocked'}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                            <Button x:Name="ManageBlockedWordsButton" x:FieldModifier="internal" Click="ManageBlockedWordsButton_Click" Content="Blocked words..." Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="View, unblock, or reset blocked self-learning fixes." />
-                                            <Button x:Name="ForgetLearnMemoryButton" x:FieldModifier="internal" Click="ForgetLearnMemoryButton_Click" Content="Reset learning memory..." Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="Reset all learning memory so blocked words may be learned again." />
+                                            <Button x:Name="ManageBlockedWordsButton" x:FieldModifier="internal" Click="ManageBlockedWordsButton_Click" Content="{l:T Text='Blocked words...'}" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="{l:T Text='View, unblock, or reset blocked self-learning fixes.'}" />
+                                            <Button x:Name="ForgetLearnMemoryButton" x:FieldModifier="internal" Click="ForgetLearnMemoryButton_Click" Content="{l:T Text='Reset learning memory...'}" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.HelpText="{l:T Text='Reset all learning memory so blocked words may be learned again.'}" />
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
@@ -434,21 +435,21 @@
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock x:Name="FixLearnedWordsToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="Fix words it learned" VerticalAlignment="Center" />
-                                                <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="About Fix words it learned" ToolTipService.ToolTip="What is this?">
+                                                <TextBlock x:Name="FixLearnedWordsToggleLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Fix words it learned'}" VerticalAlignment="Center" />
+                                                <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Fix words it learned'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
                                                     <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                                     <Button.Flyout>
                                                         <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                            <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="Controls whether automatically learned fixes apply during dictation, without turning off words you added yourself." TextWrapping="Wrap" />
+                                                            <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Controls whether automatically learned fixes apply during dictation, without turning off words you added yourself.'}" TextWrapping="Wrap" />
                                                         </Flyout>
                                                     </Button.Flyout>
                                                 </Button>
                                             </Grid>
-                                            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Use learned words in new recordings and imports. Turn this off to keep using words you added yourself without applying learned corrections." TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Use learned words in new recordings and imports. Turn this off to keep using words you added yourself without applying learned corrections.'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <ToggleSwitch x:Name="FixLearnedWordsToggle" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind FixLearnedWordsToggleLabel, Mode=OneTime}" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BrandToggleSwitchStyle}" />
                                     </controls:SettingRow>
-                                    <TextBlock x:Name="FixLearnedWordsStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="Active" />
+                                    <TextBlock x:Name="FixLearnedWordsStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Active'}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -456,8 +457,8 @@
                     <ScrollViewer x:Name="DictPanelQuickAdd" x:FieldModifier="internal" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                         <StackPanel Spacing="{StaticResource BrandSpacingM}">
                             <StackPanel Spacing="{StaticResource BrandSpacingXs}">
-                                <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="Quick Add from anywhere" />
-                                <TextBlock Style="{StaticResource BrandBodyStyle}" Text="Capture a misheard word in any app without switching windows." TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='Quick Add from anywhere'}" />
+                                <TextBlock Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Capture a misheard word in any app without switching windows.'}" TextWrapping="Wrap" />
                             </StackPanel>
                             <Grid x:Name="QuickAddStepsGrid" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" SizeChanged="QuickAddStepsGrid_SizeChanged">
                                 <Grid.ColumnDefinitions>
@@ -475,8 +476,8 @@
                                         <Border Width="26" Height="26" HorizontalAlignment="Left" Style="{StaticResource BrandAccentChipStyle}" Padding="0">
                                             <TextBlock Text="1" Style="{StaticResource BrandAccentChipTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Highlight a word" TextWrapping="Wrap" />
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Select a misheard word or name in any app you are writing in." TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Highlight a word'}" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Select a misheard word or name in any app you are writing in.'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
                                 <Border x:Name="QuickAddStep2Card" x:FieldModifier="internal" Grid.Column="1" Grid.Row="0" Padding="18" Style="{StaticResource BrandSettingsCardStyle}">
@@ -484,8 +485,8 @@
                                         <Border Width="26" Height="26" HorizontalAlignment="Left" Style="{StaticResource BrandAccentChipStyle}" Padding="0">
                                             <TextBlock Text="2" Style="{StaticResource BrandAccentChipTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Trigger Quick Add" TextWrapping="Wrap" />
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Press your &quot;Add selected word to Dictionary&quot; shortcut to bring up the word editor pre-filled." TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Trigger Quick Add'}" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap"><TextBlock.Text><l:T Text="Press your &quot;Add selected word to Dictionary&quot; shortcut to bring up the word editor pre-filled." /></TextBlock.Text></TextBlock>
                                     </StackPanel>
                                 </Border>
                                 <Border x:Name="QuickAddStep3Card" x:FieldModifier="internal" Grid.Column="2" Grid.Row="0" Padding="18" Style="{StaticResource BrandSettingsCardStyle}">
@@ -493,8 +494,8 @@
                                         <Border Width="26" Height="26" HorizontalAlignment="Left" Style="{StaticResource BrandAccentChipStyle}" Padding="0">
                                             <TextBlock Text="3" Style="{StaticResource BrandAccentChipTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Choose and save" TextWrapping="Wrap" />
-                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Confirm the spelling and any mishearings, then save straight to Your Words." TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Choose and save'}" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Confirm the spelling and any mishearings, then save straight to Your Words.'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
                             </Grid>
@@ -506,15 +507,19 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE765;" AutomationProperties.AccessibilityView="Raw" />
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Add selected word to Dictionary" VerticalAlignment="Center" />
-                                        <Border Style="{StaticResource BrandAccentChipStyle}">
+                                    <Grid Grid.Column="1" ColumnSpacing="{StaticResource BrandSpacingS}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Add selected word to Dictionary'}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <Border Grid.Column="1" Style="{StaticResource BrandAccentChipStyle}" VerticalAlignment="Center">
                                             <TextBlock x:Name="QuickAddCurrentShortcutText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="Ctrl+Alt+W" />
                                         </Border>
-                                    </StackPanel>
+                                    </Grid>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                        <Button x:Name="QuickAddOpenDialogButton" x:FieldModifier="internal" Click="OpenAddWordDialogButton_Click" Content="Add a word" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
-                                        <Button Click="GoToQuickAddKeybindButton_Click" Content="Change shortcut" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                                        <Button x:Name="QuickAddOpenDialogButton" x:FieldModifier="internal" Click="OpenAddWordDialogButton_Click" Content="{l:T Text='Add a word'}" Style="{StaticResource BrandPrimaryButtonStyle}" VerticalAlignment="Center" />
+                                        <Button Click="GoToQuickAddKeybindButton_Click" Content="{l:T Text='Change shortcut'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </controls:SettingRow>
                             </Border>

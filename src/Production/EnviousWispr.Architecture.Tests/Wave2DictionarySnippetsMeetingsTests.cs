@@ -9,9 +9,9 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
 {
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly XNamespace PresentationNamespace = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-    private static readonly string[] ExpectedDictionaryTitles = ["Dictionary"];
+    private static readonly string[] ExpectedDictionaryTitles = ["{l:T Text='Dictionary'}"];
     private static readonly string[] ExpectedDictionaryTabTags = ["your-words", "packs", "learn-from", "quick-add"];
-    private static readonly string[] ExpectedDictionaryTabLabels = ["Your Words", "Vocabulary Packs", "Learn from...", "Quick Add"];
+    private static readonly string[] ExpectedDictionaryTabLabels = ["{l:T Text='Your Words'}", "{l:T Text='Vocabulary Packs'}", "{l:T Text='Learn from...'}", "{l:T Text='Quick Add'}"];
     private static readonly string[] ExpectedMeetingTabTags = ["general", "models", "summaries", "call-apps", "note-apps", "permissions"];
     private static readonly string[] ExpectedMeetingTabLabels = ["General", "Models", "Summaries", "Call Apps", "Note Apps", "Permissions"];
     private static readonly string[] ExpectedQuickAddAlias = ["envy wisper"];
@@ -48,7 +48,7 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         Assert.Null(FindNamed(dictDoc, "DictPanelHelp"));
 
         var importButtons = dictDoc.Descendants(PresentationNamespace + "Button")
-            .Where(b => string.Equals((string?)b.Attribute("Content"), "Import...", StringComparison.Ordinal))
+            .Where(b => string.Equals((string?)b.Attribute("Content"), "{l:T Text='Import...'}", StringComparison.Ordinal))
             .ToArray();
         var toolbarImport = Assert.Single(importButtons);
         Assert.Equal("ImportWordsMenuButton", NameOf(toolbarImport));

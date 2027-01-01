@@ -1,4 +1,5 @@
 using EnviousWispr.App.Controls;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
@@ -11,7 +12,7 @@ namespace EnviousWispr.App.Pages;
 /// <summary>Standalone load-on-demand page for <see cref="DictionaryPage"/>.</summary>
 public sealed partial class DictionaryPageView : UserControl
 {
-    internal const string PackSaveErrorMessage = "Couldn't save this pack change. Nothing was changed. Try again.";
+    internal static string PackSaveErrorMessage => Loc.T("Couldn't save this pack change. Nothing was changed. Try again.");
 
     private readonly EnviousWispr.App.Collections.BulkObservableCollection<DictionaryWordRow> _dictionaryRows = new();
     private readonly EnviousWispr.App.Collections.BulkObservableCollection<PackWordRowItem> _packWordRows = new();
@@ -126,8 +127,7 @@ public sealed partial class DictionaryPageView : UserControl
         }
 
         InvalidatePendingRefresh();
-        var wordUnit = allWords.Count == 1 ? "WORD" : "WORDS";
-        WordCountText.Text = $"{allWords.Count} {wordUnit}";
+        WordCountText.Text = Loc.Plural(allWords.Count, "{0} WORD", "{0} WORDS");
         UpdateSelectionUi(allWords.Count);
     }
 
@@ -826,10 +826,9 @@ public sealed partial class DictionaryPageView : UserControl
 
         if (WordCountText is not null)
         {
-            var wordUnit = totalCount == 1 ? "WORD" : "WORDS";
             WordCountText.Text = rows.Length == totalCount
-                ? $"{totalCount} {wordUnit}"
-                : $"SHOWING {rows.Length} OF {totalCount} {wordUnit}";
+                ? Loc.Plural(totalCount, "{0} WORD", "{0} WORDS")
+                : Loc.Plural(totalCount, "SHOWING {1} OF {0} WORD", "SHOWING {1} OF {0} WORDS", rows.Length);
         }
 
         UpdateSelectionUi(totalCount);
@@ -932,8 +931,10 @@ public sealed partial class DictionaryPageView : UserControl
         _packWordRows.Clear();
 
         PackSearchBox.Text = string.Empty;
-        PackSearchBox.PlaceholderText = $"Search {pack.Name.ToLowerInvariant()} words or mishearings";
-        AutomationProperties.SetName(PackSearchBox, $"Search {pack.Name} words or mishearings");
+        // Lower case inside the sentence in English only: another language keeps the pack's name as it is.
+        var shownName = Loc.Language == LocCatalog.English.Language ? pack.Name.ToLowerInvariant() : pack.Name;
+        PackSearchBox.PlaceholderText = Loc.Format("Search {0} words or mishearings", shownName);
+        AutomationProperties.SetName(PackSearchBox, Loc.Format("Search {0} words or mishearings", pack.Name));
         PackSearchClearButton.Visibility = Visibility.Collapsed;
 
         PackListScrollViewer.Visibility = Visibility.Collapsed;
@@ -976,7 +977,7 @@ public sealed partial class DictionaryPageView : UserControl
                 controls.Toggle.IsOn = enabledSet.Contains(pack.Id);
                 var editedCount = VocabularyPacks.CountEditedWords(pack, _packOverrides);
                 controls.EditedBadge.Visibility = editedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-                controls.EditedBadgeText.Text = $"{editedCount} edited";
+                controls.EditedBadgeText.Text = Loc.Format("{0} edited", editedCount);
             }
         }
         finally
@@ -1013,7 +1014,7 @@ public sealed partial class DictionaryPageView : UserControl
         var editedBadgeText = new TextBlock
         {
             Style = (Style)Application.Current.Resources["BrandWarningChipTextStyle"],
-            Text = "0 edited",
+            Text = Loc.Format("{0} edited", 0),
         };
         var editedBadge = new Border
         {
@@ -1032,12 +1033,12 @@ public sealed partial class DictionaryPageView : UserControl
 
         var seeAllButton = new Button
         {
-            Content = "View words",
+            Content = Loc.T("View words"),
             Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
             Padding = new Thickness(10, 4, 10, 4),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        AutomationProperties.SetName(seeAllButton, $"View words in {pack.Name}");
+        AutomationProperties.SetName(seeAllButton, Loc.Format("View words in {0}", pack.Name));
         seeAllButton.Click += (_, _) => OpenPackDetail(pack);
 
         var toggle = new ToggleSwitch
@@ -1151,10 +1152,10 @@ public sealed partial class DictionaryPageView : UserControl
         }
 
         PackDetailTitleText.Text = pack.Name;
-        var wordNoun = states.Count == 1 ? "word" : "words";
+        var wordTotal = Loc.Plural(states.Count, "{0} word", "{0} words");
         PackDetailSubtitleText.Text = editedCount > 0
-            ? $"{states.Count} {wordNoun} \u00B7 {editedCount} edited"
-            : $"{states.Count} {wordNoun}";
+            ? $"{wordTotal} \u00B7 {Loc.Format("{0} edited", editedCount)}"
+            : wordTotal;
         PackDetailRestoreAllButton.Visibility = editedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         _syncingVocabularyPacks = true;
@@ -1168,7 +1169,7 @@ public sealed partial class DictionaryPageView : UserControl
         }
 
         PackFilterChipsPanel.Visibility = editedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-        PackFilterEditedChip.Content = $"Edited ({editedCount})";
+        PackFilterEditedChip.Content = Loc.Format("Edited ({0})", editedCount);
         SyncPackFilterChipStyles();
 
         var query = PackSearchBox.Text?.Trim() ?? string.Empty;
@@ -1204,16 +1205,16 @@ public sealed partial class DictionaryPageView : UserControl
 
         var totalShown = filtered.Count;
         PackWordsCountText.Text = query.Length == 0 && string.Equals(_packWordFilter, "all", StringComparison.Ordinal)
-            ? $"{states.Count} {wordNoun}"
-            : $"Showing {totalShown} of {states.Count} {wordNoun}";
+            ? wordTotal
+            : Loc.Plural(states.Count, "Showing {1} of {0} word", "Showing {1} of {0} words", totalShown);
 
         var isEmpty = totalShown == 0;
         PackWordsList.Visibility = isEmpty ? Visibility.Collapsed : Visibility.Visible;
         PackWordsEmptyState.Visibility = isEmpty ? Visibility.Visible : Visibility.Collapsed;
         PackWordsEmptyText.Text = isEmpty
             ? (query.Length > 0
-                ? $"No words match \u201C{query}\u201D."
-                : "No edited words in this pack.")
+                ? Loc.Format("No words match “{0}”.", query)
+                : Loc.T("No edited words in this pack."))
             : string.Empty;
 
         if (scrollToTop && _packWordRows.Count > 0)
