@@ -224,7 +224,8 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             {
                 if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) &&
                     pattern is ValuePattern value &&
-                    _rules.FirstOrDefault(rule => rule.IsCallAddress(value.Current.Value)) is { } found)
+                    _rules.FirstOrDefault(rule => rule.IsCallAddress(value.Current.Value)) is { } found &&
+                    (found.JoinedCallButtonId is not { } button || HasElement(element, button)))
                 {
                     yield return (element, found);
                 }
@@ -243,6 +244,10 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             }
         }
     }
+
+    // Asked of the browser, which hands back that one element or nothing: no text of the page comes with it.
+    private static bool HasElement(AutomationElement page, string id) =>
+        page.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id)) is not null;
 
     // The smallest part of the page that holds every tile; with one tile, the part that holds that tile, so the
     // next person to arrive is likely to land in it.

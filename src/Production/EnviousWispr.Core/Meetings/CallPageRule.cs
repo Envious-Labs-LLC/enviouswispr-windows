@@ -40,7 +40,8 @@ public sealed partial class CallPageRule
         Func<CallPageNode, bool> isTile,
         bool nameIsOwnLabel,
         string nameSuffix,
-        string[] talkingClasses)
+        string[] talkingClasses,
+        string? joinedCallButtonId = null)
     {
         WindowTitle = windowTitle;
         _isCallAddress = isCallAddress;
@@ -48,7 +49,14 @@ public sealed partial class CallPageRule
         _nameIsOwnLabel = nameIsOwnLabel;
         _nameSuffix = nameSuffix;
         _talkingClasses = talkingClasses;
+        JoinedCallButtonId = joinedCallButtonId;
     }
+
+    /// <summary>
+    /// The id of a button the page has only while in a call, for a call app whose address does not say whether there
+    /// is one. Without that button the page is not a call page and nothing else of it is read.
+    /// </summary>
+    public string? JoinedCallButtonId { get; }
 
     /// <summary>Google Meet: the tile is known by a class, and shows its name as text inside it.</summary>
     public static CallPageRule Meet { get; } = new(
@@ -61,7 +69,7 @@ public sealed partial class CallPageRule
 
     /// <summary>
     /// Microsoft Teams in a browser: a tile is a menu item whose own label is the name. Its address is the same
-    /// with or without a call, so only the host can be checked.
+    /// with or without a call, so the page must also show the button that leaves a joined call.
     /// </summary>
     public static CallPageRule TeamsWeb { get; } = new(
         "Teams",
@@ -70,7 +78,9 @@ public sealed partial class CallPageRule
         node => node.Role == CallPageRole.MenuItem,
         nameIsOwnLabel: true,
         nameSuffix: " Unverified",
-        ["vdi-frame-occlusion"]);
+        ["vdi-frame-occlusion"],
+        // The button the app already knows a joined Teams call by, the same in every language.
+        joinedCallButtonId: "hangup-button");
 
     /// <summary>In the order they are preferred: an address that names a call before one that does not.</summary>
     public static IReadOnlyList<CallPageRule> All { get; } = [Meet, TeamsWeb];

@@ -140,16 +140,24 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
             return;
         }
 
-        session.MeetingId = moment.MeetingId;
-        foreach (var tile in read.Tiles)
+        // The page was looked at somewhere between the asking and the answer.
+        if (_moment() is not { } after || after.MeetingId != moment.MeetingId)
         {
-            if (tile.Name is { } name && !session.Names.Contains(name, StringComparer.Ordinal))
+            return;
+        }
+
+        session.MeetingId = moment.MeetingId;
+        // Only a name seen talking is kept: a quiet element of a call page may be a menu rather than a person.
+        foreach (var name in talking)
+        {
+            if (!session.Names.Contains(name, StringComparer.Ordinal))
             {
                 session.Names.Add(name);
             }
         }
 
-        session.Sightings.Add(new CallSighting((long)moment.Elapsed.TotalMilliseconds, talking));
+        var seen = moment.Elapsed + ((after.Elapsed - moment.Elapsed) / 2);
+        session.Sightings.Add(new CallSighting((long)seen.TotalMilliseconds, talking));
         session.Unsaved = true;
     }
 

@@ -59,6 +59,9 @@ public sealed class MeetingCallNamesTests : IDisposable
         Assert.True(CallPageRule.TeamsWeb.IsCallAddress("https://teams.live.com/v2/"));
         Assert.False(CallPageRule.TeamsWeb.IsCallAddress("https://teams.live.com.example.org/v2/"));
         Assert.Empty(CallPageRule.Meet.ReadTiles(page));
+        // Teams has one address for chat and calls, so its page is read only while it shows the button to leave.
+        Assert.Equal("hangup-button", CallPageRule.TeamsWeb.JoinedCallButtonId);
+        Assert.Null(CallPageRule.Meet.JoinedCallButtonId);
     }
 
     [Fact]
@@ -157,13 +160,24 @@ public sealed class MeetingCallNamesTests : IDisposable
         // Before anybody is seen talking, what looks like a tile may be a menu of a page with no call in it.
         var quiet = new CallPageRead(CallPageStatus.Read, [new("Calendar", false)]);
         var reader = new Reader(quiet, talking, talking, talking);
-        var looks = 0;
+        // Each read takes a second. A dictation runs at the start, and another begins during the second read.
+        var now = TimeSpan.Zero;
+        var dictating = true;
+        reader.OnRead = count =>
+        {
+            now += TimeSpan.FromSeconds(1);
+            dictating |= count == 2;
+        };
         CallSpeakerLog? saved = null;
         await using var coordinator = new MeetingCallNamesCoordinator(
             reader,
-            () => new MeetingMoment(meetingId, TimeSpan.FromSeconds(++looks)),
-            // A dictation runs through the second look.
-            () => looks == 2,
+            () => new MeetingMoment(meetingId, now),
+            () =>
+            {
+                var was = dictating;
+                dictating = false;
+                return was;
+            },
             (id, log, _) =>
             {
                 Assert.Equal(meetingId, id);
@@ -177,8 +191,9 @@ public sealed class MeetingCallNamesTests : IDisposable
         await coordinator.StopSessionAsync();
 
         Assert.NotNull(saved);
-        Assert.Equal(["Priya Raman", "Sam Okafor"], saved.Names);
-        Assert.Equal([3_000L, 4_000, 5_000], saved.Sightings.Take(3).Select(sighting => sighting.AtMs));
+        // Only who was seen talking is kept, at the middle of the read that saw it.
+        Assert.Equal(["Priya Raman"], saved.Names);
+        Assert.Equal([2_500L, 3_500, 4_500], saved.Sightings.Take(3).Select(sighting => sighting.AtMs));
         Assert.All(saved.Sightings, sighting => Assert.Equal(["Priya Raman"], sighting.Talking));
     }
 
@@ -216,12 +231,17 @@ public sealed class MeetingCallNamesTests : IDisposable
         await _store.DeleteAudioAsync(record.Id);
         var gone = !File.Exists(file);
         await _store.SaveCallSpeakersAsync(record.Id, log);
+        var written = File.Exists(file);
+        // As when another program held the file open while the audio was deleted: it is left, and not read.
+        await File.WriteAllTextAsync(file, "{\"Names\":[\"Priya Raman\"],\"Sightings\":[],\"LagMs\":500,\"FormatVersion\":1}");
+        var left = await _store.LoadCallSpeakersAsync(record.Id);
 
         Assert.Equal(["Priya Raman"], kept!.Names);
         Assert.Equal(500, kept.LagMs);
         Assert.Equal(1_500, Assert.Single(kept.Sightings).AtMs);
         Assert.True(gone);
-        Assert.False(File.Exists(file));
+        Assert.False(written);
+        Assert.Null(left);
     }
 
     private static CallPageNode Box(params CallPageNode[] children) => new(string.Empty, string.Empty, CallPageRole.Other, children);
@@ -244,6 +264,9 @@ public sealed class MeetingCallNamesTests : IDisposable
 
         public int Reads => Volatile.Read(ref _reads);
 
+        /// <summary>What else happens while a read is out, given how many reads there have been.</summary>
+        public Action<int>? OnRead { get; set; }
+
         /// <summary>Done once a read past the last one given has been asked for, or after the last one failed.</summary>
         public Task ReadOut => _readOut.Task;
 
@@ -251,6 +274,7 @@ public sealed class MeetingCallNamesTests : IDisposable
         {
             var at = Interlocked.Increment(ref _reads) - 1;
             var read = reads[Math.Min(at, reads.Length - 1)];
+            OnRead?.Invoke(at + 1);
             if (at > reads.Length - 1 || (at == reads.Length - 1 && read.Status == CallPageStatus.Failed))
             {
                 _readOut.TrySetResult();

@@ -400,8 +400,11 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var path = Path.Combine(GetMeetingDirectory(meetingId), CallSpeakersFileName);
-            if (_deletedIds.Contains(meetingId) || !File.Exists(path))
+            var directory = GetMeetingDirectory(meetingId);
+            var path = Path.Combine(directory, CallSpeakersFileName);
+            // Deleted with the audio: a file that another program held open at that moment is not read afterwards.
+            if (_deletedIds.Contains(meetingId) || !File.Exists(path) ||
+                TryReadRecordCore(directory) is not { DeletionRequested: false, AudioKept: true })
             {
                 return null;
             }
