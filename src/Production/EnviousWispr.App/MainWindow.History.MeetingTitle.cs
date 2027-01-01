@@ -182,6 +182,15 @@ public sealed partial class MainWindow
         _ = save is null ? ReloadAfterRenameAsync() : SaveMeetingTitleAsync(save);
     }
 
+    // The card being renamed can be filtered or searched away by the page just drawn.
+    private void DropMeetingTitleEditIfCardGone(IReadOnlyList<HistoryItemViewModel> renderedCards)
+    {
+        if (_titleEdit.MeetingId is { } renaming && !renderedCards.Any(card => card.MeetingId == renaming))
+        {
+            DropMeetingTitleEdit();
+        }
+    }
+
     /// <summary>The card is gone: what was typed is saved to its meeting, a name that already failed is dropped.</summary>
     private void DropMeetingTitleEdit()
     {

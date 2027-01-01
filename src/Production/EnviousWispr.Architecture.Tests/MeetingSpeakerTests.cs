@@ -423,7 +423,7 @@ public sealed class MeetingSpeakerTests : IDisposable
             _store,
             () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o"),
             _ => writer,
-            coordinator.ApplySuggestedTitleAsync);
+            coordinator.ApplySummaryHeaderAsync);
 
         var writing = summaries.GenerateSummaryAsync(meeting.Id);
         await writer.Entered.Task;

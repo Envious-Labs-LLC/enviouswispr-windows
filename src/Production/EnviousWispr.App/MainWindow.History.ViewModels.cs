@@ -111,7 +111,8 @@ public sealed partial class MainWindow
             bool isExportingSubtitles = false,
             bool isWaveformExpanded = false,
             MeetingTitleEdit? titleEdit = null,
-            MeetingLines? meetingShown = null)
+            MeetingLines? meetingShown = null,
+            string? summaryLine = null)
         {
             _entry = entry;
             _diffResult = diffResult ?? HistoryDiffResult.Empty;
@@ -138,6 +139,7 @@ public sealed partial class MainWindow
 
             Id = entry.Id;
             MeetingShown = meetingShown;
+            SummaryLine = summaryLine;
             // What the card shows and copies. A meeting's row is stored in English and read in the app's language.
             Text = meetingShown?.Text ?? entry.Text;
             OriginalText = meetingShown?.OriginalText ?? entry.OriginalText ?? string.Empty;
@@ -176,6 +178,13 @@ public sealed partial class MainWindow
         public Guid Id { get; }
 
         public MeetingLines? MeetingShown { get; }
+
+        /// <summary>What a summarised meeting was about; null on every other card.</summary>
+        public string? SummaryLine { get; }
+
+        public Visibility SummaryLineVisibility => SummaryLine is null ? Visibility.Collapsed : Visibility.Visible;
+
+        public Visibility TranscriptVisibility => SummaryLine is null ? Visibility.Visible : Visibility.Collapsed;
 
         public string Text { get; }
 

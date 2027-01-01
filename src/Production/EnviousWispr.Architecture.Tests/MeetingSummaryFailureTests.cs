@@ -89,6 +89,30 @@ public sealed class MeetingSummaryFailureTests
         Assert.Equal(PromptCompletionStatus.InputTooLarge, result.Status);
     }
 
+    // A server that answers a list threw on the button's path, which nothing caught, and the app closed (#907).
+    [Fact]
+    public async Task APressedSummaryThatMeetsAnUnexpectedErrorFailsAndIsSaidOnTheMeeting()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            using var store = new MeetingStore(directory);
+            var record = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet)
+                with { TranscriptText = "we talked" };
+            await store.SaveRecordAsync(record);
+            var service = new MeetingSummaryService(
+                store,
+                () => new MeetingPreferences(PolishProvider.Ollama, "qwen3:4b"),
+                _ => new OllamaPolishProvider(
+                    new OllamaPolishOptions(null, "qwen3:4b"), new OllamaFake(HttpStatusCode.OK, "[]")),
+                (_, _, _, _, _) => Task.CompletedTask);
+
+            var outcome = await service.GenerateSummaryAsync(record.Id);
+
+            Assert.Equal(MeetingSummaryFailureReason.Failed, outcome.FailureReason);
+            Assert.Equal(MeetingSummaryFailureReason.Failed, (await store.TryGetAsync(record.Id))!.SummaryFailure);
+        });
+    }
+
     [Theory]
     [InlineData("""{"version":"0.12.5"}""")]
     [InlineData("""{}""")]
@@ -123,7 +147,7 @@ public sealed class MeetingSummaryFailureTests
             var sentTo = new List<PolishProvider>();
             var service = new MeetingSummaryService(store, () => chosen,
                 preferences => { sentTo.Add(preferences.SummaryProvider); return provider; },
-                (_, _, _) => Task.CompletedTask);
+                (_, _, _, _, _) => Task.CompletedTask);
 
             var writing = records.Select(record => service.GenerateSummaryAsync(record.Id)).ToArray();
             chosen = new MeetingPreferences(PolishProvider.OpenAI);
@@ -155,7 +179,7 @@ public sealed class MeetingSummaryFailureTests
             var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var chosen = new MeetingPreferences(PolishProvider.Ollama, "qwen3:4b");
             var service = new MeetingSummaryService(
-                store, () => chosen, _ => new NeverFits(held.Task), (_, _, _) => Task.CompletedTask);
+                store, () => chosen, _ => new NeverFits(held.Task), (_, _, _, _, _) => Task.CompletedTask);
             var (first, second) = (new Reports(), new Reports());
 
             var writing = service.GenerateSummaryAsync(records[0].Id, first);

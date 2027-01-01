@@ -564,8 +564,11 @@
                                                                     </StackPanel>
                                                                 </Grid>
 
+                                                                <!-- A summarised meeting says what it was about, in place of its first words. -->
+                                                                <TextBlock Visibility="{Binding SummaryLineVisibility}" Text="{Binding SummaryLine}" Style="{StaticResource BrandBodyStyle}" FontSize="15" LineHeight="22" Foreground="{ThemeResource BrandTextPrimaryBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+
                                                                 <!-- Single Transcript Surface (Polished / Marked up / Original) -->
-                                                                <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                                                                <StackPanel Visibility="{Binding TranscriptVisibility}" Spacing="{StaticResource BrandSpacingXs}">
                                                                     <controls:HistoryTranscriptView
                                                                         ViewMode="{Binding ActiveTranscriptViewMode}"
                                                                         PolishedText="{Binding CardText}"

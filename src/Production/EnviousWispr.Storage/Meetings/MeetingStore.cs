@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Security;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -19,6 +20,7 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
     public const string NotesFileName = "notes.md";
     public const string SummaryFileName = "summary.md";
     public const string SummaryCandidateFileName = "summary-pending-candidate.json";
+    public const string SummaryLineFileName = "summary-line.json";
     public const string ProgressFileName = "transcript-progress.json";
     public const string CallSpeakersFileName = "call-speakers.json";
 
@@ -256,6 +258,95 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
             _gate.Release();
         }
     }
+
+    // Its own file, so that a History page learns from one look that a meeting has none, and reads nothing more.
+    public async Task<string?> LoadSummaryLineAsync(Guid meetingId, CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        if (meetingId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var directory = GetMeetingDirectory(meetingId);
+        var path = Path.Combine(directory, SummaryLineFileName);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var line = JsonSerializer.Deserialize<SummaryLine>(ReadTextIfPresent(path), SerializerOptions);
+            return line is { Text: { Length: > 0 } text } &&
+                line.SummaryHash == HashOf(ReadTextIfPresent(Path.Combine(directory, SummaryFileName)))
+                    ? text
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<bool> SaveSummaryLineAsync(
+        Guid meetingId,
+        string? line,
+        string summary,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(summary);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var directory = GetMeetingDirectory(meetingId);
+            if (_deletedIds.Contains(meetingId) || TryReadRecordCore(directory) is not { DeletionRequested: false })
+            {
+                return false;
+            }
+
+            // What is on the disk, not what was asked for: a summary that could not be written gets no line.
+            var saved = HashOf(ReadTextIfPresent(Path.Combine(directory, SummaryFileName)));
+            var path = Path.Combine(directory, SummaryLineFileName);
+            if (string.IsNullOrWhiteSpace(line) || saved != HashOf(summary))
+            {
+                var had = File.Exists(path);
+                TryDeleteFileQuietly(path);
+                return had;
+            }
+
+            try
+            {
+                return AtomicFileWriter.WriteText(
+                    path,
+                    JsonSerializer.Serialize(new SummaryLine(line, saved), SerializerOptions),
+                    flushToDisk: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                // The line is an extra: its file held by something else must not fail the summary, and "Keep new"
+                // has nothing that would catch it. Without the line the card shows the meeting's words.
+                TryDeleteFileQuietly(path);
+                return true;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    // Line ends and the space around a summary do not make it another one.
+    private static string HashOf(string summary) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+        summary.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Trim())));
+
+    private sealed record SummaryLine(string Text, string SummaryHash);
 
     public async Task<MeetingSummaryCandidate?> LoadSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default)
     {

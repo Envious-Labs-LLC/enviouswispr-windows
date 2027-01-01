@@ -8,7 +8,8 @@ public sealed record MeetingDetailSnapshot(
     string? Notes, // null: there are notes and they could not be read
     string Summary,
     MeetingSummaryCandidate? PendingCandidate,
-    IReadOnlyList<string>? CallNames = null);
+    IReadOnlyList<string>? CallNames = null,
+    string? SummaryLine = null);
 
 public sealed record MeetingRuntimeSnapshot(
     bool IsRecording,
@@ -66,6 +67,9 @@ public interface IMeetingUiHost
     Task<MeetingStopResult> StopMeetingAsync(CancellationToken cancellationToken = default);
 
     Task<MeetingDetailSnapshot?> LoadDetailAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    /// <summary>What the meeting was about, in one line; null where there is none.</summary>
+    Task<string?> LoadSummaryLineAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
     Task<int> SaveNotesAsync(Guid meetingId, string notes, CancellationToken cancellationToken = default);
 

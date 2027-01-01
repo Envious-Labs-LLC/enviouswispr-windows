@@ -36,6 +36,8 @@
                         <TextBox x:Name="MeetingDetailTitleBox" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Meeting title'}" PlaceholderText="{l:T Text='Untitled meeting'}" LostFocus="MeetingDetailTitleBox_LostFocus" KeyDown="MeetingDetailTitleBox_KeyDown" />
                         <Button x:Name="MeetingDetailSaveTitleButton" x:FieldModifier="internal" Grid.Column="1" Click="MeetingDetailSaveTitleButton_Click" Content="{l:T Text='Rename'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                     </Grid>
+                    <!-- What the meeting was about, from its summary. -->
+                    <TextBlock x:Name="MeetingDetailSummaryLine" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Visibility="Collapsed" />
                     <!-- The meeting's note in each notes app: Obsidian, then Notion. -->
                     <Grid x:Name="MeetingNoteLine" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
                         <Grid.ColumnDefinitions>

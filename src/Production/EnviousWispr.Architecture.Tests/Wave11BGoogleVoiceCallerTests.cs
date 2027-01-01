@@ -599,7 +599,7 @@ public sealed class Wave11BGoogleVoiceCallerTests
                 store,
                 () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o", SummaryUserName: "Saurabh"),
                 _ => provider,
-                (_, _, _) => Task.CompletedTask);
+                (_, _, _, _, _) => Task.CompletedTask);
 
             // 1. Named one-to-one caller -> "Call with: Alex Rivera" injected (number NOT injected).
             var namedId = Guid.NewGuid();

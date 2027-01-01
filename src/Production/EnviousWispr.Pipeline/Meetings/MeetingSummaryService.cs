@@ -15,17 +15,8 @@ namespace EnviousWispr.Pipeline.Meetings;
 /// </summary>
 public sealed class MeetingSummaryService
 {
-    public const int MaxTitleLength = 80;
     public const int DefaultChunkCharacters = 18_000;
     public const int StrictChunkCharacters = 8_000;
-
-    private static readonly (string Open, string Close)[] TitleWrappers =
-    [
-        ("\"", "\""),
-        ("“", "”"),
-        ("'", "'"),
-        ("**", "**"),
-    ];
 
     private const string InstructionsStart =
         "Write a short, plain summary in the transcript's language. Use only what the transcript and " +
@@ -41,9 +32,10 @@ public sealed class MeetingSummaryService
         "never report them as something that was said.";
 
     private const string FinalShapeInstructions =
-        "Start with one line \"Title: \" followed by a short name for this meeting, at most eight words, " +
-        "in the language of the transcript (keep the English word \"Title:\"). Then write the summary in " +
-        "Markdown with these sections, leaving out any section that has nothing:\n" +
+        "Start with 2 lines in the language of the transcript (keep labels in English): " +
+        "\"Title: \" (call type and who/client if known, e.g. \"Therapy with Edward\"; no dates) and " +
+        "\"Subtitle: \" (1-2 sentence takeaway on what was discussed, decided, or planned). Then write the summary " +
+        "in Markdown with these sections, leaving out any section that has nothing:\n" +
         "## Overview (two or three sentences)\n" +
         "## Key points (bullets)\n" +
         "## Decisions (bullets)\n" +
@@ -55,26 +47,31 @@ public sealed class MeetingSummaryService
     private readonly Func<MeetingPreferences> _getPreferences;
     private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createProvider;
     private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createAutomaticProvider;
-    private readonly Action<Exception>? _onAutomaticFault;
+    private readonly Action<Exception>? _onFault;
     private readonly TimeProvider _timeProvider;
-    private readonly Func<Guid, string, CancellationToken, Task> _applySuggestedTitle;
+    private readonly Func<Guid, string?, string?, string, CancellationToken, Task> _applySummaryHeader;
 
+    /// <param name="applySummaryHeader">
+    /// Takes what a saved summary brings with it: the meeting, the name it suggests, the line that says what the
+    /// meeting was about, and the summary they were written with.
+    /// </param>
+    /// <param name="onFault">Told of an error nobody foresaw, so that its kind can be noted.</param>
     public MeetingSummaryService(
         IMeetingStore store,
         Func<MeetingPreferences> getPreferences,
         Func<MeetingPreferences, IPromptCompletionProvider?> createProvider,
-        Func<Guid, string, CancellationToken, Task> applySuggestedTitle,
+        Func<Guid, string?, string?, string, CancellationToken, Task> applySummaryHeader,
         TimeProvider? timeProvider = null,
         Func<MeetingPreferences, IPromptCompletionProvider?>? createAutomaticProvider = null,
-        Action<Exception>? onAutomaticFault = null)
+        Action<Exception>? onFault = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _getPreferences = getPreferences ?? throw new ArgumentNullException(nameof(getPreferences));
         _createProvider = createProvider ?? throw new ArgumentNullException(nameof(createProvider));
-        _applySuggestedTitle = applySuggestedTitle ?? throw new ArgumentNullException(nameof(applySuggestedTitle));
+        _applySummaryHeader = applySummaryHeader ?? throw new ArgumentNullException(nameof(applySummaryHeader));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _createAutomaticProvider = createAutomaticProvider ?? _createProvider;
-        _onAutomaticFault = onAutomaticFault;
+        _onFault = onFault;
     }
 
     /// <param name="waitsForTurn">Told true when another summary is being written first, and false at this one's turn.</param>
@@ -132,17 +129,12 @@ public sealed class MeetingSummaryService
         {
             outcome = await WriteSummaryAsync(meetingId, preferences, automatic, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (automatic is not null &&
+        catch (Exception exception) when (
             !(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
         {
-            // Nobody pressed for this one, so whatever went wrong, the try has failed and is said on the meeting.
-            // Left owed, it would be tried again at every start and meet the same end (#904).
-            _onAutomaticFault?.Invoke(exception);
-            outcome = MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
-        {
-            // A summary that cannot be saved has failed like any other, and is not asked for again to save it.
+            // Whatever went wrong, the try has failed and is said on the meeting. Unforeseen, it closed the app from
+            // the button, and an automatic one stayed owed and met the same end at every start (#904, #907).
+            _onFault?.Invoke(exception);
             outcome = MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
         }
 
@@ -232,7 +224,7 @@ public sealed class MeetingSummaryService
                 return MeetingSummaryOutcome.Failed(MapFailure(completion), completion.Error);
             }
 
-            var (title, body) = SplitTitle(completion.Content);
+            var (title, subtitle, body) = MeetingSummaryAnswer.Parse(completion.Content);
             if (string.IsNullOrWhiteSpace(body))
             {
                 return MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
@@ -258,7 +250,7 @@ public sealed class MeetingSummaryService
                 await _store.SaveSummaryAsync(meetingId, body, cancellationToken).ConfigureAwait(false);
                 await KeepSpeakerRevisionAsync(meetingId, record.SpeakerRevision, cancellationToken).ConfigureAwait(false);
                 await _store.ClearSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
-                await ApplyTitleAsync(meetingId, title, cancellationToken).ConfigureAwait(false);
+                await _applySummaryHeader(meetingId, title, subtitle, body, cancellationToken).ConfigureAwait(false);
                 return MeetingSummaryOutcome.SavedDirectly(body, title);
             }
 
@@ -267,7 +259,8 @@ public sealed class MeetingSummaryService
                 body,
                 title,
                 _timeProvider.GetUtcNow(),
-                record.SpeakerRevision);
+                record.SpeakerRevision,
+                subtitle);
             await _store.SaveSummaryCandidateAsync(meetingId, candidate, cancellationToken).ConfigureAwait(false);
             return MeetingSummaryOutcome.PendingCompare(body, title);
         }
@@ -287,7 +280,12 @@ public sealed class MeetingSummaryService
         await KeepSpeakerRevisionAsync(meetingId, candidate.SpeakerRevision, cancellationToken).ConfigureAwait(false);
         await _store.ClearSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
 
-        await ApplyTitleAsync(meetingId, candidate.ProposedTitle, cancellationToken).ConfigureAwait(false);
+        await _applySummaryHeader(
+            meetingId,
+            candidate.ProposedTitle,
+            candidate.ProposedSubtitle,
+            candidate.ProposedSummary,
+            cancellationToken).ConfigureAwait(false);
 
         return true;
     }
@@ -371,12 +369,6 @@ public sealed class MeetingSummaryService
 
         return sb.ToString();
     }
-
-    // Whether the meeting still has no title is decided by whoever writes it, so History is written with it.
-    private Task ApplyTitleAsync(Guid meetingId, string? suggestedTitle, CancellationToken cancellationToken) =>
-        string.IsNullOrWhiteSpace(suggestedTitle)
-            ? Task.CompletedTask
-            : _applySuggestedTitle(meetingId, suggestedTitle, cancellationToken);
 
     private static async Task<PromptCompletionResult> RunSummarizeWithChunkFallbackAsync(
         IPromptCompletionProvider provider,
@@ -609,61 +601,6 @@ public sealed class MeetingSummaryService
         }
 
         return parts;
-    }
-
-    public static (string? Title, string Summary) SplitTitle(string answer)
-    {
-        ArgumentNullException.ThrowIfNull(answer);
-        var normalized = answer.Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n');
-        var lines = normalized.Split('\n').ToList();
-        var index = lines.FindIndex(line => !string.IsNullOrWhiteSpace(line));
-        if (index < 0)
-        {
-            return (null, normalized.Trim());
-        }
-
-        var first = lines[index].Trim().TrimStart('#').Trim();
-        if (first.Length > 4 &&
-            ((first.StartsWith("**", StringComparison.Ordinal) && first.EndsWith("**", StringComparison.Ordinal)) ||
-             (first.StartsWith("__", StringComparison.Ordinal) && first.EndsWith("__", StringComparison.Ordinal))))
-        {
-            first = first[2..^2].Trim();
-        }
-        else if (first.StartsWith("**", StringComparison.Ordinal) || first.StartsWith("__", StringComparison.Ordinal))
-        {
-            first = first[2..].Trim();
-        }
-
-        if (!first.StartsWith("title:", StringComparison.OrdinalIgnoreCase))
-        {
-            return (null, normalized.Trim());
-        }
-
-        lines.RemoveAt(index);
-        var summary = string.Join('\n', lines).Trim();
-        var title = first["title:".Length..].Trim();
-        if (title.StartsWith("**", StringComparison.Ordinal) || title.StartsWith("__", StringComparison.Ordinal))
-        {
-            title = title[2..].Trim();
-        }
-
-        foreach (var (open, close) in TitleWrappers)
-        {
-            if (title.Length > open.Length + close.Length &&
-                title.StartsWith(open, StringComparison.Ordinal) &&
-                title.EndsWith(close, StringComparison.Ordinal))
-            {
-                title = title[open.Length..^close.Length].Trim();
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(title) || title.Length > MaxTitleLength || title.Contains('\n'))
-        {
-            return (null, summary);
-        }
-
-        return (title, summary);
     }
 
     private static MeetingSummaryFailureReason MapFailure(PromptCompletionResult result) => result.Status switch
