@@ -806,25 +806,14 @@ public partial class App
             var result = await ProvisionWithUsageAsync(CreateBundledProvisioner(), previewModelId, download.Token).ConfigureAwait(true);
             if (!result.Succeeded)
             {
-                _logger.Write(new AppLogEntry(
-                    DateTimeOffset.UtcNow,
-                    AppEventCode.ModelDeliveryFailed,
-                    AppFailureCategory.ModelDelivery,
-                    clock.ElapsedMilliseconds));
+                _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ModelDeliveryFailed, AppFailureCategory.ModelDelivery, clock.ElapsedMilliseconds));
                 _modelDownload = null;
-                _window?.SetLivePreviewWhisperDelivery(new(
-                    FailureSentence(result),
-                    CanDownload: true,
-                    Stage: result.Failure == ModelDeliveryFailure.Cancelled
-                        ? SpeechModelDelivery.Cancelled
-                        : SpeechModelDelivery.Failed));
+                _window?.SetLivePreviewWhisperDelivery(new(FailureSentence(result), CanDownload: true,
+                    Stage: result.Failure == ModelDeliveryFailure.Cancelled ? SpeechModelDelivery.Cancelled : SpeechModelDelivery.Failed));
                 return;
             }
 
-            _logger.Write(new AppLogEntry(
-                DateTimeOffset.UtcNow,
-                AppEventCode.ModelDeliveryCompleted,
-                ElapsedMilliseconds: clock.ElapsedMilliseconds));
+            _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ModelDeliveryCompleted, ElapsedMilliseconds: clock.ElapsedMilliseconds));
         }
         finally
         {
@@ -928,6 +917,11 @@ public partial class App
                     var egOneId = EgOneModelCatalog.NormalizeOrDefault(_activeDownloadModelId);
                     _egOneDeliveries[egOneId] = new(SpeechModelDelivery.Downloading, percent, presentation.Text);
                     window.SetEgOneDelivery(egOneId, presentation);
+                }
+                else if (EgMModelCatalog.IsModelId(_activeDownloadModelId))
+                {
+                    _egMDelivery = new(SpeechModelDelivery.Downloading, percent, presentation.Text);
+                    window.SetEgMDelivery(presentation);
                 }
                 else
                 {

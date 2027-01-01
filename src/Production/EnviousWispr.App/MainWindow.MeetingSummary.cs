@@ -168,6 +168,11 @@ public sealed partial class MainWindow
                 .ConfigureAwait(true);
             var dropped = automatic is not null && outcome.FailureReason == MeetingSummaryFailureReason.Cancelled;
             failure = outcome.Succeeded || dropped ? null : MeetingSummaryCopy.FailureMessage(outcome, service);
+            if (!outcome.Succeeded &&
+                outcome.FailureReason is MeetingSummaryFailureReason.EgMNotInstalled or MeetingSummaryFailureReason.EgMMemoryTooLow)
+            {
+                RequestEgMInventoryRefresh(force: true);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -192,7 +197,14 @@ public sealed partial class MainWindow
         RefreshActiveMeetingDetailSummaryCard();
         if (failure is not null && automatic is null)
         {
-            Speak(_meetingDetailView.MeetingSummaryStatusText, failure);
+            if (_meetingDetailView.MeetingSummaryStatusText.Visibility == Visibility.Visible)
+            {
+                Speak(_meetingDetailView.MeetingSummaryStatusText, failure);
+            }
+            else if (_meetingDetailView.MeetingSummaryReadinessPanel.Visibility == Visibility.Visible)
+            {
+                Speak(_meetingDetailView.MeetingSummaryReadinessText, _meetingDetailView.MeetingSummaryReadinessText.Text);
+            }
         }
 
         await LoadMeetingDetailAsync(id).ConfigureAwait(true);

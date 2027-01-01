@@ -360,6 +360,7 @@ public sealed partial class MainWindow
         RefreshMeetingCallsAndLiveWords(snapshot);
         RefreshMeetingTranscriptEngineControls(snapshot);
         RefreshMeetingsPermissionsUi();
+        RequestEgMInventoryRefresh();
         if (snapshot.IsRecording)
         {
             EnsureMeetingElapsedTimer();
@@ -393,12 +394,13 @@ public sealed partial class MainWindow
             return;
         }
 
-        view.MeetingSummaryModelRow.Visibility = provider != PolishProvider.None
+        view.MeetingSummaryModelRow.Visibility = provider != PolishProvider.None && provider != PolishProvider.EgM
             ? Visibility.Visible
             : Visibility.Collapsed;
         view.MeetingSummaryOllamaEndpointRow.Visibility = provider == PolishProvider.Ollama
             ? Visibility.Visible
             : Visibility.Collapsed;
+        RefreshMeetingEgMCard(provider);
     }
 
     internal async void PauseDictationDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e)
@@ -434,6 +436,11 @@ public sealed partial class MainWindow
 
         var provider = MeetingSummaryEngineCatalog.ProviderForIndex(
             _meetingsPageView.MeetingSummaryProviderComboBox.SelectedIndex);
+        if (TryRejectUnsupportedEgMSelection(provider))
+        {
+            return;
+        }
+
         UpdateSummaryEngineFieldVisibility(provider);
         // Each service keeps its own model name; one is never handed another's (#700).
         var saved = _meetingHost.GetRuntimeSnapshot().Preferences;

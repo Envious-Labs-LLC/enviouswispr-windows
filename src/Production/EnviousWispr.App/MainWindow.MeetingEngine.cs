@@ -94,6 +94,7 @@ public sealed partial class MainWindow
         RefreshMeetingSummaryCardFromControls();
         if (_isMeetingSummaryChoicesOpen)
         {
+            RequestEgMInventoryRefresh();
             view.MeetingSummaryProviderComboBox.Focus(FocusState.Programmatic);
         }
     }
@@ -202,6 +203,7 @@ public sealed partial class MainWindow
             : Visibility.Collapsed;
         view.MeetingSummaryChangeButton.Content = card.ChangeButtonText;
         AutomationProperties.SetName(view.MeetingSummaryChangeButton, card.ChangeButtonAccessibleName);
+        RefreshMeetingEgMCard(prefs.SummaryProvider);
     }
 
     private MeetingSummaryReadinessContext BuildMeetingSummaryReadinessContext(MeetingPreferences prefs)
@@ -240,7 +242,8 @@ public sealed partial class MainWindow
             IsCloudKeyRejected: isCloudKeyRejected,
             OpenAiAuthMode: prefs.SummaryProvider == PolishProvider.OpenAI ? openAiAuthMode : OpenAiAuthMode.ApiKey,
             ChatGptSession: chatGptSession,
-            ChatGptStorageUnreadable: chatGptStorageUnreadable);
+            ChatGptStorageUnreadable: chatGptStorageUnreadable,
+            EgMState: CurrentEgMModelState());
     }
 
     private static void ApplySummaryChipStyle(FrameworkElement element, string resourceKey)
@@ -516,6 +519,10 @@ public sealed partial class MainWindow
         {
             view.MeetingSummaryStatusText.Text = failure;
             view.MeetingSummaryStatusText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            view.MeetingSummaryStatusText.Visibility = Visibility.Collapsed;
         }
     }
 

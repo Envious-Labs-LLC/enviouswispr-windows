@@ -60,6 +60,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.History.MeetingTitle.cs", "MainWindow.History.MeetingLines.cs",
         "MainWindow.Keybinds.cs",
         "MainWindow.MeetingCalls.cs",
+        "MainWindow.MeetingEgM.cs",
         "MainWindow.MeetingEngine.cs",
         "MainWindow.MeetingPage.cs", "MainWindow.MeetingSummary.cs",
         "MainWindow.Meetings.cs",

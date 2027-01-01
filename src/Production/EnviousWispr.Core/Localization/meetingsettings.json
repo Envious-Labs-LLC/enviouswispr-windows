@@ -312,5 +312,7 @@
   {"en": "Removing EG-M deletes its local model files ({0}) from this PC. You can download it again anytime.", "de": "Wenn du EG-M entfernst, werden seine lokalen Modelldateien ({0}) von diesem PC gelöscht. Du kannst es jederzeit erneut herunterladen.", "es": "Al eliminar EG-M se borran los archivos locales del modelo ({0}) de este PC. Puedes volver a descargarlo cuando quieras.", "fr": "Supprimer EG-M efface ses fichiers locaux ({0}) de ce PC. Vous pourrez le retélécharger à tout moment."},
   {"en": "Download EG-M model", "de": "EG-M-Modell herunterladen", "es": "Descargar el modelo EG-M", "fr": "Télécharger le modèle EG-M"},
   {"en": "Cancel EG-M download", "de": "Download von EG-M abbrechen", "es": "Cancelar la descarga de EG-M", "fr": "Annuler le téléchargement d’EG-M"},
-  {"en": "Remove EG-M model", "de": "EG-M-Modell entfernen", "es": "Eliminar el modelo EG-M", "fr": "Supprimer le modèle EG-M"}
+  {"en": "Remove EG-M model", "de": "EG-M-Modell entfernen", "es": "Eliminar el modelo EG-M", "fr": "Supprimer le modèle EG-M"},
+  {"en": "EG-M download progress", "de": "Download-Fortschritt von EG-M", "es": "Progreso de descarga de EG-M", "fr": "Progression du téléchargement d’EG-M"},
+  {"en": "Could not remove all files for EG-M because another process is using them. Try again in a moment.", "de": "Nicht alle Dateien von EG-M konnten entfernt werden, weil ein anderer Prozess sie verwendet. Versuche es gleich noch einmal.", "es": "No se pudieron eliminar todos los archivos de EG-M porque otro proceso los está usando. Inténtalo de nuevo en un momento.", "fr": "Impossible de supprimer tous les fichiers d’EG-M, car un autre processus les utilise. Réessayez dans un instant."}
 ]

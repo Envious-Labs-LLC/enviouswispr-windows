@@ -96,12 +96,24 @@ public sealed partial class MeetingsPageView : UserControl
     private void MeetingSummaryCredentialLinkButton_Click(object sender, RoutedEventArgs e) =>
         Host.MeetingSummaryCredentialLinkButton_Click(sender, e);
 
+    private void MeetingSummaryProviderComboBox_DropDownOpened(object sender, object e) =>
+        Host.MeetingSummaryProviderComboBox_DropDownOpened(sender, e);
+
     private void MeetingSummaryProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         Host.MeetingSummaryProviderComboBox_SelectionChanged(sender, e);
         Host.RefreshMeetingAboutYouVisibility();
         Host.RefreshMeetingSummaryCardFromControls();
     }
+
+    private void MeetingSummaryEgMDownloadButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingSummaryEgMDownloadButton_Click(sender, e);
+
+    private void MeetingSummaryEgMCancelButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingSummaryEgMCancelButton_Click(sender, e);
+
+    private void MeetingSummaryEgMRemoveButton_Click(object sender, RoutedEventArgs e) =>
+        Host.MeetingSummaryEgMRemoveButton_Click(sender, e);
 
     private void MeetingSummaryField_LostFocus(object sender, RoutedEventArgs e)
     {
