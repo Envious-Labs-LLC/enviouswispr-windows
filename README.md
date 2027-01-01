@@ -45,13 +45,14 @@
 
 **Requirements:** Windows 11 on a 64-bit Intel or AMD PC, a microphone, and an internet connection for setup. You do not need a graphics card.
 
-1. **Download** [EnviousWispr-Setup.exe](https://enviouswispr.com/windows/download?source=github_readme&utm_source=github&utm_medium=referral&utm_campaign=enviouswispr-evergreen-readme) (about 340 MB, signed by Envious Labs LLC) and open it. EnviousWispr installs and opens by itself.
+1. **Download** [EnviousWispr-Setup.exe](https://enviouswispr.com/windows/download?source=github_readme&utm_source=github&utm_medium=referral&utm_campaign=enviouswispr-evergreen-readme) (about 440 MB, signed by Envious Labs LLC) and open it. EnviousWispr installs and opens by itself.
 2. **Follow the setup.** It suggests the speech and AI polish models that fit your PC. Pick the ones you want, and try a practice sentence. AI polish is optional.
 3. **Dictate.** Click where you want your text, hold **Ctrl + Win**, speak, and let go.
 
 If Windows shows "Windows protected your PC", press **More info**, check that the publisher is **Envious Labs LLC**, then press **Run anyway**.
 
-- **Updates:** EnviousWispr looks for a new version when it starts and once a day, and installs it when you press **Install update**. Your settings, History and models stay.
+- **Updates:** EnviousWispr looks for a new version when it starts and about once an hour. A new install from our website updates itself while nobody is using the PC and its window is closed. If you already had the app, it waits until you press **Install update**. To change this, use **Install updates automatically** in **App Settings**, under **Updates & Licenses**. Your settings, History and models stay.
+- **Languages:** the app is in English, German, French and Spanish, and follows your Windows language.
 - **Also on Mac:** [EnviousWispr for macOS](https://github.com/saurabhav88/EnviousWispr) (macOS 14+, Apple Silicon).
 - **Also on Android:** [EnviousWispr for Android](https://github.com/Envious-Labs-LLC/EnviousWispr-Android) works with the keyboard you already use.
 
@@ -73,11 +74,13 @@ If Windows shows "Windows protected your PC", press **More info**, check that th
 
 Private meeting notes on your PC, with no bot in the participant list:
 
-- **Your mic and the call on separate tracks:** the transcript shows **You** and **Call audio**.
-- **Notices your calls:** in Zoom, Microsoft Teams, Slack, Webex, Discord and supported browser calls. Choose **Ask before recording** or **Start automatically**. It always asks first on 22 calling sites, such as Google Voice and HubSpot, and when only your microphone is in use.
+- **Your mic and the call on separate tracks:** the transcript keeps your words apart from the call.
+- **Who said what:** EnviousMeet tells the people on a call apart, on your PC. Type their names, or let a Microsoft Teams call in Chrome or Edge fill them in.
+- **Notices your calls:** in Zoom, Microsoft Teams, Slack, Webex, Discord and supported browser calls. Choose **Ask before recording** or **Start automatically**. It always asks first on 22 calling sites, such as Google Voice and HubSpot, and when only your microphone is in use. Add your own call apps under **Call Apps**.
 - **Follow call mute:** in supported Zoom, Microsoft Teams and Google Meet calls, EnviousMeet silences your mic track when it can confirm that you are muted. Teams and Meet need to be in English. A moment around a mute change may be kept or left out. When EnviousMeet cannot confirm that you are muted, it keeps recording your mic.
 - **Live Words:** read along while the meeting runs, with a Live Preview model on your PC. Live Words pauses while you dictate.
-- **Summaries when you ask:** press **Write summary** to use **Ollama**, **OpenAI**, **Claude** or **Gemini**.
+- **Summaries that write themselves:** choose **Ollama**, **OpenAI**, **Claude** or **Gemini** under **Summaries**, and from then on EnviousMeet writes the summary and names the meeting when it ends. Tick off the action items. You can turn this off and press **Write summary** when you want one.
+- **Send the note on:** to Obsidian, Notion or OneNote.
 - **Take it with you:** save a meeting as WAV, SRT, VTT or Markdown.
 
 Recording laws vary; get participant consent where required.
@@ -110,6 +113,7 @@ Cohere and Whisper can use a supported AMD, Intel or NVIDIA graphics card throug
 | Polish | What it is | Where it runs | Download |
 |---|---|---|---|
 | **EG-1** (recommended) | Our own dictation-cleanup models: EG-1, Mini and Micro | On your PC, on the graphics card or the processor | 517 MB to 3.0 GB |
+| **S1-mini** | A small polish model by Superwhisper | On your PC | 484 MB |
 | **Ollama** | A model you downloaded, or a hosted Ollama model | On your PC, or on Ollama's servers | varies |
 | **OpenAI / Anthropic / Gemini** | Your own API key, or **Sign in with ChatGPT** with a Plus or Pro plan | Cloud (text only, never audio) | none |
 
@@ -118,9 +122,10 @@ Cohere and Whisper can use a supported AMD, Intel or NVIDIA graphics card throug
 - **Live Preview:** see your words in the recording pill while you speak, with Parakeet or Whisper.
 - **Dictionary that learns:** fix a word right after a dictation and EnviousWispr can learn it. Turn on Vocabulary Packs, or import your own list.
 - **Names from your screen:** in English dictation, EnviousWispr can spell people, companies and code names the way supported windows show them. Turn on **Use what’s on screen**, AI polish and automatic paste.
+- **Names from your contacts:** import a vCard or CSV file, and EnviousWispr spells your contacts' names correctly.
 - **Snippets:** say your keyword and a short phrase, and the full text appears.
 - **Record and translate:** speak in one language and get finished text in another, with your own cloud AI account.
-- **Transcribe a File:** drop in an audio or video file. Save the text, or export SRT or WebVTT subtitles.
+- **Transcribe a File:** drop in an audio or video file, and see who said what. Save the text, or export SRT or WebVTT subtitles.
 - **Searchable History:** find, play back and export past dictations and meetings. Try another speech model on a dictation while its recording is still there, or on a file while you still have the original.
 - **Paste Last Dictation:** press **Alt + Shift + Z** to paste your last dictation again.
 - **Mouse side button:** choose **Mouse Back** or **Mouse Forward** in **Keybinds**, hold it and speak.
@@ -130,11 +135,7 @@ Cohere and Whisper can use a supported AMD, Intel or NVIDIA graphics card throug
 
 ## Next for Windows
 
-These Mac features are planned for Windows. Follow an issue to hear when it ships:
-
-- [Speaker names in EnviousMeet](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/837) and [speaker labels in Transcribe a File](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/836)
-- [Meeting notes sent to Obsidian, Notion and OneNote](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/842)
-- [The app in German, French and Spanish](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/834)
+- [Speaker names from Google Meet and the Zoom app](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/837). Follow the issue to hear when it ships.
 
 Something missing? Use **Send Feedback** in the app or [open an issue](https://github.com/Envious-Labs-LLC/enviouswispr-windows/issues/new/choose). See [Releases](https://github.com/Envious-Labs-LLC/enviouswispr-windows/releases) for what's new.
 
@@ -173,7 +174,7 @@ EnviousWispr is built on one rule: **your voice is yours.**
 
 - **Audio stays on your PC:** dictation and meeting audio are processed there and never uploaded.
 - **Polish on your PC:** **EG-1** and **local Ollama** models polish your text without sending it anywhere.
-- **Cloud AI is your choice:** when you pick OpenAI, Anthropic, Gemini or hosted Ollama for polish, it receives the text, our cleanup instructions, your model choice and your language or translation setting. For a dictation, it can also receive the name of the app you dictate into. When you ask it for a meeting summary, it receives the transcript with times and speaker labels, your notes, caller names and what you entered under **About you**.
+- **Cloud AI is your choice:** when you pick OpenAI, Anthropic, Gemini or hosted Ollama for polish, it receives the text, our cleanup instructions, your model choice and your language or translation setting. For a dictation, it can also receive the name of the app you dictate into. When it writes a meeting summary, by itself after a meeting or when you ask, it receives the transcript with times and speaker labels, your notes, caller names and what you entered under **About you**.
 - **Usage counts and crash reports:** both are on by default and never contain what you said or typed. Usage counts carry a random ID, the app and Windows versions, a broad hardware class, your model choices, some settings, timings and errors. Turn off either one in **App Settings** under **Privacy**; crash reports stop after a restart.
 - **Your data:** it stays on your PC after an uninstall. To remove it, choose **Delete all EnviousWispr data** in **App Settings**, under **Backup**, before you uninstall. Files you exported and models kept by Ollama stay.
 
