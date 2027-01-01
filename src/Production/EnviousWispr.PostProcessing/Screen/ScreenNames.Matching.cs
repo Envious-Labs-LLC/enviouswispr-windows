@@ -70,8 +70,9 @@ internal sealed partial class ScreenNames
     internal readonly record struct Likeness(ScreenSpan Span, string Shown, double Score, double SureEnough);
 
     /// <summary>
-    /// Every place that sounds a little like a visible name, the best sound first. Saved words and the kept places are
-    /// never asked about.
+    /// Every place that sounds a little like a visible name, the best sound first. The kept places are never asked
+    /// about, and a saved word only when it is one of the names: then the others count too, because two names that fit
+    /// decide nothing.
     /// </summary>
     internal List<Likeness> Alike(string text, Saved saved, IReadOnlyList<ScreenSpan> kept)
     {
@@ -115,7 +116,8 @@ internal sealed partial class ScreenNames
                 }
 
                 var found = AlikeTo(count == 1 ? forOneWord : _names, tokens, start, count, plain, span);
-                if (found.Count > 0 && !saved.SoundsLike(string.Concat(plain.Skip(start).Take(count))))
+                var said = string.Concat(plain.Skip(start).Take(count));
+                if (found.Any(like => !saved.SoundsLike(said, like.Shown)))
                 {
                     all.AddRange(found);
                 }
@@ -232,13 +234,18 @@ internal sealed partial class ScreenNames
     private bool CanBeName(ScreenText.Piece word, string plain) =>
         !(plain.Length > 2 && _visible.Contains(word.Bare.ToLowerInvariant())) && !IsOrdinarySpeech([word]);
 
+    /// <summary>Does a dictionary have all these words? One it does not have was made up by the speech engine.</summary>
+    internal bool IsKnownSpelling(string text) =>
+        ScreenText.Pieces(text).All(piece => _words.IsKnownSpelling(piece.Bare));
+
     // Normal words in small letters.
     private bool IsOrdinarySpeech(List<ScreenText.Piece> said) =>
         said.All(piece => char.IsLower(piece.Text[0]) && _words.IsOrdinary(piece.Bare.ToLowerInvariant()));
 
     /// <summary>
     /// Every word that stands next to the right half of a visible full name and sounds like the other half: "Sean" in
-    /// "Sean Hervey" for the visible "Shaun Hervey". When two visible people fit, the word stays.
+    /// "Sean Hervey" for the visible "Shaun Hervey". When two visible people fit, or another saved word was said, the
+    /// word stays.
     /// </summary>
     internal List<Change> OtherHalves(string text, Saved saved, IReadOnlyList<ScreenSpan> kept)
     {
@@ -248,7 +255,7 @@ internal sealed partial class ScreenNames
         }
 
         var tokens = ScreenText.Pieces(text);
-        var found = new List<Change>();
+        var found = new List<(Change Change, bool IsOtherSaved)>();
         for (var i = 0; i + 1 < tokens.Count; i++)
         {
             var (first, last) = (tokens[i], tokens[i + 1]);
@@ -259,22 +266,25 @@ internal sealed partial class ScreenNames
                 Greetings.Contains(first.Text.ToLowerInvariant()) || Titles.Contains(last.Text.ToLowerInvariant()) ||
                 // This very name is visible.
                 _fullNames.Any(name => name.First.Plain == said.First && name.Last.Plain == said.Last) ||
-                _words.IsFamous(first.Bare, last.Bare) || saved.IsSaid(tokens.GetRange(i, 2)) ||
+                _words.IsFamous(first.Bare, last.Bare) ||
                 // "Can Reyes come?", "Will Dada come?": the capital that opens a sentence says nothing.
                 (_words.IsOrdinary(first.Bare.ToLowerInvariant()) && MayOpenSentence(i, tokens, text)))
             {
                 continue;
             }
 
+            var both = tokens.GetRange(i, 2);
             var firsts = _fullNames.Where(name => name.Last.Plain == said.Last).Select(name => name.First).ToList();
-            found.AddRange(OtherHalf(first, firsts, saved, kept));
+            found.AddRange(OtherHalf(first, firsts, kept).Select(change => (change,
+                saved.SoundsLike(first.Bare, change.Shown) || saved.IsSaid(both, $"{change.Shown} {last.Bare}"))));
             var lasts = _fullNames.Where(name => name.First.Plain == said.First).Select(name => name.Last).ToList();
-            found.AddRange(OtherHalf(last, lasts, saved, kept));
+            found.AddRange(OtherHalf(last, lasts, kept).Select(change => (change,
+                saved.SoundsLike(last.Bare, change.Shown) || saved.IsSaid(both, $"{first.Bare} {change.Shown}"))));
         }
 
-        return [.. found.GroupBy(change => change.Span)
-            .Where(fits => fits.All(change => change.Shown == fits.First().Shown))
-            .Select(fits => fits.First())];
+        return [.. found.GroupBy(fit => fit.Change.Span)
+            .Where(fits => fits.All(fit => !fit.IsOtherSaved && fit.Change.Shown == fits.First().Change.Shown))
+            .Select(fits => fits.First().Change)];
     }
 
     // A comma, a dash or a new line can come before a sentence too: "Hi Angela, will Dada come?".
@@ -290,13 +300,12 @@ internal sealed partial class ScreenNames
     }
 
     // The visible halves that a word sounds like.
-    private List<Change> OtherHalf(
-        ScreenText.Piece word, List<Name> halves, Saved saved, IReadOnlyList<ScreenSpan> kept)
+    private List<Change> OtherHalf(ScreenText.Piece word, List<Name> halves, IReadOnlyList<ScreenSpan> kept)
     {
         var span = ScreenText.Span([word], 0, 0);
         // The heard spelling is itself on screen: the user may mean exactly that.
         if (halves.Count == 0 || _visible.Contains(word.Bare.ToLowerInvariant()) ||
-            kept.Any(place => place.Overlaps(span)) || saved.SoundsLike(word.Bare))
+            kept.Any(place => place.Overlaps(span)))
         {
             return [];
         }

@@ -78,6 +78,7 @@ public sealed class LearnedCorrectionCoordinator : ILearnedCorrectionCoordinator
         LearnTargetState expectedTarget,
         LearnVia via,
         Func<bool>? stillWanted = null,
+        WordCategory? category = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(original);
@@ -104,7 +105,8 @@ public sealed class LearnedCorrectionCoordinator : ILearnedCorrectionCoordinator
             expectedTarget,
             _packTerms(),
             _clock(),
-            stillWanted).ConfigureAwait(false);
+            stillWanted,
+            category).ConfigureAwait(false);
 
         if (!saveResult.Saved)
         {

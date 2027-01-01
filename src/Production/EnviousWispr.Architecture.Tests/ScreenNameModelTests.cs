@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using EnviousWispr.Core.Learning;
 using EnviousWispr.Core.Screen;
@@ -122,6 +123,28 @@ public sealed class ScreenNameModelTests
 
         var written = edits.Reverse().Aggregate(said, (text, edit) => string.Concat(text.AsSpan(0, edit.Span.Start), edit.Shown, text.AsSpan(edit.Span.End)));
         Assert.Equal(shown, written);
+    }
+
+    // The AI polish made a list line or a shorter sentence of what was said, and the model is far less sure of those.
+    [Theory]
+    [InlineData("Caoimhe Gallagher", "Kuiva", "Second, pay {0} $1,800.", "- Pay {0} $1,800.")]
+    [InlineData("Wojciech Nowak", "Voytek", "Second, pay {0} $1,800.", "- Pay {0} $1,800.")]
+    [InlineData("Wojciech Nowak", "Voytek", "And then we need to call {0} about the contract.", "- Call {0} about the contract.")]
+    [InlineData("Aishwarya Reyes", "Ashwariya", "Second, pay {0} $1,800.", "- Pay {0} $1,800.")]
+    [InlineData("Caoilinn Keller", "Kweelin", "So I think {0} should review it before we ship.", "{0} should review it before we ship.")]
+    public async Task ANameOnScreenIsStillWrittenAfterThePolishMadeTheSentenceAnew(
+        string visible, string heard, string said, string polished)
+    {
+        using var judge = new ScreenNameJudge(Sound, SmallModelFiles.Directory);
+        var names = new ScreenSpelling([new(ScreenPart.Text, visible)], codingApp: false, ScreenSpellingTests.Sample);
+        var written = string.Format(CultureInfo.InvariantCulture, polished, heard);
+
+        var draft = names.Draft(written, [], before: string.Format(CultureInfo.InvariantCulture, said, heard));
+        var edits = names.Finish(draft, (await judge.DecideAsync(draft.Questions, "en"))!.Decisions);
+
+        var edit = Assert.Single(edits);
+        Assert.Equal((heard, visible.Split(' ')[0]), (edit.Heard, edit.Shown));
+        Assert.Equal(heard, written[edit.Span.Start..edit.Span.End]);
     }
 
     [Theory]
