@@ -110,7 +110,8 @@ public sealed partial class MainWindow
             bool hasTimingSidecar = false,
             bool isExportingSubtitles = false,
             bool isWaveformExpanded = false,
-            MeetingTitleEdit? titleEdit = null)
+            MeetingTitleEdit? titleEdit = null,
+            MeetingLines? meetingShown = null)
         {
             _entry = entry;
             _diffResult = diffResult ?? HistoryDiffResult.Empty;
@@ -136,14 +137,16 @@ public sealed partial class MainWindow
             _titleEdit = titleEdit ?? new MeetingTitleEdit();
 
             Id = entry.Id;
-            Text = entry.Text;
-            OriginalText = entry.OriginalText ?? string.Empty;
+            MeetingShown = meetingShown;
+            // What the card shows and copies. A meeting's row is stored in English and read in the app's language.
+            Text = meetingShown?.Text ?? entry.Text;
+            OriginalText = meetingShown?.OriginalText ?? entry.OriginalText ?? string.Empty;
             _spokenText = entry.Speakers is { } said
                 ? SpeakerTranscriptPresentation.Document(said, entry.OriginalText ?? entry.Text)
-                : null;
+                : meetingShown?.Text;
             _spokenOriginalText = entry.Speakers is { } heard && entry.OriginalText is not null
                 ? SpeakerTranscriptPresentation.Document(heard, entry.OriginalText, asHeard: true)
-                : null;
+                : meetingShown?.OriginalText;
             CardText = HistoryDiaryPresentation.ShownText(_spokenText ?? Text);
             CardOriginalText = HistoryDiaryPresentation.ShownText(_spokenOriginalText ?? OriginalText);
             var localCreated = entry.CreatedAt.ToLocalTime();
@@ -171,6 +174,8 @@ public sealed partial class MainWindow
         public DictationHistoryEntry Entry => _entry;
 
         public Guid Id { get; }
+
+        public MeetingLines? MeetingShown { get; }
 
         public string Text { get; }
 

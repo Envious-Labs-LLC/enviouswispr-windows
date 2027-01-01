@@ -617,7 +617,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
             CultureInfo.InvariantCulture,
             "[{0}] {1}: {2}",
             FormatTimestamp(timestampMs),
-            track.Kind.SpeakerLabel(),
+            MeetingShownText.Speaker(track.Kind, voice: null, names: null),
             trimmed);
         _committedLines.Add(line);
         while (_committedLines.Count > MaxRetainedLines)
@@ -679,7 +679,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
             builder.AppendLine();
         }
 
-        builder.Append(CultureInfo.InvariantCulture, $"[{FormatTimestamp(track.PartialStartElapsedMs)}] {track.Kind.SpeakerLabel()}: {track.PartialText}");
+        builder.Append(CultureInfo.InvariantCulture, $"[{FormatTimestamp(track.PartialStartElapsedMs)}] {MeetingShownText.Speaker(track.Kind, voice: null, names: null)}: {track.PartialText}");
     }
 
     private static string FormatTimestamp(long elapsedMs)

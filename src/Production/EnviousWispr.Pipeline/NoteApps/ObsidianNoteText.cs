@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Pipeline.NoteApps;
 
@@ -27,7 +28,7 @@ internal static class ObsidianNoteText
         var sections = new List<string> { front.ToString(), "# " + Plain(note.Title) };
         if (links.Count > 0)
         {
-            sections.Add("People: " + string.Join(", ", links));
+            sections.Add(Loc.Format("People: {0}", string.Join(", ", links)));
         }
 
         var body = new StringBuilder();

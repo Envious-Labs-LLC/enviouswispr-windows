@@ -39,21 +39,21 @@ public static class MeetingFormatters
         ArgumentNullException.ThrowIfNull(record);
         if (record is { SpeakerState: MeetingSpeakerState.Pending, State: MeetingLifecycleState.Ready or MeetingLifecycleState.Processing })
         {
-            return count is null ? "Finding who said what" : $"Finding who said what, {count}";
+            return count is null ? Loc.T("Finding who said what") : Loc.Format("Finding who said what, {0}", count);
         }
 
         return record.State switch
         {
-            MeetingLifecycleState.Recording => "Recording",
-            MeetingLifecycleState.Stopping => "Stopping...",
-            MeetingLifecycleState.Interrupted => "Interrupted (recovering)",
-            MeetingLifecycleState.Queued => "Queued for transcription",
-            MeetingLifecycleState.Processing => count is null ? "Transcribing..." : $"Transcribing {count}",
+            MeetingLifecycleState.Recording => Loc.T("Recording"),
+            MeetingLifecycleState.Stopping => Loc.T("Stopping..."),
+            MeetingLifecycleState.Interrupted => Loc.T("Interrupted (recovering)"),
+            MeetingLifecycleState.Queued => Loc.T("Queued for transcription"),
+            MeetingLifecycleState.Processing => count is null ? Loc.T("Transcribing...") : Loc.Format("Transcribing {0}", count),
             MeetingLifecycleState.Ready => MeetingMissingParts.Lines(record).Count > 0
-                ? "Ready, part missing"
-                : "Ready",
-            MeetingLifecycleState.Failed => "Transcription failed",
-            _ => "Meeting",
+                ? Loc.T("Ready, part missing")
+                : Loc.T("Ready"),
+            MeetingLifecycleState.Failed => Loc.T("Transcription failed"),
+            _ => Loc.T("Meeting"),
         };
     }
 
@@ -63,7 +63,7 @@ public static class MeetingFormatters
         var micOnly = record.MicStatus == MeetingTrackStatus.Captured &&
             record.SystemStatus != MeetingTrackStatus.Captured &&
             record.SystemStatus != MeetingTrackStatus.Off
-            ? "Microphone only (call audio capture was unavailable)."
+            ? Loc.T("Microphone only (call audio capture was unavailable).")
             : null;
         var fallback = string.IsNullOrWhiteSpace(record.EngineFallbackNote)
             ? null
@@ -94,7 +94,7 @@ public static class MeetingFormatters
     public static string DisplayTitle(MeetingRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        return string.IsNullOrWhiteSpace(record.Title) ? "Untitled meeting" : record.Title.Trim();
+        return string.IsNullOrWhiteSpace(record.Title) ? Loc.T("Untitled meeting") : record.Title.Trim();
     }
 }
 
@@ -127,13 +127,20 @@ public static class MeetingMissingParts
                 continue;
             }
 
-            var subject = track == MeetingTrackKind.Microphone ? "what you said" : "the call sound";
-            var opening = ranges.Count == 1 ? $"Part of {subject} is missing" : $"Parts of {subject} are missing";
             var named = string.Join(", ", ranges.Take(Named));
-            var more = ranges.Count > Named
-                ? string.Create(CultureInfo.InvariantCulture, $" and {ranges.Count - Named} more")
-                : string.Empty;
-            lines.Add($"{opening}: {named}{more}.");
+            if (ranges.Count > Named)
+            {
+                named = Loc.Format("{0} and {1} more", named, ranges.Count - Named);
+            }
+
+            // Whole sentences: the words around the subject change with it in the other languages.
+            lines.Add((track == MeetingTrackKind.Microphone, ranges.Count == 1) switch
+            {
+                (true, true) => Loc.Format("Part of what you said is missing: {0}.", named),
+                (true, false) => Loc.Format("Parts of what you said are missing: {0}.", named),
+                (false, true) => Loc.Format("Part of the call sound is missing: {0}.", named),
+                (false, false) => Loc.Format("Parts of the call sound are missing: {0}.", named),
+            });
         }
 
         return lines;
@@ -163,8 +170,8 @@ public static class MeetingMissingParts
                 // A side still missing at the end is said however short: it was not a switch that worked.
                 .Where(static range => range.ToTheEnd || range.Missing >= WorthSayingMs)
                 .Select(static range => range.ToTheEnd
-                    ? $"from {At(range.From)} to the end"
-                    : $"{At(range.From)} to {At(range.To)}"),
+                    ? Loc.Format("from {0} to the end", At(range.From))
+                    : Loc.Format("{0} to {1}", At(range.From), At(range.To))),
         ];
     }
 
@@ -315,13 +322,13 @@ public static class MeetingSummaryEngineCatalog
 
 public static class MeetingSummaryCopy
 {
-    public const string NothingToSummarize = "Nothing to summarize";
+    public static string NothingToSummarize => Loc.T("Nothing to summarize");
 
-    public const string KeepNewLabel = "Keep new";
+    public static string KeepNewLabel => Loc.T("Keep new");
 
-    public const string KeepCurrentLabel = "Keep current";
+    public static string KeepCurrentLabel => Loc.T("Keep current");
 
-    public const string WaitingForAnother = "Waiting for another summary to finish.";
+    public static string WaitingForAnother => Loc.T("Waiting for another summary to finish.");
 
     public static string FailureMessage(MeetingSummaryOutcome outcome, PolishProvider provider = PolishProvider.None)
     {
@@ -329,29 +336,29 @@ public static class MeetingSummaryCopy
         return outcome.FailureReason switch
         {
             MeetingSummaryFailureReason.EmptyTranscript => NothingToSummarize,
-            MeetingSummaryFailureReason.NotesUnreadable => "Your notes could not be read, so no summary was written.",
+            MeetingSummaryFailureReason.NotesUnreadable => Loc.T("Your notes could not be read, so no summary was written."),
             MeetingSummaryFailureReason.ProviderNotConfigured =>
-                "Choose a summary engine in EnviousMeet settings first.",
+                Loc.T("Choose a summary engine in EnviousMeet settings first."),
             MeetingSummaryFailureReason.UnsupportedModel =>
-                "The selected model is too small to summarize meetings. Choose another model in EnviousMeet settings.",
+                Loc.T("The selected model is too small to summarize meetings. Choose another model in EnviousMeet settings."),
             MeetingSummaryFailureReason.InputTooLarge =>
-                "This meeting was too long for the selected model's context limit.",
+                Loc.T("This meeting was too long for the selected model's context limit."),
             MeetingSummaryFailureReason.OutputTruncated =>
-                "The summary was cut off before finishing. Try again or choose a larger model.",
+                Loc.T("The summary was cut off before finishing. Try again or choose a larger model."),
             MeetingSummaryFailureReason.OllamaTooOld =>
-                "Summaries need Ollama 0.12.6 or later. Update Ollama if it is older, make sure it is running, then try again.",
+                Loc.T("Summaries need Ollama 0.12.6 or later. Update Ollama if it is older, make sure it is running, then try again."),
             MeetingSummaryFailureReason.TimedOut when provider == PolishProvider.Ollama =>
-                "Ollama took too long to write the summary. Try again, or choose a smaller model.",
+                Loc.T("Ollama took too long to write the summary. Try again, or choose a smaller model."),
             MeetingSummaryFailureReason.TimedOut =>
-                "The summary request timed out. Check your connection and try again.",
+                Loc.T("The summary request timed out. Check your connection and try again."),
             MeetingSummaryFailureReason.CredentialMissing =>
-                "Add or refresh your API credential for the summary provider in AI Polish settings.",
+                Loc.T("Add or refresh your API credential for the summary provider in AI Polish settings."),
             MeetingSummaryFailureReason.ProviderUnavailable =>
-                "The summary provider is currently unreachable.",
+                Loc.T("The summary provider is currently unreachable."),
             MeetingSummaryFailureReason.Rejected =>
-                "The summary provider rejected this request. Check the selected model name and account access.",
-            MeetingSummaryFailureReason.Cancelled => "Summary generation was cancelled.",
-            _ => "Could not write a summary for this meeting.",
+                Loc.T("The summary provider rejected this request. Check the selected model name and account access."),
+            MeetingSummaryFailureReason.Cancelled => Loc.T("Summary generation was cancelled."),
+            _ => Loc.T("Could not write a summary for this meeting."),
         };
     }
 }

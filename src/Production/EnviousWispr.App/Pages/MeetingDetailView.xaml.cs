@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Input;
 using Microsoft.UI.Xaml;
@@ -123,7 +124,7 @@ public sealed partial class MeetingDetailView : UserControl
     private void ShowSummaryCopied(bool copied)
     {
         MeetingSummaryCopyGlyph.Glyph = copied ? "\uE73E" : "\uE8C8";
-        MeetingSummaryCopyText.Text = copied ? "Copied" : "Copy";
+        MeetingSummaryCopyText.Text = copied ? Loc.T("Copied") : Loc.T("Copy");
     }
 
     private void MeetingDetailBackButton_Click(object sender, RoutedEventArgs e) =>

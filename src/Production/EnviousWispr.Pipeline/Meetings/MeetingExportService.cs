@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security;
 using System.Text;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.PostProcessing;
 
@@ -36,7 +37,7 @@ public sealed class MeetingExportService
         var record = await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
         if (record is null)
         {
-            return new MeetingExportResult(false, ErrorMessage: "This meeting could not be found.");
+            return new MeetingExportResult(false, ErrorMessage: Loc.T("This meeting could not be found."));
         }
 
         // The save window made this empty file; a failed export takes it away again, as History's does.
@@ -50,14 +51,14 @@ public sealed class MeetingExportService
                 MeetingExportFormat.Srt => ExportSubtitles(record, SubtitleFormat.Srt, destinationPath),
                 MeetingExportFormat.Vtt => ExportSubtitles(record, SubtitleFormat.Vtt, destinationPath),
                 MeetingExportFormat.Markdown => await ExportMarkdownAsync(record, destinationPath, cancellationToken).ConfigureAwait(false),
-                _ => new MeetingExportResult(false, ErrorMessage: "Unsupported export format."),
+                _ => new MeetingExportResult(false, ErrorMessage: Loc.T("Unsupported export format.")),
             };
             exported = result.Succeeded;
             return result;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
         {
-            return new MeetingExportResult(false, ErrorMessage: "Could not write the exported file to that location.");
+            return new MeetingExportResult(false, ErrorMessage: Loc.T("Could not write the exported file to that location."));
         }
         finally
         {
@@ -91,7 +92,7 @@ public sealed class MeetingExportService
     {
         if (!record.HasAudioSegments)
         {
-            return new MeetingExportResult(false, ErrorMessage: "Audio for this meeting was removed or is empty.");
+            return new MeetingExportResult(false, ErrorMessage: Loc.T("Audio for this meeting was removed or is empty."));
         }
 
         var directory = _store.GetMeetingDirectory(record.Id);
@@ -104,7 +105,7 @@ public sealed class MeetingExportService
 
         return mixed
             ? new MeetingExportResult(true, destinationPath)
-            : new MeetingExportResult(false, ErrorMessage: "Could not mix and save the meeting audio.");
+            : new MeetingExportResult(false, ErrorMessage: Loc.T("Could not mix and save the meeting audio."));
     }
 
     private static MeetingExportResult ExportSubtitles(
@@ -115,10 +116,11 @@ public sealed class MeetingExportService
         var (bodyText, speakers, sidecar) = MeetingTextUtilities.BuildSubtitleInputs(
             record.Turns,
             record.EffectiveDurationMs,
-            record.SpeakerNames);
+            record.SpeakerNames,
+            shown: true);
         if (string.IsNullOrWhiteSpace(bodyText) || sidecar is null)
         {
-            return new MeetingExportResult(false, ErrorMessage: "No timed transcript is available for subtitles.");
+            return new MeetingExportResult(false, ErrorMessage: Loc.T("No timed transcript is available for subtitles."));
         }
 
         var outcome = SubtitleExporter.Export(
@@ -154,7 +156,7 @@ public sealed class MeetingExportService
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
         {
             // It is the notes that failed, not the chosen place; a file without them would lose them unsaid.
-            return new MeetingExportResult(false, ErrorMessage: "Your notes could not be read, so nothing was exported.");
+            return new MeetingExportResult(false, ErrorMessage: Loc.T("Your notes could not be read, so nothing was exported."));
         }
 
         var summary = await _store.LoadSummaryAsync(record.Id, cancellationToken).ConfigureAwait(false);
@@ -170,22 +172,22 @@ public sealed class MeetingExportService
         string summary)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var title = string.IsNullOrWhiteSpace(record.Title) ? "Untitled meeting" : record.Title.Trim();
+        var title = string.IsNullOrWhiteSpace(record.Title) ? Loc.T("Untitled meeting") : record.Title.Trim();
         var sb = new StringBuilder();
         sb.Append("# ").AppendLine(title);
         sb.AppendLine();
-        sb.Append("Date: ")
-            .AppendLine(record.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
+        sb.AppendLine(Loc.Format(
+            "Date: {0}",
+            record.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)));
         if (record.EffectiveDurationMs > 0)
         {
-            sb.Append("Duration: ")
-                .AppendLine(MeetingTextUtilities.FormatClock(record.EffectiveDurationMs));
+            sb.AppendLine(Loc.Format("Duration: {0}", MeetingTextUtilities.FormatClock(record.EffectiveDurationMs)));
         }
 
         if (!string.IsNullOrWhiteSpace(summary))
         {
             sb.AppendLine();
-            sb.AppendLine("## AI Summary");
+            sb.Append("## ").AppendLine(Loc.T("AI Summary"));
             sb.AppendLine();
             sb.AppendLine(summary.Trim());
         }
@@ -193,25 +195,25 @@ public sealed class MeetingExportService
         if (!string.IsNullOrWhiteSpace(notes))
         {
             sb.AppendLine();
-            sb.AppendLine("## Notes");
+            sb.Append("## ").AppendLine(Loc.T("Notes"));
             sb.AppendLine();
             sb.AppendLine(notes.Trim());
         }
 
         sb.AppendLine();
-        sb.AppendLine("## Transcript");
+        sb.Append("## ").AppendLine(Loc.T("Transcript"));
         sb.AppendLine();
         if (record.Turns.Count > 0)
         {
-            sb.AppendLine(MeetingTextUtilities.ComposePlainTranscript(record.Turns, record.SpeakerNames));
+            sb.AppendLine(MeetingTextUtilities.ComposePlainTranscript(record.Turns, record.SpeakerNames, shown: true));
         }
         else if (!string.IsNullOrWhiteSpace(record.TranscriptText))
         {
-            sb.AppendLine(record.TranscriptText.Trim());
+            sb.AppendLine(MeetingShownText.Sentence(record.TranscriptText.Trim()));
         }
         else
         {
-            sb.AppendLine("_No speech captured._");
+            sb.Append('_').Append(Loc.T("No speech captured.")).AppendLine("_");
         }
 
         return sb.ToString();

@@ -1,0 +1,48 @@
+using EnviousWispr.Core.Localization;
+using EnviousWispr.Core.Speakers;
+
+namespace EnviousWispr.Core.Meetings;
+
+/// <summary>
+/// What the app itself writes about a meeting, its line labels and the sentence in place of a missing transcript, as a
+/// person reads it in the app's language. What is stored, and what a summary is written from, stays English.
+/// </summary>
+public static class MeetingShownText
+{
+    /// <summary>What a line is headed with on screen and in a copy, note or export. A typed name stays as typed.</summary>
+    public static string Speaker(MeetingTrackKind track, int? voice, IReadOnlyDictionary<int, string>? names)
+    {
+        var key = voice ?? (track == MeetingTrackKind.Microphone ? MeetingSpeakerLabel.You : (int?)null);
+        if (key is { } number && number != SpeakerTurn.Both &&
+            names is not null && names.TryGetValue(number, out var typed) && !string.IsNullOrWhiteSpace(typed))
+        {
+            return typed;
+        }
+
+        return voice switch
+        {
+            null => track == MeetingTrackKind.Microphone ? Loc.T("You") : Loc.T("Call audio"),
+            SpeakerTurn.Both => Loc.T("Both"),
+            { } heard => Loc.Format("Speaker {0}", heard),
+        };
+    }
+
+    /// <summary>One of the app's own sentences stored where a transcript would be; other words come back unchanged.</summary>
+    public static string Sentence(string stored)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        return stored switch
+        {
+            "The audio was deleted before it was transcribed." =>
+                Loc.T("The audio was deleted before it was transcribed."),
+            "No speech engine was downloaded. Download one in Settings, then use Transcribe again." =>
+                Loc.T("No speech engine was downloaded. Download one in Settings, then use Transcribe again."),
+            "No audio could be read from this recording." => Loc.T("No audio could be read from this recording."),
+            "The transcript could not be made. Transcribe again to try once more." =>
+                Loc.T("The transcript could not be made. Transcribe again to try once more."),
+            "Transcribing meeting..." => Loc.T("Transcribing meeting..."),
+            "No speech captured during meeting." => Loc.T("No speech captured during meeting."),
+            _ => stored,
+        };
+    }
+}
