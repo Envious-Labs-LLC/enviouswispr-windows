@@ -62,7 +62,13 @@ public sealed record FileTranscriptionProgress(
     bool IsPolishing = false,
     FinalAsrEngine? LoadingModel = null,
     // AudioDone is then how much of the recording the speaker step has heard.
-    bool IsFindingSpeakers = false);
+    bool IsFindingSpeakers = false,
+    // Counts only, null until known.
+    int? WordsSoFar = null,
+    int? SpeakersFound = null,
+    int? SectionActive = null,
+    int? SectionsDone = null,
+    int? SectionsTotal = null);
 
 /// <summary>Why a completed file run of two or more voices, or one that could not tell, has no speaker labels.</summary>
 public enum SpeakerNotice
