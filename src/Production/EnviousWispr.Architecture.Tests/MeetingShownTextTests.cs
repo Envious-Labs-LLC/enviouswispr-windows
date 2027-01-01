@@ -185,7 +185,7 @@ public sealed class MeetingShownTextTests
     [Fact]
     public void ASentNoteIsWrittenInTheAppsLanguageAndTheLanguageAloneDoesNotChangeIt()
     {
-        var meeting = Meeting();
+        var meeting = Meeting() with { CallParties = [new("Dana", null)], CreatedAtUtc = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero) };
         var parts = new NoteParts(Summary: false, OwnNotes: true, Transcript: true);
         var english = MeetingNoteSource.From(meeting, "Mine.", string.Empty, parts).Hash();
 
@@ -198,6 +198,12 @@ public sealed class MeetingShownTextTests
             Assert.Equal("Unbenanntes Meeting", note.Title);
             Assert.Contains(note.Blocks, block => block.Text == "Meine Notizen");
             Assert.Contains(note.Blocks, block => block.Text == $"00:01 Du: {Said}");
+            // Notion writes the same blocks; its date and people lines are its own.
+            var notion = NotionNoteText.Text(note, Guid.Empty);
+            // The day and month are German; their order is the Windows region's.
+            Assert.StartsWith("Mittwoch", notion, StringComparison.Ordinal);
+            Assert.Contains("Dezember", notion, StringComparison.Ordinal);
+            Assert.Contains("\n\nPersonen: Dana\n\n## Meine Notizen\n\nMine.\n\n## Transkript", notion, StringComparison.Ordinal);
         });
     }
 }

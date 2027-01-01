@@ -429,6 +429,18 @@ public sealed class FluentShellTests
         container.Descendants().Single(element =>
             string.Equals((string?)element.Attribute(XName.Get("Name", XamlNamespace)), name, StringComparison.Ordinal));
 
+    // The other order compiles, passes every other test and closes the app at every start.
+    [Fact]
+    public void TheAppKnowsItsVersionBeforeMeetingsAsksForIt()
+    {
+        var app = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Production", "EnviousWispr.App", "App.xaml.cs"));
+
+        var known = app.IndexOf("_updateService = ChooseUpdateService(", StringComparison.Ordinal);
+        var asked = app.IndexOf("InitializeMeetingsInfrastructure();", StringComparison.Ordinal);
+
+        Assert.True(known >= 0 && asked > known);
+    }
+
     private static string FindRepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

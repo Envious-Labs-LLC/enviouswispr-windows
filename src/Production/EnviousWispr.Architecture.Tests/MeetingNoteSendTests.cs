@@ -13,6 +13,7 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
     private readonly HandClock _clock = new();
     private readonly Guid _id = Guid.NewGuid();
     private readonly MeetingStore _store;
+    private readonly ObsidianDestination _obsidian;
     private readonly NoteSendService _service;
     private readonly string _vault;
     private Func<string, bool> _recycle = _ => true;
@@ -21,7 +22,8 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
     {
         _store = new(Path.Combine(_root, "Meetings"));
         _vault = Vault("Vault");
-        _service = new(Options(), _clock);
+        _obsidian = Obsidian(_clock);
+        _service = new(Options(), _obsidian, _clock);
     }
 
     private string FirstNote => Path.Combine(_vault, "Meetings", "2026-12-23 Pricing review.md");
@@ -38,7 +40,7 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
             });
         await _store.SaveSummaryAsync(_id, "## Decisions\n- go");
         await _store.SaveNotesAsync(_id, "my note");
-        Assert.True(_service.SaveSetup(new(new ObsidianSetup(true, NoteParts.Default, _vault, "Meetings"))));
+        Assert.True(_obsidian.SaveSetup(new(new ObsidianSetup(true, NoteParts.Default, _vault, "Meetings"))));
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -109,7 +111,7 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
         await Send();
         Assert.Equal(NoteSendReason.FolderMissing, (await _service.SendAsync(new(_id, "Gone", Again: true))).Reason);
 
-        var state = await new NoteSendService(Options(), _clock).GetStateAsync(_id);
+        var state = await new NoteSendService(Options(), _obsidian, _clock).GetStateAsync(_id);
 
         Assert.Equal((NotePageStatus.Failed, true), (state.Status, state.FailedSecondCopy));
     }
@@ -118,16 +120,16 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
     [Fact]
     public async Task ASetupKeepsItsFolderOnlyInTheSameVaultAndOffersOnlyAVaultThatIsThere()
     {
-        Assert.True(_service.SaveSetup(new(new ObsidianSetup(true, NoteParts.Default, _vault, "Calls"))));
-        Assert.True(_service.TurnOffObsidian());
-        Assert.False(_service.ReadSetup().Setup.Obsidian!.IsOn);
-        Assert.True(_service.SaveObsidian(_vault, NoteParts.Default));
-        Assert.Equal((true, "Calls"), (_service.ReadSetup().Setup.Obsidian!.IsOn, _service.ReadSetup().Setup.Obsidian!.Folder));
-        Assert.Equal(_vault, (await _service.FindVaultsAsync(_vault)).Offer);
+        Assert.True(_obsidian.SaveSetup(new(new ObsidianSetup(true, NoteParts.Default, _vault, "Calls"))));
+        Assert.True(_obsidian.TurnOffObsidian());
+        Assert.False(_obsidian.ReadSetup().Setup.Obsidian!.IsOn);
+        Assert.True(_obsidian.SaveObsidian(_vault, NoteParts.Default));
+        Assert.Equal((true, "Calls"), (_obsidian.ReadSetup().Setup.Obsidian!.IsOn, _obsidian.ReadSetup().Setup.Obsidian!.Folder));
+        Assert.Equal(_vault, (await _obsidian.FindVaultsAsync(_vault)).Offer);
 
-        Assert.True(_service.SaveObsidian(Vault("Other"), NoteParts.Default));
-        Assert.Equal("Meetings", _service.ReadSetup().Setup.Obsidian!.Folder);
-        Assert.Null((await _service.FindVaultsAsync(Path.Combine(_root, "gone"))).Offer);
+        Assert.True(_obsidian.SaveObsidian(Vault("Other"), NoteParts.Default));
+        Assert.Equal("Meetings", _obsidian.ReadSetup().Setup.Obsidian!.Folder);
+        Assert.Null((await _obsidian.FindVaultsAsync(Path.Combine(_root, "gone"))).Offer);
     }
 
     // The user sees "Open" go to the note where they put it, not to the place it was first saved.
@@ -177,10 +179,10 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
     {
         await Send();
         await _store.SaveNotesAsync(_id, "newer note");
-        var setup = _service.ReadSetup().Setup.Obsidian!;
+        var setup = _obsidian.ReadSetup().Setup.Obsidian!;
         async Task<(NotePageStatus, bool)> StateWith(ObsidianSetup changed)
         {
-            Assert.True(_service.SaveSetup(new(changed)));
+            Assert.True(_obsidian.SaveSetup(new(changed)));
             var state = await _service.GetStateAsync(_id);
             return (state.Status, state.CanSend);
         }
@@ -202,7 +204,7 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
             SpeakerNames = new Dictionary<int, string> { [1] = "Alex" },
         };
         await _store.SaveRecordAsync(record);
-        Assert.True(_service.SaveObsidian(_vault, new NoteParts(Summary: true, OwnNotes: true, Transcript: true)));
+        Assert.True(_obsidian.SaveObsidian(_vault, new NoteParts(Summary: true, OwnNotes: true, Transcript: true)));
         await Send();
         Assert.Contains("00:00 Alex: hello", await File.ReadAllTextAsync(FirstNote), StringComparison.Ordinal);
 
@@ -277,7 +279,7 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
     {
         var gone = await _service.SendAsync(new(_id, "Work/Notes"));
         Assert.Equal((NoteSendReason.FolderMissing, "Work/Notes"), (gone.Reason, gone.Folder));
-        Assert.Equal("Work/Notes", _service.ReadSetup().Setup.Obsidian!.Folder);
+        Assert.Equal("Work/Notes", _obsidian.ReadSetup().Setup.Obsidian!.Folder);
         Assert.False(Directory.Exists(Path.Combine(_vault, "Work")));
         var state = await _service.GetStateAsync(_id);
         Assert.Equal((NotePageStatus.Failed, "Work/Notes", false), (state.Status, state.Folder, state.HasNote));
@@ -295,7 +297,7 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
     {
         Assert.Equal(NoteSendReason.WriteFailed, (await _service.SendAsync(new(_id, folder, CreateFolder: true))).Reason);
 
-        Assert.Equal("Meetings", _service.ReadSetup().Setup.Obsidian!.Folder);
+        Assert.Equal("Meetings", _obsidian.ReadSetup().Setup.Obsidian!.Folder);
         Assert.Empty(Directory.GetFiles(_vault, "*.md", SearchOption.AllDirectories));
         Assert.False(Directory.Exists(Path.Combine(_root, "outside")));
     }
@@ -430,20 +432,20 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
     public void ASetupFileThatIsDamagedIsKeptAsideAndANewerOneIsNeverWrittenOver()
     {
         var path = Path.Combine(_root, "note-apps.json");
-        var saved = new NoteSendService(Options()).ReadSetup();
+        var saved = Obsidian(TimeProvider.System).ReadSetup();
         Assert.Equal((NoteAppsStoreState.Ready, _vault, "Meetings"), (saved.State, saved.Setup.Obsidian!.VaultPath, saved.Setup.Obsidian.Folder));
 
         File.WriteAllText(path, "{damaged");
-        Assert.Equal(new(NoteAppsSetup.Empty, NoteAppsStoreState.Unreadable), _service.ReadSetup());
-        Assert.Equal(NoteAppsStoreState.Unreadable, _service.ReadSetup().State);
+        Assert.Equal(new(NoteAppsSetup.Empty, NoteAppsStoreState.Unreadable), _obsidian.ReadSetup());
+        Assert.Equal(NoteAppsStoreState.Unreadable, _obsidian.ReadSetup().State);
         Assert.Equal("{damaged", File.ReadAllText(Assert.Single(Directory.GetFiles(_root, "note-apps.damaged-*.json"))));
-        Assert.True(_service.SaveSetup(saved.Setup));
-        Assert.Equal(NoteAppsStoreState.Ready, _service.ReadSetup().State);
+        Assert.True(_obsidian.SaveSetup(saved.Setup));
+        Assert.Equal(NoteAppsStoreState.Ready, _obsidian.ReadSetup().State);
 
         const string newer = "{\"formatVersion\":2,\"obsidian\":{\"isOn\":true}}";
         File.WriteAllText(path, newer);
-        Assert.Equal(NoteAppsStoreState.NewerVersion, _service.ReadSetup().State);
-        Assert.False(_service.SaveSetup(saved.Setup));
+        Assert.Equal(NoteAppsStoreState.NewerVersion, _obsidian.ReadSetup().State);
+        Assert.False(_obsidian.SaveSetup(saved.Setup));
         Assert.Equal(newer, File.ReadAllText(path));
     }
 
@@ -461,19 +463,21 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
             + $"\"d\":{Entry(Path.Combine(_root, "not-a-vault"), 9)}}}}}");
 
         string[] vaults = [open, recent, old];
-        Assert.Equal(vaults, (await _service.FindVaultsAsync()).Vaults);
+        Assert.Equal(vaults, (await _obsidian.FindVaultsAsync()).Vaults);
         Directory.CreateDirectory(Path.Combine(open, "B"));
         Directory.CreateDirectory(Path.Combine(open, "a", "inner", "deep", "deeper"));
         Directory.CreateDirectory(Path.Combine(open, ".trash"));
         string[] folders = ["", "a", "a/inner", "a/inner/deep", "B"];
-        Assert.Equal(folders, (await _service.ListFoldersAsync(open))!);
-        Assert.Null(await _service.ListFoldersAsync(_root));
-        Assert.True(await _service.IsVaultAsync(open));
-        Assert.False(await _service.IsVaultAsync(_root));
+        Assert.Equal(folders, (await _obsidian.ListFoldersAsync(open))!);
+        Assert.Null(await _obsidian.ListFoldersAsync(_root));
+        Assert.True(await _obsidian.IsVaultAsync(open));
+        Assert.False(await _obsidian.IsVaultAsync(_root));
     }
 
-    private NoteSendOptions Options() =>
-        new(_root, _store, Path.Combine(_root, "roaming"), path => _recycle(path), _events.Add);
+    private NoteSendOptions Options() => new(_store, _events.Add);
+
+    private ObsidianDestination Obsidian(TimeProvider time) =>
+        new(_root, Path.Combine(_root, "roaming"), path => _recycle(path), time);
 
     private string Vault(string name)
     {
@@ -527,6 +531,114 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>A clock whose limits run out only when the test says so.</summary>
+    [Theory]
+    [InlineData(false, NoteSendReason.WriteFailed)]
+    [InlineData(true, NoteSendReason.Unsure)]
+    public async Task AWriteThatThrowsStaysPendingOnlyOnceItWasAllowed(bool allowed, NoteSendReason reason)
+    {
+        var service = Changed(draft => draft with
+        {
+            Write = mayWrite =>
+            {
+                Assert.True(!allowed || mayWrite());
+                throw new InvalidOperationException();
+            },
+        });
+
+        Assert.Equal(reason, (await service.SendAsync(new(_id))).Reason);
+
+        Assert.Equal(allowed, Record().Pending is not null);
+        Assert.Equal(reason, Assert.Single(_events).Reason);
+    }
+
+    [Fact]
+    public async Task TheRecordKeepsTheTitleAndTheNamesToShow()
+    {
+        var fail = false;
+        var service = Changed(draft => draft with
+        {
+            Title = "Pricing review",
+            ShownFolder = "Team notes",
+            ShownHome = "Acme",
+            Write = fail
+                ? _ => Task.FromResult(new NoteWritten(new(NoteSendOutcome.Failed, NoteSendReason.WriteFailed)))
+                : draft.Write,
+        });
+
+        Assert.True((await service.SendAsync(new(_id))).Succeeded);
+        var sent = Record();
+        Assert.Equal(("Pricing review", "Team notes", "Acme"), (sent.Title, sent.ShownFolder, sent.ShownHome));
+        fail = true;
+        Assert.Equal("Team notes", (await service.SendAsync(new(_id, Again: true))).Folder);
+        Assert.Equal("Meetings", (await _service.SendAsync(new(_id))).Folder);
+    }
+
+    [Fact]
+    public async Task AFolderTheDestinationNamesIsKept()
+    {
+        var service = Changed(draft => draft with
+        {
+            Write = _ => Task.FromResult(new NoteWritten(
+                new(NoteSendOutcome.Failed, NoteSendReason.WriteFailed, Folder: "Elsewhere"))),
+        });
+
+        Assert.Equal("Elsewhere", (await service.SendAsync(new(_id))).Folder);
+    }
+
+    [Fact]
+    public async Task ASendWithoutTheTranscriptRecordsThePartsItSent()
+    {
+        var record = await _store.TryGetAsync(_id);
+        await _store.SaveRecordAsync(record! with { TranscriptText = "spoken words" });
+        Assert.True(_obsidian.SaveSetup(new(new ObsidianSetup(
+            true, NoteParts.Default with { Transcript = true }, _vault, "Meetings"))));
+
+        Assert.True((await _service.SendAsync(new(_id, WithoutTranscript: true))).Succeeded);
+
+        Assert.DoesNotContain("spoken words", File.ReadAllText(FirstNote), StringComparison.Ordinal);
+        Assert.Equal(NotePageStatus.Sent, (await _service.GetStateAsync(_id)).Status);
+        Assert.DoesNotContain("\"title\"", File.ReadAllText(RecordPath), StringComparison.Ordinal);
+        Assert.True((await _service.UpdateAsync(_id, replaceEdits: false, withoutTranscript: true)).Succeeded);
+        Assert.DoesNotContain("spoken words", File.ReadAllText(FirstNote), StringComparison.Ordinal);
+    }
+
+    private SentNote Record()
+    {
+        var records = new SentNoteStore(((INoteDestination)_obsidian).RecordFile);
+        Assert.True(records.TryRead(_store.GetMeetingDirectory(_id), out var sent));
+        return sent;
+    }
+
+    private NoteSendService Changed(Func<NoteDraft, NoteDraft> change) =>
+        new(Options(), new ChangedDrafts(_obsidian, change), _clock);
+
+    // Obsidian, with each write made ready handed to the test first.
+    private sealed class ChangedDrafts(INoteDestination inner, Func<NoteDraft, NoteDraft> change) : INoteDestination
+    {
+        public NoteRecordFile RecordFile => inner.RecordFile;
+
+        public NoteTarget? Target() => inner.Target();
+
+        public string FolderName(SentNote sent) => sent.ShownFolder ?? inner.FolderName(sent);
+
+        public (NotePlace? Place, NoteSendResult? Refused) PlaceNew(NoteSendRequest request)
+        {
+            var (place, refused) = inner.PlaceNew(request);
+            return (place is null ? null : place with
+            {
+                DraftAsync = async (note, id) => change(await place.DraftAsync(note, id)),
+            }, refused);
+        }
+
+        public (NotePlace? Place, NoteSendResult? Refused) PlaceUpdate(SentNote sent, bool replaceEdits) =>
+            inner.PlaceUpdate(sent, replaceEdits);
+
+        public Task<NoteLook?> LookForAsync(PendingNote pending, SentNote sent, bool updating) =>
+            inner.LookForAsync(pending, sent, updating);
+
+        public Task<string?> FollowAsync(SentNote sent) => inner.FollowAsync(sent);
+    }
+
     private sealed class HandClock : TimeProvider
     {
         private readonly List<Alarm> _alarms = [];
