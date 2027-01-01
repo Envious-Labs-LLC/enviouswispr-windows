@@ -169,7 +169,8 @@ public sealed class PrivacySafeObservabilityLogger : IAppLogger, IAsyncDisposabl
             or AppEventCode.DictionaryCheckUnavailable
             or AppEventCode.ScreenNamesFinished or AppEventCode.ScreenNameCheckUnavailable
             or AppEventCode.CodeNameCheckUnavailable
-            or AppEventCode.AutoStopVoiceModelUnavailable or AppEventCode.MouseButtonHookRenewed)
+            or AppEventCode.AutoStopVoiceModelUnavailable or AppEventCode.MouseButtonHookRenewed
+            or AppEventCode.MeetingAutoSummaryFailed)
         {
             return;
         }
