@@ -14,7 +14,7 @@
                         <Border Width="34" Height="34" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Center">
                             <FontIcon FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
                         </Border>
-                        <TextBlock Style="{StaticResource BrandPageTitleStyle}" Text="{l:T Text='EnviousMeet'}" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource BrandPageTitleStyle}" Text="EnviousMeet" VerticalAlignment="Center" />
                         <Border Style="{StaticResource BrandAccentChipStyle}" VerticalAlignment="Center">
                             <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="{l:T Text='BETA'}" />
                         </Border>
@@ -644,7 +644,7 @@
                                 <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" AutomationProperties.AccessibilityView="Raw" />
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Obsidian'}" VerticalAlignment="Center" />
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Obsidian" VerticalAlignment="Center" />
                                         <TextBlock x:Name="NoteAppsObsidianOnText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="{l:T Text='&#x2713; On'}" VerticalAlignment="Center" Visibility="Collapsed" />
                                     </StackPanel>
                                     <TextBlock x:Name="NoteAppsObsidianStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Choose the vault for your notes.'}" TextWrapping="Wrap" />
