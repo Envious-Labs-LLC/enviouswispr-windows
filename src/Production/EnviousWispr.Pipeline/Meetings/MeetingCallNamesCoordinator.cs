@@ -15,6 +15,8 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
     public static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan SaveEvery = TimeSpan.FromSeconds(10);
     private const int FailuresBeforeGivingUp = 3;
+    private const int MostTheClockMovesBetweenLooks = 3;
+    private const int MostLooksWaiting = 5;
 
     private readonly ICallPageReader _reader;
     private readonly Func<MeetingMoment?> _moment;
@@ -132,6 +134,11 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
             return;
         }
 
+        if (read is { Status: CallPageStatus.Read, Clocks: { } clocks })
+        {
+            KeepTheLooksTheClockMovedOnFrom(session, clocks);
+        }
+
         // A dictation that began during the read has the computer to itself from here. Names are taken only from a
         // look that shows somebody talking: on a page with no call in it, what looks like a tile may be a menu.
         if (read.Status != CallPageStatus.Read || _isDictationActive() ||
@@ -147,8 +154,49 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
         }
 
         session.MeetingId = moment.MeetingId;
+        var seen = moment.Elapsed + ((after.Elapsed - moment.Elapsed) / 2);
+        var sighting = new CallSighting((long)seen.TotalMilliseconds, talking);
+        if (read.Clocks is { } shown)
+        {
+            session.Waiting.Add((sighting, shown));
+        }
+        else
+        {
+            Keep(session, sighting);
+        }
+    }
+
+    // A browser that has stopped drawing a page (its window covered or minimised, on another desktop, the screen
+    // locked) goes on answering with what it last showed: the same person talking, for as long as it stays so. The
+    // call's clock stands still with it. So a look is kept once a later look finds a clock a moment further on, and
+    // is dropped when none does. A clock that has jumped says the page was standing still. Ref: #837.
+    private static void KeepTheLooksTheClockMovedOnFrom(Session session, IReadOnlyList<int> clocks)
+    {
+        for (var index = 0; index < session.Waiting.Count;)
+        {
+            var (sighting, before) = session.Waiting[index];
+            if (before.Zip(clocks).Any(pair => pair.Second - pair.First is >= 1 and <= MostTheClockMovesBetweenLooks))
+            {
+                session.Waiting.RemoveAt(index);
+                Keep(session, sighting);
+            }
+            else
+            {
+                index++;
+            }
+        }
+
+        // Nothing waits for long: a clock that moves on does so within a second or two.
+        if (session.Waiting.Count > MostLooksWaiting)
+        {
+            session.Waiting.RemoveRange(0, session.Waiting.Count - MostLooksWaiting);
+        }
+    }
+
+    private static void Keep(Session session, CallSighting sighting)
+    {
         // Only a name seen talking is kept: a quiet element of a call page may be a menu rather than a person.
-        foreach (var name in talking)
+        foreach (var name in sighting.Talking)
         {
             if (!session.Names.Contains(name, StringComparer.Ordinal))
             {
@@ -156,8 +204,7 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
             }
         }
 
-        var seen = moment.Elapsed + ((after.Elapsed - moment.Elapsed) / 2);
-        session.Sightings.Add(new CallSighting((long)seen.TotalMilliseconds, talking));
+        session.Sightings.Add(sighting);
         session.Unsaved = true;
     }
 
@@ -184,6 +231,7 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
         public Guid MeetingId;
         public readonly List<string> Names = [];
         public readonly List<CallSighting> Sightings = [];
+        public readonly List<(CallSighting Sighting, IReadOnlyList<int> Clocks)> Waiting = [];
         public CallPageStatus Status = CallPageStatus.NoCallPage;
         public int FailuresInARow;
         public bool Unsaved;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace EnviousWispr.Core.Meetings;
@@ -41,7 +42,8 @@ public sealed partial class CallPageRule
         bool nameIsOwnLabel,
         string nameSuffix,
         string[] talkingClasses,
-        string? joinedCallButtonId = null)
+        string? joinedCallButtonId = null,
+        bool hasCallClock = false)
     {
         WindowTitle = windowTitle;
         _isCallAddress = isCallAddress;
@@ -50,6 +52,7 @@ public sealed partial class CallPageRule
         _nameSuffix = nameSuffix;
         _talkingClasses = talkingClasses;
         JoinedCallButtonId = joinedCallButtonId;
+        HasCallClock = hasCallClock;
     }
 
     /// <summary>
@@ -57,6 +60,13 @@ public sealed partial class CallPageRule
     /// is one. Without that button the page is not a call page and nothing else of it is read.
     /// </summary>
     public string? JoinedCallButtonId { get; }
+
+    /// <summary>
+    /// Whether the call page shows a clock that counts the seconds of the call. A page the browser has stopped
+    /// drawing goes on answering with what it last showed, that clock included, so a look at such a page is kept
+    /// only once its clock has moved on. Google Meet's page has none: it needs another proof before it is released.
+    /// </summary>
+    public bool HasCallClock { get; }
 
     /// <summary>Google Meet: the tile is known by a class, and shows its name as text inside it.</summary>
     public static CallPageRule Meet { get; } = new(
@@ -80,7 +90,8 @@ public sealed partial class CallPageRule
         nameSuffix: " Unverified",
         ["vdi-frame-occlusion"],
         // The button the app already knows a joined Teams call by, the same in every language.
-        joinedCallButtonId: "hangup-button");
+        joinedCallButtonId: "hangup-button",
+        hasCallClock: true);
 
     /// <summary>In the order they are preferred: an address that names a call before one that does not.</summary>
     public static IReadOnlyList<CallPageRule> All { get; } = [Meet, TeamsWeb];
@@ -93,6 +104,22 @@ public sealed partial class CallPageRule
 
     /// <summary>What a browser window's title holds while it shows this call app.</summary>
     public string WindowTitle { get; }
+
+    /// <summary>The seconds a clock such as 02:14 or 1:02:03 stands for, or null when the text is not one.</summary>
+    public static int? ClockSeconds(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var match = Clock().Match(text.Trim());
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var hours = match.Groups[1].Success ? int.Parse(match.Groups[1].ValueSpan, CultureInfo.InvariantCulture) : 0;
+        return (hours * 3600) +
+            (int.Parse(match.Groups[2].ValueSpan, CultureInfo.InvariantCulture) * 60) +
+            int.Parse(match.Groups[3].ValueSpan, CultureInfo.InvariantCulture);
+    }
 
     public bool IsCallAddress(string? address) =>
         Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && _isCallAddress(uri);
@@ -201,4 +228,7 @@ public sealed partial class CallPageRule
 
     [GeneratedRegex("^/(meet/)?[a-z]{3}-[a-z]{4}-[a-z]{3}/?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex MeetCallPath();
+
+    [GeneratedRegex("^(?:([0-9]{1,2}):)?([0-5]?[0-9]):([0-5][0-9])$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    private static partial Regex Clock();
 }

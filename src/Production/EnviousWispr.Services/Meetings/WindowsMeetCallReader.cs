@@ -30,6 +30,8 @@ public sealed class WindowsMeetCallReader : ICallPageReader
     private const int MaximumDepth = 64;
     private const int MaximumFrameNodes = 400;
     private const int MaximumFrameDepth = 16;
+    // A call's clock stands at the top of its page; times written further down, as in a chat, never move.
+    private const int MaximumClocks = 8;
 
     private readonly Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>> _windows;
     private readonly TimeProvider _timeProvider;
@@ -39,6 +41,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
 
     // Touched only by the one read in flight.
     private AutomationElement? _box;
+    private AutomationElement[] _clocks = [];
     private CallPageRule _rule = CallPageRule.Meet;
     private long _boxReadAt;
     private long _lookedAt;
@@ -140,7 +143,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
                     step = "read the page";
                     _boxReadAt = now;
                     _rule = pages[0].Rule;
-                    _box = BoxOfTiles(pages[0].Page, _rule);
+                    (_box, _clocks) = BoxOfTiles(pages[0].Page, _rule);
                     if (_box is null)
                     {
                         return Nothing(CallPageStatus.NoTiles);
@@ -154,7 +157,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             var tiles = _rule.ReadTiles(Snapshot(_box!).Node);
             if (tiles.Count > 0)
             {
-                return new CallPageRead(CallPageStatus.Read, tiles);
+                return new CallPageRead(CallPageStatus.Read, tiles, Clocks: _rule.HasCallClock ? ReadClocks() : null);
             }
 
             _box = null;
@@ -249,16 +252,21 @@ public sealed class WindowsMeetCallReader : ICallPageReader
     private static bool HasElement(AutomationElement page, string id) =>
         page.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id)) is not null;
 
+    // What the page's clocks say now: the text of the few elements that held a time when the page was last read whole.
+    private int[] ReadClocks() =>
+        [.. _clocks.Select(clock => CallPageRule.ClockSeconds(clock.Current.Name)).OfType<int>()];
+
     // The smallest part of the page that holds every tile; with one tile, the part that holds that tile, so the
     // next person to arrive is likely to land in it.
-    private static AutomationElement? BoxOfTiles(AutomationElement page, CallPageRule rule)
+    private static (AutomationElement? Box, AutomationElement[] Clocks) BoxOfTiles(AutomationElement page, CallPageRule rule)
     {
         var tree = Snapshot(page);
         var tiles = new List<Part>();
+        var clocks = new List<AutomationElement>();
         Collect(tree);
         if (tiles.Count == 0)
         {
-            return null;
+            return (null, []);
         }
 
         var box = tiles[0].Parent ?? tiles[0];
@@ -270,10 +278,16 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             }
         }
 
-        return box.Element;
+        return (box.Element, [.. clocks]);
 
         void Collect(Part part)
         {
+            if (rule.HasCallClock && clocks.Count < MaximumClocks && part.Node.Role == CallPageRole.Text &&
+                CallPageRule.ClockSeconds(part.Node.Text) is not null)
+            {
+                clocks.Add(part.Element);
+            }
+
             if (rule.IsTile(part.Node))
             {
                 tiles.Add(part);

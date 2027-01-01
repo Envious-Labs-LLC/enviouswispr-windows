@@ -198,6 +198,84 @@ public sealed class MeetingCallNamesTests : IDisposable
     }
 
     [Fact]
+    public async Task ALookAtAPageWhoseClockStandsStillIsNotKept()
+    {
+        // The window is covered after the third look: the page goes on saying who was talking then, at the same time
+        // on the call's clock, until it is shown again and the clock is far further on.
+        var reader = new Reader(
+            Clocked("Priya Raman", 10),
+            Clocked("Priya Raman", 11),
+            Clocked("Sam Okafor", 12),
+            Clocked("Sam Okafor", 12),
+            Clocked("Sam Okafor", 12),
+            Clocked("Priya Raman", 47),
+            Clocked("Priya Raman", 48),
+            CallPageRead.Without(CallPageStatus.NoCallPage));
+
+        var saved = await Saved(reader);
+
+        // The first look waits for the second, the second for the third. Nothing seen while the clock stood is kept,
+        // and of the two looks after it the first is kept once the second shows the clock moving again.
+        Assert.Equal(
+            ["Priya Raman", "Priya Raman", "Priya Raman"],
+            saved!.Sightings.Select(sighting => Assert.Single(sighting.Talking)));
+        Assert.Equal([500L, 1_500, 5_500], saved.Sightings.Select(sighting => sighting.AtMs));
+        Assert.Equal(["Priya Raman"], saved.Names);
+    }
+
+    [Fact]
+    public async Task APageThatShouldHaveAClockAndShowsNoneNamesNobody()
+    {
+        var none = new CallPageRead(CallPageStatus.Read, [new("Priya Raman", true)], Clocks: []);
+
+        Assert.Null(await Saved(new Reader(none, none, none, CallPageRead.Without(CallPageStatus.NoCallPage))));
+    }
+
+    [Theory]
+    [InlineData("02:14", 134)]
+    [InlineData("0:07", 7)]
+    [InlineData("1:02:03", 3723)]
+    [InlineData("7:42 PM", null)]
+    [InlineData("12:60", null)]
+    [InlineData("note 12", null)]
+    public void OnlyATextThatIsAClockIsReadAsOne(string text, int? seconds) =>
+        Assert.Equal(seconds, CallPageRule.ClockSeconds(text));
+
+    [Fact]
+    public void TheTeamsPageIsCheckedByItsCallClock()
+    {
+        Assert.True(CallPageRule.TeamsWeb.HasCallClock);
+        Assert.False(CallPageRule.Meet.HasCallClock);
+    }
+
+    private static CallPageRead Clocked(string talking, int clock) =>
+        new(CallPageStatus.Read, [new(talking, true)], Clocks: [clock]);
+
+    // What one recording keeps of these reads, each a second of the meeting apart; null when nothing is saved.
+    private static async Task<CallSpeakerLog?> Saved(Reader reader)
+    {
+        var meetingId = Guid.NewGuid();
+        var now = TimeSpan.Zero;
+        reader.OnRead = _ => now += TimeSpan.FromSeconds(1);
+        CallSpeakerLog? saved = null;
+        await using var coordinator = new MeetingCallNamesCoordinator(
+            reader,
+            () => new MeetingMoment(meetingId, now),
+            () => false,
+            (_, log, _) =>
+            {
+                saved = log;
+                return Task.CompletedTask;
+            },
+            pollInterval: TimeSpan.FromMilliseconds(5));
+
+        coordinator.StartSession();
+        await reader.ReadOut.WaitAsync(TimeSpan.FromSeconds(10));
+        await coordinator.StopSessionAsync();
+        return saved;
+    }
+
+    [Fact]
     public async Task AfterThreeReadsThatFailInARowTheMeetingIsNotReadAgain()
     {
         var failed = CallPageRead.Without(CallPageStatus.Failed, "read the tiles: COMException");
