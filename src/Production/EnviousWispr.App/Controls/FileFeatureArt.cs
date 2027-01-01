@@ -861,7 +861,7 @@ internal sealed partial class FileSubtitlePicture : FileArt
         _flash.Opacity = moment.FileFlash;
         _lift.Y = moment.ArrowLift;
 
-        _captionLines[0].Opacity = moment.FirstCaption > 0 ? 1 : 0;
+        // The first line and the box stay up: its "[CC]" serves both subtitles, and only the words fade.
         _captionLines[1].Opacity = moment.SecondCaption > 0 ? 1 : 0;
         _badges[0].Opacity = 1;
         _badges[1].Opacity = 0;
@@ -869,7 +869,6 @@ internal sealed partial class FileSubtitlePicture : FileArt
         _wordInks[1].Opacity = moment.FirstCaption * moment.FirstCaptionEnd;
         _wordInks[2].Opacity = moment.SecondCaption * moment.SecondCaptionStart;
         _wordInks[3].Opacity = moment.SecondCaption * moment.SecondCaptionEnd;
-        _captions.Opacity = moment.FirstCaption > 0 || moment.SecondCaption > 0 ? 1 : 0;
     }
 
     private void Fly(int index, FileSubtitleFlight flight)

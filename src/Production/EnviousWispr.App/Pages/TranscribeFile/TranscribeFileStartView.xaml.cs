@@ -134,7 +134,7 @@ public sealed partial class TranscribeFileStartView : UserControl
         }
 
         // Big cards take twice the panel's part of a tall window; slim rows keep their own height.
-        Fill.Shares = [1, 0, big ? 2 : 0];
+        Fill.Shares = new double[] { 1, 0, big ? 2 : 0 };
         Fill.FillHeight = height;
     }
 
