@@ -17,5 +17,9 @@
   {"en": "For notes and documents", "de": "Für Notizen und Dokumente", "es": "Para notas y documentos", "fr": "Pour les notes et les documents"},
   {"en": "Share", "de": "Teilen", "es": "Compartir", "fr": "Partager"},
   {"en": "Mail, apps and nearby devices", "de": "E-Mail, Apps und Geräte in der Nähe", "es": "Correo, aplicaciones y dispositivos cercanos", "fr": "E-mail, applications et appareils à proximité"},
-  {"en": "Save as", "de": "Speichern unter", "es": "Guardar como", "fr": "Enregistrer sous"}
+  {"en": "Save as", "de": "Speichern unter", "es": "Guardar como", "fr": "Enregistrer sous"},
+  {"en": "Copy cleaned", "de": "Nachbearbeitetes kopieren", "es": "Copiar texto pulido", "fr": "Copier le texte retouché"},
+  {"en": "Share cleaned", "de": "Nachbearbeitetes teilen", "es": "Compartir texto pulido", "fr": "Partager le texte retouché"},
+  {"en": "Saves the cleaned text", "de": "Speichert den nachbearbeiteten Text", "es": "Guarda el texto pulido", "fr": "Enregistre le texte retouché"},
+  {"en": "Copy, save and share use the cleaned text, without the marks.", "de": "Kopieren, Speichern und Teilen verwenden den nachbearbeiteten Text ohne Markierungen.", "es": "Copiar, guardar y compartir usan el texto pulido, sin las marcas.", "fr": "Copier, enregistrer et partager utilisent le texte retouché, sans les marques."}
 ]

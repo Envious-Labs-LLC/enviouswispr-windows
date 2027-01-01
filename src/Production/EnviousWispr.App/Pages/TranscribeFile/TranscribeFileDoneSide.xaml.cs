@@ -32,6 +32,8 @@ public sealed partial class TranscribeFileDoneSide : UserControl
 
     private readonly List<(SpeakerPersonRow Person, Button Button, FontIcon Glyph, TextBlock Name)> _hear = [];
     private readonly DispatcherQueueTimer _copied;
+    // The same voices the card of names counts as not saved, for when that card is not there.
+    private readonly HashSet<int> _unsavedVoices = [];
     private TranscribeFileDoneModel? _model;
     private FilePlayerSnapshot _player = FilePlayerSnapshot.Closed;
     private TranscribeFileDoneSideForm _form;
@@ -90,8 +92,13 @@ public sealed partial class TranscribeFileDoneSide : UserControl
             ShowCopy(copied: false);
         }
 
+        if (NamesOf(_model) != NamesOf(model))
+        {
+            _unsavedVoices.Clear();
+        }
+
         _model = model;
-        DoneSideNames.Show(model.People.Count > 0 ? model.DocumentId : null, model.People);
+        DoneSideNames.Show(NamesOf(model), model.People);
         ListHearButtons(model);
 
         var any = model.Lines.Count > 0;
@@ -146,17 +153,71 @@ public sealed partial class TranscribeFileDoneSide : UserControl
         MainWindow.AnnounceCopied(DoneSideCopyButton);
     }
 
-    internal bool TakeUnsaved(int voice) => DoneSideNames.TakeUnsaved(voice);
+    internal bool TakeUnsaved(int voice)
+    {
+        _unsavedVoices.Remove(voice);
+        ShowNameProblem();
+        return DoneSideNames.TakeUnsaved(voice);
+    }
 
-    internal void Saved(int voice, bool saved) => DoneSideNames.Saved(voice, saved);
+    internal void Saved(int voice, bool saved)
+    {
+        if (saved)
+        {
+            _unsavedVoices.Remove(voice);
+        }
+        else
+        {
+            _unsavedVoices.Add(voice);
+        }
+
+        ShowNameProblem();
+        DoneSideNames.Saved(voice, saved);
+    }
+
+    // Which transcript the card of names is about, or null for no card.
+    private static string? NamesOf(TranscribeFileDoneModel? model) => model is { People.Count: > 0 } ? model.DocumentId : null;
+
+    private void ShowNameProblem()
+    {
+        var shown = _form == TranscribeFileDoneSideForm.Slim && _unsavedVoices.Count > 0;
+        MainWindow.SetLiveRegion(
+            DoneSideNameProblem, shown ? SpeakerTranscriptPresentation.NameNotSavedSentence : string.Empty, Shown(shown));
+    }
+
+    private bool IsMarkedUp => _model?.View == TranscribeFileTextView.MarkedUp;
 
     private void ShowCopy(bool copied)
     {
         DoneSideCopyGlyph.Glyph = copied ? "\uE73E" : "\uE8C8";
+        var copies = IsMarkedUp ? Loc.T("Copy cleaned") : Loc.T("Copy everything");
         DoneSideCopyText.Text = copied
             ? Loc.T("Copied")
-            : _form == TranscribeFileDoneSideForm.Slim ? Loc.T("Copy") : Loc.T("Copy everything");
-        AutomationProperties.SetName(DoneSideCopyButton, copied ? DoneSideCopyText.Text : Loc.T("Copy everything"));
+            : _form == TranscribeFileDoneSideForm.Slim ? Loc.T("Copy") : copies;
+        AutomationProperties.SetName(DoneSideCopyButton, copied ? DoneSideCopyText.Text : copies);
+    }
+
+    // The marked up view has no text of its own to give away, so every way out says that the cleaned text goes.
+    private void SayWhatGoesOut(bool full)
+    {
+        var marked = IsMarkedUp;
+        SayFor(DoneSideSrtRow, DoneSideSrtLine, marked ? Loc.T("Saves the cleaned text") : Loc.T("For video editors and YouTube"));
+        SayFor(DoneSideVttRow, DoneSideVttLine, marked ? Loc.T("Saves the cleaned text") : Loc.T("For video on a website"));
+        SayFor(DoneSideTextRow, DoneSideTextLine, marked ? Loc.T("Saves the cleaned text") : Loc.T("For notes and documents"));
+        DoneSideShareTitle.Text = marked ? Loc.T("Share cleaned") : Loc.T("Share");
+        AutomationProperties.SetName(DoneSideShareRow, DoneSideShareTitle.Text);
+
+        // Save as and Share beside each other have no room for longer words, so one line above them says it.
+        DoneSideCleanedNote.Visibility = Shown(marked && !full);
+        var note = marked ? DoneSideCleanedNote.Text : string.Empty;
+        AutomationProperties.SetHelpText(DoneSideShareButton, note);
+        AutomationProperties.SetHelpText(DoneSideSaveAsButton, $"{note} {_model?.SubtitleHint}".Trim());
+    }
+
+    private static void SayFor(Button row, TextBlock line, string words)
+    {
+        line.Text = words;
+        AutomationProperties.SetHelpText(row, words);
     }
 
     private void Arrange()
@@ -183,7 +244,8 @@ public sealed partial class TranscribeFileDoneSide : UserControl
         DoneSideNamesItem.Visibility = DoneSideNamesSeparator.Visibility = Shown(slim && people);
         DoneSideSubtitleHint.Visibility = Shown(!slim && _model?.SubtitleHint is not null);
         ToolTipService.SetToolTip(DoneSideSaveAsButton, slim ? _model?.SubtitleHint : null);
-        AutomationProperties.SetHelpText(DoneSideSaveAsButton, _model?.SubtitleHint ?? string.Empty);
+        SayWhatGoesOut(full);
+        ShowNameProblem();
 
         DoneSideThirdColumn.Width = slim ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         DoneSideActions.ColumnSpacing = slim ? 8 : 4;

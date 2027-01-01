@@ -18,7 +18,11 @@
 
             <Border x:Name="DoneSideTakeCard" Style="{StaticResource BrandSettingsCardStyle}">
                 <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                    <!-- The card of names says this itself. On one line that card is not there. -->
+                    <TextBlock x:Name="DoneSideNameProblem" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource BrandErrorBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
                     <TextBlock x:Name="DoneSideTakeTitle" Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='Take it with you'}" AutomationProperties.HeadingLevel="Level2" />
+                    <!-- In the marked up view: the marks stay here, the cleaned text goes out. -->
+                    <TextBlock x:Name="DoneSideCleanedNote" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Copy, save and share use the cleaned text, without the marks.'}" TextWrapping="Wrap" Visibility="Collapsed" />
                     <Grid x:Name="DoneSideActions" ColumnSpacing="{StaticResource BrandSpacingS}" RowSpacing="{StaticResource BrandSpacingS}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -54,27 +58,27 @@
                     </Grid>
 
                     <StackPanel x:Name="DoneSideFileRows" Spacing="{StaticResource BrandSpacingS}">
-                        <Button x:Name="DoneSideSrtRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,6" Click="SaveSrt_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Subtitles (.srt)'}" AutomationProperties.HelpText="{l:T Text='For video editors and YouTube'}">
+                        <Button x:Name="DoneSideSrtRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,6" Click="SaveSrt_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Subtitles (.srt)'}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Subtitles (.srt)'}" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='For video editors and YouTube'}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="DoneSideSrtLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="DoneSideVttRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,6" Click="SaveVtt_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Web subtitles (.vtt)'}" AutomationProperties.HelpText="{l:T Text='For video on a website'}">
+                        <Button x:Name="DoneSideVttRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,6" Click="SaveVtt_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Web subtitles (.vtt)'}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Web subtitles (.vtt)'}" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='For video on a website'}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="DoneSideVttLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="DoneSideTextRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,6" Click="SaveText_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Plain text (.txt)'}" AutomationProperties.HelpText="{l:T Text='For notes and documents'}">
+                        <Button x:Name="DoneSideTextRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,6" Click="SaveText_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Plain text (.txt)'}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Plain text (.txt)'}" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='For notes and documents'}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="DoneSideTextLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="DoneSideShareRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,6" Click="Share_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Share'}" AutomationProperties.HelpText="{l:T Text='Mail, apps and nearby devices'}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Share'}" />
+                                <TextBlock x:Name="DoneSideShareTitle" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Share'}" />
                                 <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Mail, apps and nearby devices'}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Button>

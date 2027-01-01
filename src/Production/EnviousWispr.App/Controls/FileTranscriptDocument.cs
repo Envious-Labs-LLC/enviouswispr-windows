@@ -19,7 +19,7 @@ namespace EnviousWispr.App.Controls;
 
 /// <summary>
 /// The finished transcript, one row for each line that is near the screen. It marks and follows the line being
-/// played, and a row's time plays from there. The view that shows it owns the player.
+/// played, and a row's time, or the small play sign when times are off, plays from there. The view that shows it owns the player.
 /// </summary>
 /// <remarks>
 /// A new model for the same transcript is written into the rows where they stand, so the scroll place, a selection and
@@ -102,7 +102,7 @@ public sealed partial class FileTranscriptDocument : Grid
     /// <summary>A name entered in the transcript, already cleaned: which transcript, which voice, what.</summary>
     internal event Action<string, int, string>? NameEntered;
 
-    /// <summary>Somebody pressed a line's time.</summary>
+    /// <summary>Somebody pressed a line's time, or its play sign.</summary>
     internal event Action<TimeSpan>? PlayFrom;
 
     internal void Show(
@@ -179,7 +179,7 @@ public sealed partial class FileTranscriptDocument : Grid
 
     private bool CanSeek => _player is { IsReady: true, CanSeek: true };
 
-    private bool CanPlayFrom(FileTranscriptLine line) => _showTimes && CanSeek && line.StartMs is not null;
+    private bool CanPlayFrom(FileTranscriptLine line) => CanSeek && line.StartMs is not null;
 
     private static bool CanRename(FileTranscriptLine line) => line.Voice is int voice && voice != SpeakerTurn.Both && line.Speaker is not null;
 
@@ -350,13 +350,17 @@ public sealed partial class FileTranscriptDocument : Grid
             this, colour == 0 ? "BrandTextSecondaryBrush" : $"BrandSpeaker{colour}Brush");
         AutomationProperties.SetName(row.Name, $"{SpeakerTranscriptPresentation.RenameName}, {line.Speaker}");
 
-        var clock = _showTimes && line.StartMs is long start ? SpeakerTranscriptPresentation.Clock(start) : null;
+        var clock = line.StartMs is long start ? SpeakerTranscriptPresentation.Clock(start) : null;
+        var shownClock = _showTimes ? clock : null;
         var plays = CanPlayFrom(line);
         row.Time.Visibility = plays ? Visibility.Visible : Visibility.Collapsed;
-        row.PlainTime.Visibility = clock is not null && !plays ? Visibility.Visible : Visibility.Collapsed;
-        row.TimeText.Text = row.PlainTime.Text = clock ?? string.Empty;
+        row.PlainTime.Visibility = shownClock is not null && !plays ? Visibility.Visible : Visibility.Collapsed;
+        row.TimeText.Text = row.PlainTime.Text = shownClock ?? string.Empty;
+        // With the times off a small play sign stands where the time was, so a line can still be played from.
+        row.TimeText.Visibility = _showTimes ? Visibility.Visible : Visibility.Collapsed;
+        row.PlaySign.Visibility = _showTimes ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(row.Time, clock is null ? string.Empty : Loc.Format("Play from {0}", clock));
-        row.Head.Visibility = names || clock is not null ? Visibility.Visible : Visibility.Collapsed;
+        row.Head.Visibility = names || plays || shownClock is not null ? Visibility.Visible : Visibility.Collapsed;
 
         // The same words are left alone, so a selection in them stays.
         // Marked up words carry their own colours, so a new look writes them again.
@@ -568,6 +572,8 @@ public sealed partial class FileTranscriptDocument : Grid
             NameText.MaxWidth = PlainName.MaxWidth = (double)Application.Current.Resources["BrandSpeakerNameMaxWidth"];
             // No style of its own: it takes the colours of the link it is in.
             TimeText = new TextBlock { FontSize = 14 };
+            PlaySign = new FontIcon { FontSize = 14, Glyph = "\uE768", Margin = new Thickness(4, 3, 4, 3) };
+            AutomationProperties.SetAccessibilityView(PlaySign, AccessibilityView.Raw);
             PlainTime = Text("BrandHelperStyle", 1);
             PlainTime.VerticalAlignment = PlainName.VerticalAlignment = VerticalAlignment.Center;
             Name = new Button
@@ -583,7 +589,7 @@ public sealed partial class FileTranscriptDocument : Grid
             {
                 Style = (Style)Application.Current.Resources["BrandHyperlinkButtonStyle"],
                 Padding = new Thickness(4, 0, 4, 0),
-                Content = TimeText,
+                Content = new Grid { Children = { TimeText, PlaySign } },
                 Tag = this,
             };
             ToolTipService.SetToolTip(Time, Loc.T("Play from here"));
@@ -632,6 +638,8 @@ public sealed partial class FileTranscriptDocument : Grid
         public HyperlinkButton Time { get; }
 
         public TextBlock TimeText { get; }
+
+        public FontIcon PlaySign { get; }
 
         public TextBlock PlainTime { get; }
 
