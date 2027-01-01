@@ -190,6 +190,39 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Equal(CallSelfMuteState.Unknown, reader.Read(CancellationToken.None));
     }
 
+    [Fact]
+    public void ARepeatSearchThatIsCutOffKeepsTheAnswerAndThePlaces()
+    {
+        var toolbar = Toolbar(Muted);
+        var clock = new StoppedClock();
+        var reader = new ZoomAppMuteButton(new FakeZoom(toolbar), clock);
+        var cutOff = new CancellationToken(canceled: true);
+
+        // With nothing kept the search is not bound by the short limit.
+        Assert.Equal(CallSelfMuteState.Muted, reader.Read(cutOff));
+        clock.Now += TimeSpan.FromSeconds(4).Ticks;
+        Assert.Equal(CallSelfMuteState.Muted, reader.Read(cutOff));
+
+        toolbar.Root.Items[0].Items[0].Name = Unmuted;
+        Assert.Equal(CallSelfMuteState.Unmuted, reader.Read(cutOff));
+    }
+
+    [Fact]
+    public void AnUnfinishedRepeatThatSeesUnmutedTakesMutedBack()
+    {
+        var other = Toolbar(Unmuted);
+        var broken = new ZoomWindow(new Node("Zoom Video Container", 10) { Unreadable = true }, Likely: true);
+        other.IsShown = broken.IsShown = false;
+        var clock = new StoppedClock();
+        var reader = new ZoomAppMuteButton(new FakeZoom(Toolbar(Muted), other, broken), clock);
+        Assert.Equal(CallSelfMuteState.Muted, reader.Read(CancellationToken.None));
+
+        other.IsShown = broken.IsShown = true;
+        clock.Now += TimeSpan.FromSeconds(4).Ticks;
+
+        Assert.Equal(CallSelfMuteState.Unknown, reader.Read(CancellationToken.None));
+    }
+
     [Theory]
     [InlineData("zoom", "Zoom", false, CallSelfMuteState.Muted)]
     [InlineData("ms-teams", "Microsoft Teams", false, CallSelfMuteState.Unknown)]

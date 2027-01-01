@@ -105,43 +105,61 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
 
     private sealed record Seen(Kind Kind, bool Muted, bool OnScreen, string Who);
 
-    /// <summary>Called by one thread at a time.</summary>
-    public CallSelfMuteState Read(CancellationToken cancellationToken)
+    /// <summary>
+    /// Called by one thread at a time. The places found before are read first and answer for themselves. A repeat
+    /// search for new ones stops at <paramref name="repeatBy"/> and then changes nothing. With nothing to answer
+    /// from, the search may run until <paramref name="searchBy"/>, for a meeting too large for one read.
+    /// </summary>
+    public CallSelfMuteState Read(CancellationToken repeatBy, CancellationToken searchBy = default)
     {
-        var due = _kept.Count > 0 ? SearchAgain : SearchAgainWhenEmpty;
-        if (_searchedAt is { } searchedAt && Time.GetElapsedTime(searchedAt) < due)
+        var seen = new List<Seen>();
+        foreach (var place in _kept)
         {
-            var seen = new List<Seen>();
-            foreach (var place in _kept)
+            if (!windows.IsShown(place.Window))
             {
-                if (!windows.IsShown(place.Window))
-                {
-                    continue;
-                }
-
-                if (Follow(place) is not { } element ||
-                    Judge(element) is not { } judged ||
-                    judged.Kind != place.Kind)
-                {
-                    // The place now holds something else: look again, and say nothing this time.
-                    _ = Search(cancellationToken);
-                    return CallSelfMuteState.Unknown;
-                }
-
-                seen.Add(judged);
+                continue;
             }
 
-            return Answer(seen, complete: true);
+            if (Follow(place) is not { } element ||
+                Judge(element) is not { } judged ||
+                judged.Kind != place.Kind)
+            {
+                // The place now holds something else: look again, and say nothing this time.
+                _kept = [];
+                _ = Search(searchBy);
+                return CallSelfMuteState.Unknown;
+            }
+
+            seen.Add(judged);
         }
 
-        return Search(cancellationToken);
+        var answer = Answer(seen, complete: true);
+        var due = answer == CallSelfMuteState.Unknown ? SearchAgainWhenEmpty : SearchAgain;
+        if (_searchedAt is { } searchedAt && Time.GetElapsedTime(searchedAt) < due)
+        {
+            return answer;
+        }
+
+        if (answer == CallSelfMuteState.Unknown)
+        {
+            return Search(searchBy).State;
+        }
+
+        var (state, complete, sawUnmuted) = Search(repeatBy);
+        if (complete)
+        {
+            return state;
+        }
+
+        // Cut off: the places kept still stand, unless what it did see speaks against "muted".
+        return answer == CallSelfMuteState.Muted && sawUnmuted ? CallSelfMuteState.Unknown : answer;
     }
 
     private TimeProvider Time { get; } = timeProvider ?? TimeProvider.System;
 
-    private CallSelfMuteState Search(CancellationToken cancellationToken)
+    // Only a search that saw everything replaces the places kept.
+    private (CallSelfMuteState State, bool Complete, bool SawUnmuted) Search(CancellationToken cancellationToken)
     {
-        _kept = [];
         _searchedAt = Time.GetTimestamp();
         var found = new List<Place>();
         var seen = new List<Seen>();
@@ -169,7 +187,7 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
                 if (cancellationToken.IsCancellationRequested)
                 {
                     // Half a search could miss the element that disagrees.
-                    return CallSelfMuteState.Unknown;
+                    return (CallSelfMuteState.Unknown, false, seen.Any(entry => !entry.Muted));
                 }
 
                 var (element, path) = pending.Pop();
@@ -207,11 +225,14 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
         if (!complete)
         {
             var partial = Answer(seen, complete: false);
-            return partial == CallSelfMuteState.Unmuted ? partial : CallSelfMuteState.Unknown;
+            return (
+                partial == CallSelfMuteState.Unmuted ? partial : CallSelfMuteState.Unknown,
+                false,
+                seen.Any(entry => !entry.Muted));
         }
 
         _kept = found;
-        return Answer(seen, complete: true);
+        return (Answer(seen, complete: true), true, seen.Any(entry => !entry.Muted));
     }
 
     // Any element may say "unmuted"; only one on screen may say "muted", and a tile only when it is proven the

@@ -47,6 +47,8 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private int _zoomReadInFlight;
 
     private static readonly TimeSpan ZoomReadBudget = TimeSpan.FromMilliseconds(250);
+    // A first search of a large meeting runs on after the read has answered "unknown".
+    private static readonly TimeSpan ZoomSearchBudget = TimeSpan.FromSeconds(2);
 
     // Nothing waits for this read, so it may take longer than a mute read.
     private static readonly TimeSpan ButtonReadBudget = TimeSpan.FromSeconds(2);
@@ -482,8 +484,9 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             var result = CallSelfMuteState.Unknown;
             try
             {
-                using var budget = new CancellationTokenSource(ZoomReadBudget);
-                result = zoomApp.Read(budget.Token);
+                using var repeat = new CancellationTokenSource(ZoomReadBudget);
+                using var search = new CancellationTokenSource(ZoomSearchBudget);
+                result = zoomApp.Read(repeat.Token, search.Token);
             }
             catch
             {
