@@ -137,7 +137,6 @@
   {"en": "{0} edit", "de": "{0} Änderung", "es": "{0} cambio", "fr": "{0} modification"},
   {"en": "{0} edits", "de": "{0} Änderungen", "es": "{0} cambios", "fr": "{0} modifications"},
   {"en": "Meeting, {0} at {1}", "de": "Meeting, {0} um {1}", "es": "Reunión, {0}, {1}", "fr": "Réunion, {0} à {1}"},
-  {"en": "MMM d, yyyy", "de": "d. MMM yyyy", "es": "d MMM yyyy", "fr": "d MMM yyyy"},
   {"en": "History was repaired", "de": "Der Verlauf wurde repariert", "es": "Se reparó el historial", "fr": "L’historique a été réparé"},
   {"en": "The history file was damaged. EnviousWispr brought back what it could. The old file stays on this PC for up to 30 days.", "de": "Die Verlaufsdatei war beschädigt. EnviousWispr hat wiederhergestellt, was möglich war. Die alte Datei bleibt bis zu 30 Tage auf diesem PC.", "es": "El archivo del historial estaba dañado. EnviousWispr recuperó lo que pudo. El archivo antiguo se queda en este PC hasta 30 días.", "fr": "Le fichier d’historique était endommagé. EnviousWispr a récupéré ce qui pouvait l’être. L’ancien fichier reste sur ce PC pendant 30 jours au maximum."},
   {"en": "History was started again", "de": "Der Verlauf wurde neu begonnen", "es": "Se empezó un historial nuevo", "fr": "L’historique a été recommencé"},

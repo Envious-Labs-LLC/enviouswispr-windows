@@ -159,6 +159,11 @@ public static class HistoryDiaryPresentation
             }
         }
 
+        if (LanguageScreenNames.ShownNameContains(entry.LanguageCode, trimmedQuery))
+        {
+            return true;
+        }
+
         if (!string.IsNullOrWhiteSpace(entry.TargetAppName)
             && HistorySearch.Finds(entry.TargetAppName, trimmedQuery))
         {
