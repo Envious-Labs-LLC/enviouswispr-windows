@@ -552,6 +552,17 @@ public interface IMeetingStore
     Task SaveSummaryAsync(Guid meetingId, string summary, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Ticks or unticks the action item on this line of the summary, and returns the summary as saved. Null, with
+    /// nothing written, when the saved summary is not <paramref name="shownSummary"/>. A failed write throws.
+    /// </summary>
+    Task<string?> SetActionItemAsync(
+        Guid meetingId,
+        string shownSummary,
+        int line,
+        bool done,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// The line that says what the meeting was about. Null when it has none, or when the summary it was written with
     /// is no longer the saved one.
     /// </summary>

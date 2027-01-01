@@ -48,7 +48,7 @@ internal sealed record MeetingNoteSource(
     private bool IsUntitled { get; init; }
 
     private const string Decisions = "decisions";
-    private const string ActionItems = "action items";
+    private const string ActionItems = MeetingActionItems.Heading;
 
     public bool HasContent => Summary is not null || OwnNotes is not null || Transcript.Count > 0;
 
@@ -164,7 +164,7 @@ internal sealed record MeetingNoteSource(
         var blocks = new List<NoteBlock>();
         var paragraph = new List<string>();
         var indents = new List<int>();
-        int? actionLevel = null;
+        var actions = default(MeetingActionSection);
         string? fence = null;
 
         void Flush()
@@ -220,21 +220,13 @@ internal sealed record MeetingNoteSource(
             {
                 Flush();
                 indents.Clear();
-                if (heading.Text.Equals(ActionItems, StringComparison.OrdinalIgnoreCase))
-                {
-                    actionLevel = heading.Level;
-                }
-                else if (heading.Level <= actionLevel)
-                {
-                    actionLevel = null;
-                }
-
+                actions.Read(heading.Level, heading.Text);
                 blocks.Add(heading);
             }
             else if (BulletOf(content) is { } bullet)
             {
                 Flush();
-                blocks.Add(bullet.Kind == NoteBlockKind.Bullet && actionLevel is not null
+                blocks.Add(bullet.Kind == NoteBlockKind.Bullet && actions.IsInside
                     ? bullet with { Kind = NoteBlockKind.Task, Mark = " ", Level = Depth(indent) }
                     : bullet with { Level = Depth(indent) });
             }
@@ -258,37 +250,14 @@ internal sealed record MeetingNoteSource(
         return blocks;
     }
 
-    private static NoteBlock? HeadingOf(string content)
-    {
-        var level = content.Length - content.TrimStart('#').Length;
-        if (level is < 1 or > 6 || level >= content.Length || !char.IsWhiteSpace(content[level]))
-        {
-            return null;
-        }
+    private static NoteBlock? HeadingOf(string content) =>
+        MeetingActionItems.HeadingOf(content) is { } heading ? new(NoteBlockKind.Heading, heading.Title, heading.Level) : null;
 
-        var title = content[level..].Trim();
-        return title.Length == 0 ? null : new(NoteBlockKind.Heading, title, level);
-    }
-
-    private static NoteBlock? BulletOf(string content)
-    {
-        if (content.Length < 2 || content[0] is not ('-' or '*' or '+') || !char.IsWhiteSpace(content[1]) ||
-            content.All(character => character == content[0] || char.IsWhiteSpace(character)))
-        {
-            // "* * *" is a divider, not a list.
-            return null;
-        }
-
-        var rest = content[1..].TrimStart();
-        if (rest.Length >= 3 && rest[0] == '[' && rest[2] == ']' && rest[1] is ' ' or 'x' or 'X' &&
-            (rest.Length == 3 || char.IsWhiteSpace(rest[3])))
-        {
-            var text = rest[3..].TrimStart();
-            return text.Length == 0 ? null : new(NoteBlockKind.Task, text, Mark: rest[1..2]);
-        }
-
-        return new(NoteBlockKind.Bullet, rest);
-    }
+    private static NoteBlock? BulletOf(string content) => MeetingActionItems.BulletOf(content) is not { } bullet
+        ? null
+        : bullet.Mark is { } mark
+            ? new(NoteBlockKind.Task, bullet.Text, Mark: mark.ToString())
+            : new(NoteBlockKind.Bullet, bullet.Text);
 
     private static NoteBlock? NumberedOf(string content)
     {

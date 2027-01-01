@@ -33,6 +33,8 @@ public sealed partial class MeetingDetailView : UserControl
         // The card's "which transcript" is the meeting and how its voices were dealt, as the page set it.
         MeetingDetailSpeakersCard.NameEntered += (of, voice, name) =>
             Host.MeetingSpeakerNameEntered(Guid.ParseExact(of[..32], "N"), Guid.ParseExact(of[32..], "N"), voice, name);
+        // Only this one: the two compare columns show their marks and take no clicks.
+        MeetingSummaryBody.ActionItemTicked += Host.MeetingActionItemTicked;
         Visibility = MeetingDetailPage.Visibility;
         _visibilityCallbackToken = MeetingDetailPage.RegisterPropertyChangedCallback(
             VisibilityProperty,
@@ -72,6 +74,13 @@ public sealed partial class MeetingDetailView : UserControl
         MeetingSummaryBody.Show(summary);
         MeetingSummaryBody.Visibility = visibility;
         MeetingSummaryCopyButton.Visibility = visibility;
+    }
+
+    /// <summary>The summary as a tick just saved it: "Copy" takes it, and nothing is drawn again.</summary>
+    internal void AcceptSummary(string saved)
+    {
+        MeetingSummaryBody.Accept(saved);
+        ShowSummary(saved);
     }
 
     private async void MeetingSummaryCopyButton_Click(object sender, RoutedEventArgs e)

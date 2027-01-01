@@ -1,12 +1,17 @@
 using System.Text;
+using EnviousWispr.Core.Meetings;
 
 namespace EnviousWispr.Presentation;
 
 /// <summary>A stretch of one summary line, plain or bold.</summary>
 public readonly record struct MeetingSummaryRun(string Text, bool IsBold);
 
+/// <summary>An action item: the line of the saved summary it is on, and whether it is ticked.</summary>
+public readonly record struct MeetingActionItem(int Line, bool IsDone);
+
 /// <summary>A bullet or a plain line. Blank lines before it count as one gap.</summary>
-public sealed record MeetingSummaryLine(bool IsBullet, int Depth, bool AfterGap, IReadOnlyList<MeetingSummaryRun> Runs);
+public sealed record MeetingSummaryLine(
+    bool IsBullet, int Depth, bool AfterGap, IReadOnlyList<MeetingSummaryRun> Runs, MeetingActionItem? Item = null);
 
 /// <summary>A heading, or none for what comes before the first one, and the lines under it.</summary>
 public sealed record MeetingSummarySection(string? Heading, IReadOnlyList<MeetingSummaryLine> Lines);
@@ -31,9 +36,13 @@ public sealed record MeetingSummaryMarkup(IReadOnlyList<MeetingSummarySection> S
         // Only a fence with a partner holds code: an answer cut off before its closing fence is still read.
         var paired = typed.Count(IsFence) / 2 * 2;
         var fences = 0;
+        var actions = default(MeetingActionSection);
+        var index = -1;
 
+        // The same line breaks as ReplaceLineEndings, so a line's number is the one a tick writes to.
         foreach (var line in typed)
         {
+            index++;
             if (string.IsNullOrWhiteSpace(line))
             {
                 gap = true;
@@ -47,14 +56,32 @@ public sealed record MeetingSummaryMarkup(IReadOnlyList<MeetingSummarySection> S
                 inCode ^= fence;
                 lines.Add(new MeetingSummaryLine(false, 0, gap && lines.Count > 0, [new MeetingSummaryRun(line, false)]));
             }
-            else if (ReadHeading(line) is { } next)
-            {
-                CloseSection();
-                heading = next;
-            }
             else
             {
-                lines.Add(ReadLine(line, afterGap: gap && lines.Count > 0));
+                var content = line.Trim();
+                if (MeetingActionItems.HeadingOf(content) is { } marked)
+                {
+                    actions.Read(marked.Level, marked.Title);
+                }
+
+                if (ReadHeading(line) is { } next)
+                {
+                    CloseSection();
+                    heading = next;
+                }
+                else if (MeetingActionItems.BulletOf(content) is { } bullet && (bullet.Mark is not null || actions.IsInside))
+                {
+                    lines.Add(new MeetingSummaryLine(
+                        IsBullet: true,
+                        Depth(line),
+                        gap && lines.Count > 0,
+                        ReadRuns(bullet.Text),
+                        new MeetingActionItem(index, bullet.Mark is 'x' or 'X')));
+                }
+                else
+                {
+                    lines.Add(ReadLine(line, afterGap: gap && lines.Count > 0));
+                }
             }
 
             gap = false;
@@ -109,24 +136,19 @@ public sealed record MeetingSummaryMarkup(IReadOnlyList<MeetingSummarySection> S
         return title.Length == 0 ? null : string.Concat(ReadRuns(title).Select(run => run.Text));
     }
 
+    private static int Depth(string line) =>
+        line.TakeWhile(c => c is ' ' or '\t').Sum(c => c == '\t' ? 2 : 1) >= 2 ? 1 : 0;
+
     private static MeetingSummaryLine ReadLine(string line, bool afterGap)
     {
-        var start = 0;
-        var indent = 0;
-        while (start < line.Length && line[start] is ' ' or '\t')
-        {
-            indent += line[start] == '\t' ? 2 : 1;
-            start++;
-        }
-
-        var rest = line[start..];
+        var rest = line.TrimStart(' ', '\t');
         // "* * *" and "- - -" are rules, not bullets, and stay as typed.
         if (rest.Length > 2 && rest[0] is '-' or '*' or '+' && rest[1] == ' ' && !rest.All(c => c == rest[0] || c == ' '))
         {
             var text = rest[2..].TrimStart();
             if (text.Length > 0)
             {
-                return new MeetingSummaryLine(IsBullet: true, indent >= 2 ? 1 : 0, afterGap, ReadRuns(text));
+                return new MeetingSummaryLine(IsBullet: true, Depth(line), afterGap, ReadRuns(text));
             }
         }
 

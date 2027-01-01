@@ -98,6 +98,9 @@ public interface IMeetingUiHost
         MeetingAutoSummaryRun? automatic = null,
         CancellationToken cancellationToken = default);
 
+    Task<string?> SetActionItemAsync(
+        Guid meetingId, string shownSummary, int line, bool done, CancellationToken cancellationToken = default);
+
     /// <summary>The window can write now: look for summaries meetings are still owed.</summary>
     void WakeAutoSummaries();
 
