@@ -161,7 +161,17 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
         var sighting = new CallSighting((long)seen.TotalMilliseconds, talking);
         if (read.NeedsClock)
         {
-            session.Waiting.Add(sighting);
+            // One look for each second of the call's clock, where the Mac counts every look: a second the page stood
+            // still in is then one vote, which names nobody by itself. A second that showed different people counts
+            // for none of them.
+            if (session.Waiting is not { } first)
+            {
+                session.Waiting = sighting;
+            }
+            else if (!first.Talking.ToHashSet(StringComparer.Ordinal).SetEquals(sighting.Talking))
+            {
+                session.Mixed = true;
+            }
         }
         else
         {
@@ -178,7 +188,7 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
     {
         if (clock is null)
         {
-            session.Waiting.Clear();
+            session.Waiting = null;
             return false;
         }
 
@@ -187,7 +197,7 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
             session.ClockStood |= seen - session.ClockSince > LongestOneSecondIsSeen;
             if (session.ClockStood)
             {
-                session.Waiting.Clear();
+                session.Waiting = null;
             }
 
             return !session.ClockStood;
@@ -195,15 +205,13 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
 
         var movedOn = session.Clock is null ||
             (!session.ClockStood && clock - session.Clock is >= 1 and <= MostTheClockMovesBetweenLooks);
-        if (movedOn)
+        if (movedOn && !session.Mixed && session.Waiting is { } waiting)
         {
-            foreach (var sighting in session.Waiting)
-            {
-                Keep(session, sighting);
-            }
+            Keep(session, waiting);
         }
 
-        session.Waiting.Clear();
+        session.Waiting = null;
+        session.Mixed = false;
         session.Clock = clock;
         session.ClockSince = seen;
         session.ClockStood = false;
@@ -248,8 +256,9 @@ public sealed class MeetingCallNamesCoordinator : IAsyncDisposable
         public Guid MeetingId;
         public readonly List<string> Names = [];
         public readonly List<CallSighting> Sightings = [];
-        // Looks made in the clock's present second, not yet kept.
-        public readonly List<CallSighting> Waiting = [];
+        // The first talking look made in the clock's present second, not yet kept.
+        public CallSighting? Waiting;
+        public bool Mixed;
         public int? Clock;
         public TimeSpan ClockSince;
         public bool ClockStood;

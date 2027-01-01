@@ -226,6 +226,31 @@ public sealed class MeetingCallNamesTests : IDisposable
     }
 
     [Fact]
+    public async Task ASecondThatStoodStillAsTheSpeakerChangedNamesNobody()
+    {
+        // The window is hidden for a moment as somebody else starts to speak: the page goes on showing the one before
+        // at one second of the call's clock, read three times, before it is drawn again.
+        var saved = await Saved(new Reader(
+            Clocked("Priya Raman", 10), Clocked("Priya Raman", 10), Clocked("Priya Raman", 10), Clocked("Sam Okafor", 11),
+            CallPageRead.Without(CallPageStatus.NoCallPage)));
+
+        Assert.Equal(250, Assert.Single(saved!.Sightings).AtMs);
+        MeetingTranscriptTurn[] newcomer = [new(Guid.NewGuid(), MeetingTrackKind.System, 0, 5_000, "the newcomer speaks", Voice: 2)];
+        Assert.Empty(CallSpeakerNamer.Propose(saved, newcomer));
+    }
+
+    [Fact]
+    public async Task ASecondThatShowedTwoPeopleInTurnCountsForNeither()
+    {
+        var saved = await Saved(new Reader(
+            Clocked("Priya Raman", 10), Clocked("Sam Okafor", 10), Clocked("Sam Okafor", 11), Clocked("Sam Okafor", 11),
+            Clocked("Sam Okafor", 12), CallPageRead.Without(CallPageStatus.NoCallPage)));
+
+        var kept = Assert.Single(saved!.Sightings);
+        Assert.Equal((1_250L, "Sam Okafor"), (kept.AtMs, Assert.Single(kept.Talking)));
+    }
+
+    [Fact]
     public async Task TheClockPassingTheHourStillCountsAsMovingOn()
     {
         var saved = await Saved(new Reader(
