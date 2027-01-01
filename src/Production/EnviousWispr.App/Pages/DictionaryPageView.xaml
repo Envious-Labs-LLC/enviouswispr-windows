@@ -10,7 +10,7 @@
     <Grid x:Name="DictionaryPage" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Dictionary page'}" Visibility="Collapsed">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
-            <ScrollViewer x:Name="DictionaryPageScroll" x:FieldModifier="internal" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" SizeChanged="DictionaryPageScroll_SizeChanged">
+            <ScrollViewer x:Name="DictionaryPageScroll" x:FieldModifier="internal" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" LayoutUpdated="DictionaryPageScroll_LayoutUpdated">
             <Grid x:Name="DictionaryPageBody" Margin="0,0,16,0" Height="{StaticResource BrandDictionaryMinHeight}" VerticalAlignment="Top" RowSpacing="{StaticResource BrandSpacingL}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -91,7 +91,7 @@
                                 </controls:SettingRow>
                             </Button>
                         </Border>
-                        <Border Grid.Row="1" Padding="20" Style="{StaticResource BrandSectionCardStyle}">
+                        <Border x:Name="WordsCard" Grid.Row="1" Padding="20" Style="{StaticResource BrandSectionCardStyle}">
                             <Grid RowSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -159,38 +159,47 @@
                                         </Grid>
                                     </Border>
                                 </StackPanel>
-                                <ListView x:Name="DictionaryList" x:FieldModifier="internal" Grid.Row="1" SelectionChanged="ListSelectionChanged" AutomationProperties.Name="{l:T Text='Custom dictionary entries'}" SelectionMode="None">
-                                    <ListView.ItemsPanel><ItemsPanelTemplate><ItemsStackPanel CacheLength="2.0" /></ItemsPanelTemplate></ListView.ItemsPanel>
-                                    <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
-                                    <ListView.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Padding="4,8,4,8" ColumnSpacing="{StaticResource BrandSpacingM}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{Binding Replacement}" TextAlignment="DetectFromContent" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                                        <Border Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">
-                                                            <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Text="{Binding CategoryLabel}" />
-                                                        </Border>
-                                                        <Border Style="{StaticResource BrandAccentChipStyle}" Visibility="{Binding AutoLearnedVisibility}" VerticalAlignment="Center">
-                                                            <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Text="{l:T Text='Learned'}" />
-                                                        </Border>
-                                                    </StackPanel>
-                                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{Binding AliasesText}" TextAlignment="DetectFromContent" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                                        <Border Style="{StaticResource BrandAccentChipStyle}" Visibility="{Binding NonDefaultStrictnessVisibility}" VerticalAlignment="Center">
-                                                            <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Text="{Binding StrictnessLabel}" />
-                                                        </Border>
-                                                    </StackPanel>
-                                                </StackPanel>
-                                                <Button Grid.Column="1" Click="EditWordRowButton_Click" Content="{l:T Text='Edit'}" Tag="{Binding Entry}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4,10,4" VerticalAlignment="Center" AutomationProperties.Name="{Binding EditName}" AutomationProperties.HelpText="{l:T Text='Edit this word'}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListView.ItemTemplate>
-                                </ListView>
+                                <Grid Grid.Row="1">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Border x:Name="WordTableHeader" Style="{StaticResource BrandWordTableHeaderStyle}" Visibility="Collapsed">
+                                        <controls:WordTableLine x:Name="WordTableHeading">
+                                            <TextBlock Style="{StaticResource BrandWordTableHeadingStyle}" Text="{l:T Text='Word'}" />
+                                            <TextBlock Style="{StaticResource BrandWordTableHeadingStyle}" Text="{l:T Text='Category'}" />
+                                            <TextBlock Style="{StaticResource BrandWordTableHeadingStyle}" Text="{l:T Text='Fixes when you say'}" />
+                                            <!-- Never seen or pressed: it keeps the Edit column as wide as the rows' buttons in every language. -->
+                                            <Button AutomationProperties.AccessibilityView="Raw" Content="{l:T Text='Edit'}" Height="0" IsHitTestVisible="False" IsTabStop="False" MinHeight="0" Opacity="0" Padding="10,0,10,0" Style="{StaticResource BrandQuietButtonStyle}" />
+                                        </controls:WordTableLine>
+                                    </Border>
+                                    <ListView x:Name="DictionaryList" x:FieldModifier="internal" Grid.Row="1" SelectionChanged="ListSelectionChanged" AutomationProperties.Name="{l:T Text='Custom dictionary entries'}" ItemContainerStyle="{StaticResource BrandWordTableItemStyle}" SelectionMode="None">
+                                        <!-- WinUI rounds a row's corners by this resource, which would clip the ends of the divider. -->
+                                        <ListView.Resources><CornerRadius x:Key="ListViewItemCornerRadius">0</CornerRadius></ListView.Resources>
+                                        <ListView.ItemsPanel><ItemsPanelTemplate><ItemsStackPanel CacheLength="2.0" /></ItemsPanelTemplate></ListView.ItemsPanel>
+                                        <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource BrandWordTableRowStyle}">
+                                                    <controls:WordTableLine>
+                                                        <controls:WrapPanel CentersItems="True" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                                            <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{Binding Replacement}" TextAlignment="DetectFromContent" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                            <Border Style="{StaticResource BrandAccentChipStyle}" Visibility="{Binding AutoLearnedVisibility}" VerticalAlignment="Center">
+                                                                <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Text="{l:T Text='Learned'}" />
+                                                            </Border>
+                                                            <Border Style="{StaticResource BrandAccentChipStyle}" Visibility="{Binding NonDefaultStrictnessVisibility}" VerticalAlignment="Center">
+                                                                <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Text="{Binding StrictnessLabel}" />
+                                                            </Border>
+                                                        </controls:WrapPanel>
+                                                        <TextBlock Style="{StaticResource BrandWordTableCellStyle}" Text="{Binding CategoryLabel}" />
+                                                        <TextBlock Style="{StaticResource BrandWordTableCellStyle}" Text="{Binding AliasesText}" TextAlignment="DetectFromContent" />
+                                                        <Button Click="EditWordRowButton_Click" Content="{l:T Text='Edit'}" Tag="{Binding Entry}" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4,10,4" VerticalAlignment="Center" AutomationProperties.Name="{Binding EditName}" AutomationProperties.HelpText="{l:T Text='Edit this word'}" />
+                                                    </controls:WordTableLine>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                </Grid>
                                 <Border x:Name="DictionaryNoMatchState" x:FieldModifier="internal" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="{l:T Text='No matching words'}" Padding="24" Style="{StaticResource BrandSectionCardStyle}" Visibility="Collapsed">
                                     <StackPanel MaxWidth="{StaticResource BrandInlineContentMaxWidth}" HorizontalAlignment="Center" Spacing="{StaticResource BrandSpacingS}">
                                         <Border Width="56" Height="56" HorizontalAlignment="Center" Style="{StaticResource BrandIconTileStyle}"><FontIcon Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE721;" /></Border>

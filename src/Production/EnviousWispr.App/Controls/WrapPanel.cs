@@ -27,6 +27,9 @@ public sealed class WrapPanel : Panel
     /// <summary>Centres each line in the panel, and each item in its line.</summary>
     public bool CentersLines { get; set; }
 
+    /// <summary>Centres each item in the height of its line; the lines still start at the left.</summary>
+    public bool CentersItems { get; set; }
+
     public double HorizontalSpacing
     {
         get => (double)GetValue(HorizontalSpacingProperty);
@@ -132,7 +135,7 @@ public sealed class WrapPanel : Panel
             foreach (var child in line)
             {
                 var width = Math.Min(child.DesiredSize.Width, Math.Max(0, maxWidth - x));
-                child.Arrange(new Rect(x, y, width, CentersLines ? lineHeight : child.DesiredSize.Height));
+                child.Arrange(new Rect(x, y, width, CentersLines || CentersItems ? lineHeight : child.DesiredSize.Height));
                 x += width + hSpacing;
             }
 
