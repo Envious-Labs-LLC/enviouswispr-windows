@@ -286,7 +286,7 @@ public sealed partial class MainWindow
 
         var file = await WindowsHistoryExportService.PickSaveFileAsync(
             this,
-            HistoryExportNaming.SuggestBaseFileName(card.Entry),
+            HistoryExportNaming.SuggestBaseFileName(card.ExportEntry),
             ".txt",
             Loc.T("Text"));
         if (file is null)

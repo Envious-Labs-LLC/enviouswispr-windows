@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Core.Speakers;
@@ -45,6 +46,26 @@ public static partial class MeetingShownText
         return MeetingCallerFormatter.IsAutoPartyTitle(record)
             ? Loc.Format("Call with {0}", title.Trim()[MeetingCallerFormatter.DefaultCallWithPrefix.Length..])
             : Loc.Format("{0} call", title[..^CallAppCatalog.DetectedCallTitle(string.Empty).Length]);
+    }
+
+    /// <summary>
+    /// Whether a History search asks for words of a call's name as another language words it. A search has no record,
+    /// so a typed name worded as the app words a call is found by both of its wordings.
+    /// </summary>
+    public static bool ShownNameContains(string? storedTitle, string query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (storedTitle is null || Loc.Language == LocCatalog.English.Language)
+        {
+            return false;
+        }
+
+        var shown = CallAppCatalog.IsDetectedCallTitle(storedTitle) || storedTitle == MeetingCallerFormatter.DefaultGoogleVoiceTitle
+            ? Loc.Format("{0} call", storedTitle[..^CallAppCatalog.DetectedCallTitle(string.Empty).Length])
+            : storedTitle.StartsWith(MeetingCallerFormatter.DefaultCallWithPrefix, StringComparison.Ordinal)
+                ? Loc.Format("Call with {0}", storedTitle[MeetingCallerFormatter.DefaultCallWithPrefix.Length..])
+                : null;
+        return shown is not null && HistorySearch.Finds(shown, query);
     }
 
     /// <summary>True when the title is worded as the app words a call, whoever wrote it.</summary>

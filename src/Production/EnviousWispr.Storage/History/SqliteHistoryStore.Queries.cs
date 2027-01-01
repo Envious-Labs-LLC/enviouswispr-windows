@@ -3,6 +3,7 @@ using System.Security;
 using System.Text;
 using System.Text.Json;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Core.Speakers;
@@ -373,19 +374,23 @@ public sealed partial class SqliteHistoryStore
                 : trimmed;
             // Nor does it hold a language's name in the app's language: words from such a name are not asked of it.
             var shownLanguage = LanguageScreenNames.AnyShownNameContains(trimmed);
+            // A call's name is worded the same way only in English, so elsewhere meetings are read whatever the index says.
+            var shownMeetings = Loc.Language != LocCatalog.English.Language;
             if (!shownLanguage && indexed.Length >= 3 && Ascii.IsValid(trimmed))
             {
                 var escapedFtsPhrase = "\"" + indexed.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
                 // SQLite fetches the index's hits one by one by their id. For words that are in many entries that
                 // reads the table in random order, so the plus makes it walk the table once instead. Same rows.
                 var walkTheTable = IndexHitsReach(connection, tx, escapedFtsPhrase, Math.Max(1, EntryCount(connection, tx) / 10));
-                clauses.Add($"{(walkTheTable ? "+" : string.Empty)}e.id IN (SELECT entry_id FROM history_fts WHERE history_fts MATCH $ftsQuery)");
+                var inIndex = $"{(walkTheTable ? "+" : string.Empty)}e.id IN (SELECT entry_id FROM history_fts WHERE history_fts MATCH $ftsQuery)";
+                clauses.Add(shownMeetings ? $"(e.meeting_id IS NOT NULL OR {inIndex})" : inIndex);
                 parameters.Add(("$ftsQuery", escapedFtsPhrase));
             }
 
             clauses.Add(
                 "(ew_contains(e.text, $q) OR ew_contains(e.original_text, $q) OR ew_contains(e.engine_id, $q) OR ew_contains(e.polish_model_id, $q) OR ew_contains(e.polish_provider_id, $q) OR ew_contains(e.search_labels, $q)"
-                + (shownLanguage ? " OR ew_language_shown_contains(e.language_code, $q))" : ")"));
+                + (shownLanguage ? " OR ew_language_shown_contains(e.language_code, $q)" : string.Empty)
+                + (shownMeetings ? " OR (e.meeting_id IS NOT NULL AND ew_meeting_shown_contains(e.target_app_name, $q)))" : ")"));
             parameters.Add(("$q", trimmed));
         }
 
