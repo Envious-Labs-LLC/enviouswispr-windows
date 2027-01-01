@@ -86,6 +86,7 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
     [InlineData("words")]
     [InlineData("link")]
     [InlineData("check box")]
+    [InlineData("numbering")]
     [InlineData("box gone")]
     public async Task AnEditInsideOurBoxAsksFirst(string edit)
     {
@@ -104,6 +105,9 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
             case "check box":
                 box.Descendants(One + "Tag").Single().SetAttributeValue("completed", "false");
                 break;
+            case "numbering":
+                box.Descendants(One + "Number").Single().SetAttributeValue("numberFormat", "##)");
+                break;
             default:
                 box.Remove();
                 break;
@@ -121,6 +125,23 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
         Assert.True((await Update(replace: true)).Succeeded);
         Assert.Contains("newer", page.Words, StringComparison.Ordinal);
         Assert.Contains("beside it", page.Words, StringComparison.Ordinal);
+    }
+
+    // After a lost answer the page's words say it arrived, but not that the box is still as we left it.
+    [Fact]
+    public async Task AnUpdateAfterALostAnswerAsksBeforeItReplaces()
+    {
+        await Send();
+        await _store.SaveNotesAsync(_id, "newer");
+        _oneNote.FailAfter = ("UpdatePage", Com(0x800706BA));
+        Assert.Equal(NoteSendReason.Unsure, (await Update()).Reason);
+        var line = Assert.Single(_oneNote.Pages).Box.Descendants(One + "T").Last();
+        line.Value = "<a href=\"https://example.com\">" + line.Value + "</a>";
+
+        Assert.Equal(NoteSendOutcome.Conflict, (await Update()).Outcome);
+
+        Assert.Contains("href", line.Value, StringComparison.Ordinal);
+        Assert.True((await Update(replace: true)).Succeeded);
     }
 
     // A copy of our page carries our mark: it is never written to.

@@ -197,21 +197,17 @@ public sealed class OneNoteDestination : INoteDestination
                     return null;
                 }
 
-                var page = Parse(app.Page(Id(found)));
-                var box = OneNoteNoteText.BoxOf(page, pending.NoteId);
-                var written = box is not null && OneNoteNoteText.WordsHash(box) == pending.FileHash;
+                var box = OneNoteNoteText.BoxOf(Parse(app.Page(Id(found))), pending.NoteId);
+                // A box found later may carry formatting or a link the user added since, which its words do not
+                // show. So it is never taken as the box we left: the words hash stays, and the next update asks.
                 if (updating)
                 {
-                    return written
-                        ? new NoteLook(sent.FilePath, OneNoteNoteText.BoxHash(page, box!))
+                    return box is not null && OneNoteNoteText.WordsHash(box) == pending.FileHash
+                        ? new NoteLook(sent.FilePath)
                         : new NoteLook(null);
                 }
 
-                // Our box with other words was changed since: the words hash kept for it never matches a box, so
-                // the next update asks.
-                return box is null
-                    ? null
-                    : new NoteLook(app.Link(Id(found)), written ? OneNoteNoteText.BoxHash(page, box) : null);
+                return box is null ? null : new NoteLook(app.Link(Id(found)));
             }).WaitAsync(OneNoteLane.Limit, _time).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -289,10 +285,7 @@ public sealed class OneNoteDestination : INoteDestination
         var page = Parse(app.Page(Id(found)));
         var there = OneNoteNoteText.BoxOf(page, sent.NoteId);
         var held = there is null ? string.Empty : OneNoteNoteText.BoxHash(page, there);
-        // An earlier update whose answer was lost can have arrived since: those words are ours.
-        var ours = sent.Pending is { } earlier && earlier.NoteId == sent.NoteId &&
-            there is not null && OneNoteNoteText.WordsHash(there) == earlier.FileHash;
-        if (held != sent.FileHash && !ours)
+        if (held != sent.FileHash)
         {
             lock (_asked)
             {

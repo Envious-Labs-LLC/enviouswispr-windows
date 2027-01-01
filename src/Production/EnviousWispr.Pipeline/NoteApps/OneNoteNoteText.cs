@@ -157,7 +157,7 @@ internal static partial class OneNoteNoteText
                 text.Append(' ').Append(styles.GetValueOrDefault(index, string.Empty));
             }
 
-            foreach (var kept in new[] { "style", "completed", "bullet" })
+            foreach (var kept in new[] { "style", "completed", "bullet", "numberFormat", "numberSequence", "restartNumberingAt" })
             {
                 if ((string?)element.Attribute(kept) is { } value)
                 {
