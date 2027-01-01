@@ -338,8 +338,14 @@ public sealed partial class DictionaryPageView : UserControl
 
     // The body fills the page while there is room for it, and keeps its least height and scrolls when there is not.
     // In a narrow window the toolbar and filters wrap, so the least height also keeps room for words below them.
-    private void DictionaryHeight_SizeChanged(object sender, SizeChangedEventArgs e)
+    // Every layout pass asks again, because a tab, a filter or a banner can change the answer without resizing the page.
+    private void DictionaryPageScroll_LayoutUpdated(object? sender, object e)
     {
+        if (DictionaryPage.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
         var least = (double)Application.Current.Resources["BrandDictionaryMinHeight"];
         if (DictPanelYourWords.Visibility == Visibility.Visible && DictionaryList.Visibility == Visibility.Visible)
         {
@@ -347,7 +353,11 @@ public sealed partial class DictionaryPageView : UserControl
             least = Math.Max(least, listTop + (double)Application.Current.Resources["BrandWordListMinHeight"] + WordsCard.Padding.Bottom);
         }
 
-        DictionaryPageBody.Height = Math.Max(DictionaryPageScroll.ActualHeight, least);
+        var height = Math.Max(DictionaryPageScroll.ActualHeight, least);
+        if (Math.Abs(DictionaryPageBody.Height - height) > 0.01)
+        {
+            DictionaryPageBody.Height = height;
+        }
     }
 
     private void DictionaryTab_Click(object sender, RoutedEventArgs e) => Host.DictionaryTab_Click(sender, e);
