@@ -33,6 +33,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
 
     private readonly Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>> _windows;
     private readonly TimeProvider _timeProvider;
+    private readonly IReadOnlyList<CallPageRule> _rules;
     private int _inFlight;
     private int _resetWanted;
 
@@ -52,8 +53,10 @@ public sealed class WindowsMeetCallReader : ICallPageReader
 
     internal WindowsMeetCallReader(
         Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>>? windows,
-        TimeProvider? timeProvider)
+        TimeProvider? timeProvider,
+        IReadOnlyList<CallPageRule>? rules = null)
     {
+        _rules = rules ?? CallPageRule.Released;
         _windows = windows ?? WindowsVisibleWindowSource.EnumerateNativeVisibleWindows;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
@@ -188,7 +191,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             var isBrowser = window.ProcessName.Equals("chrome", StringComparison.OrdinalIgnoreCase) ||
                 window.ProcessName.Equals("msedge", StringComparison.OrdinalIgnoreCase);
             if (!isBrowser ||
-                !CallPageRule.All.Any(rule => window.Title.Contains(rule.WindowTitle, StringComparison.Ordinal)) ||
+                !_rules.Any(rule => window.Title.Contains(rule.WindowTitle, StringComparison.Ordinal)) ||
                 WindowsVisibleWindowSource.IsHungAppWindow(window.Hwnd))
             {
                 continue;
@@ -203,12 +206,12 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             }
         }
 
-        var preferred = CallPageRule.All.FirstOrDefault(rule => pages.Any(page => page.Rule == rule));
+        var preferred = _rules.FirstOrDefault(rule => pages.Any(page => page.Rule == rule));
         return [.. pages.Where(page => page.Rule == preferred)];
     }
 
     // Only the browser's own frame is walked: a page is looked at by its address and not entered.
-    private static IEnumerable<(AutomationElement Page, CallPageRule Rule)> CallPagesIn(AutomationElement window)
+    private IEnumerable<(AutomationElement Page, CallPageRule Rule)> CallPagesIn(AutomationElement window)
     {
         var walker = TreeWalker.ControlViewWalker;
         var queue = new Queue<(AutomationElement Element, int Depth)>();
@@ -221,7 +224,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             {
                 if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) &&
                     pattern is ValuePattern value &&
-                    CallPageRule.All.FirstOrDefault(rule => rule.IsCallAddress(value.Current.Value)) is { } found)
+                    _rules.FirstOrDefault(rule => rule.IsCallAddress(value.Current.Value)) is { } found)
                 {
                     yield return (element, found);
                 }

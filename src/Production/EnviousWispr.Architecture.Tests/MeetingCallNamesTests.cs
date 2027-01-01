@@ -62,6 +62,14 @@ public sealed class MeetingCallNamesTests : IDisposable
     }
 
     [Fact]
+    public void TheAppReadsOnlyTheCallServicesThatPassedARealCall()
+    {
+        // Google Meet's rule is here to be tried, and the app does not read with it.
+        Assert.Equal([CallPageRule.TeamsWeb], CallPageRule.Released);
+        Assert.Equal([CallPageRule.Meet, CallPageRule.TeamsWeb], CallPageRule.All);
+    }
+
+    [Fact]
     public void AVoiceTakesTheNameThePageShowedWhileItSpokeAndNobodyIsNamedOnLess()
     {
         static MeetingTranscriptTurn Said(int voice, long from, long to) =>
@@ -131,6 +139,15 @@ public sealed class MeetingCallNamesTests : IDisposable
     [InlineData("https://meet.google.com.example.org/abc-defg-hij", false)]
     public void OnlyAGoogleMeetCallAddressIsRead(string address, bool isCall) =>
         Assert.Equal(isCall, CallPageRule.Meet.IsCallAddress(address));
+
+    [Fact]
+    public void TheNamesOfferedForAVoiceAreTheCallsWithoutThoseOtherVoicesHave()
+    {
+        var names = new Dictionary<int, string> { [1] = "Priya Raman", [2] = "Sam" };
+
+        Assert.Equal(["Sam", "Alex"], MeetingSpeakers.Offered(["Priya Raman", "Sam", "Alex", "alex", " "], names, 2));
+        Assert.Empty(MeetingSpeakers.Offered(null, names, 1));
+    }
 
     [Fact]
     public async Task SightingsCarryTheMeetingsOwnTimeAndNoneIsTakenWhileADictationRuns()

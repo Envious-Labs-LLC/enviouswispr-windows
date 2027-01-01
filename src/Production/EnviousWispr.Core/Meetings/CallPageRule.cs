@@ -75,6 +75,12 @@ public sealed partial class CallPageRule
     /// <summary>In the order they are preferred: an address that names a call before one that does not.</summary>
     public static IReadOnlyList<CallPageRule> All { get; } = [Meet, TeamsWeb];
 
+    /// <summary>
+    /// The rules the app reads with, in the same order: the switch for each call service. Google Meet's stays out until
+    /// it has passed a real call of its own. Ref: #837.
+    /// </summary>
+    public static IReadOnlyList<CallPageRule> Released { get; } = [TeamsWeb];
+
     /// <summary>What a browser window's title holds while it shows this call app.</summary>
     public string WindowTitle { get; }
 

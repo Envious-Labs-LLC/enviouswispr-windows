@@ -7,7 +7,8 @@ public sealed record MeetingDetailSnapshot(
     MeetingRecord Record,
     string? Notes, // null: there are notes and they could not be read
     string Summary,
-    MeetingSummaryCandidate? PendingCandidate);
+    MeetingSummaryCandidate? PendingCandidate,
+    IReadOnlyList<string>? CallNames = null);
 
 public sealed record MeetingRuntimeSnapshot(
     bool IsRecording,

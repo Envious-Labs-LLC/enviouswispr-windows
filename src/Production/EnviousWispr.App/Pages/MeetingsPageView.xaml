@@ -743,7 +743,7 @@
                                         </Button>
                                     </Grid>
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="Audio tracks stay on your PC. A cloud summary, if you choose one in Summaries, sends the transcript, your notes, the names of the people on the call and what you entered in About you to that provider." TextWrapping="Wrap" />
-                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="In Google Meet calls, EnviousWispr also reads who is talking, so a meeting can show people's names instead of numbered speakers when it can tell them apart. It reads this on your PC and never sends it to Envious Labs." TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="In Microsoft Teams calls in a browser, EnviousWispr also reads who is talking, so a meeting can show people's names instead of numbered speakers when it can tell them apart. It reads this on your PC and never sends it to Envious Labs." TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

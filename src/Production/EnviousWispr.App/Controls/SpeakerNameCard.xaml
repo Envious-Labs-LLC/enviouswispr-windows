@@ -28,11 +28,15 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" MaxWidth="{StaticResource BrandSpeakerNameMaxWidth}" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Width="10" Height="10" CornerRadius="5" VerticalAlignment="Center" />
                             <!-- The number in words: colour alone does not tell the boxes apart. -->
                             <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="{x:Bind DefaultName}" MinWidth="72" VerticalAlignment="Center" />
                             <TextBox Grid.Column="2" Text="{x:Bind Typed}" PlaceholderText="{l:T Text='Speaker name'}" MaxLength="60" KeyDown="NameBox_KeyDown" LostFocus="NameBox_LostFocus" />
+                            <Button Grid.Column="3" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" VerticalAlignment="Center">
+                                <FontIcon FontSize="12" Glyph="&#xE70D;" />
+                            </Button>
                         </Grid>
                     </DataTemplate>
                 </ItemsRepeater.ItemTemplate>

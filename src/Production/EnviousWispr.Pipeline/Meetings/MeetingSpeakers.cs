@@ -111,6 +111,28 @@ public static class MeetingSpeakers
     }
 
     /// <summary>
+    /// The names read from a meeting's call to pick from for one voice: each once, without those another voice already
+    /// has. The person still types anything they like.
+    /// </summary>
+    public static IReadOnlyList<string> Offered(
+        IReadOnlyList<string>? callNames,
+        IReadOnlyDictionary<int, string>? names,
+        int voice)
+    {
+        var elsewhere = (names ?? new Dictionary<int, string>())
+            .Where(name => name.Key != voice)
+            .Select(name => name.Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return
+        [
+            .. (callNames ?? [])
+                .Select(SpeakerLabels.CleanName)
+                .Where(name => name.Length > 0 && !elsewhere.Contains(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase),
+        ];
+    }
+
+    /// <summary>
     /// The names a meeting has, with those read from its call page added to the voices that have none. A name a
     /// person typed stays, a name already on a voice is not given to a second one, and a name a person emptied is
     /// not put back.
