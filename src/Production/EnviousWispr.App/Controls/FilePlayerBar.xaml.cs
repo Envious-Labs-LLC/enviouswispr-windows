@@ -46,7 +46,11 @@ public sealed partial class FilePlayerBar : UserControl
         }
 
         // The slider marks its own pointer events as handled.
-        PositionSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _dragging = true), handledEventsToo: true);
+        PositionSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            // The slider follows only the left button; another one may never send it a release.
+            _dragging |= e.GetCurrentPoint(PositionSlider).Properties.IsLeftButtonPressed;
+        }), handledEventsToo: true);
         PositionSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => EndDrag()), handledEventsToo: true);
         PositionSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => EndDrag()), handledEventsToo: true);
         Loaded += (_, _) => Follow();

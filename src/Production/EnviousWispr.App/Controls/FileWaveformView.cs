@@ -105,6 +105,8 @@ public sealed partial class FileWaveformView : Grid
         if (_player is { } player)
         {
             player.StateChanged += Show;
+            // Another file may have been opened while this was off the page.
+            _heard = player.Current.Position > TimeSpan.Zero;
             Show(player.Current);
         }
     }
