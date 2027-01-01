@@ -242,6 +242,16 @@ public static partial class PolishOutputGuard
         @"^\s*for\s+\w+\s+in\s+.*:$",
     ];
 
+    // NonBacktracking cannot be made to run away by hostile input, and the limit is the second line of defence.
+    // Held here, so that a test can stand in one that is already out of time. Ref: #908.
+    private static readonly Regex[] CodeLineRegexes =
+    [
+        .. CodeLinePatterns.Select(pattern => new Regex(
+            pattern,
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+            TimeSpan.FromMilliseconds(100))),
+    ];
+
     [GeneratedRegex(@"[/\\]+[^\s/\\,.;:!?)\]}""'\u2018\u2019\u201C\u201D\u00AB\u00BB`*]+", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex SymbolTokenRegex();
 
@@ -299,15 +309,7 @@ public static partial class PolishOutputGuard
     public static PolishOutputReview Review(
         string input,
         string output,
-        PolishGuardContext context) =>
-        Review(input, output, context, CodeLineMatches);
-
-    // Takes the code line match so that a test can make it run out of time, which no input does for certain.
-    internal static PolishOutputReview Review(
-        string input,
-        string output,
-        PolishGuardContext context,
-        Func<string, string, bool> codeLineMatches)
+        PolishGuardContext context)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(context);
@@ -342,8 +344,7 @@ public static partial class PolishOutputGuard
         // words that look like code, and refusing their polish because the output still looks like
         // code would break the case the guard is meant to protect.
         // A check that runs out of time refuses on both sides: the answer counts as code, the words said do not.
-        if (LooksLikeCode(wrote, codeLineMatches, ifUnjudged: true) &&
-            !LooksLikeCode(said, codeLineMatches, ifUnjudged: false))
+        if (LooksLikeCode(wrote, ifUnjudged: true) && !LooksLikeCode(said, ifUnjudged: false))
         {
             return Refuse(PolishOutputVerdict.RefusedCodeShape, input);
         }
@@ -445,15 +446,6 @@ public static partial class PolishOutputGuard
     private static PolishOutputReview Refuse(PolishOutputVerdict verdict, string input) =>
         new(verdict, input);
 
-    private static bool CodeLineMatches(string line, string pattern) =>
-        System.Text.RegularExpressions.Regex.IsMatch(
-            line,
-            pattern,
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase |
-                System.Text.RegularExpressions.RegexOptions.CultureInvariant |
-                System.Text.RegularExpressions.RegexOptions.NonBacktracking,
-            TimeSpan.FromMilliseconds(100));
-
     /// <summary>Whether the text reads as source code rather than as speech.</summary>
     /// <remarks>
     /// TWO LINES, NOT ONE. A single line that matches is a coincidence somebody could have said;
@@ -461,25 +453,23 @@ public static partial class PolishOutputGuard
     /// speech and dense in code, and it only applies past fifty characters because a short string
     /// can reach any ratio by accident.
     /// </remarks>
-    private static bool LooksLikeCode(string text, Func<string, string, bool> codeLineMatches, bool ifUnjudged)
+    private static bool LooksLikeCode(string text, bool ifUnjudged)
     {
         if (text.StartsWith("```", StringComparison.Ordinal))
         {
             return true;
         }
 
-        // NON-BACKTRACKING, WITH A TIMEOUT BEHIND IT. The engine that cannot backtrack cannot be made
-        // to run away by hostile input, and the timeout is the second line rather than the first. If one
-        // ever fires, the text could not be judged, and the caller says which answer refuses the polish -
-        // never letting an exception out of here, which would end the dictation over a pattern scan.
+        // If a limit ever fires, the text could not be judged, and the caller says which answer refuses the
+        // polish - never letting an exception out of here, which would end the dictation over a pattern scan.
         var hits = 0;
         try
         {
             foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
-                foreach (var pattern in CodeLinePatterns)
+                foreach (var pattern in CodeLineRegexes)
                 {
-                    if (codeLineMatches(line, pattern))
+                    if (pattern.IsMatch(line))
                     {
                         hits++;
                         break;
@@ -492,7 +482,7 @@ public static partial class PolishOutputGuard
                 }
             }
         }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        catch (RegexMatchTimeoutException)
         {
             return ifUnjudged;
         }

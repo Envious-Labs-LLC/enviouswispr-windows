@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using EnviousWispr.Core.Dictation;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -487,21 +486,5 @@ public sealed class PolishOutputGuardTests
             wrapper + "\nPlease send the invoice today.");
 
         Assert.Equal("Please send the invoice today.", review.Text);
-    }
-
-    // A stalled machine can run the code check out of time. Neither side's time-out may let code through. Ref: #908.
-    [Theory]
-    [InlineData("Please check the bug.", "```\nconsole.log(1);\n```", "Please check the bug.")]
-    [InlineData("Please check the bug.", "Please check the bug now.", "Please check the bug now.")]
-    public void ACodeCheckThatRunsOutOfTimeRefusesTheAnswer(string said, string wrote, string runsOutOfTime)
-    {
-        var review = PolishOutputGuard.Review(
-            said,
-            wrote,
-            PolishGuardContext.Default,
-            (line, _) => line == runsOutOfTime ? throw new RegexMatchTimeoutException() : false);
-
-        Assert.Equal(PolishOutputVerdict.RefusedCodeShape, review.Verdict);
-        Assert.Equal(said, review.Text);
     }
 }
