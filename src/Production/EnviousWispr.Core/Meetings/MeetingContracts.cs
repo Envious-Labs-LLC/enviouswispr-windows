@@ -191,7 +191,8 @@ public sealed record MeetingSummaryCandidate(
     string ProposedSummary,
     string? ProposedTitle,
     DateTimeOffset GeneratedAtUtc,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpeakerRevision = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpeakerRevision = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProposedSubtitle = null);
 
 /// <summary>
 /// The pieces of a meeting already written out, by segment file and position, so that a pass cut short goes on
@@ -549,6 +550,18 @@ public interface IMeetingStore
     Task<string?> TryLoadSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
     Task SaveSummaryAsync(Guid meetingId, string summary, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The line that says what the meeting was about. Null when it has none, or when the summary it was written with
+    /// is no longer the saved one.
+    /// </summary>
+    Task<string?> LoadSummaryLineAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Keeps that line, or removes it when there is none or <paramref name="summary"/> is not the saved one.
+    /// True when something was written or removed.
+    /// </summary>
+    Task<bool> SaveSummaryLineAsync(Guid meetingId, string? line, string summary, CancellationToken cancellationToken = default);
 
     Task<MeetingSummaryCandidate?> LoadSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default);
 

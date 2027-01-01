@@ -69,8 +69,12 @@ public sealed class MeetingAutoSummaryTests
         {
             var meeting = await world.AddAsync("we talked");
 
+            world.Provider.Answers = _ => new PromptCompletionResult(
+                PromptCompletionStatus.Succeeded, "Subtitle: We talked it over.\n- done");
+
             await world.Writer.WakeAsync().WaitAsync(Limit);
             Assert.Equal((0, 1), (world.Pressed, world.ByItself));
+            Assert.Equal(["We talked it over."], world.Lines);
 
             await world.PressAsync(meeting).WaitAsync(Limit);
             Assert.Equal((1, 1), (world.Pressed, world.ByItself));
@@ -273,9 +277,13 @@ public sealed class MeetingAutoSummaryTests
                 store,
                 () => Preferences,
                 _ => { Pressed++; return Provider; },
-                (_, _, _) => Task.CompletedTask,
+                (_, _, line, _, _) =>
+                {
+                    Lines.Add(line);
+                    return Task.CompletedTask;
+                },
                 createAutomaticProvider: _ => { ByItself++; return Provider; },
-                onAutomaticFault: Faults.Add);
+                onFault: Faults.Add);
             Writer = NewWriter();
         }
 
@@ -293,6 +301,8 @@ public sealed class MeetingAutoSummaryTests
         public int ByItself { get; private set; }
 
         public List<Exception> Faults { get; } = [];
+
+        public List<string?> Lines { get; } = [];
 
         public Task<MeetingSummaryOutcome> PressAsync(Guid meetingId) => _service.GenerateSummaryAsync(meetingId);
 

@@ -47,7 +47,9 @@ public partial class App
     private List<DictationHistoryEntry> ReadSavedMeetingHistoryEntries()
     {
         using var meetings = new MeetingStore(Path.Combine(_dataDirectory, "Meetings"));
-        return MeetingCoordinator.BuildSavedHistoryEntries(meetings.LoadAllAsync().GetAwaiter().GetResult());
+        return MeetingCoordinator.BuildSavedHistoryEntries(
+            meetings.LoadAllAsync().GetAwaiter().GetResult(),
+            id => meetings.LoadSummaryLineAsync(id).GetAwaiter().GetResult());
     }
 
     private void InitializeMeetingsInfrastructure()
@@ -98,10 +100,10 @@ public partial class App
             _meetingStore,
             () => _settings.Preferences.EffectiveMeetings,
             prefs => CreateSummaryProvider(prefs, automatic: false),
-            _meetingCoordinator.ApplySuggestedTitleAsync,
+            _meetingCoordinator.ApplySummaryHeaderAsync,
             TimeProvider.System,
             createAutomaticProvider: prefs => CreateSummaryProvider(prefs, automatic: true),
-            onAutomaticFault: RecordAutoSummaryFault);
+            onFault: RecordSummaryFault);
 
         _autoSummaries = new MeetingAutoSummaryWriter(
             new MeetingAutoSummaryEnvironment(
@@ -114,7 +116,7 @@ public partial class App
                 HasMeetingWork: () => _meetingCoordinator?.HasFinalPassWork == true,
                 GetPreemptionToken: () => _resourceArbiter.CurrentBackgroundToken),
             run => !Leaving && _window is { } window
-                ? window.WriteOwedMeetingSummaryAsync(run, RecordAutoSummaryFault)
+                ? window.WriteOwedMeetingSummaryAsync(run, RecordSummaryFault)
                 : Task.FromResult(MeetingAutoSummaryResult.CannotWrite));
         // Raised when a meeting becomes ready and again when its speakers are named.
         _meetingCoordinator.MeetingUpdated += updated => _ = _autoSummaries.WakeAsync(updated);
@@ -141,9 +143,9 @@ public partial class App
     }
 
     // The kind of error and never its message, which could carry words or an address.
-    private void RecordAutoSummaryFault(Exception exception) => _logger.Write(new AppLogEntry(
+    private void RecordSummaryFault(Exception exception) => _logger.Write(new AppLogEntry(
         DateTimeOffset.UtcNow,
-        AppEventCode.MeetingAutoSummaryFailed,
+        AppEventCode.MeetingSummaryFaulted,
         AppFailureCategory.Unknown,
         Fault: DeliveryFault.KindOf(exception)));
 
@@ -977,8 +979,14 @@ public partial class App
             var summary = await store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
             var candidate = await store.LoadSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
             var callLog = await store.LoadCallSpeakersAsync(meetingId, cancellationToken).ConfigureAwait(false);
-            return new MeetingDetailSnapshot(record, notes, summary, candidate, callLog?.Names);
+            var summaryLine = await store.LoadSummaryLineAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            return new MeetingDetailSnapshot(record, notes, summary, candidate, callLog?.Names, summaryLine);
         }
+
+        public Task<string?> LoadSummaryLineAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            _app._meetingStore is { } store
+                ? store.LoadSummaryLineAsync(meetingId, cancellationToken)
+                : Task.FromResult<string?>(null);
 
         public Task<int> SaveNotesAsync(Guid meetingId, string notes, CancellationToken cancellationToken = default) =>
             _app._meetingStore is { } store

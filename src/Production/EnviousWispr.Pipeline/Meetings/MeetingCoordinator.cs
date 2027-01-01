@@ -673,31 +673,82 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         Guid meetingId,
         string? newTitle,
         CancellationToken cancellationToken = default) =>
-        SetTitleAsync(meetingId, newTitle, typedByPerson: true, cancellationToken);
+        SetTitleAsync(meetingId, newTitle, cancellationToken);
 
     /// <summary>
-    /// The title the summary suggests. Taken only where the meeting has none, or only the app's own name for a
-    /// detected call, so a typed title stays.
+    /// What a saved summary brings with it. The name it suggests is taken only where the meeting has none, or only
+    /// the app's own name for a detected call, so a typed name stays. The line that says what the meeting was about
+    /// is kept beside the summary it was written with.
     /// </summary>
-    public Task<bool> ApplySuggestedTitleAsync(
+    public async Task ApplySummaryHeaderAsync(
         Guid meetingId,
-        string suggestedTitle,
-        CancellationToken cancellationToken = default) =>
-        SetTitleAsync(meetingId, suggestedTitle, typedByPerson: false, cancellationToken);
+        string? suggestedTitle,
+        string? line,
+        string summary,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var title = string.IsNullOrWhiteSpace(suggestedTitle) ? null : suggestedTitle.Trim();
+        MeetingRecord? Retitled(MeetingRecord record) =>
+            !string.IsNullOrWhiteSpace(record.Title)
+                && (record.HasCustomTitle || !CallAppCatalog.IsDetectedCallTitle(record.Title))
+                ? null
+                : record with { Title = title, HasCustomTitle = false };
+
+        var enteredGate = false;
+        var lineChanged = false;
+        MeetingRecord? retitled = null;
+        try
+        {
+            await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            enteredGate = true;
+            if (IsMeetingDeleted(meetingId))
+            {
+                return;
+            }
+
+            if (title is not null)
+            {
+                retitled = await ChangeUnderGateAsync(meetingId, Retitled, cancellationToken).ConfigureAwait(false);
+            }
+
+            lineChanged = await _env.Store.SaveSummaryLineAsync(meetingId, line, summary, cancellationToken)
+                .ConfigureAwait(false);
+            if (retitled is not null)
+            {
+                await UpsertHistoryEntryAsync(retitled, cancellationToken).ConfigureAwait(false);
+            }
+            // The line alone, which a search finds, never adds a row History no longer lists.
+            else if (lineChanged &&
+                await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false) is { } record &&
+                await HistoryListsAsync(record.HistoryEntryId).ConfigureAwait(false))
+            {
+                await UpsertHistoryEntryAsync(record, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            if (enteredGate)
+            {
+                _sessionGate.Release();
+            }
+        }
+
+        if (retitled is not null || lineChanged)
+        {
+            MeetingUpdated?.Invoke(meetingId);
+        }
+    }
 
     private async Task<bool> SetTitleAsync(
         Guid meetingId,
         string? newTitle,
-        bool typedByPerson,
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var normalized = string.IsNullOrWhiteSpace(newTitle) ? null : newTitle.Trim();
-        MeetingRecord? Retitled(MeetingRecord record) =>
-            !typedByPerson && !string.IsNullOrWhiteSpace(record.Title)
-                && (record.HasCustomTitle || !CallAppCatalog.IsDetectedCallTitle(record.Title))
-                ? null
-                : record with { Title = normalized, HasCustomTitle = typedByPerson && normalized is not null };
+        MeetingRecord Retitled(MeetingRecord record) =>
+            record with { Title = normalized, HasCustomTitle = normalized is not null };
 
         var enteredGate = false;
         try
@@ -1928,7 +1979,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             return;
         }
 
-        var entry = BuildHistoryEntry(record);
+        var entry = BuildHistoryEntry(
+            record,
+            await _env.Store.LoadSummaryLineAsync(record.Id, cancellationToken).ConfigureAwait(false));
         if (!entry.IsValid)
         {
             return;
@@ -1979,16 +2032,18 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     }
 
     /// <summary>The rows the saved meetings have. One still being recorded writes its own when it stops.</summary>
-    public static List<DictationHistoryEntry> BuildSavedHistoryEntries(IEnumerable<MeetingRecord> records) =>
+    public static List<DictationHistoryEntry> BuildSavedHistoryEntries(
+        IEnumerable<MeetingRecord> records,
+        Func<Guid, string?>? summaryLine = null) =>
         records
             .Where(record => record.State is not (MeetingLifecycleState.Recording or MeetingLifecycleState.Stopping)
                 && record.HistoryEntryId != Guid.Empty)
-            .Select(BuildHistoryEntry)
+            .Select(record => BuildHistoryEntry(record, summaryLine?.Invoke(record.Id)))
             .Where(entry => entry.IsValid)
             .ToList();
 
     /// <summary>The History row a saved meeting has. Check <see cref="DictationHistoryEntry.IsValid"/> before saving it.</summary>
-    public static DictationHistoryEntry BuildHistoryEntry(MeetingRecord record)
+    public static DictationHistoryEntry BuildHistoryEntry(MeetingRecord record, string? summaryLine = null)
     {
         ArgumentNullException.ThrowIfNull(record);
         var fullDisplayText = record.State switch
@@ -2014,6 +2069,13 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             string.IsNullOrWhiteSpace(record.Title) ? MeetingRecord.UntitledHistoryName : record.Title.Trim(),
             256);
         var searchKeywords = MeetingCallerFormatter.BuildHistorySearchKeywords(record.CallParties);
+        if (summaryLine is not null)
+        {
+            // A search finds the meeting by the line its card shows.
+            searchKeywords = TruncateForHistory(
+                searchKeywords is null ? summaryLine : $"{searchKeywords} | {summaryLine}",
+                2048);
+        }
 
         var historyEngineId = record.TranscriptEngineId
             ?? record.EngineId

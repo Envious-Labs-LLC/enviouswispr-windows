@@ -384,7 +384,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 SummaryUserContext: "Lead Designer");
 
             var provider = new FakePromptCompletionProvider();
-            var service = new MeetingSummaryService(store, () => prefs, _ => provider, async (id, title, ct) =>
+            var service = new MeetingSummaryService(store, () => prefs, _ => provider, async (id, title, _, _, ct) =>
                 await store.SaveRecordAsync((await store.TryGetAsync(id, ct))! with { Title = title }, ct));
 
             var emptyId = Guid.NewGuid();
@@ -719,7 +719,7 @@ public sealed class Wave5BEnviousMeetPhase1Tests
                 store,
                 () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o"),
                 _ => blockingProvider,
-                (_, _, _) => Task.CompletedTask);
+                (_, _, _, _, _) => Task.CompletedTask);
 
             var outcome = await summaryService.GenerateSummaryAsync(deletedDuringSummaryId);
             Assert.False(outcome.Succeeded);
@@ -1301,6 +1301,12 @@ public sealed class Wave5BEnviousMeetPhase1Tests
 
         public Task SaveSummaryAsync(Guid meetingId, string summary, CancellationToken cancellationToken = default) =>
             inner.SaveSummaryAsync(meetingId, summary, cancellationToken);
+
+        public Task<string?> LoadSummaryLineAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+            inner.LoadSummaryLineAsync(meetingId, cancellationToken);
+
+        public Task<bool> SaveSummaryLineAsync(Guid meetingId, string? line, string summary, CancellationToken cancellationToken = default) =>
+            inner.SaveSummaryLineAsync(meetingId, line, summary, cancellationToken);
 
         public Task<MeetingSummaryCandidate?> LoadSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
             inner.LoadSummaryCandidateAsync(meetingId, cancellationToken);

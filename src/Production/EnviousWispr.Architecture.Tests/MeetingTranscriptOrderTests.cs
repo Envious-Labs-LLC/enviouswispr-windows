@@ -161,11 +161,72 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
             await _coordinator.RenameMeetingAsync(record.Id, typed);
         }
         var service = new MeetingSummaryService(_store, () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o"),
-            _ => new TitleProvider(), _coordinator.ApplySuggestedTitleAsync);
+            _ => new TitleProvider(), _coordinator.ApplySummaryHeaderAsync);
 
         Assert.True((await service.GenerateSummaryAsync(record.Id)).Succeeded);
 
         Assert.Equal(listed, (await _history.GetAsync(record.HistoryEntryId))!.TargetAppName);
+    }
+
+    // "Write again" shows the new summary beside the old one: the name and the line stay until "Keep new" (#907).
+    [Theory]
+    [InlineData(true, "Title: Pricing call\nSubtitle: The price changes.", "Pricing call", "The price changes.")]
+    [InlineData(false, "Title: Pricing call\nSubtitle: The price changes.", "Zoom call", "The price stays.")]
+    [InlineData(true, "", "Zoom call", null)] // a new summary without a line leaves none behind
+    public async Task TheSummarysNameAndLineFollowTheSummaryThatIsKept(bool keepNew, string second, string name, string? line)
+    {
+        var record = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet)
+            with { State = MeetingLifecycleState.Ready, TranscriptText = "[00:00] You: The price.", Title = "Zoom call" };
+        await _store.SaveRecordAsync(record);
+        await _history.AddAsync(MeetingCoordinator.BuildHistoryEntry(record), 30, DateTimeOffset.UtcNow);
+        var answers = new Queue<string>(["Subtitle: The price stays.\n\n## Overview\nOld.", $"{second}\n\n## Overview\nNew."]);
+        var service = new MeetingSummaryService(_store, () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o"),
+            _ => new AnswerProvider(answers.Dequeue()), _coordinator.ApplySummaryHeaderAsync);
+
+        Assert.True((await service.GenerateSummaryAsync(record.Id)).Succeeded);
+        Assert.Equal("The price stays.", await _store.LoadSummaryLineAsync(record.Id));
+        Assert.Equal("## Overview\nOld.", await _store.LoadSummaryAsync(record.Id));
+        Assert.Equal("The price stays.", (await _history.GetAsync(record.HistoryEntryId))!.SearchKeywords);
+
+        Assert.True((await service.GenerateSummaryAsync(record.Id)).Succeeded);
+        // Only offered so far: nothing on the meeting has changed.
+        Assert.Equal("The price stays.", await _store.LoadSummaryLineAsync(record.Id));
+        Assert.Equal("Zoom call", (await _history.GetAsync(record.HistoryEntryId))!.TargetAppName);
+
+        if (keepNew)
+        {
+            Assert.True(await service.AcceptCandidateAsync(record.Id));
+        }
+        else
+        {
+            await service.KeepCurrentAsync(record.Id);
+        }
+
+        var listed = (await _history.GetAsync(record.HistoryEntryId))!;
+        Assert.Equal(name, listed.TargetAppName);
+        Assert.Equal(line, await _store.LoadSummaryLineAsync(record.Id));
+        Assert.Equal(line, listed.SearchKeywords);
+        // A History file that has to be rebuilt finds the meeting by the same words.
+        var rebuilt = MeetingCoordinator.BuildSavedHistoryEntries(
+            await _store.LoadAllAsync(), id => _store.LoadSummaryLineAsync(id).GetAwaiter().GetResult());
+        Assert.Equal(line, Assert.Single(rebuilt).SearchKeywords);
+    }
+
+    [Fact]
+    public async Task ALineAloneDoesNotBringBackARowRemovedFromHistory()
+    {
+        var record = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet)
+            with { State = MeetingLifecycleState.Ready, TranscriptText = "[00:00] You: The price.", Title = "My name" };
+        await _store.SaveRecordAsync(record);
+        var service = new MeetingSummaryService(_store, () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o"),
+            _ => new AnswerProvider("Title: Pricing call\nSubtitle: The price stays.\n## Overview\nOld."),
+            _coordinator.ApplySummaryHeaderAsync);
+
+        Assert.True((await service.GenerateSummaryAsync(record.Id)).Succeeded);
+
+        Assert.Equal("The price stays.", await _store.LoadSummaryLineAsync(record.Id));
+        Assert.Equal("My name", (await _store.TryGetAsync(record.Id))!.Title);
+        Assert.Null(await _history.GetAsync(record.HistoryEntryId));
     }
 
     [Fact]
@@ -248,6 +309,16 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
 
         public Task<PromptCompletionResult> CompletePromptAsync(string systemPrompt, string userMessage, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PromptCompletionResult(PromptCompletionStatus.Succeeded, "Title: Tuesday Launch Sync\n\n## Overview\nLaunch Tuesday."));
+    }
+
+    private sealed class AnswerProvider(string answer) : IPromptCompletionProvider
+    {
+        public string ProviderId => "fake";
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        public Task<PromptCompletionResult> CompletePromptAsync(string systemPrompt, string userMessage, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PromptCompletionResult(PromptCompletionStatus.Succeeded, answer));
     }
 
     private sealed class Captures : IMeetingTrackCaptureFactory

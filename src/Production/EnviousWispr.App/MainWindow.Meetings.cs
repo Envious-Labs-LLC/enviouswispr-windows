@@ -536,6 +536,8 @@ public sealed partial class MainWindow
         try
         {
             DrawMeetingBoxes(view, detail);
+            view.MeetingDetailSummaryLine.Text = detail.SummaryLine ?? string.Empty;
+            view.MeetingDetailSummaryLine.Visibility = detail.SummaryLine is null ? Visibility.Collapsed : Visibility.Visible;
             var status = MeetingFormatters.FormatStatusLabel(record, _meetingHost?.TranscriptionCountFor(record.Id));
             if (view.MeetingDetailStatusText.Text != status)
             {

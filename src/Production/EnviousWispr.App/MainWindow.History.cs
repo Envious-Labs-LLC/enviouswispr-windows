@@ -829,6 +829,7 @@ public sealed partial class MainWindow
 
                 var isShowingEdits = _showingEditsIds.Contains(entry.Id);
                 var meetingLines = ShownMeetingLines(entry);
+                var summaryLine = ShownSummaryLine(entry);
                 var diffResult = isShowingEdits && HistoryDiaryPresentation.CanCompareEdits(entry)
                     ? _historyDiffCache.GetOrCompute(
                         meetingLines?.OriginalText ?? entry.OriginalText,
@@ -847,6 +848,7 @@ public sealed partial class MainWindow
                     && (existing.IsRenaming
                         || (Equals(existing.Entry, entry)
                             && Equals(existing.MeetingShown, meetingLines)
+                            && existing.SummaryLine == summaryLine
                             && existing.HasAudioRecording == hasRecording
                             && existing.HasTimingSidecar == hasTimingSidecar)))
                 {
@@ -895,7 +897,8 @@ public sealed partial class MainWindow
                         isExportingSubtitles: _subtitleExportWorkflow.IsExporting(entry.Id),
                         isWaveformExpanded: isWaveformExpanded,
                         titleEdit: _titleEdit,
-                        meetingShown: meetingLines);
+                        meetingShown: meetingLines,
+                        summaryLine: summaryLine);
                 }
 
                 var rerun = _rerunLines.GetValueOrDefault(entry.Id);
