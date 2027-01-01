@@ -24,8 +24,9 @@ public static partial class LivePreviewTextFormatter
 
     // Any sound, in any language: [Humming], (keyboard clacking), （笑）. The list a final text is cleaned with
     // names only the common ones, because a bracket in a final text can be the person's own. [1] is no sound.
+    // MORE THAN SIX WORDS IS SPEECH: Whisper puts spoken words in brackets too, and no sound note seen was that long.
     [GeneratedRegex(
-        @"\s*(?:(?:\[(?!\s*\d+\s*\])[^\]\r\n]{1,80}\]|\((?!\s*\d+\s*\))[^)\r\n]{1,80}\)|\uFF08[^\uFF09\r\n]{1,80}\uFF09)\s*)+",
+        @"\s*(?:(?:\[(?!\s*\d+\s*\])(?!\s*(?:[^\]\s]+\s+){6}[^\]\s])[^\]\r\n]{1,80}\]|\((?!\s*\d+\s*\))(?!\s*(?:[^)\s]+\s+){6}[^)\s])[^)\r\n]{1,80}\)|\uFF08(?!\s*(?:[^\uFF09\s]+\s+){6}[^\uFF09\s])[^\uFF09\r\n]{1,80}\uFF09)\s*)+",
         RegexOptions.CultureInvariant,
         matchTimeoutMilliseconds: RegexTimeoutMilliseconds)]
     private static partial Regex SoundNotePattern();
