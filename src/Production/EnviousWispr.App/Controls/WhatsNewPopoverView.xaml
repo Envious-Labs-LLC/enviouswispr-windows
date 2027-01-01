@@ -65,7 +65,7 @@
                 Style="{StaticResource BrandHelperStyle}"
                 Foreground="{ThemeResource BrandTextSecondaryBrush}"
                 VerticalAlignment="Center"
-                TextTrimming="CharacterEllipsis" />
+                TextWrapping="WrapWholeWords" />
             <Button
                 x:Name="OpenUpdatesButton"
                 Grid.Column="1"
