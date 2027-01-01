@@ -45,12 +45,15 @@ public sealed partial class MainWindow
         }
     }
 
-    // Two programs with one name are told apart by their folder, on screen and to a screen reader.
+    // Two programs with one name are told apart by where they are, on screen and to a screen reader.
+    private static string Where(AddedCallApp app) =>
+        app.Folder is { } folder ? $"{folder}\\{app.FileName}" : app.FileName;
+
     private static bool SharesItsName(AddedCallApp app, IReadOnlyList<AddedCallApp> all) =>
         all.Count(other => string.Equals(other.Name, app.Name, StringComparison.OrdinalIgnoreCase)) > 1;
 
     private static string SpokenName(AddedCallApp app, IReadOnlyList<AddedCallApp> all) =>
-        SharesItsName(app, all) ? $"{app.Name}, {app.Folder ?? app.FileName}" : app.Name;
+        SharesItsName(app, all) ? $"{app.Name}, {Where(app)}" : app.Name;
 
     private static StackPanel CallAppName(AddedCallApp app, IReadOnlyList<AddedCallApp> all)
     {
@@ -65,7 +68,7 @@ public sealed partial class MainWindow
         {
             text.Children.Add(new TextBlock
             {
-                Text = app.Folder ?? app.FileName,
+                Text = Where(app),
                 Style = (Style)Application.Current.Resources["BrandHelperStyle"],
                 TextWrapping = TextWrapping.Wrap,
             });
