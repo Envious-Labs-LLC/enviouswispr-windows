@@ -43,12 +43,6 @@ public sealed partial class TranscribeFileSetupView : UserControl
         _page = new FilePageViewport(this, Fit);
     }
 
-    /// <summary>The footer's large button, passed on by <see cref="PressPrimary"/>.</summary>
-    public event EventHandler? PrimaryRequested;
-
-    /// <summary>The footer's Back button, passed on by <see cref="PressBack"/>.</summary>
-    public event EventHandler? BackRequested;
-
     public event EventHandler? ChangeFileRequested;
 
     public event EventHandler? RemoveRequested;
@@ -68,10 +62,6 @@ public sealed partial class TranscribeFileSetupView : UserControl
     /// <summary>"Show help" on the problem line.</summary>
     public event EventHandler? ProblemHelpRequested;
 
-    public void PressPrimary() => PrimaryRequested?.Invoke(this, EventArgs.Empty);
-
-    public void PressBack() => BackRequested?.Invoke(this, EventArgs.Empty);
-
     public void Show(TranscribeFileSetupModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -81,6 +71,7 @@ public sealed partial class TranscribeFileSetupView : UserControl
         ProblemLine.Visibility = Shown(model.Problem is not null);
         ProblemText.Text = model.Problem?.Title ?? "";
         FileName.Text = model.File.Name;
+        ShowFileDetail();
         LengthText.Text = model.File.Duration is { } length ? Clock(length) : "";
         ShowCell(model.Speech, SpeechLabel, SpeechValue, SpeechDetail, SpeechChange);
         ShowCell(model.Polish, PolishLabel, PolishValue, PolishDetail, PolishChange);
@@ -171,6 +162,14 @@ public sealed partial class TranscribeFileSetupView : UserControl
         PlayerProblemText.Visibility = Shown(now.Problem is not null);
     }
 
+    // Not left to Fit alone, which waits for a width: another file must never keep the last one's details.
+    private void ShowFileDetail()
+    {
+        var compact = ActualWidth is > 0 and < CompactWidth;
+        ChangeFileButton.Visibility = Shown(!compact && _model?.CanChangeFile == true);
+        FileDetail.Text = (compact ? _model?.File.ShortDetail : _model?.File.Detail) ?? "";
+    }
+
     // Lays the step out for the room there is. Safe to call at any time.
     private void Fit()
     {
@@ -191,8 +190,7 @@ public sealed partial class TranscribeFileSetupView : UserControl
         StillTile.Width = compact ? side : 212;
         ArtTile.Visibility = Shown(!_hasStill);
         StillTile.Visibility = Shown(_hasStill);
-        ChangeFileButton.Visibility = Shown(!compact && _model?.CanChangeFile == true);
-        FileDetail.Text = (compact ? _model?.File.ShortDetail : _model?.File.Detail) ?? "";
+        ShowFileDetail();
         WaveHost.Visibility = Shown(!narrow);
 
         SettingRow[] cells = [SpeechCell, PolishCell, LanguageCell, SpeakersCell];

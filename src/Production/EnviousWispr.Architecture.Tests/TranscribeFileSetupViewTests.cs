@@ -13,7 +13,6 @@ public sealed class TranscribeFileSetupViewTests
 
         // The large button and Back are the page's: the only primary button here is a choice's own Use.
         Assert.DoesNotContain("BrandPrimaryButtonStyle", markup, StringComparison.Ordinal);
-        Assert.DoesNotContain("PressPrimary", markup, StringComparison.Ordinal);
         Assert.DoesNotContain("'Back'", markup, StringComparison.Ordinal);
         foreach (var reach in new[] { "MainWindow", "AppSettings", "SettingsStore", "_settings", ".Preferences", "Application.Current as " })
         {

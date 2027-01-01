@@ -145,7 +145,7 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock x:Name="LanguageLabel" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="LanguageValue" Style="{StaticResource BrandLanguageNameStyle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="LanguageValue" Style="{StaticResource BrandRowTitleStyle}" />
                                     <TextBlock x:Name="LanguageDetail" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <Button x:Name="LanguageChange" Grid.Column="2" Click="ChangeLanguage_Click" Content="{l:T Text='Change'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center">
