@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -55,13 +56,13 @@ internal static class SpokenPunctuationConfigureDialog
             Content = SpokenPunctuationEditorPresentation.SaveWordLabel,
         };
         ApplyStyle(saveButton, "BrandQuietButtonStyle");
-        AutomationProperties.SetName(saveButton, "Save start word");
+        AutomationProperties.SetName(saveButton, Loc.T("Save start word"));
         var resetButton = new Button
         {
             Content = SpokenPunctuationEditorPresentation.ResetWordLabel,
         };
         ApplyStyle(resetButton, "BrandQuietButtonStyle");
-        AutomationProperties.SetName(resetButton, "Reset start word to the default");
+        AutomationProperties.SetName(resetButton, Loc.T("Reset start word to the default"));
 
         var rejectionText = new TextBlock
         {
@@ -104,7 +105,7 @@ internal static class SpokenPunctuationConfigureDialog
                 var choices = SpokenPunctuationEditorPresentation.Languages
                     .Select(code =>
                     {
-                        var languageName = SpokenPunctuationEditorPresentation.DisplayLanguageName(code);
+                        var languageName = SpokenPunctuationEditorPresentation.ListLanguageName(code);
                         var currentWord = editor.StartWordFor(code);
                         var detail = string.IsNullOrEmpty(currentWord)
                             ? SpokenPunctuationEditorPresentation.NoStartWordPlaceholder
@@ -124,7 +125,7 @@ internal static class SpokenPunctuationConfigureDialog
 
                 AutomationProperties.SetName(
                     startWordBox,
-                    $"Start word for {SpokenPunctuationEditorPresentation.DisplayLanguageName(editor.Language)}");
+                    Loc.Format("Start word for {0}", SpokenPunctuationEditorPresentation.DisplayLanguageName(editor.Language)));
 
                 saveButton.IsEnabled = editor.HasUnsavedDraft;
                 resetButton.IsEnabled = editor.CanReset;
@@ -314,7 +315,7 @@ internal static class SpokenPunctuationConfigureDialog
         ApplyStyle(titleBlock, "BrandRowLabelStyle");
         headerRow.Children.Add(titleBlock);
         headerRow.Children.Add(CreateHelpButton(
-            "About start word",
+            Loc.T("About start word"),
             SpokenPunctuationEditorPresentation.StartWordHelp));
 
         content.Children.Add(headerRow);
@@ -382,7 +383,7 @@ internal static class SpokenPunctuationConfigureDialog
         ApplyStyle(periodTitle, "BrandRowLabelStyle");
         titleRow.Children.Add(periodTitle);
         titleRow.Children.Add(CreateHelpButton(
-            "About English period word",
+            Loc.T("About English period word"),
             SpokenPunctuationEditorPresentation.PeriodWordDescription));
 
         labelStack.Children.Add(titleRow);
@@ -428,7 +429,7 @@ internal static class SpokenPunctuationConfigureDialog
         };
         ApplyStyle(button, "BrandHelpButtonStyle");
         AutomationProperties.SetName(button, accessibleName);
-        ToolTipService.SetToolTip(button, "What is this?");
+        ToolTipService.SetToolTip(button, Loc.T("What is this?"));
         return button;
     }
 
