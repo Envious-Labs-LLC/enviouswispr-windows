@@ -197,36 +197,59 @@ public sealed class MeetingCallNamesTests : IDisposable
         Assert.All(saved.Sightings, sighting => Assert.Equal(["Priya Raman"], sighting.Talking));
     }
 
-    [Fact]
-    public async Task ALookAtAPageWhoseClockStandsStillIsNotKept()
+    [Theory]
+    [InlineData(13)] // Covered for a moment: the clock is only two further on.
+    [InlineData(47)] // Covered for long.
+    public async Task ALookAtAPageWhoseClockStandsStillIsNotKept(int shownAgainAt)
     {
         // The window is covered after the third look: the page goes on saying who was talking then, at the same time
-        // on the call's clock, until it is shown again and the clock is far further on.
+        // on the call's clock, until it is shown again.
         var reader = new Reader(
             Clocked("Priya Raman", 10),
             Clocked("Priya Raman", 11),
             Clocked("Sam Okafor", 12),
             Clocked("Sam Okafor", 12),
             Clocked("Sam Okafor", 12),
-            Clocked("Priya Raman", 47),
-            Clocked("Priya Raman", 48),
+            Clocked("Sam Okafor", 12),
+            Clocked("Priya Raman", shownAgainAt),
+            Clocked("Priya Raman", shownAgainAt + 1),
+            Clocked("Priya Raman", shownAgainAt + 2),
             CallPageRead.Without(CallPageStatus.NoCallPage));
 
         var saved = await Saved(reader);
 
-        // The first look waits for the second, the second for the third. Nothing seen while the clock stood is kept,
-        // and of the two looks after it the first is kept once the second shows the clock moving again.
-        Assert.Equal(
-            ["Priya Raman", "Priya Raman", "Priya Raman"],
-            saved!.Sightings.Select(sighting => Assert.Single(sighting.Talking)));
-        Assert.Equal([500L, 1_500, 5_500], saved.Sightings.Select(sighting => sighting.AtMs));
+        // Each look waits for the clock to move on. Nothing seen in the second that stood is kept, nor the look that
+        // saw the page move again; the one after that is kept once the next shows the clock running.
+        Assert.Equal([250L, 750, 3_750], saved!.Sightings.Select(sighting => sighting.AtMs));
+        Assert.All(saved.Sightings, sighting => Assert.Equal(["Priya Raman"], sighting.Talking));
         Assert.Equal(["Priya Raman"], saved.Names);
+    }
+
+    [Fact]
+    public async Task TheClockPassingTheHourStillCountsAsMovingOn()
+    {
+        var saved = await Saved(new Reader(
+            Shown("59:58"), Shown("59:59"), Shown("1:00:00"), Shown("1:00:01"), CallPageRead.Without(CallPageStatus.NoCallPage)));
+
+        Assert.Equal([250L, 750, 1_250], saved!.Sightings.Select(sighting => sighting.AtMs));
+    }
+
+    [Fact]
+    public async Task LooksAtAQuietCallKeepTheClockInStep()
+    {
+        CallPageRead Quiet(int clock) => new(CallPageStatus.Read, [new("Priya Raman", false)], NeedsClock: true, Clock: clock);
+
+        var saved = await Saved(new Reader(
+            Quiet(10), Quiet(11), Quiet(12), Quiet(13), Quiet(14), Quiet(15), Clocked("Priya Raman", 16),
+            Quiet(17), CallPageRead.Without(CallPageStatus.NoCallPage)));
+
+        Assert.Equal(3_250, Assert.Single(saved!.Sightings).AtMs);
     }
 
     [Fact]
     public async Task APageThatShouldHaveAClockAndShowsNoneNamesNobody()
     {
-        var none = new CallPageRead(CallPageStatus.Read, [new("Priya Raman", true)], Clocks: []);
+        var none = new CallPageRead(CallPageStatus.Read, [new("Priya Raman", true)], NeedsClock: true);
 
         Assert.Null(await Saved(new Reader(none, none, none, CallPageRead.Without(CallPageStatus.NoCallPage))));
     }
@@ -235,11 +258,30 @@ public sealed class MeetingCallNamesTests : IDisposable
     [InlineData("02:14", 134)]
     [InlineData("0:07", 7)]
     [InlineData("1:02:03", 3723)]
+    [InlineData("75:10", 4510)]
     [InlineData("7:42 PM", null)]
     [InlineData("12:60", null)]
     [InlineData("note 12", null)]
     public void OnlyATextThatIsAClockIsReadAsOne(string text, int? seconds) =>
         Assert.Equal(seconds, CallPageRule.ClockSeconds(text));
+
+    [Theory]
+    [InlineData("Leave", true)]
+    [InlineData("Leave (Ctrl+Shift+H)", true)]
+    [InlineData("Verlassen", false)]
+    [InlineData("Leavetown", false)]
+    [InlineData("", false)]
+    public void ATeamsPageIsReadOnlyWhenItsLeaveButtonIsInEnglish(string label, bool english) =>
+        Assert.Equal(english, CallPageRule.LeaveButtonIsEnglish(label));
+
+    [Fact]
+    public void TheCallsClockIsTheFirstTimeWrittenOnThePage()
+    {
+        var page = Box(Box(Words("Meeting"), Words("02:14")), Box(Words("10:30"), Item("Priya Raman")));
+
+        Assert.Equal(134, CallPageRule.FirstClock(page));
+        Assert.Null(CallPageRule.FirstClock(Box(Words("Meeting"), Item("02:14"))));
+    }
 
     [Fact]
     public void TheTeamsPageIsCheckedByItsCallClock()
@@ -248,15 +290,18 @@ public sealed class MeetingCallNamesTests : IDisposable
         Assert.False(CallPageRule.Meet.HasCallClock);
     }
 
-    private static CallPageRead Clocked(string talking, int clock) =>
-        new(CallPageStatus.Read, [new(talking, true)], Clocks: [clock]);
+    private static CallPageRead Shown(string clock) => Clocked("Priya Raman", CallPageRule.ClockSeconds(clock)!.Value);
 
-    // What one recording keeps of these reads, each a second of the meeting apart; null when nothing is saved.
+    private static CallPageRead Clocked(string talking, int clock) =>
+        new(CallPageStatus.Read, [new(talking, true)], NeedsClock: true, Clock: clock);
+
+    // What one recording keeps of these reads, made half a second of the meeting apart as the app makes them; null
+    // when nothing is saved.
     private static async Task<CallSpeakerLog?> Saved(Reader reader)
     {
         var meetingId = Guid.NewGuid();
         var now = TimeSpan.Zero;
-        reader.OnRead = _ => now += TimeSpan.FromSeconds(1);
+        reader.OnRead = _ => now += TimeSpan.FromMilliseconds(500);
         CallSpeakerLog? saved = null;
         await using var coordinator = new MeetingCallNamesCoordinator(
             reader,

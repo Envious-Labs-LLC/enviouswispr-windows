@@ -121,6 +121,28 @@ public sealed partial class CallPageRule
             int.Parse(match.Groups[3].ValueSpan, CultureInfo.InvariantCulture);
     }
 
+    /// <summary>
+    /// Whether the button that leaves the call reads in English. Teams writes words of its own after a person's name,
+    /// such as "Unverified", and only the English ones are known: in another language a name could keep them, so such
+    /// a page is not read and its speakers keep their numbers.
+    /// </summary>
+    public static bool LeaveButtonIsEnglish(string label)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        var said = label.Trim();
+        // A keyboard shortcut may follow, in brackets.
+        return said == "Leave" || said.StartsWith("Leave (", StringComparison.Ordinal);
+    }
+
+    /// <summary>The first clock written under an element, in page order; null when there is none.</summary>
+    public static int? FirstClock(CallPageNode root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        return root.Role == CallPageRole.Text && ClockSeconds(root.Text) is { } seconds
+            ? seconds
+            : root.Children.Select(FirstClock).FirstOrDefault(found => found is not null);
+    }
+
     public bool IsCallAddress(string? address) =>
         Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && _isCallAddress(uri);
 
@@ -229,6 +251,6 @@ public sealed partial class CallPageRule
     [GeneratedRegex("^/(meet/)?[a-z]{3}-[a-z]{4}-[a-z]{3}/?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex MeetCallPath();
 
-    [GeneratedRegex("^(?:([0-9]{1,2}):)?([0-5]?[0-9]):([0-5][0-9])$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    [GeneratedRegex("^(?:([0-9]{1,2}):)?([0-9]{1,3}):([0-5][0-9])$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex Clock();
 }

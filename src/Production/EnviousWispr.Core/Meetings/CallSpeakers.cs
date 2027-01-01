@@ -107,11 +107,11 @@ public enum CallPageStatus
 
 /// <summary>
 /// One look at the call page. <see cref="Step"/> names where a failure happened, with nothing of the page.
-/// <see cref="Clocks"/> is what the page's clocks said, in seconds, for a call app whose page is checked by its call
-/// clock (none found is an empty list); null for one that is not.
+/// <see cref="NeedsClock"/> says the page is one checked by its call clock, and <see cref="Clock"/> what that clock
+/// said, in seconds; null when none was found.
 /// </summary>
 public sealed record CallPageRead(
-    CallPageStatus Status, IReadOnlyList<CallTile> Tiles, string? Step = null, IReadOnlyList<int>? Clocks = null)
+    CallPageStatus Status, IReadOnlyList<CallTile> Tiles, string? Step = null, bool NeedsClock = false, int? Clock = null)
 {
     public static CallPageRead Without(CallPageStatus status, string? step = null) => new(status, [], step);
 }
