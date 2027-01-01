@@ -426,6 +426,29 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Contains(published, s => s.State == MeetingMuteFollowState.Disabled);
     }
 
+    [Fact] // #914
+    public async Task AMuteHoldsWhileATeamsCallMovesBetweenItsTwoPrograms()
+    {
+        var clock = new MutableTestClock(new DateTimeOffset(2027, 1, 1, 13, 0, 0, TimeSpan.Zero));
+        var signals = new FakeCallSignalSource { NextSignal = new("Microsoft Teams", "ms-teams", false, 11) };
+        var reader = new FakeCallMuteReader { NextReading = new(CallSelfMuteState.Muted, "Microsoft Teams") };
+        var gate = new List<bool>();
+        await using var coordinator = new MeetingMuteFollowCoordinator(
+            reader, signals, isEnabled: () => true, isMeetingRecording: () => true, setMicMutedGate: gate.Add,
+            timeProvider: clock, debounce: TimeSpan.FromMilliseconds(120), stalenessTimeout: TimeSpan.FromSeconds(2.5));
+        coordinator.StartSession();
+        await coordinator.EvaluateOnceAsync();
+        clock.Advance(TimeSpan.FromMilliseconds(130));
+        await coordinator.EvaluateOnceAsync();
+        Assert.True(gate[^1]);
+
+        var reads = gate.Count;
+        signals.NextSignal = new("Microsoft Teams", "ms-teams_modulehost", false, 12);
+        await coordinator.EvaluateOnceAsync();
+
+        Assert.All(gate.Skip(reads), Assert.True);
+    }
+
     [Fact]
     public async Task CoordinatorUatPollsTransitionToMutedGateAcrossConsecutiveTicksAndStalenessRunsIndependently()
     {

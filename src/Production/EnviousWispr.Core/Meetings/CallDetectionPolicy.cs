@@ -605,6 +605,7 @@ public sealed class CallDetectionPolicy
             string.Equals(call.CallingRoomKey, other.CallingRoomKey, StringComparison.OrdinalIgnoreCase));
 
     private static string BuildCallKey(DetectedCallSignal signal) =>
+        signal.IsTeamsApp ? signal.AppName :
         string.IsNullOrWhiteSpace(signal.CallingRoomKey)
             ? $"{signal.ProcessId}:{signal.ProcessName}:{signal.AppName}"
             : $"{signal.ProcessId}:{signal.ProcessName}:{signal.AppName}:{signal.CallingRoomKey}";

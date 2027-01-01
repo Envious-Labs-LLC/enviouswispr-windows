@@ -265,7 +265,8 @@ public sealed class MeetingMuteFollowCoordinator : IAsyncDisposable
                     }
 
                     var sameCall = _lastCallSignal is not null &&
-                                   _lastCallSignal.ProcessId == call.ProcessId &&
+                                   (_lastCallSignal.ProcessId == call.ProcessId ||
+                                       _lastCallSignal.IsTeamsApp && call.IsTeamsApp) &&
                                    string.Equals(_lastCallSignal.AppName, call.AppName, StringComparison.Ordinal);
                     if (!sameCall)
                     {
