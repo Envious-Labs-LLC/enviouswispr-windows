@@ -124,6 +124,7 @@ public static class AppSettingsValidator
         Dictation.TranslationTargetCatalog.IsSupported(preferences.Dictation.TranslationTargetLanguage) &&
         HasDistinctDictationGestures(preferences.Dictation) &&
         Enum.IsDefined(preferences.Polish.Provider) &&
+        preferences.Polish.Provider != PolishProvider.EgM &&
         Enum.IsDefined(preferences.Polish.UnloadPolicy) &&
         Enum.IsDefined(preferences.Polish.OpenAiAuthMode) &&
         (preferences.Polish.ModelId is null ||

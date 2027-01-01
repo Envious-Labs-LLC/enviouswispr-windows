@@ -145,7 +145,8 @@ try {
         'small-models\dictionary-dj1.words.bin',
         'licenses\dictionary-model-LICENSE.txt',
         'licenses\S1-MINI-LICENSE.txt',
-        'licenses\S1-MINI-NOTICE.txt'
+        'licenses\S1-MINI-NOTICE.txt',
+        'licenses\EG-M-MODEL-LICENSE.txt'
     )
     $missing = @($requiredFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $publishDirectory $_) -PathType Leaf) })
     if ($missing.Count -gt 0) {

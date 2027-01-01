@@ -97,6 +97,12 @@ public static class CloudModelDisplayNames
 
     private static string? EgOneDisplayName(string id, PolishProvider? provider)
     {
+        if ((EgMModelCatalog.IsModelId(id) || id.ToLowerInvariant() is "eg_m" or "egm") &&
+            provider is null or PolishProvider.EgM)
+        {
+            return EgMModelCatalog.DisplayName;
+        }
+
         // THE LICENCE FIXES THE SPELLING: "S1-mini", whatever id or provider name it came in under. Ref: #841.
         if (id.ToLowerInvariant() is EgOneModelCatalog.S1MiniId or "s1mini" &&
             provider is null or PolishProvider.S1Mini)

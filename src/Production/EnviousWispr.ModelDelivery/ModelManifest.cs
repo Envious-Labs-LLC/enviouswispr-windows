@@ -347,7 +347,7 @@ public sealed partial class ModelManifestVerifier
                 file.SizeBytes <= 0 ||
                 !Sha256Regex().IsMatch(file.Sha256) ||
                 file.Sources is null ||
-                file.Sources.Count == 0 ||
+                (!file.IsSharded && file.Sources.Count == 0) ||
                 file.Sources.Any(uri => !IsAllowedUri(uri, allowLoopbackHttp)) ||
                 !paths.Add(file.RelativePath) ||
                 !PartsAreValid(file, allowLoopbackHttp))
