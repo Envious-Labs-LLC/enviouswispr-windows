@@ -123,7 +123,10 @@ public sealed record TranscribeFileWorkingModel(
     int Speakers,
     bool IsCleaning,
     bool IsStopping,
-    TranscribeFileFooter Footer);
+    TranscribeFileFooter Footer,
+    // Who talks in each part of the bar, by speaker colour. Null or empty until two or more voices are known.
+    IReadOnlyList<int>? SpeakerColours = null,
+    double CleanedFraction = 0);
 
 /// <summary>One paragraph of the finished transcript.</summary>
 /// <param name="Voice">Null for a recording of one voice.</param>

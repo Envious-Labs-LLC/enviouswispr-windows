@@ -19,7 +19,8 @@ public enum TranscribeFileProblemKind
 public static class TranscribeFileProblems
 {
     /// <summary>The kinds of file the app opens, measured on Windows.</summary>
-    public const string Formats = "mp4, mov, m4v, mkv, webm, avi, wmv, wav, mp3, m4a, flac, wma, mpg";
+    public static IReadOnlyList<string> Formats { get; } =
+        ["mp4", "mov", "m4v", "mkv", "webm", "avi", "wmv", "wav", "mp3", "m4a", "flac", "wma", "mpg"];
 
     /// <param name="hasWords">There is a transcript, so only the cleanup can run again.</param>
     /// <param name="modelName">The speech model chosen for this file.</param>
@@ -50,7 +51,7 @@ public static class TranscribeFileProblems
     {
         TranscribeFileProblemKind.CannotRead => new(
             Loc.T("We cannot open this file"),
-            Loc.Format("It may be damaged. These types work: {0}.", Formats),
+            Loc.Format("It may be damaged. These types work: {0}.", string.Join(", ", Formats)),
             TranscribeFileProblemAction.ChooseAnotherFile),
         TranscribeFileProblemKind.NoSpeech => new(
             Loc.T("No speech found"),

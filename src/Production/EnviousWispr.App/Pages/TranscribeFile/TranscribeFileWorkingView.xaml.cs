@@ -18,12 +18,13 @@ namespace EnviousWispr.App.Pages;
 public sealed partial class TranscribeFileWorkingView : UserControl
 {
     private const double SideBySideWidth = 720;
+    private const double NotCleanedOpacity = 0.45;
 
     private readonly FileMotionClock _clock;
     private readonly FilePageViewport _page;
     private readonly FileWorkingScene _scene = new();
     private readonly List<StageRow> _rows = [];
-    private readonly Border[] _parts = new Border[FileWorkingMotion.TimelineParts];
+    private readonly Border[] _parts = new Border[FileTimeline.Parts];
     private TranscribeFileWorkingModel? _model;
     private double? _time;
 
@@ -66,8 +67,8 @@ public sealed partial class TranscribeFileWorkingView : UserControl
         StopText.Text = model.IsStopping ? Loc.T("Stopping...") : Loc.T("Stop");
         AutomationProperties.SetName(StopButton, StopText.Text);
         LengthText.Text = model.Length ?? "";
-        _scene.SetState(model.Speakers, model.IsCleaning);
-        ShowTimeline(model.HeardFraction);
+        _scene.SetState(model.Speakers, model.IsCleaning, model.SpeakerColours ?? []);
+        ShowTimeline(model);
         ShowStages(model.Stages);
         ShowNumber(TranscribedValue, TranscribedLabel, model.Numbers.Transcribed);
         ShowNumber(WordsValue, WordsLabel, model.Numbers.Words);
@@ -132,13 +133,20 @@ public sealed partial class TranscribeFileWorkingView : UserControl
         Grid.SetRow(NumbersCard, side ? 0 : 1);
     }
 
-    private void ShowTimeline(double heardFraction)
+    // A part is transcribed, then it is the speaker's, then it is cleaned.
+    private void ShowTimeline(TranscribeFileWorkingModel model)
     {
-        var heard = Brush("BrandAccentBrush");
-        var quiet = Brush("BrandAccentLightBrush");
+        var heard = FileTimeline.WholeParts(model.HeardFraction);
+        var cleaned = FileTimeline.WholeParts(model.CleanedFraction);
+        var speakers = model.SpeakerColours ?? [];
+        var plain = Brush("BrandAccentBrush");
+        var quiet = Brush("BrandDividerBrush");
+        var voices = speakers.Distinct().ToDictionary(colour => colour, colour => Brush($"BrandSpeaker{colour + 1}Brush"));
         for (var i = 0; i < _parts.Length; i++)
         {
-            _parts[i].Background = FileWorkingMotion.IsHeard(i, heardFraction) ? heard : quiet;
+            var spoken = i < speakers.Count;
+            _parts[i].Background = spoken ? voices[speakers[i]] : i < heard ? plain : quiet;
+            _parts[i].Opacity = spoken && i >= cleaned ? NotCleanedOpacity : 1;
         }
     }
 

@@ -325,7 +325,6 @@ public static class FileWorkingMotion
     public const double BarPitch = 8;
     public const double BarWidth = 4.6;
     public const double SweepSeconds = 1.4;
-    public const int TimelineParts = 120;
 
     // Bar heights of a voice, repeated. Not measured from the file.
     private static readonly double[] Wave =
@@ -363,9 +362,6 @@ public static class FileWorkingMotion
             * (1 - Unit((x + width - (sceneWidth - (width * 0.55))) / (width * 0.55)));
         return new(alpha, 0.55 + (0.45 * grown));
     }
-
-    /// <summary>Whether a part of the timeline is transcribed yet.</summary>
-    public static bool IsHeard(int part, double heardFraction) => part < heardFraction * TimelineParts;
 
     /// <summary>Where the moving third of an unknown-length bar starts, in parts of the bar: off the left to off the right.</summary>
     public static double Sweep(double time) => (time % SweepSeconds / SweepSeconds * (4.0 / 3)) - (1.0 / 3);

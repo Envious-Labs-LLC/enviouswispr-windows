@@ -1108,7 +1108,8 @@ public static class FileCleanAgain
                 given.AudioDone,
                 IsPolishing: true,
                 WordsSoFar: given.WordsRead,
-                SpeakersFound: given.Speakers is { } voices ? FileTranscriptionJob.CountVoices(voices.Turns) : null));
+                SpeakersFound: given.Speakers is { } voices ? FileTranscriptionJob.CountVoices(voices.Turns) : null,
+                Turns: given.Speakers?.Turns));
             outcome = asHeard is not null
                 ? await polishTurns(asHeard, language, cancellationToken).ConfigureAwait(false)
                 : await polish(words, language, cancellationToken).ConfigureAwait(false);

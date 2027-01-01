@@ -23,8 +23,6 @@ internal sealed partial class FileWorkingScene : FileArt
     ];
 
     private const int SpectrumSteps = 3;
-    // Bars of sound a speaker holds before the next one takes over.
-    private const int BarsPerTurn = 12;
 
     private readonly List<(Rectangle Shape, ScaleTransform Scale, TranslateTransform Place)> _bars = [];
     private readonly List<Card> _cards = [];
@@ -35,6 +33,8 @@ internal sealed partial class FileWorkingScene : FileArt
     private Brush[] _logo = [];
     private Brush[] _voices = [];
     private int _speakers;
+    private IReadOnlyList<int> _parts = [];
+    private IReadOnlyList<int> _turns = [];
     private bool _cleaning;
     private bool _small;
     private double? _last;
@@ -59,15 +59,18 @@ internal sealed partial class FileWorkingScene : FileArt
     }
 
     /// <param name="speakers">How many voices were found; 0 while not known.</param>
-    public void SetState(int speakers, bool cleaning)
+    /// <param name="colours">Who talks in each part of the file; empty until known.</param>
+    public void SetState(int speakers, bool cleaning, IReadOnlyList<int> colours)
     {
-        if (_speakers == speakers && _cleaning == cleaning)
+        if (_speakers == speakers && _cleaning == cleaning && _parts.SequenceEqual(colours))
         {
             return;
         }
 
         _speakers = speakers;
         _cleaning = cleaning;
+        _parts = colours;
+        _turns = FileTimeline.TurnOrder(colours);
         foreach (var card in _cards)
         {
             card.Index = int.MinValue;
@@ -200,8 +203,8 @@ internal sealed partial class FileWorkingScene : FileArt
             place.X = x;
             var brush = OneVoice
                 ? _logo[FileWorkingMotion.Wrap(bar, _logo.Length)]
-                : _speakers >= 2
-                    ? _voices[FileWorkingMotion.Wrap((int)Math.Floor((double)bar / BarsPerTurn), _speakers) % _voices.Length]
+                : _parts.Count > 0
+                    ? _voices[_parts[FileWorkingMotion.Wrap(bar, _parts.Count)]]
                     : _plain;
             if (!ReferenceEquals(shape.Fill, brush))
             {
@@ -285,8 +288,8 @@ internal sealed partial class FileWorkingScene : FileArt
             }
 
             Index = index;
-            var speaker = _scene._speakers >= 2 ? FileWorkingMotion.Wrap(-index, _scene._speakers) % _scene._voices.Length : -1;
-            var voice = speaker >= 0 ? _scene._voices[speaker] : null;
+            var turns = _scene._turns;
+            var voice = turns.Count > 0 ? _scene._voices[turns[FileWorkingMotion.Wrap(-index, turns.Count)]] : null;
             _edge.BorderBrush = voice ?? _scene.Brush("BrandDividerBrush");
             _dot.Visibility = _name.Visibility = voice is null ? Visibility.Collapsed : Visibility.Visible;
             var top = 17.0;

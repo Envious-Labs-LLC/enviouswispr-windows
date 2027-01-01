@@ -16,9 +16,6 @@ namespace EnviousWispr.App.Pages;
 /// </summary>
 public sealed partial class TranscribeFileStartView : UserControl
 {
-    // The file types the app reads, measured on Windows.
-    private static readonly string[] Types = ["wav", "mp3", "m4a", "aac", "wma", "flac", "mp4", "mov", "mkv", "webm", "avi", "wmv"];
-
     private const double MinimumCardWidth = 240;
     private const double CardSpacing = 16;
     private const double TallHeight = 720;
@@ -40,7 +37,7 @@ public sealed partial class TranscribeFileStartView : UserControl
         InitializeComponent();
         DropSheets.Children.Add(_dropSheets);
         ReadingSheets.Children.Add(_readingSheets);
-        foreach (var type in Types)
+        foreach (var type in TranscribeFileProblems.Formats)
         {
             var text = new TextBlock { Text = type, Style = (Style)Application.Current.Resources["BrandHelperStyle"] };
             AutomationProperties.SetAccessibilityView(text, AccessibilityView.Raw);

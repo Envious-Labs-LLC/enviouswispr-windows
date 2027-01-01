@@ -57,6 +57,7 @@ public enum FileTranscriptionOutcome
 /// <summary>How far a job has got, for the page's bar.</summary>
 /// <param name="WordsSoFar">Words read from the recording, before any clean-up.</param>
 /// <param name="SpeakersFound">Voices heard, once the speaker step has an answer.</param>
+/// <param name="Turns">Who spoke when, once two or more voices are known.</param>
 /// <param name="SectionActive">The polish section being cleaned, from 1. Sections that share a request start together.</param>
 /// <param name="SectionsDone">Sections that came back cleaned. One that failed and keeps its words is not counted.</param>
 public sealed record FileTranscriptionProgress(
@@ -72,7 +73,8 @@ public sealed record FileTranscriptionProgress(
     int? SpeakersFound = null,
     int? SectionActive = null,
     int? SectionsDone = null,
-    int? SectionsTotal = null);
+    int? SectionsTotal = null,
+    IReadOnlyList<SpeakerTurn>? Turns = null);
 
 /// <summary>Why a completed file run of two or more voices, or one that could not tell, has no speaker labels.</summary>
 public enum SpeakerNotice
@@ -412,7 +414,7 @@ public static class FileTranscriptionJob
                     {
                         heardUpTo = done;
                         progress?.Report(new FileTranscriptionProgress(
-                            piecesRead, done, duration, IsFindingSpeakers: true, WordsSoFar: wordsRead, SpeakersFound: speakersFound));
+                            piecesRead, done, duration, IsFindingSpeakers: true, WordsSoFar: wordsRead, SpeakersFound: speakersFound, Turns: turnsAsHeard));
                     }
 
                     Report(TimeSpan.Zero);
@@ -476,7 +478,8 @@ public static class FileTranscriptionJob
                     audio.Duration,
                     IsPolishing: true,
                     WordsSoFar: wordsRead,
-                    SpeakersFound: speakersFound));
+                    SpeakersFound: speakersFound,
+                    Turns: turns));
                 try
                 {
                     polishOutcome = await polish(cancellationToken).ConfigureAwait(false);

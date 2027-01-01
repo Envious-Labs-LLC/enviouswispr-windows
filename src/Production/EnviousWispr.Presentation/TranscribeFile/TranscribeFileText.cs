@@ -1,6 +1,7 @@
 using System.Globalization;
 using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Presentation.TranscribeFile;
 
@@ -32,7 +33,8 @@ public sealed record TranscribeFileRunCounts(
     int? Speakers = null,
     int? SectionActive = null,
     int? SectionsDone = null,
-    int? SectionsTotal = null);
+    int? SectionsTotal = null,
+    IReadOnlyList<SpeakerTurn>? Turns = null);
 
 /// <summary>The words of the Transcribe a File page that depend on what is going on. Ref: #924.</summary>
 public static class TranscribeFileText
@@ -228,7 +230,11 @@ public static class TranscribeFileText
             counts.Speakers ?? 0,
             cleaning,
             isStopping,
-            footer);
+            footer,
+            FileTimeline.Colours(counts.Turns, total),
+            cleaning && counts.SectionsTotal is > 0 and { } every
+                ? Math.Clamp((double)(counts.SectionsDone ?? 0) / every, 0, 1)
+                : 0);
     }
 
     /// <summary>The line under the Done heading.</summary>
