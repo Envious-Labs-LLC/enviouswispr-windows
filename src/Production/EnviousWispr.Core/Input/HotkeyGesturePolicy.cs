@@ -179,7 +179,7 @@ public sealed class HotkeyGesturePolicy
     public bool IsLockedWhileHeld => _lockedWhileHeld;
 
     /// <summary>True while the press that locked hands-free as a second tap is still down.</summary>
-    public bool IsSecondTapLockHeld => _lockedBySecondTap && _pressedAt is not null;
+    public bool IsSecondTapLockHeld => _lockedBySecondTap && _startedToggleOnPress && _pressedAt is not null;
 
     /// <summary>
     /// Returns and clears how long a deferred typing-guarded hold was already held before activation.
@@ -230,10 +230,18 @@ public sealed class HotkeyGesturePolicy
     }
 
     /// <summary>Clears an active hands-free recording without disturbing any physical key press in progress.</summary>
+    /// <remarks>THE TWO TAPS THAT LOCKED IT GO WITH IT: left waiting, they would start a new recording by themselves.</remarks>
     public void EndHandsFree()
     {
         _toggleRecording = false;
-        _lockedBySecondTap = false;
+        if (_lockedBySecondTap)
+        {
+            _lockedBySecondTap = false;
+            _pressDisqualified = _pressedAt is not null;
+            _tapCount = 0;
+            _lastTapAt = null;
+        }
+
         _lockedWhileHeld = false;
         _lockedAt = null;
     }
@@ -523,7 +531,9 @@ public sealed class HotkeyGesturePolicy
             }
         }
 
-        if (!_toggleMode && !_toggleRecording && _tapCount == 1)
+        // Too late for a double tap even if the timer has not looked yet: then this press is a hold.
+        if (!_toggleMode && !_toggleRecording && _tapCount == 1 &&
+            _lastTapAt is { } firstTap && now - firstTap < MultiTapWindow)
         {
             _tentativeRecording = false;
             _toggleRecording = true;

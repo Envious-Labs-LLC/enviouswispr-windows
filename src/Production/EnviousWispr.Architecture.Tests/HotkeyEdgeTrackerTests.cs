@@ -393,6 +393,14 @@ public sealed class HotkeyEdgeTrackerTests
         Assert.Null(space.Signal);
         Assert.True(tracker.Process(HotkeyEdgeTracker.SpaceVirtualKey, isKeyDown: false, HotkeyModifiers.Control).Consume);
         Assert.Null(tracker.Process(RightControl, isKeyDown: false, HotkeyModifiers.None).Signal);
+
+        // The next press is an ordinary one, so its Ctrl+Space belongs to the program in front.
+        tracker.Process(RightControl, isKeyDown: true, HotkeyModifiers.Control);
+        Assert.False(tracker.Process(HotkeyEdgeTracker.SpaceVirtualKey, isKeyDown: true, HotkeyModifiers.Control).Consume);
+        tracker.Process(HotkeyEdgeTracker.SpaceVirtualKey, isKeyDown: false, HotkeyModifiers.Control);
+        tracker.Process(RightControl, isKeyDown: false, HotkeyModifiers.None);
+        Thread.Sleep(HotkeyGesturePolicy.MultiTapWindow + TimeSpan.FromMilliseconds(60));
+        Assert.Null(tracker.Tick());
     }
 
     /// <summary>Taps the bound modifier once and lets the tap window close.</summary>

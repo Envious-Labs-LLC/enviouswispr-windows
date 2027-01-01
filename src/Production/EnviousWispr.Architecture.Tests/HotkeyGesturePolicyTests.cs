@@ -185,6 +185,40 @@ public sealed class HotkeyGesturePolicyTests
         Assert.Equal(HotkeyGestureOutcome.ToggleStopped, Settle(policy));
     }
 
+    /// <summary>Stopped from the window or the tray at once, the microphone must not open again by itself.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EndingATakeRightAfterTheSecondPressStartsNothingLater(bool keyStillDown)
+    {
+        var policy = Modifier();
+        Tap(policy, Ms(0));
+        policy.Process(RightControl, true, Ms(100));
+        if (!keyStillDown)
+        {
+            policy.Process(RightControl, false, Ms(130));
+        }
+
+        policy.EndHandsFree();
+
+        Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, false, Ms(200)));
+        Assert.Null(policy.NextDeadline);
+        Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Elapsed(Ms(900)));
+        Assert.False(policy.IsRecordingHandsFree);
+    }
+
+    /// <summary>A hold that begins just after the window, before the timer looked, must still end when it is let go.</summary>
+    [Fact]
+    public void APressAfterTheWindowIsAHoldEvenIfTheTimerIsLate()
+    {
+        var policy = Modifier();
+        Tap(policy, Ms(0));
+
+        Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, true, Ms(30) + HotkeyGesturePolicy.MultiTapWindow));
+        Assert.Equal(HotkeyGestureOutcome.HoldEnded, policy.Process(RightControl, false, Ms(1_500)));
+        Assert.False(policy.IsRecordingHandsFree);
+    }
+
     /// <summary>A stray tap and then Ctrl+C would otherwise leave a recording running that nobody asked for.</summary>
     [Theory]
     [InlineData(140)]
