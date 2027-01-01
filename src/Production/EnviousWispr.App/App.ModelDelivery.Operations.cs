@@ -35,14 +35,14 @@ public partial class App
             }
 
             _modelDownload?.Cancel();
-            _modelDelivery = RunAfterExistingDeliveryAsync(existing, () => RunScheduledDeliveryAsync(DeliverModelsAsync));
+            _modelDelivery = RunAfterExistingDeliveryAsync(existing, DeliverModelsAsync);
             return;
         }
 
         // ONE TRACKED TASK, from the request to the replaced engines: the exit policy cancels its
         // download and the lifetime joins the whole of it under Quiesce, so a delivery is never
         // tearing engines down or building them beside the exit's own disposals.
-        _modelDelivery = RunScheduledDeliveryAsync(DeliverModelsAsync);
+        _modelDelivery = DeliverModelsAsync();
     }
 
     private async Task DeliverModelsAsync()
@@ -79,6 +79,7 @@ public partial class App
             foreach (var modelId in wanted)
             {
                 _activeDownloadModelId = modelId;
+                RefreshEgMOtherDownloadInFlight();
                 _speechEngineDeliveries[modelId] = new(
                     SpeechModelDelivery.Downloading,
                     Percent: 0,
@@ -121,6 +122,7 @@ public partial class App
             _modelDownload = null;
             _activeDownloadModelId = null;
             _activeDeliveryMirrorsSelectedEngine = false;
+            RefreshEgMOtherDownloadInFlight();
         }
 
         // THE DOWNLOADED MODEL TAKES THE LAUNCH PATH. Tearing the engines down and re-running the

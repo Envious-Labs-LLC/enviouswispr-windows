@@ -431,12 +431,17 @@ public partial class App
         }
         finally
         {
-            if (!Leaving)
-            {
-                var otherDownloadInFlight = _modelDownload is not null &&
-                    !EgMModelCatalog.IsModelId(_activeDownloadModelId);
-                _window?.SetEgMOtherDownloadInFlight(otherDownloadInFlight);
-            }
+            RefreshEgMOtherDownloadInFlight();
+        }
+    }
+
+    private void RefreshEgMOtherDownloadInFlight()
+    {
+        if (!Leaving)
+        {
+            var otherDownloadInFlight = _modelDownload is not null &&
+                !EgMModelCatalog.IsModelId(_activeDownloadModelId);
+            _window?.SetEgMOtherDownloadInFlight(otherDownloadInFlight);
         }
     }
 
