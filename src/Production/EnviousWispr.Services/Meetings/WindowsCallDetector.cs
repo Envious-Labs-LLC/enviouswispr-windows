@@ -873,7 +873,9 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
                 // An added app being recorded stays the call while it holds the microphone. Otherwise a known call wins.
                 var followed = _policy.FollowedAddedApp;
                 addedCalls.RemoveAll(call => !Listed(call.CallingRoomKey));
-                signal = addedCalls.Find(call => call.CallingRoomKey == followed) ?? signal ?? addedCalls.FirstOrDefault();
+                // A dismissed added app does not stand in the way of another one.
+                signal = addedCalls.Find(call => call.CallingRoomKey == followed) ?? signal ??
+                    addedCalls.Find(call => !_policy.IsDeclined(call)) ?? addedCalls.FirstOrDefault();
                 var hasRecentAudio = (signal?.HasAudioSignal ?? false) || recentMeetingAudio;
                 _latestSignal = signal;
                 decision = _policy.Evaluate(

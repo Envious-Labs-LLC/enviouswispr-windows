@@ -112,6 +112,21 @@ public sealed class AddedCallAppTests
     }
 
     [Fact]
+    public async Task ADismissedAppDoesNotBlockAnotherAddedApp()
+    {
+        var rig = new Rig(MeetingCallDetectionMode.Ask);
+        rig.Added.Add(AddedCallApp.From(Program(30, @"C:\Apps\Other\talk.exe")));
+        var talk = new ActiveCaptureProcess(30, "talk");
+        Assert.Equal("phone app", (await rig.PollAsync(Rig.Phone, talk)).AppName);
+        rig.Detector.NotifyAskDismissed();
+
+        var decision = await rig.PollAsync(Rig.Phone, talk);
+
+        Assert.Equal(CallDetectionActionKind.ShowAskPrompt, decision.Action);
+        Assert.Equal("talk app", decision.AppName);
+    }
+
+    [Fact]
     public async Task ARemovedAppsCardGoes()
     {
         var rig = new Rig(MeetingCallDetectionMode.Ask);
@@ -232,7 +247,8 @@ public sealed class AddedCallAppTests
 
         public Programs Programs { get; } = new(
             Program(20, @"C:\Apps\Acme\phone.exe"),
-            Program(21, @"C:\EdgeWebView\msedgewebview2.exe", parent: 20));
+            Program(21, @"C:\EdgeWebView\msedgewebview2.exe", parent: 20),
+            Program(30, @"C:\Apps\Other\talk.exe"));
 
         public WindowsCallDetector Detector { get; }
 

@@ -37,7 +37,7 @@ public sealed partial class MainWindow
                 Content = Loc.T("Remove"),
                 Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
             };
-            AutomationProperties.SetName(remove, Loc.Format("Remove {0}", app.Name));
+            AutomationProperties.SetName(remove, Loc.Format("Remove {0}", SpokenName(app, apps)));
             remove.Click += (_, _) => _ = SaveAddedCallAppAsync(app, add: false);
             Grid.SetColumn(remove, 1);
             row.Children.Add(remove);
@@ -45,7 +45,13 @@ public sealed partial class MainWindow
         }
     }
 
-    // Two programs with one name are told apart by their folder.
+    // Two programs with one name are told apart by their folder, on screen and to a screen reader.
+    private static bool SharesItsName(AddedCallApp app, IReadOnlyList<AddedCallApp> all) =>
+        all.Count(other => string.Equals(other.Name, app.Name, StringComparison.OrdinalIgnoreCase)) > 1;
+
+    private static string SpokenName(AddedCallApp app, IReadOnlyList<AddedCallApp> all) =>
+        SharesItsName(app, all) ? $"{app.Name}, {app.Folder ?? app.FileName}" : app.Name;
+
     private static StackPanel CallAppName(AddedCallApp app, IReadOnlyList<AddedCallApp> all)
     {
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -55,7 +61,7 @@ public sealed partial class MainWindow
             Style = (Style)Application.Current.Resources["BrandBodyStyle"],
             TextWrapping = TextWrapping.Wrap,
         });
-        if (all.Count(other => string.Equals(other.Name, app.Name, StringComparison.OrdinalIgnoreCase)) > 1)
+        if (SharesItsName(app, all))
         {
             text.Children.Add(new TextBlock
             {
@@ -132,7 +138,7 @@ public sealed partial class MainWindow
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                     row.Children.Add(CallAppName(candidate.App, names));
-                    var spoken = candidate.App.Name;
+                    var spoken = SpokenName(candidate.App, names);
                     if (candidate.UsesMicrophone)
                     {
                         var tag = new TextBlock
