@@ -6,7 +6,8 @@ namespace EnviousWispr.Pipeline;
 /// <remarks>
 /// NOT HEARD THIS TIME IS NOT THE SAME AS NEVER SAID. Whisper hears a soft whisper in one pass and misses it in the
 /// next. In a replay of 96 runs, two seconds of patience took out nearly half of these blinks; waiting longer won
-/// little and left more misheard words up. DISPLAY ONLY: the stabilizer and the final text never see this.
+/// little and left more misheard words up. A last word Whisper is still revising waits as well: letting only that one
+/// go at once gave back about half of the gain. DISPLAY ONLY: the stabilizer and the final text never see this.
 /// </remarks>
 public sealed class LivePreviewMissedEnding
 {
@@ -16,7 +17,7 @@ public sealed class LivePreviewMissedEnding
     private int _screenFromSample;
     private TimeSpan? _missedSince;
 
-    /// <summary>The text to show: the new one, or the one on the screen while its ending may only have been missed.</summary>
+    /// <summary>The text to show, or nothing while the screen should stay exactly as it is.</summary>
     /// <param name="committedThroughSample">A commit replaces the words before it, so its text always shows at once.</param>
     public string Show(string text, int committedThroughSample, TimeSpan heardAt)
     {
@@ -30,7 +31,7 @@ public sealed class LivePreviewMissedEnding
             _missedSince ??= heardAt;
             if (heardAt - _missedSince.Value < Patience)
             {
-                return _screen;
+                return string.Empty;
             }
         }
 

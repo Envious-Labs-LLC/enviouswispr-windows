@@ -233,14 +233,14 @@ public sealed class WhisperNonSpeechAndSeamTests
         var ending = new LivePreviewMissedEnding();
 
         Assert.Equal("I said no more", ending.Show("I said no more", 0, At(1)));
-        Assert.Equal("I said no more", ending.Show("I said.", 0, At(2)));
+        Assert.Empty(ending.Show("I said.", 0, At(2)));
         Assert.Equal("I say", ending.Show("I say", 0, At(2.5)));
         Assert.Equal("I say so now", ending.Show("I say so now", 0, At(3)));
-        Assert.Equal("I say so now", ending.Show("I say", 0, At(4)));
+        Assert.Empty(ending.Show("I say", 0, At(4)));
 
         // Heard again, so the next miss gets its own two seconds.
         Assert.Equal("I say so now", ending.Show("I say so now", 0, At(5)));
-        Assert.Equal("I say so now", ending.Show("I say", 0, At(6.5)));
+        Assert.Empty(ending.Show("I say", 0, At(6.5)));
         Assert.Equal("I say", ending.Show("I say", 0, At(8.5)));
 
         Assert.Equal("I say so now", ending.Show("I say so now", 0, At(9)));
