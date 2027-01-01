@@ -14,7 +14,7 @@ public enum HotkeyGestureOutcome
     /// <summary>Hold ended. Finish the recording and deliver it.</summary>
     HoldEnded,
 
-    /// <summary>Two taps. Start recording hands-free, with no key held.</summary>
+    /// <summary>A second press right after a tap. Record hands-free, with no key held.</summary>
     ToggleStarted,
 
     /// <summary>One tap while hands-free. Finish the recording and deliver it.</summary>
@@ -51,6 +51,10 @@ public enum HotkeyGestureOutcome
 /// rightly reverted. It is avoidable: a HOLD cannot be the first tap of a double-tap, because it was
 /// not a tap. Releasing a hold finalises instantly. Only a SHORT press waits, and a short press
 /// recorded nothing, so the wait costs nobody anything.
+///
+/// THE SECOND PRESS LOCKS AS IT GOES DOWN, as on macOS. Waiting for its release and the tap window put
+/// the hands-free label a third of a second behind the finger. A third tap still throws the take away,
+/// and another key while that press is held makes it a shortcut, which does too.
 ///
 /// STOPPING HANDS-FREE DOES WAIT, and that is unavoidable rather than an oversight: one tap and
 /// three taps begin identically, so "stop" cannot be told from "cancel" until the window closes. It
@@ -139,6 +143,7 @@ public sealed class HotkeyGesturePolicy
     private TimeSpan? _lastTapAt;
     private bool _toggleRecording;
     private bool _startedToggleOnPress;
+    private bool _lockedBySecondTap;
     private bool _lockedWhileHeld;
     private TimeSpan? _lockedAt;
 
@@ -172,6 +177,9 @@ public sealed class HotkeyGesturePolicy
 
     /// <summary>True when the current hands-free take was locked by pressing Space while holding the record key.</summary>
     public bool IsLockedWhileHeld => _lockedWhileHeld;
+
+    /// <summary>True while the press that locked hands-free as a second tap is still down.</summary>
+    public bool IsSecondTapLockHeld => _lockedBySecondTap && _pressedAt is not null;
 
     /// <summary>
     /// Returns and clears how long a deferred typing-guarded hold was already held before activation.
@@ -225,6 +233,7 @@ public sealed class HotkeyGesturePolicy
     public void EndHandsFree()
     {
         _toggleRecording = false;
+        _lockedBySecondTap = false;
         _lockedWhileHeld = false;
         _lockedAt = null;
     }
@@ -333,8 +342,8 @@ public sealed class HotkeyGesturePolicy
 
                 // TOGGLE STARTS FOR GOOD AT THE HOLD THRESHOLD, so a Windows shortcut (Ctrl+Win+arrow switches
                 // desktops) left a recording running. A shortcut still held, under a second old, that grows
-                // another key was not a dictation.
-                var toggleJustStartedByThisHold = _toggleMode && _startedToggleOnPress &&
+                // another key was not a dictation. A second tap that locked as it went down is the same.
+                var toggleJustStartedByThisHold = (_toggleMode || _lockedBySecondTap) && _startedToggleOnPress &&
                     _pressedAt is { } startedAt && now - startedAt < OtherKeyDismissalWindow;
 
                 if (toggleJustStartedByThisHold ||
@@ -344,6 +353,7 @@ public sealed class HotkeyGesturePolicy
                     _pressDisqualified = _pressedAt is not null;
                     _toggleRecording = false;
                     _startedToggleOnPress = false;
+                    _lockedBySecondTap = false;
                     _holding = false;
                     _holdConfirmed = false;
                     _tentativeRecording = false;
@@ -445,6 +455,7 @@ public sealed class HotkeyGesturePolicy
         _holdConfirmed = false;
         _tentativeRecording = false;
         _startedToggleOnPress = false;
+        _lockedBySecondTap = false;
         if (!_toggleRecording)
         {
             _lockedWhileHeld = false;
@@ -510,6 +521,15 @@ public sealed class HotkeyGesturePolicy
                 _deferredStartWhileTyping = true;
                 return HotkeyGestureOutcome.Nothing;
             }
+        }
+
+        if (!_toggleMode && !_toggleRecording && _tapCount == 1)
+        {
+            _tentativeRecording = false;
+            _toggleRecording = true;
+            _startedToggleOnPress = true;
+            _lockedBySecondTap = true;
+            return HotkeyGestureOutcome.ToggleStarted;
         }
 
         if (!_toggleRecording)
@@ -587,6 +607,7 @@ public sealed class HotkeyGesturePolicy
         {
             // A hold is not a tap, so it opens no window and finalises immediately.
             _tentativeRecording = false;
+            _lockedBySecondTap = false;
             _tapCount = 0;
             _lastTapAt = null;
             if (startedToggleOnPress)
@@ -618,6 +639,8 @@ public sealed class HotkeyGesturePolicy
 
     private HotkeyGestureOutcome ResolveTaps(int taps)
     {
+        var lockedByTheseTaps = _lockedBySecondTap;
+        _lockedBySecondTap = false;
         if (taps >= 3)
         {
             if (_toggleRecording)
@@ -627,6 +650,12 @@ public sealed class HotkeyGesturePolicy
                 _tentativeRecording = false;
                 _lockedWhileHeld = false;
                 _lockedAt = null;
+                if (lockedByTheseTaps)
+                {
+                    // Three taps from idle: the take is a moment old, so there is nothing to offer back.
+                    return HotkeyGestureOutcome.Discarded;
+                }
+
                 return wasLockedWhileHeld
                     ? HotkeyGestureOutcome.ToggleStopped
                     : HotkeyGestureOutcome.Cancelled;

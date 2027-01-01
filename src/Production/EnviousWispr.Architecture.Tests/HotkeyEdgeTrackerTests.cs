@@ -369,14 +369,30 @@ public sealed class HotkeyEdgeTrackerTests
         Assert.Equal(PushToTalkSignal.Pressed, first.Signal);
         Assert.False(first.IsHandsFree);
         tracker.Process(RightControl, isKeyDown: false, HotkeyModifiers.None);
-        tracker.Process(RightControl, isKeyDown: true, HotkeyModifiers.Control);
+        var locked = tracker.Process(RightControl, isKeyDown: true, HotkeyModifiers.Control);
+        Assert.Equal(PushToTalkSignal.Pressed, locked.Signal);
+        Assert.True(locked.IsHandsFree);
         tracker.Process(RightControl, isKeyDown: false, HotkeyModifiers.None);
 
         Thread.Sleep(HotkeyGesturePolicy.MultiTapWindow + TimeSpan.FromMilliseconds(60));
-        var locked = tracker.TickDecision();
-        Assert.NotNull(locked);
-        Assert.Equal(PushToTalkSignal.Pressed, locked.Value.Signal);
-        Assert.True(locked.Value.IsHandsFree);
+        Assert.Null(tracker.TickDecision());
+    }
+
+    /// <summary>Hold + Space also means hands-free, so Space on a second tap still down must not lose the take or be typed.</summary>
+    [Fact]
+    public void SpaceWhileTheSecondTapIsStillDownChangesNothing()
+    {
+        var tracker = ModifierBound();
+        tracker.Process(RightControl, isKeyDown: true, HotkeyModifiers.Control);
+        tracker.Process(RightControl, isKeyDown: false, HotkeyModifiers.None);
+        Assert.True(tracker.Process(RightControl, isKeyDown: true, HotkeyModifiers.Control).IsHandsFree);
+
+        var space = tracker.Process(HotkeyEdgeTracker.SpaceVirtualKey, isKeyDown: true, HotkeyModifiers.Control);
+
+        Assert.True(space.Consume);
+        Assert.Null(space.Signal);
+        Assert.True(tracker.Process(HotkeyEdgeTracker.SpaceVirtualKey, isKeyDown: false, HotkeyModifiers.Control).Consume);
+        Assert.Null(tracker.Process(RightControl, isKeyDown: false, HotkeyModifiers.None).Signal);
     }
 
     /// <summary>Taps the bound modifier once and lets the tap window close.</summary>
@@ -1107,19 +1123,18 @@ public sealed class SidedAltModifierBindingTests
     {
         var tracker = new HotkeyEdgeTracker(altKey, HotkeyModifiers.None);
 
+        HotkeyEdgeDecision tapDown = default;
         for (var i = 0; i < 2; i++)
         {
-            var tapDown = tracker.Process(altKey, isKeyDown: true, HotkeyModifiers.None);
+            tapDown = tracker.Process(altKey, isKeyDown: true, HotkeyModifiers.None);
             Assert.True(tapDown.MaskMenuKey);
             tracker.Process(altKey, isKeyDown: false, HotkeyModifiers.None);
         }
 
+        Assert.Equal(PushToTalkSignal.Pressed, tapDown.Signal);
+        Assert.True(tapDown.IsHandsFree);
         Thread.Sleep(HotkeyGesturePolicy.MultiTapWindow + TimeSpan.FromMilliseconds(60));
-        var started = tracker.TickDecision();
-        Assert.NotNull(started);
-        Assert.Equal(PushToTalkSignal.Pressed, started.Value.Signal);
-        Assert.True(started.Value.IsHandsFree);
-        Assert.True(started.Value.MaskMenuKey);
+        Assert.Null(tracker.TickDecision());
 
         tracker.SetRecordingActive(true);
         tracker.Process(altKey, isKeyDown: true, HotkeyModifiers.None);
@@ -1143,7 +1158,7 @@ public sealed class SidedAltModifierBindingTests
         }
 
         Thread.Sleep(HotkeyGesturePolicy.MultiTapWindow + TimeSpan.FromMilliseconds(60));
-        Assert.Equal(PushToTalkSignal.Pressed, tracker.Tick());
+        Assert.Null(tracker.Tick());
         tracker.SetRecordingActive(true);
 
         // Auto-stop or timeout ends the recording without a key tap.

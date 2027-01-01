@@ -102,15 +102,10 @@ public sealed class HotkeyGesturePolicyTests
         Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(LetterC, false, Ms(300)));
         Assert.Equal(HotkeyGestureOutcome.HoldEnded, policy.Process(RightControl, false, Ms(600)));
 
-        // Tap-then-hold settled by Elapsed(): tentative flag clears and stray keys do not abort.
-        var promoted = Modifier();
-        Tap(promoted, Ms(0));
-        Assert.Equal(HotkeyGestureOutcome.Nothing, promoted.Process(RightControl, true, Ms(100)));
-        Assert.Equal(HotkeyGestureOutcome.Nothing, promoted.Elapsed(Ms(100) + PastHold));
-        Assert.False(promoted.HasTentativeRecording);
-        Assert.Equal(HotkeyGestureOutcome.Nothing, promoted.Process(LetterC, true, Ms(400)));
-        Assert.Equal(HotkeyGestureOutcome.Nothing, promoted.Process(LetterC, false, Ms(450)));
-        Assert.Equal(HotkeyGestureOutcome.HoldEnded, promoted.Process(RightControl, false, Ms(700)));
+        // Hands-free by two taps, and the keys are up: typing is not a shortcut.
+        var locked = HandsFreeRunning();
+        Assert.Equal(HotkeyGestureOutcome.Nothing, locked.Process(LetterC, true, Ms(1_000)));
+        Assert.True(locked.IsRecordingHandsFree);
     }
 
     /// <summary>
@@ -164,10 +159,47 @@ public sealed class HotkeyGesturePolicyTests
         var policy = Modifier();
 
         Tap(policy, Ms(0));
-        Tap(policy, Ms(100));
 
-        Assert.Equal(HotkeyGestureOutcome.ToggleStarted, Settle(policy));
+        // On the way down: the label must not wait for the release, nor for the tap window after it.
+        Assert.Equal(HotkeyGestureOutcome.ToggleStarted, policy.Process(RightControl, true, Ms(100)));
         Assert.True(policy.IsRecordingHandsFree);
+
+        Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, false, Ms(130)));
+        Assert.Equal(HotkeyGestureOutcome.Nothing, Settle(policy));
+        Assert.True(policy.IsRecordingHandsFree);
+    }
+
+    /// <summary>The label says hands-free from the second press, so letting go of a slow one must not end the take.</summary>
+    [Fact]
+    public void ASecondPressHeldLongStaysHandsFreeWhenItIsLetGo()
+    {
+        var policy = Modifier();
+
+        Tap(policy, Ms(0));
+        Assert.Equal(HotkeyGestureOutcome.ToggleStarted, policy.Process(RightControl, true, Ms(100)));
+        Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Elapsed(Ms(100) + PastHold));
+        Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, false, Ms(900)));
+        Assert.True(policy.IsRecordingHandsFree);
+
+        Tap(policy, Ms(2_000));
+        Assert.Equal(HotkeyGestureOutcome.ToggleStopped, Settle(policy));
+    }
+
+    /// <summary>A stray tap and then Ctrl+C would otherwise leave a recording running that nobody asked for.</summary>
+    [Theory]
+    [InlineData(140)]
+    [InlineData(500)]
+    public void AShortcutOnTheSecondPressThrowsTheTakeAway(int letterAt)
+    {
+        var policy = Modifier();
+
+        Tap(policy, Ms(0));
+        policy.Process(RightControl, true, Ms(100));
+        policy.Elapsed(Ms(letterAt));
+        Assert.Equal(HotkeyGestureOutcome.Discarded, policy.Process(LetterC, true, Ms(letterAt)));
+        Assert.False(policy.IsRecordingHandsFree);
+        Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, false, Ms(letterAt + 50)));
+        Assert.Null(policy.NextDeadline);
     }
 
     [Fact]
@@ -244,7 +276,7 @@ public sealed class HotkeyGesturePolicyTests
 
     /// <summary>
     /// Tapping twice and then holding is one person changing their mind, not a double-tap followed
-    /// by a hold. Holding the third press past threshold finalises immediately on release.
+    /// by a hold. The third press held past the threshold stops hands-free, and delivers, on release.
     /// </summary>
     [Fact]
     public void TapsBeforeAHoldAreForgotten()
@@ -257,7 +289,7 @@ public sealed class HotkeyGesturePolicyTests
         Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, true, Ms(120)));
         Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Elapsed(Ms(120) + PastHold));
 
-        Assert.Equal(HotkeyGestureOutcome.HoldEnded, policy.Process(RightControl, false, Ms(2_000)));
+        Assert.Equal(HotkeyGestureOutcome.ToggleStopped, policy.Process(RightControl, false, Ms(2_000)));
         Assert.Null(policy.NextDeadline);
         Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Elapsed(Ms(9_000)));
         Assert.False(policy.IsRecordingHandsFree);
@@ -306,7 +338,7 @@ public sealed class HotkeyGesturePolicyTests
         Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, false, Ms(50)));
         Assert.Equal(Ms(50) + HotkeyGesturePolicy.MultiTapWindow, policy.NextDeadline);
 
-        Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, true, Ms(100)));
+        Assert.Equal(HotkeyGestureOutcome.ToggleStarted, policy.Process(RightControl, true, Ms(100)));
         Assert.Equal(Ms(100) + HotkeyGesturePolicy.ModifierHoldThreshold, policy.NextDeadline);
     }
 
@@ -338,7 +370,8 @@ public sealed class HotkeyGesturePolicyTests
         var policy = Modifier();
         Tap(policy, Ms(0));
         Tap(policy, Ms(100));
-        Assert.Equal(HotkeyGestureOutcome.ToggleStarted, Settle(policy));
+        Assert.Equal(HotkeyGestureOutcome.Nothing, Settle(policy));
+        Assert.True(policy.IsRecordingHandsFree);
         return policy;
     }
 }

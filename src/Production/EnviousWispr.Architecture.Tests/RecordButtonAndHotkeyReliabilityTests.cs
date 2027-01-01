@@ -93,9 +93,9 @@ public sealed class RecordButtonAndHotkeyReliabilityTests
         Assert.Equal(
             HotkeyGestureOutcome.Nothing,
             pttPolicy.Process(RightControl, isKeyDown: false, ms(100) + HotkeyGesturePolicy.ModifierHoldThreshold + ms(10)));
-        Assert.Equal(HotkeyGestureOutcome.Nothing, pttPolicy.Process(RightControl, isKeyDown: true, ms(360)));
+        Assert.Equal(HotkeyGestureOutcome.ToggleStarted, pttPolicy.Process(RightControl, isKeyDown: true, ms(360)));
         Assert.Equal(HotkeyGestureOutcome.Nothing, pttPolicy.Process(RightControl, isKeyDown: false, ms(410)));
-        Assert.Equal(HotkeyGestureOutcome.ToggleStarted, pttPolicy.Elapsed(ms(410) + HotkeyGesturePolicy.MultiTapWindow));
+        Assert.Equal(HotkeyGestureOutcome.Nothing, pttPolicy.Elapsed(ms(410) + HotkeyGesturePolicy.MultiTapWindow));
         Assert.True(pttPolicy.IsRecordingHandsFree);
     }
 
@@ -111,9 +111,9 @@ public sealed class RecordButtonAndHotkeyReliabilityTests
         // Double tap immediately after typing starts hands-free.
         Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, isKeyDown: true, ms(80)));
         Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, isKeyDown: false, ms(130)));
-        Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, isKeyDown: true, ms(200)));
+        Assert.Equal(HotkeyGestureOutcome.ToggleStarted, policy.Process(RightControl, isKeyDown: true, ms(200)));
         Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Process(RightControl, isKeyDown: false, ms(250)));
-        Assert.Equal(HotkeyGestureOutcome.ToggleStarted, policy.Elapsed(ms(570)));
+        Assert.Equal(HotkeyGestureOutcome.Nothing, policy.Elapsed(ms(570)));
         Assert.True(policy.IsRecordingHandsFree);
 
         // Stop hands-free.
