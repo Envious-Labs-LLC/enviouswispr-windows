@@ -1,4 +1,4 @@
-using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
 
 namespace EnviousWispr.Presentation;
@@ -14,7 +14,7 @@ public static class HistoryMeetingTitle
     {
         var local = createdAt.ToLocalTime();
         return Stored(historyName)
-            ?? $"Meeting, {local.ToString("MMM d, yyyy", CultureInfo.CurrentCulture)} at {local.ToString("t", CultureInfo.CurrentCulture)}";
+            ?? Loc.Format("Meeting, {0} at {1}", local.ToString(Loc.T("MMM d, yyyy"), Loc.Dates), local.ToString("t", Loc.Dates));
     }
 }
 

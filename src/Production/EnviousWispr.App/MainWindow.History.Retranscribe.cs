@@ -6,6 +6,7 @@ using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation.Peers;
+using EnviousWispr.Core.Localization;
 using Words = EnviousWispr.Presentation.HistoryRetranscriptionPresentation;
 
 namespace EnviousWispr.App;
@@ -92,7 +93,7 @@ public sealed partial class MainWindow
             Title = Words.ConfirmTitle(row.Name),
             Content = content,
             PrimaryButtonText = Words.ConfirmText,
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
         };
         BrandDialog.Apply(dialog, WindowRoot.ActualTheme);

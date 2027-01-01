@@ -334,11 +334,16 @@ public sealed class Wave7AClarityFilmAndIdleUpdatesTests
 
         var historyViewModelsSource = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "MainWindow.History.ViewModels.cs"));
-        Assert.Contains("No matching dictations", historyViewModelsSource, StringComparison.Ordinal);
-        Assert.Contains("No matching transcribed files", historyViewModelsSource, StringComparison.Ordinal);
-        Assert.Contains("No matching meetings", historyViewModelsSource, StringComparison.Ordinal);
-        Assert.Contains("No transcribed files yet", historyViewModelsSource, StringComparison.Ordinal);
-        Assert.Contains("No meetings yet", historyViewModelsSource, StringComparison.Ordinal);
+        // Each tab has its own words, and the page takes them by tab.
+        var emptyStateWords = File.ReadAllText(Path.Combine(
+            root, "src", "Production", "EnviousWispr.Presentation", "HistoryEmptyStateCopy.cs"));
+        Assert.Contains("No matching dictations", emptyStateWords, StringComparison.Ordinal);
+        Assert.Contains("No matching transcribed files", emptyStateWords, StringComparison.Ordinal);
+        Assert.Contains("No matching meetings", emptyStateWords, StringComparison.Ordinal);
+        Assert.Contains("No transcribed files yet", emptyStateWords, StringComparison.Ordinal);
+        Assert.Contains("No meetings yet", emptyStateWords, StringComparison.Ordinal);
+        Assert.Contains("HistoryEmptyStateCopy.NoMatchTitle(_historyKindFilter)", historyViewModelsSource, StringComparison.Ordinal);
+        Assert.Contains("HistoryEmptyStateCopy.Tab(_historyKindFilter)", historyViewModelsSource, StringComparison.Ordinal);
         Assert.Contains("SetLiveText(HistorySearchEmptyTitle, emptyTitle)", historyViewModelsSource, StringComparison.Ordinal);
         Assert.Contains("SetLiveText(HistoryEmptyTitle, emptyTitle)", historyViewModelsSource, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.SetName(HistorySearchEmptyState", historyViewModelsSource, StringComparison.Ordinal);

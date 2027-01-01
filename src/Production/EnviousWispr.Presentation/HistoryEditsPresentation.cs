@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Presentation;
 
@@ -116,10 +117,10 @@ public sealed class HistoryDiffCache
 
 public static class HistoryEditsPresentation
 {
-    public const string BeforePolishStatusText = "Your words before AI polish";
-    public const string PolishedStatusText = "AI-polished transcript";
-    public const string FormattingOnlySummaryText = "Punctuation & casing";
-    public const string SpacingOnlySummaryText = "Spacing only";
+    public static string BeforePolishStatusText => Loc.T("Your words before AI polish");
+    public static string PolishedStatusText => Loc.T("AI-polished transcript");
+    public static string FormattingOnlySummaryText => Loc.T("Punctuation & casing");
+    public static string SpacingOnlySummaryText => Loc.T("Spacing only");
 
     public static HistoryDiffResult ComputeDiff(
         string? originalText,
@@ -174,7 +175,7 @@ public static class HistoryEditsPresentation
     {
         if (string.Equals(orig.Trim(), polished.Trim(), StringComparison.Ordinal))
         {
-            return "No edits";
+            return Loc.T("No edits");
         }
 
         if (origTokens.Count == editTokens.Count)
@@ -276,9 +277,9 @@ public static class HistoryEditsPresentation
     {
         if (changeCount <= 0)
         {
-            return hasTextDifference ? FormattingOnlySummaryText : "No edits";
+            return hasTextDifference ? FormattingOnlySummaryText : Loc.T("No edits");
         }
 
-        return changeCount == 1 ? "1 edit" : $"{changeCount} edits";
+        return Loc.Plural(changeCount, "{0} edit", "{0} edits");
     }
 }
