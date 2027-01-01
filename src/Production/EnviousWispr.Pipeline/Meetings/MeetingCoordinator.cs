@@ -1981,7 +1981,12 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             if (await _env.HistoryStore.GetAsync(record.HistoryEntryId, cancellationToken).ConfigureAwait(false)
                 is not { WasPolished: true } kept)
             {
-                await UpsertHistoryEntryAsync(record, cancellationToken).ConfigureAwait(false);
+                // Only as it was found first: a row deleted or written again meanwhile is left alone.
+                if (attempt == 0)
+                {
+                    await UpsertHistoryEntryAsync(record, cancellationToken).ConfigureAwait(false);
+                }
+
                 return;
             }
 
