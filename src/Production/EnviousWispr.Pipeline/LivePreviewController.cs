@@ -309,6 +309,7 @@ public sealed class LivePreviewController : IAsyncDisposable
             var calm = !onProcessor && engine.EngineId.Contains("whisper", StringComparison.OrdinalIgnoreCase);
             TimeSpan? floor = calm ? LivePreviewCadence.CalmFloor : null;
             var stabilizer = new LivePreviewAgreementStabilizer(holdOpeningWords: _holdUnsettledWords, holdNewestWord: calm && _holdUnsettledWords);
+            var missedEnding = new LivePreviewMissedEnding();
             var listening = _clock.GetTimestamp();
             string? lastPublishedText = null;
             var stabilizedFromSample = 0;
@@ -365,10 +366,13 @@ public sealed class LivePreviewController : IAsyncDisposable
                         !string.IsNullOrWhiteSpace(streamingProgress.CommittedPrefix) &&
                         Volatile.Read(ref _closure) == closure)
                     {
-                        var committedOnlyText = stabilizer.Stabilize(
-                            string.Empty,
-                            streamingProgress.CommittedPrefix,
-                            streamingProgress.CommittedThroughSample);
+                        var committedOnlyText = missedEnding.Show(
+                            stabilizer.Stabilize(
+                                string.Empty,
+                                streamingProgress.CommittedPrefix,
+                                streamingProgress.CommittedThroughSample),
+                            streamingProgress.CommittedThroughSample,
+                            _clock.GetElapsedTime(listening));
                         var formattedCommitted = LivePreviewTextFormatter.Format(
                             committedOnlyText,
                             wordCorrectionEnabled,
@@ -432,6 +436,7 @@ public sealed class LivePreviewController : IAsyncDisposable
                     commitBoundaryAdvanced = postProgress is not null &&
                         postProgress.SessionId == sessionId &&
                         postProgress.CommittedThroughSample > snapshotBaseSample;
+                    var heardAt = _clock.GetElapsedTime(listening, started);
                     string stabilizedText;
                     if (commitBoundaryAdvanced)
                     {
@@ -457,9 +462,14 @@ public sealed class LivePreviewController : IAsyncDisposable
                                 heard,
                                 snapshotPrefix,
                                 snapshotBaseSample,
-                                heardAt: _clock.GetElapsedTime(listening, started));
+                                heardAt);
                         stabilizedFromSample = snapshotBaseSample;
                     }
+
+                    stabilizedText = missedEnding.Show(
+                        stabilizedText,
+                        commitBoundaryAdvanced ? postProgress!.CommittedThroughSample : snapshotBaseSample,
+                        heardAt);
 
                     var displayText = LivePreviewTextFormatter.Format(
                         stabilizedText,
