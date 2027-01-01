@@ -221,6 +221,23 @@ public sealed class MeetingAutoRecordingTests
         Assert.Equal(CallDetectionActionKind.ShowEndCountdown, await rig.PollAsync(null, title));
     }
 
+    [Fact] // #914: Teams calls from a child program, and the two programs are one call.
+    public async Task TheTeamsCallingProgramIsTeamsAndOneCallWithTheApp()
+    {
+        var rig = new Rig(MeetingCallDetectionMode.Ask);
+        Assert.Equal(CallDetectionActionKind.ShowAskPrompt, await rig.PollAsync("ms-teams_modulehost", "Calendar"));
+        Assert.False(CallAppCatalog.HasSecondCall(
+            [new(11, "ms-teams"), new(12, "ms-teams_modulehost")], []));
+
+        rig.Detector.NotifyAskDismissed();
+        string[] programs = ["ms-teams", "ms-teams_modulehost", "ms-teams"];
+        foreach (var program in programs)
+        {
+            Assert.Equal(CallDetectionActionKind.None, await rig.PollAsync(program, "Calendar"));
+            Assert.Equal("Microsoft Teams", rig.Detector.LatestSignal?.AppName);
+        }
+    }
+
     [Fact]
     public async Task NotNowOnTheTeamsCardHoldsWhenTheButtonShows()
     {

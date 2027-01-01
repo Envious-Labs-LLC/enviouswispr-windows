@@ -29,7 +29,11 @@ public sealed record DetectedCallSignal(
     bool IsAlwaysAsks = false,
     string? CallingRoomKey = null,
     bool IsMicrophoneOnly = false, // No proof of a joined call: offered, never started or taken up.
-    bool SharesMicrophone = false); // A second program or call is live beside this one.
+    bool SharesMicrophone = false) // A second program or call is live beside this one.
+{
+    /// <summary>The Teams app. It has more than one program, and a change between them is the same call.</summary>
+    public bool IsTeamsApp => !IsBrowser && AppName == "Microsoft Teams";
+}
 
 public sealed record BrowserCallMatch(
     string AppName,
@@ -61,6 +65,8 @@ public static class CallAppCatalog
         ["cpthost"] = "Zoom",
         ["ms-teams"] = "Microsoft Teams",
         ["teams"] = "Microsoft Teams",
+        // Teams calls from a child program since early 2026; its windows still belong to ms-teams.
+        ["ms-teams_modulehost"] = "Microsoft Teams",
         ["slack"] = "Slack",
         ["ciscocollabhost"] = "Webex",
         ["webex"] = "Webex",

@@ -582,7 +582,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         }
 
         // A button seen, or still being read, counts for this call only: another one in between ends it.
-        var key = $"{call.ProcessId}:{call.AppName}:{call.CallingRoomKey}";
+        var key = $"{(call.IsTeamsApp ? 0 : call.ProcessId)}:{call.AppName}:{call.CallingRoomKey}";
         if (_buttonSought is { } sought && sought.Call != key)
         {
             ForgetLeaveButton();
