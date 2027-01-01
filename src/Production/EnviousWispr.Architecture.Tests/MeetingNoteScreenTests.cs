@@ -14,8 +14,8 @@ public sealed class MeetingNoteScreenTests
     [Theory]
     [InlineData(NotePageStatus.NotSent, false, false, false, NoteMenu.SetUp)]
     [InlineData(NotePageStatus.NotSent, true, false, false, NoteMenu.Send)]
-    [InlineData(NotePageStatus.Sent, true, true, false, NoteMenu.InObsidian)]
-    [InlineData(NotePageStatus.Sent, false, true, false, NoteMenu.InObsidian)]
+    [InlineData(NotePageStatus.Sent, true, true, false, NoteMenu.InApp)]
+    [InlineData(NotePageStatus.Sent, false, true, false, NoteMenu.InApp)]
     [InlineData(NotePageStatus.NotSent, true, false, true, NoteMenu.Sending)]
     [InlineData(NotePageStatus.Sending, true, false, false, NoteMenu.Sending)]
     [InlineData(NotePageStatus.NewerVersion, true, true, false, NoteMenu.NewerVersion)]
@@ -48,6 +48,7 @@ public sealed class MeetingNoteScreenTests
     [InlineData(NoteSendReason.TimedOut, false, "Not sent to Obsidian. Obsidian could not be reached.", "Try again")]
     [InlineData(NoteSendReason.RecordNotSaved, false, Unconfirmed, "Send again")]
     [InlineData(NoteSendReason.NothingToSend, false, "Not sent to Obsidian.", "")]
+    [InlineData(NoteSendReason.PlaceReadOnly, true, "Not updated in Obsidian. You cannot add notes to this folder.", "Try again")]
     public void AFailedSendSaysWhyAndWhatCanBeDone(NoteSendReason reason, bool wasUpdate, string words, string buttons)
     {
         var state = new NotePageState(NotePageStatus.NotSent, IsOn: true, CanSend: true, HasNote: false);
@@ -262,5 +263,152 @@ public sealed class MeetingNoteScreenTests
             properties.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => (pair.Key, (string)pair.Value!)));
     }
 
+    [Theory]
+    [InlineData(NoteSendReason.TimedOut, "Not sent to Notion. Notion could not be reached.", "Try again")]
+    [InlineData(NoteSendReason.SignedOut, "Not sent to Notion. Sign in to Notion again to send notes.", "Sign in")]
+    [InlineData(NoteSendReason.SignInUnreadable, "Not sent to Notion. We cannot read your Notion sign-in right now.", "Try again")]
+    [InlineData(NoteSendReason.NotAllowed, "Not sent to Notion. Your Notion admin must allow EnviousWispr.", "")]
+    [InlineData(NoteSendReason.PlaceReadOnly, "Not sent to Notion. You cannot add notes to this Notion page.", "Choose page…|Try again")]
+    [InlineData(NoteSendReason.PlaceReadOnly, "Not updated in Notion. You cannot add notes to this Notion page.", "Try again", true)]
+    [InlineData(NoteSendReason.FolderMissing, "Not sent to Notion. The page Calls is gone.", "Choose page…")]
+    [InlineData(NoteSendReason.OtherWorkspace, "Not sent to Notion. Your Notion page is in the Calls workspace. Choose a page in the one you are signed in to.", "Choose page…")]
+    [InlineData(NoteSendReason.OtherWorkspace, "Not updated in Notion. This note is in the Calls workspace. Sign in there to update it.", "", true)]
+    // Notion can leave a workspace's name out.
+    [InlineData(NoteSendReason.OtherWorkspace, "Not updated in Notion. This note is in the Notion workspace. Sign in there to update it.", "", true, "")]
+    [InlineData(NoteSendReason.HasOtherPages, "Not sent to Notion. This note holds other pages. Move them out of it, then try again.", "Try again")]
+    [InlineData(NoteSendReason.TooLong, "Not sent to Notion. This note is too long for Notion with the transcript.", "Send without transcript")]
+    [InlineData(NoteSendReason.WriteFailed, "Not sent to Notion. We could not write the note.", "Try again")]
+    [InlineData(NoteSendReason.NoteMissing, "Not sent to Notion. We cannot find this note in Notion.", "Send again")]
+    [InlineData(NoteSendReason.NewerVersion, "Not sent to Notion. Update EnviousWispr to send to Notion.", "")]
+    [InlineData(NoteSendReason.Unsure, "We could not confirm that this note was saved. Look in Notion before you send it again. Sending again may make a second copy.", "Send again")]
+    public void AFailedSendToNotionSaysWhyAndNamesNotion(
+        NoteSendReason reason, string words, string buttons, bool isUpdate = false, string folder = "Calls")
+    {
+        var state = new NotePageState(NotePageStatus.NotSent, IsOn: true, CanSend: true, HasNote: false);
+        var failed = new NoteSendResult(NoteSendOutcome.Failed, reason, Folder: folder);
+
+        var line = MeetingNoteAppsText.Line(state, failed, isUpdate, sending: false, null, NoteApp.Notion)!;
+
+        Assert.Equal(words, line.Text);
+        Assert.Equal(buttons, Labels(line));
+    }
+
+    [Fact]
+    public void ANotionNoteSaysItsPageAndAsksBeforeReplacingAnEdit()
+    {
+        var sent = new NotePageState(NotePageStatus.Sent, IsOn: true, CanSend: true, HasNote: true, "Meetings", "id");
+        var changed = sent with { Status = NotePageStatus.ChangedSinceSent };
+
+        var saved = MeetingNoteAppsText.Line(sent, null, false, false, null, NoteApp.Notion)!;
+        var update = MeetingNoteAppsText.Line(changed, null, false, false, null, NoteApp.Notion)!;
+        var conflict = MeetingNoteAppsText.Line(changed, new(NoteSendOutcome.Conflict), true, false, null, NoteApp.Notion)!;
+
+        Assert.Equal(("Saved to Meetings in Notion", "Open"), (saved.Text, Labels(saved)));
+        Assert.Equal("Update in Notion", Labels(update));
+        Assert.Equal("The note in Notion has changes too. Replacing it removes those changes.", conflict.Text);
+        Assert.Equal("Keep it|Replace it", Labels(conflict));
+    }
+
+    // The user's menu lists each app that is on or has the note, and offers a setup only when there is none.
+    [Fact]
+    public void TheMenuListsEveryAppThatHasSomethingToOffer()
+    {
+        var off = new NotePageState(NotePageStatus.NotSent, IsOn: false, CanSend: false, HasNote: false);
+        var on = off with { IsOn = true, CanSend = true };
+        var newer = off with { Status = NotePageStatus.NewerVersion };
+
+        Assert.Equal(
+            [(NoteApp.Obsidian, NoteMenu.Send), (NoteApp.Notion, NoteMenu.Sending)],
+            MeetingNoteAppsText.MenuEntries((NoteApp.Obsidian, on, false), (NoteApp.Notion, on, true)));
+        Assert.Equal(
+            [(NoteApp.Notion, NoteMenu.Send)],
+            MeetingNoteAppsText.MenuEntries((NoteApp.Obsidian, off, false), (NoteApp.Notion, on, false)));
+        Assert.Equal(
+            [(NoteApp.Obsidian, NoteMenu.SetUp)],
+            MeetingNoteAppsText.MenuEntries((NoteApp.Obsidian, off, false), (NoteApp.Notion, off, false)));
+        Assert.Single(MeetingNoteAppsText.MenuEntries((NoteApp.Obsidian, newer, false), (NoteApp.Notion, newer, false)));
+        Assert.Empty(MeetingNoteAppsText.MenuEntries((NoteApp.Obsidian, null, false), (NoteApp.Notion, null, false)));
+    }
+
+    // The user who presses "Send again" after a lost Notion update does not get a second page.
+    [Fact]
+    public void SendAgainAfterAnUnconfirmedNotionUpdateWritesToTheSamePage()
+    {
+        var lost = new NotePageState(
+            NotePageStatus.Failed, IsOn: true, CanSend: true, HasNote: true, Reason: NoteSendReason.Unsure);
+        static NoteLineAction Action(NotePageState state, NoteApp app) =>
+            MeetingNoteAppsText.Line(state, null, false, false, null, app)!.Buttons.Single().Action;
+
+        Assert.Equal(NoteLineAction.UpdateNote, Action(lost, NoteApp.Notion));
+        Assert.Equal(NoteLineAction.SendAgain, Action(lost with { HasNote = false }, NoteApp.Notion));
+        Assert.Equal(NoteLineAction.SendAgain, Action(lost with { FailedSecondCopy = true }, NoteApp.Notion));
+        Assert.Equal(NoteLineAction.SendAgain, Action(lost, NoteApp.Obsidian));
+        Assert.Equal(
+            "We could not confirm that this note was updated. Look in Notion before you send it again.",
+            MeetingNoteAppsText.Line(lost, null, false, false, null, NoteApp.Notion)!.Text);
+    }
+
+    // The card does not call Notion "On" while the person is signed in to another workspace than their page's.
+    [Fact]
+    public void ANotionCardSignedInElsewhereAsksForAPageThere() =>
+        Assert.Equal(
+            ("You are signed in to Acme. Choose a page there to send notes.", false),
+            MeetingNoteAppsText.Notion.CardProblem(new NotionAccount(true, "Acme", null, "y"), "x"));
+
+    // "Send without transcript" repeats what failed, leaving the transcript out.
+    [Fact]
+    public void SendingWithoutTheTranscriptRepeatsWhatFailed()
+    {
+        var id = Guid.NewGuid();
+        var update = new NoteAsk(null, ReplaceEdits: true);
+        var send = new NoteAsk(new NoteSendRequest(id, Again: true));
+
+        var updated = NoteAsk.For(NoteLineAction.SendWithoutTranscript, id, update, null, null)!;
+        var sent = NoteAsk.For(NoteLineAction.SendWithoutTranscript, id, send, null, null)!;
+
+        Assert.Equal(update with { WithoutTranscript = true }, updated);
+        Assert.Equal(new NoteSendRequest(id, Again: true, WithoutTranscript: true), sent.Send);
+    }
+
+    // The user is told to sign in again only near the end of the sign-in.
+    [Fact]
+    public void TheNotionCardAsksForANewSignInFourteenDaysBeforeItEnds()
+    {
+        var now = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+
+        Assert.Null(MeetingNoteAppsText.Notion.SignInAgain(now.AddDays(15), now));
+        Assert.Null(MeetingNoteAppsText.Notion.SignInAgain(null, now));
+        Assert.StartsWith("Sign in again by ", MeetingNoteAppsText.Notion.SignInAgain(now.AddDays(14), now), StringComparison.Ordinal);
+    }
+
+    // The user is told why the page they chose did not work.
+    [Theory]
+    [InlineData(NoteSendReason.PlaceReadOnly, "Choose a page you can add notes to.")]
+    [InlineData(NoteSendReason.WriteFailed, "We could not make this page.")]
+    [InlineData(NoteSendReason.FolderMissing, "The page Calls is gone.")]
+    [InlineData(NoteSendReason.Unsure, "We could not confirm the new page. Try again.")]
+    [InlineData(NoteSendReason.SignInUnreadable, "We cannot read your Notion sign-in right now.")]
+    public void AChosenPageThatDidNotWorkSaysWhy(NoteSendReason reason, string words) =>
+        Assert.Equal(words, MeetingNoteAppsText.Notion.PageProblem(reason, "Calls"));
+
     private static string Labels(NoteLine line) => string.Join('|', line.Buttons.Select(button => button.Label));
+
+    [Theory]
+    [InlineData(NotionAccountRow.SignedOut, NotionSetupStep.SignIn)]
+    [InlineData(NotionAccountRow.Waiting, NotionSetupStep.OpenBrowserAgain)]
+    [InlineData(NotionAccountRow.Finishing, NotionSetupStep.Close)]
+    [InlineData(NotionAccountRow.Denied, NotionSetupStep.TryAgain)]
+    [InlineData(NotionAccountRow.NotFinished, NotionSetupStep.TryAgain)]
+    [InlineData(NotionAccountRow.NotAllowed, NotionSetupStep.TryAgain)]
+    [InlineData(NotionAccountRow.Unreadable, NotionSetupStep.TryAgain)]
+    [InlineData(NotionAccountRow.Ready, NotionSetupStep.ChoosePage)]
+    public void WhenTheKeyboardsControlGoesItMovesToTheStatesNextStep(NotionAccountRow account, NotionSetupStep step) =>
+        Assert.Equal(step, NotionSetupFocus.Next(account, picking: false, signingOut: false, making: false));
+
+    [Theory]
+    [InlineData(true, false, false, NotionSetupStep.SearchPages)]
+    [InlineData(true, false, true, NotionSetupStep.Close)]
+    [InlineData(false, true, false, NotionSetupStep.Close)]
+    public void ThePageListAndABusyDialogHaveTheirOwnNextStep(bool picking, bool signingOut, bool making, NotionSetupStep step) =>
+        Assert.Equal(step, NotionSetupFocus.Next(NotionAccountRow.Ready, picking, signingOut, making));
 }

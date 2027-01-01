@@ -4,17 +4,9 @@ using EnviousWispr.Core.NoteApps;
 
 namespace EnviousWispr.Pipeline.NoteApps;
 
-/// <param name="DataDirectory">Where the app keeps its files; the setup file lives here.</param>
 /// <param name="Meetings">The meetings, their notes and summaries. A meeting's send record lives in its folder.</param>
-/// <param name="RoamingDirectory">Windows' roaming app data folder, where Obsidian lists its vaults. Empty: no list.</param>
-/// <param name="Recycle">Puts a copy of a file in the Recycle Bin and says whether it is there.</param>
 /// <param name="Report">Counts one finished send.</param>
-public sealed record NoteSendOptions(
-    string DataDirectory,
-    IMeetingStore Meetings,
-    string RoamingDirectory,
-    Func<string, bool> Recycle,
-    Action<NoteSendEvent> Report);
+public sealed record NoteSendOptions(IMeetingStore Meetings, Action<NoteSendEvent> Report);
 
 /// <summary>The one way a meeting note leaves the app for a notes app. Ref: #842.</summary>
 /// <remarks>
@@ -22,6 +14,7 @@ public sealed record NoteSendOptions(
 /// limit, and reports a failure as a result instead of throwing.
 /// The record says a write is pending before anything is written outside, so after a crash or a lost answer the
 /// note is looked for before a second one is made. Everything asked for one meeting runs in order.
+/// One of these serves one app; what is particular to that app is its <see cref="INoteDestination"/>.
 /// </remarks>
 public sealed class NoteSendService
 {
@@ -30,7 +23,8 @@ public sealed class NoteSendService
 
     private readonly NoteSendOptions _options;
     private readonly TimeProvider _time;
-    private readonly NoteAppsSetupStore _setup;
+    private readonly INoteDestination _destination;
+    private readonly SentNoteStore _records;
 
     // All four are guarded by _sync.
     private readonly object _sync = new();
@@ -39,17 +33,24 @@ public sealed class NoteSendService
     private readonly Dictionary<Guid, Task> _lateWrites = [];
     private readonly List<Guid?> _holds = [];
 
-    public NoteSendService(NoteSendOptions options)
-        : this(options, TimeProvider.System)
+    public NoteSendService(NoteSendOptions options, ObsidianDestination obsidian)
+        : this(options, obsidian, TimeProvider.System)
     {
     }
 
-    internal NoteSendService(NoteSendOptions options, TimeProvider time)
+    public NoteSendService(NoteSendOptions options, NotionDestination notion)
+        : this(options, notion, TimeProvider.System)
+    {
+    }
+
+    internal NoteSendService(NoteSendOptions options, INoteDestination destination, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(destination);
         _options = options;
+        _destination = destination;
+        _records = new(destination.RecordFile);
         _time = time;
-        _setup = new(options.DataDirectory);
     }
 
     private sealed record Meeting(MeetingRecord Record, string? Notes, string? Summary, string Directory)
@@ -64,68 +65,8 @@ public sealed class NoteSendService
     private sealed record Attempt(NoteSendResult Result, bool Counted = true)
     {
         public static Attempt Failed(NoteSendReason reason, string? folder = null) =>
-            new(ObsidianNoteFiles.Failure(reason, folder));
+            new(NoteResults.Failure(reason, folder));
     }
-
-    public NoteAppsSetupRead ReadSetup() => _setup.Read();
-
-    /// <summary>False when it was not saved.</summary>
-    internal bool SaveSetup(NoteAppsSetup setup)
-    {
-        ArgumentNullException.ThrowIfNull(setup);
-        return _setup.Save(setup);
-    }
-
-    /// <summary>
-    /// Turns Obsidian on with this vault and these parts. The folder chosen before is kept only in the vault it was
-    /// chosen in. False when it was not saved.
-    /// </summary>
-    public bool SaveObsidian(string vaultPath, NoteParts parts)
-    {
-        var setup = _setup.Read().Setup;
-        var folder = setup.Obsidian is { } current &&
-            string.Equals(current.VaultPath, vaultPath, StringComparison.OrdinalIgnoreCase)
-                ? current.Folder
-                : ObsidianSetup.DefaultFolder;
-        return SaveSetup(setup with { Obsidian = new(true, parts, vaultPath, folder) });
-    }
-
-    /// <summary>False when it was not saved.</summary>
-    public bool TurnOffObsidian()
-    {
-        var setup = _setup.Read().Setup;
-        return setup.Obsidian is not { } current || SaveSetup(setup with { Obsidian = current with { IsOn = false } });
-    }
-
-    /// <summary>The vaults Obsidian knows, the open or newest one first, and the one to put forward.</summary>
-    public Task<VaultChoices> FindVaultsAsync(string? savedVault = null, CancellationToken cancellationToken = default) =>
-        Task.Run(
-            async () =>
-            {
-                var (_, listed) = await WithinAsync(
-                    Task.Run(() => ObsidianVaults.Listed(_options.RoamingDirectory)), LookLimit, cancellationToken)
-                    .ConfigureAwait(false);
-                // Each folder has its own limit, so a disk that does not answer hides only its own vaults.
-                var looks = await Task.WhenAll((listed ?? []).Select(async path =>
-                    (Path: path, Is: await LookAsync(path, LookLimit, cancellationToken).ConfigureAwait(false))))
-                    .ConfigureAwait(false);
-                string[] vaults = [.. looks.Where(look => look.Is).Select(look => look.Path)];
-                var keep = savedVault is not null &&
-                    (vaults.Contains(savedVault, StringComparer.OrdinalIgnoreCase) ||
-                        await LookAsync(savedVault, DiskLimit, cancellationToken).ConfigureAwait(false));
-                return new VaultChoices(vaults, keep ? savedVault : vaults.FirstOrDefault());
-            },
-            cancellationToken);
-
-    public Task<bool> IsVaultAsync(string folder, CancellationToken cancellationToken = default) =>
-        Task.Run(() => LookAsync(folder, DiskLimit, cancellationToken), cancellationToken);
-
-    /// <summary>The vault's folders, with "/" between levels. Null when they could not be read.</summary>
-    public Task<IReadOnlyList<string>?> ListFoldersAsync(string vaultPath, CancellationToken cancellationToken = default) =>
-        Task.Run(
-            async () => (await WithinAsync(
-                Task.Run(() => ObsidianVaults.Folders(vaultPath)), DiskLimit, cancellationToken).ConfigureAwait(false)).Value,
-            cancellationToken);
 
     public Task<NotePageState> GetStateAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
         Task.Run(() => StateAsync(meetingId, cancellationToken), cancellationToken);
@@ -141,9 +82,16 @@ public sealed class NoteSendService
     /// Writes the meeting's new text into the note that was sent. A note edited in the app is left alone and reported
     /// as a conflict unless <paramref name="replaceEdits"/>; then its old text is kept in the Recycle Bin first.
     /// </summary>
-    public Task<NoteSendResult> UpdateAsync(Guid meetingId, bool replaceEdits, CancellationToken cancellationToken = default) =>
+    public Task<NoteSendResult> UpdateAsync(
+        Guid meetingId,
+        bool replaceEdits,
+        bool withoutTranscript = false,
+        CancellationToken cancellationToken = default) =>
         AttemptAsync(
-            meetingId, isUpdate: true, () => UpdateNowAsync(meetingId, replaceEdits, cancellationToken), cancellationToken);
+            meetingId,
+            isUpdate: true,
+            () => UpdateNowAsync(meetingId, replaceEdits, withoutTranscript, cancellationToken),
+            cancellationToken);
 
     /// <summary>
     /// Waits for a running send of this meeting and refuses new ones until disposed, so it can be deleted.
@@ -255,7 +203,7 @@ public sealed class NoteSendService
     private async Task<NoteSendResult> AttemptAsync(
         Guid meetingId, bool isUpdate, Func<Task<Attempt>> work, CancellationToken cancellationToken)
     {
-        var refused = ObsidianNoteFiles.Failure(NoteSendReason.WriteFailed);
+        var refused = NoteResults.Failure(NoteSendReason.WriteFailed);
         Task<NoteSendResult>? lane;
         lock (_sync)
         {
@@ -306,7 +254,8 @@ public sealed class NoteSendService
     {
         try
         {
-            _options.Report(new(isUpdate, result.Outcome, result.Reason));
+            var app = _destination is NotionDestination ? NoteApp.Notion : NoteApp.Obsidian;
+            _options.Report(new(isUpdate, result.Outcome, result.Reason, app));
         }
         catch (Exception)
         {
@@ -314,21 +263,8 @@ public sealed class NoteSendService
         }
     }
 
-    private async Task<(bool Finished, T? Value)> WithinAsync<T>(Task<T> work, TimeSpan limit, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return (true, await work.WaitAsync(limit, _time, cancellationToken).ConfigureAwait(false));
-        }
-        catch (TimeoutException)
-        {
-            return (false, default);
-        }
-    }
-
-    private async Task<bool> LookAsync(string folder, TimeSpan limit, CancellationToken cancellationToken) =>
-        (await WithinAsync(Task.Run(() => ObsidianVaults.IsVault(folder)), limit, cancellationToken)
-            .ConfigureAwait(false)).Value;
+    private Task<(bool Finished, T? Value)> WithinAsync<T>(Task<T> work, TimeSpan limit, CancellationToken cancellationToken) =>
+        NoteResults.WithinAsync(work, limit, _time, cancellationToken);
 
     private async Task<Meeting?> LoadAsync(Guid meetingId, CancellationToken cancellationToken)
     {
@@ -351,14 +287,14 @@ public sealed class NoteSendService
             {
                 notes = await store.LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception exception) when (ObsidianNoteFiles.IsDiskError(exception))
+            catch (Exception exception) when (NoteResults.IsDiskError(exception))
             {
                 // Left null: a note without them would lose them unsaid.
             }
 
             return new(record, notes, summary, store.GetMeetingDirectory(meetingId));
         }
-        catch (Exception exception) when (ObsidianNoteFiles.IsDiskError(exception))
+        catch (Exception exception) when (NoteResults.IsDiskError(exception))
         {
             return null;
         }
@@ -366,14 +302,14 @@ public sealed class NoteSendService
 
     private async Task<NotePageState> StateAsync(Guid meetingId, CancellationToken cancellationToken)
     {
-        var setup = _setup.Read().Setup.Obsidian;
+        var setup = _destination.Target();
         var isOn = setup?.IsOn == true;
         if (await LoadAsync(meetingId, cancellationToken).ConfigureAwait(false) is not { } meeting)
         {
             return new(NotePageStatus.NotSent, isOn, CanSend: false, HasNote: false);
         }
 
-        if (!SentNoteStore.TryRead(meeting.Directory, out var sent))
+        if (!_records.TryRead(meeting.Directory, out var sent))
         {
             return new(NotePageStatus.NewerVersion, isOn, CanSend: false, HasNote: false, Reason: NoteSendReason.NewerVersion);
         }
@@ -388,7 +324,7 @@ public sealed class NoteSendService
         if (!sending && sent.Pending is { Absent: false } &&
             InLaneAsync(
                 meetingId,
-                async () => SentNoteStore.TryRead(meeting.Directory, out var latest) && latest.Pending is not null
+                async () => _records.TryRead(meeting.Directory, out var latest) && latest.Pending is not null
                     ? await SettleAsync(meetingId, meeting.Directory, latest, cancellationToken).ConfigureAwait(false)
                     : latest,
                 cancellationToken) is { } settling)
@@ -405,7 +341,7 @@ public sealed class NoteSendService
         }
 
         var parts = sent.Parts ?? setup?.Parts ?? NoteParts.Default;
-        var folder = sent.HasNote ? FolderOf(sent.VaultPath!, sent.FilePath!) : null;
+        var folder = sent.HasNote ? _destination.FolderName(sent) : null;
         var canSend = isOn && meeting.Source(setup!.Parts).HasContent;
         // A change is offered only when an update could make a note; it is measured on the parts that were sent.
         (NotePageStatus Status, NoteSendReason? Reason) shown = sending ? (NotePageStatus.Sending, null)
@@ -426,7 +362,7 @@ public sealed class NoteSendService
             sent.Problem?.SecondCopy == true);
     }
 
-    // What became of a write whose answer never came. It is looked for by its id; the vault is only read.
+    // What became of a write whose answer never came. It is looked for; nothing is written there.
     private async Task<SentNote> SettleAsync(
         Guid meetingId, string directory, SentNote sent, CancellationToken cancellationToken)
     {
@@ -438,47 +374,38 @@ public sealed class NoteSendService
 
         var updating = sent.HasNote && sent.NoteId == pending.NoteId;
         var (finished, look) = await WithinAsync(
-            Task.Run(() =>
-            {
-                var search = ObsidianNoteFiles.Find(
-                    pending.VaultPath, pending.Folder, pending.NoteId, updating ? sent.FilePath : null);
-                return (Search: search, Hash: search.Path is null ? null : ObsidianNoteFiles.TryHash(search.Path));
-            }),
-            DiskLimit,
-            cancellationToken).ConfigureAwait(false);
-        if (!finished || look.Search.Problem is not null || (look.Search.Path is not null && look.Hash is null))
+            Task.Run(() => _destination.LookForAsync(pending, sent, updating)), DiskLimit, cancellationToken)
+            .ConfigureAwait(false);
+        if (!finished || look is null)
         {
             return sent;
         }
 
-        var arrived = look.Search.Path is { } path && (!updating || look.Hash == pending.FileHash);
-        var settled = arrived ? SentNote.Arrived(pending, look.Search.Path!, _time.GetUtcNow())
+        var settled = look.ArrivedAt is { } path
+            ? SentNote.Arrived(pending with { FileHash = look.Hash ?? pending.FileHash }, path, _time.GetUtcNow())
             : updating ? sent with { Pending = null, Problem = null }
             : sent with { Pending = pending with { Absent = true }, Problem = null };
-        _ = SentNoteStore.TryWrite(directory, settled);
+        _ = _records.TryWrite(directory, settled);
         return settled;
     }
 
-    // Where the sent note is now. Only the vault is read; a note that is nowhere keeps its old place.
+    // Where the sent note is now, reading only; a note that is nowhere keeps its old place.
     private async Task<SentNote> FollowAsync(string directory, SentNote known, CancellationToken cancellationToken)
     {
-        if (!SentNoteStore.TryRead(directory, out var sent) || !sent.HasNote || sent.Pending is not null)
+        if (!_records.TryRead(directory, out var sent) || !sent.HasNote || sent.Pending is not null)
         {
             return known;
         }
 
         var (finished, path) = await WithinAsync(
-            Task.Run(() => ObsidianNoteFiles.Find(
-                sent.VaultPath!, FolderOf(sent.VaultPath!, sent.FilePath!), sent.NoteId, sent.FilePath).Path),
-            LookLimit,
-            cancellationToken).ConfigureAwait(false);
+            Task.Run(() => _destination.FollowAsync(sent)), LookLimit, cancellationToken).ConfigureAwait(false);
         if (!finished || path is null || path == sent.FilePath)
         {
             return sent;
         }
 
         var moved = sent with { FilePath = path };
-        _ = SentNoteStore.TryWrite(directory, moved);
+        _ = _records.TryWrite(directory, moved);
         return moved;
     }
 
@@ -495,7 +422,7 @@ public sealed class NoteSendService
             return Attempt.Failed(NoteSendReason.NothingToSend);
         }
 
-        if (!SentNoteStore.TryRead(meeting.Directory, out var sent))
+        if (!_records.TryRead(meeting.Directory, out var sent))
         {
             return Attempt.Failed(NoteSendReason.NewerVersion);
         }
@@ -512,65 +439,56 @@ public sealed class NoteSendService
             if (sent.HasNote)
             {
                 var done = new NoteSendResult(
-                    NoteSendOutcome.Done, FilePath: sent.FilePath, Folder: FolderOf(sent.VaultPath!, sent.FilePath!));
+                    NoteSendOutcome.Done,
+                    FilePath: sent.FilePath,
+                    Folder: _destination.FolderName(sent));
                 return new(done, Counted: !hadNote);
             }
 
             if (sent.Pending is { Absent: false })
             {
-                return Attempt.Failed(NoteSendReason.Unsure, sent.Pending.Folder);
+                return Attempt.Failed(NoteSendReason.Unsure, sent.Pending.ShownFolder ?? sent.Pending.Folder);
             }
         }
 
-        if (_setup.Read().Setup.Obsidian is not { IsOn: true } setup)
+        var (place, refused) = _destination.PlaceNew(request);
+        if (place is null)
         {
-            return Attempt.Failed(NoteSendReason.NotSetUp);
+            return new(refused!);
         }
 
-        if (ObsidianNoteFiles.NormalizeFolder(request.Folder ?? setup.Folder) is not { } folder)
+        var parts = request.WithoutTranscript ? place.Parts with { Transcript = false } : place.Parts;
+        if (meeting.Lacks(parts))
         {
-            return Attempt.Failed(NoteSendReason.WriteFailed);
+            return Attempt.Failed(NoteSendReason.WriteFailed, place.Folder);
         }
 
-        if (request.Folder is not null && folder != setup.Folder)
-        {
-            // A setup that cannot be saved still sends this note where the person asked.
-            _ = _setup.Save(new(setup with { Folder = folder }));
-        }
-
-        if (meeting.Lacks(setup.Parts))
-        {
-            return Attempt.Failed(NoteSendReason.WriteFailed, folder);
-        }
-
-        var source = meeting.Source(setup.Parts);
+        var source = meeting.Source(parts);
         if (source.Note() is not { } note)
         {
-            return Attempt.Failed(NoteSendReason.NothingToSend, folder);
+            return Attempt.Failed(NoteSendReason.NothingToSend, place.Folder);
         }
 
         var noteId = !request.Again && sent.Pending is { } unused ? unused.NoteId : Guid.NewGuid();
-        var bytes = Encoding.UTF8.GetBytes(ObsidianNoteText.Text(note, noteId));
-        var pending = new PendingNote(
-            noteId, setup.VaultPath, folder, ObsidianNoteFiles.Hash(bytes), source.Hash(), setup.Parts);
-        sent = sent with { Pending = pending, Problem = null };
-        if (!SentNoteStore.TryWrite(meeting.Directory, sent))
+        var (drafted, draft) = await WithinAsync(place.DraftAsync(note, noteId), DiskLimit, cancellationToken)
+            .ConfigureAwait(false);
+        if (!drafted)
         {
-            return Attempt.Failed(NoteSendReason.WriteFailed, folder);
+            return Attempt.Failed(NoteSendReason.TimedOut, place.Folder);
         }
 
-        var createFolder = request.CreateFolder || folder.Length == 0 ||
-            folder.Equals(ObsidianSetup.DefaultFolder, StringComparison.OrdinalIgnoreCase);
-        var name = ObsidianNoteText.FileName(note);
-        return await WriteAsync(
-            id,
-            meeting.Directory,
-            sent,
-            mayWrite => ObsidianNoteFiles.Create(setup.VaultPath, folder, name, bytes, createFolder, mayWrite))
-            .ConfigureAwait(false);
+        var pending = Pending(noteId, draft!, source, parts);
+        sent = sent with { Pending = pending, Problem = null };
+        if (!_records.TryWrite(meeting.Directory, sent))
+        {
+            return Attempt.Failed(NoteSendReason.WriteFailed, place.Folder);
+        }
+
+        return await WriteAsync(id, meeting.Directory, sent, draft!.Write).ConfigureAwait(false);
     }
 
-    private async Task<Attempt> UpdateNowAsync(Guid meetingId, bool replaceEdits, CancellationToken cancellationToken)
+    private async Task<Attempt> UpdateNowAsync(
+        Guid meetingId, bool replaceEdits, bool withoutTranscript, CancellationToken cancellationToken)
     {
         if (HasLateWrite(meetingId))
         {
@@ -582,7 +500,7 @@ public sealed class NoteSendService
             return Attempt.Failed(NoteSendReason.NothingToSend);
         }
 
-        if (!SentNoteStore.TryRead(meeting.Directory, out var sent))
+        if (!_records.TryRead(meeting.Directory, out var sent))
         {
             return Attempt.Failed(NoteSendReason.NewerVersion);
         }
@@ -597,66 +515,82 @@ public sealed class NoteSendService
             return Attempt.Failed(sent.Pending is { Absent: false } ? NoteSendReason.Unsure : NoteSendReason.NoteMissing);
         }
 
-        var folder = FolderOf(sent.VaultPath!, sent.FilePath!);
-        if (_setup.Read().Setup.Obsidian is not { IsOn: true } setup)
+        var (place, refused) = _destination.PlaceUpdate(sent, replaceEdits);
+        if (place is null)
         {
-            return Attempt.Failed(NoteSendReason.NotSetUp, folder);
+            return new(refused!);
         }
 
-        if (meeting.Lacks(setup.Parts))
+        var parts = withoutTranscript ? place.Parts with { Transcript = false } : place.Parts;
+        if (meeting.Lacks(parts))
         {
-            return Attempt.Failed(NoteSendReason.WriteFailed, folder);
+            return Attempt.Failed(NoteSendReason.WriteFailed, place.Folder);
         }
 
-        var source = meeting.Source(setup.Parts);
+        var source = meeting.Source(parts);
         if (source.Note() is not { } note)
         {
-            return Attempt.Failed(NoteSendReason.NothingToSend, folder);
+            return Attempt.Failed(NoteSendReason.NothingToSend, place.Folder);
         }
 
-        var (looked, stillThere) = await WithinAsync(
-            Task.Run(() => ObsidianVaults.IsVault(sent.VaultPath)), DiskLimit, cancellationToken).ConfigureAwait(false);
-        if (!looked)
-        {
-            return Attempt.Failed(NoteSendReason.TimedOut, folder);
-        }
-
-        // A vault that moved is found again where the person set it up anew.
-        var vault = stillThere ? sent.VaultPath! : setup.VaultPath;
-        var bytes = Encoding.UTF8.GetBytes(ObsidianNoteText.Text(note, sent.NoteId));
-        var pending = new PendingNote(
-            sent.NoteId, vault, folder, ObsidianNoteFiles.Hash(bytes), source.Hash(), setup.Parts);
-        var before = sent;
-        sent = sent with { Pending = pending, Problem = null };
-        if (!SentNoteStore.TryWrite(meeting.Directory, sent))
-        {
-            return Attempt.Failed(NoteSendReason.WriteFailed, folder);
-        }
-
-        return await WriteAsync(
-            meetingId,
-            meeting.Directory,
-            sent,
-            mayWrite => ObsidianNoteFiles.Update(
-                vault, folder, before.FilePath!, before.NoteId, bytes, before.FileHash!, replaceEdits, _options.Recycle,
-                mayWrite))
+        var (drafted, draft) = await WithinAsync(place.DraftAsync(note, sent.NoteId), DiskLimit, cancellationToken)
             .ConfigureAwait(false);
+        if (!drafted)
+        {
+            return Attempt.Failed(NoteSendReason.TimedOut, place.Folder);
+        }
+
+        var pending = Pending(sent.NoteId, draft!, source, parts);
+        sent = sent with { Pending = pending, Problem = null };
+        if (!_records.TryWrite(meeting.Directory, sent))
+        {
+            return Attempt.Failed(NoteSendReason.WriteFailed, place.Folder);
+        }
+
+        return await WriteAsync(meetingId, meeting.Directory, sent, draft!.Write).ConfigureAwait(false);
     }
+
+    private static PendingNote Pending(Guid noteId, NoteDraft draft, MeetingNoteSource source, NoteParts parts) => new(
+        noteId,
+        draft.Home,
+        draft.Folder,
+        draft.Hash,
+        source.Hash(),
+        parts,
+        Title: draft.Title,
+        ShownFolder: draft.ShownFolder,
+        ShownHome: draft.ShownHome);
 
     // Runs a write that the record already calls pending, then writes down how it ended. Past the limit it is
     // TimedOut when nothing was written yet (and now nothing will be), else Unsure.
     private async Task<Attempt> WriteAsync(
-        Guid meetingId, string directory, SentNote sent, Func<Func<bool>, NoteSendResult> write)
+        Guid meetingId, string directory, SentNote sent, Func<Func<bool>, Task<NoteWritten>> write)
     {
         const int Looking = 0, Writing = 1, GivenUp = 2;
         var stage = Looking;
-        var work = Task.Run(() => write(() => Interlocked.CompareExchange(ref stage, Writing, Looking) == Looking));
-        var (finished, result) = await WithinAsync(work, DiskLimit, CancellationToken.None).ConfigureAwait(false);
-        var mayStillArrive = false;
+        var work = Task.Run(async () =>
+        {
+            try
+            {
+                return await write(() => Interlocked.CompareExchange(ref stage, Writing, Looking) == Looking)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Thrown after the write was allowed, the note may be there all the same.
+                var mayBeThere = Volatile.Read(ref stage) == Writing;
+                return new NoteWritten(
+                    NoteResults.Failure(mayBeThere ? NoteSendReason.Unsure : NoteSendReason.WriteFailed),
+                    Unanswered: mayBeThere);
+            }
+        });
+        var (finished, written) = await WithinAsync(work, DiskLimit, CancellationToken.None).ConfigureAwait(false);
+        var mayStillArrive = written?.Unanswered == true;
+        var result = written?.Result;
         if (!finished)
         {
             mayStillArrive = Interlocked.CompareExchange(ref stage, GivenUp, Looking) != Looking;
-            result = ObsidianNoteFiles.Failure(mayStillArrive ? NoteSendReason.Unsure : NoteSendReason.TimedOut);
+            result = NoteResults.Failure(mayStillArrive ? NoteSendReason.Unsure : NoteSendReason.TimedOut);
             if (mayStillArrive)
             {
                 lock (_sync)
@@ -667,30 +601,29 @@ public sealed class NoteSendService
         }
 
         var pending = sent.Pending!;
-        var folder = result!.FilePath is { } written ? FolderOf(pending.VaultPath, written) : pending.Folder;
+        // The destination's own name stands: it may name something else than the folder, such as a workspace.
+        var folder = result!.Folder ?? (result.FilePath is { } address
+            ? _destination.FolderName(SentNote.Arrived(pending, address, _time.GetUtcNow()))
+            : pending.ShownFolder ?? pending.Folder);
         result = result with { Folder = folder };
         if (result.Succeeded)
         {
-            return new(SentNoteStore.TryWrite(
-                directory, SentNote.Arrived(pending, result.FilePath!, _time.GetUtcNow()))
+            var arrived = pending with { FileHash = written?.Hash ?? pending.FileHash };
+            return new(_records.TryWrite(
+                directory, SentNote.Arrived(arrived, result.FilePath!, _time.GetUtcNow()))
                     ? result
-                    : ObsidianNoteFiles.Failure(NoteSendReason.RecordNotSaved, folder, result.FilePath));
+                    : NoteResults.Failure(NoteSendReason.RecordNotSaved, folder, result.FilePath));
         }
 
         // Only a write that may still arrive keeps its mark. A conflict is for the person to answer, not a failure.
-        _ = SentNoteStore.TryWrite(directory, sent with
+        _ = _records.TryWrite(directory, sent with
         {
             Pending = mayStillArrive ? pending : null,
-            Problem = result.Reason is { } reason
+            // A missing or unreadable sign-in is a fact about the sign-in, not about this meeting's note.
+            Problem = result.Reason is { } reason and not (NoteSendReason.SignedOut or NoteSendReason.SignInUnreadable)
                 ? new(reason, folder, SecondCopy: sent.HasNote && pending.NoteId != sent.NoteId)
                 : null,
         });
         return new(result);
-    }
-
-    private static string FolderOf(string vaultPath, string filePath)
-    {
-        var folder = Path.GetRelativePath(vaultPath, Path.GetDirectoryName(filePath)!);
-        return folder == "." ? string.Empty : folder.Replace('\\', '/');
     }
 }

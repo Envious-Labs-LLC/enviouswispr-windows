@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using EnviousWispr.Core.IO;
 using EnviousWispr.Core.NoteApps;
@@ -7,6 +8,9 @@ namespace EnviousWispr.Pipeline.NoteApps;
 
 /// <summary>A write that was begun outside and has no known answer. Saved before the write.</summary>
 /// <param name="Absent">The vault was read and the note is not in it, so this id can be used again.</param>
+/// <param name="Title">The title the note was sent under, where an app has to find or compare it.</param>
+/// <param name="ShownFolder">The name to show for <paramref name="Folder"/>, where that is not a name.</param>
+/// <param name="ShownHome">The name to show for <paramref name="VaultPath"/>, such as a workspace's.</param>
 internal sealed record PendingNote(
     Guid NoteId,
     string VaultPath,
@@ -14,11 +18,15 @@ internal sealed record PendingNote(
     string FileHash,
     string SourceHash,
     NoteParts Parts,
-    bool Absent = false);
+    bool Absent = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownFolder = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownHome = null);
 
 internal sealed record NoteProblem(NoteSendReason Reason, string Folder, bool SecondCopy = false);
 
 /// <summary>What one meeting's record says about its note in one app.</summary>
+/// <remarks>The names are Obsidian's. Another app keeps its own place, note address and text hash in them.</remarks>
 internal sealed record SentNote(
     Guid NoteId = default,
     string? VaultPath = null,
@@ -28,13 +36,17 @@ internal sealed record SentNote(
     NoteParts? Parts = null,
     DateTimeOffset? SentAtUtc = null,
     PendingNote? Pending = null,
-    NoteProblem? Problem = null)
+    NoteProblem? Problem = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownFolder = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownHome = null)
 {
     [JsonIgnore]
     public bool HasNote => NoteId != Guid.Empty && VaultPath is not null && FilePath is not null && FileHash is not null;
 
     public static SentNote Arrived(PendingNote write, string path, DateTimeOffset now) =>
-        new(write.NoteId, write.VaultPath, path, write.FileHash, write.SourceHash, write.Parts, now);
+        new(write.NoteId, write.VaultPath, path, write.FileHash, write.SourceHash, write.Parts, now,
+            Title: write.Title, ShownFolder: write.ShownFolder, ShownHome: write.ShownHome);
 }
 
 internal static class NoteAppJson
@@ -63,6 +75,19 @@ internal static class NoteAppJson
         }
     }
 
+    /// <summary>Keeps a damaged file aside under a new name.</summary>
+    public static void SetAside(string path)
+    {
+        try
+        {
+            File.Move(path, Path.ChangeExtension(path, $".damaged-{DateTime.Now:yyyyMMdd-HHmmss-fff}.json"));
+        }
+        catch (Exception exception) when (NoteResults.IsDiskError(exception))
+        {
+            // It stays where it is, and is read as damaged again.
+        }
+    }
+
     public static T? TryParse<T>(string json)
         where T : class
     {
@@ -73,6 +98,82 @@ internal static class NoteAppJson
         catch (JsonException)
         {
             return null;
+        }
+    }
+}
+
+/// <summary>
+/// <c>notion.json</c> in the data folder: what the person set up for Notion. Its own file, so a version that knows
+/// only Obsidian never writes over it.
+/// </summary>
+internal sealed class NotionSetupStore(string dataDirectory)
+{
+    private const string FileName = "notion.json";
+    private const int FormatVersion = 1;
+    private readonly string _path = Path.Combine(dataDirectory, FileName);
+    private readonly object _sync = new();
+    private bool _damaged;
+
+    private sealed record SetupFile(int FormatVersion, NotionSetup? Notion);
+
+    public NotionSetupRead Read()
+    {
+        lock (_sync)
+        {
+            string json;
+            try
+            {
+                json = File.ReadAllText(_path);
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return new(null, _damaged ? NoteAppsStoreState.Unreadable : NoteAppsStoreState.Ready);
+            }
+            catch (Exception exception) when (NoteResults.IsDiskError(exception))
+            {
+                return new(null, NoteAppsStoreState.Unreadable);
+            }
+
+            var version = NoteAppJson.VersionOf(json);
+            var file = version is null ? null : NoteAppJson.TryParse<SetupFile>(json);
+            var usable = file?.Notion is null or
+                { WorkspaceId: not null, WorkspaceName: not null, PageId.Length: > 0, PageName: not null, Parts: not null };
+            if (version > FormatVersion)
+            {
+                return new(usable ? file?.Notion : null, NoteAppsStoreState.NewerVersion);
+            }
+
+            if (file is not null && usable)
+            {
+                return new(file.Notion, NoteAppsStoreState.Ready);
+            }
+
+            _damaged = true;
+            NoteAppJson.SetAside(_path);
+            return new(null, NoteAppsStoreState.Unreadable);
+        }
+    }
+
+    public bool Save(NotionSetup setup)
+    {
+        lock (_sync)
+        {
+            try
+            {
+                if (File.Exists(_path) && NoteAppJson.VersionOf(File.ReadAllText(_path)) > FormatVersion)
+                {
+                    return false;
+                }
+
+                var json = JsonSerializer.Serialize(new SetupFile(FormatVersion, setup), NoteAppJson.Options);
+                var saved = AtomicFileWriter.WriteText(_path, json, flushToDisk: true);
+                _damaged &= !saved;
+                return saved;
+            }
+            catch (Exception exception) when (NoteResults.IsDiskError(exception))
+            {
+                return false;
+            }
         }
     }
 }
@@ -102,7 +203,7 @@ internal sealed class NoteAppsSetupStore(string dataDirectory)
                 // A damaged file that was set aside stays reported until the apps are set up again.
                 return new(NoteAppsSetup.Empty, _damaged ? NoteAppsStoreState.Unreadable : NoteAppsStoreState.Ready);
             }
-            catch (Exception exception) when (ObsidianNoteFiles.IsDiskError(exception))
+            catch (Exception exception) when (NoteResults.IsDiskError(exception))
             {
                 return new(NoteAppsSetup.Empty, NoteAppsStoreState.Unreadable);
             }
@@ -120,7 +221,8 @@ internal sealed class NoteAppsSetupStore(string dataDirectory)
                 return new(new(file.Obsidian), NoteAppsStoreState.Ready);
             }
 
-            SetAside();
+            _damaged = true;
+            NoteAppJson.SetAside(_path);
             return new(NoteAppsSetup.Empty, NoteAppsStoreState.Unreadable);
         }
     }
@@ -141,69 +243,64 @@ internal sealed class NoteAppsSetupStore(string dataDirectory)
                 _damaged &= !saved;
                 return saved;
             }
-            catch (Exception exception) when (ObsidianNoteFiles.IsDiskError(exception))
+            catch (Exception exception) when (NoteResults.IsDiskError(exception))
             {
                 return false;
             }
-        }
-    }
-
-    private void SetAside()
-    {
-        _damaged = true;
-        try
-        {
-            File.Move(_path, Path.ChangeExtension(_path, $".damaged-{DateTime.Now:yyyyMMdd-HHmmss-fff}.json"));
-        }
-        catch (Exception exception) when (ObsidianNoteFiles.IsDiskError(exception))
-        {
-            // It stays where it is, and is read as damaged again.
         }
     }
 }
 
-/// <summary><c>sent-notes.json</c> in a meeting's folder. It never makes that folder.</summary>
-internal static class SentNoteStore
+/// <summary>One app's record file in a meeting's folder. It never makes that folder.</summary>
+internal sealed class SentNoteStore(NoteRecordFile file)
 {
-    private const string FileName = "sent-notes.json";
     private const int FormatVersion = 1;
 
-    private sealed record RecordFile(int FormatVersion, SentNote? Obsidian);
-
     /// <summary>False when a newer version wrote it or it cannot be read: then nothing is sent or written.</summary>
-    public static bool TryRead(string meetingDirectory, out SentNote note)
+    public bool TryRead(string meetingDirectory, out SentNote note)
     {
         note = new();
         try
         {
-            var json = File.ReadAllText(Path.Combine(meetingDirectory, FileName));
-            if (NoteAppJson.VersionOf(json) != FormatVersion || NoteAppJson.TryParse<RecordFile>(json) is not { } file)
+            var json = File.ReadAllText(Path.Combine(meetingDirectory, file.FileName));
+            if (NoteAppJson.VersionOf(json) != FormatVersion || NoteAppJson.TryParse<JsonObject>(json) is not { } record)
             {
                 return false;
             }
 
-            note = file.Obsidian ?? note;
+            if (record[file.Key] is not { } held)
+            {
+                return true;
+            }
+
+            if (NoteAppJson.TryParse<SentNote>(held.ToJsonString()) is not { } read)
+            {
+                return false;
+            }
+
+            note = read;
             return true;
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
             return true;
         }
-        catch (Exception exception) when (ObsidianNoteFiles.IsDiskError(exception))
+        catch (Exception exception) when (NoteResults.IsDiskError(exception))
         {
             return false;
         }
     }
 
-    public static bool TryWrite(string meetingDirectory, SentNote note)
+    public bool TryWrite(string meetingDirectory, SentNote note)
     {
         try
         {
-            var json = JsonSerializer.Serialize(new RecordFile(FormatVersion, note), NoteAppJson.Options);
+            var record = new Dictionary<string, object> { ["formatVersion"] = FormatVersion, [file.Key] = note };
+            var json = JsonSerializer.Serialize(record, NoteAppJson.Options);
             return AtomicFileWriter.WriteText(
-                Path.Combine(meetingDirectory, FileName), json, flushToDisk: true, createParentDirectory: false);
+                Path.Combine(meetingDirectory, file.FileName), json, flushToDisk: true, createParentDirectory: false);
         }
-        catch (Exception exception) when (ObsidianNoteFiles.IsDiskError(exception))
+        catch (Exception exception) when (NoteResults.IsDiskError(exception))
         {
             return false;
         }

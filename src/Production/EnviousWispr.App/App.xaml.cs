@@ -227,9 +227,6 @@ public partial class App : Application, IAsyncDisposable
         _autoStop = _runtime.AutoStop;
         _silentMic = _runtime.SilentMic;
         _resourceProbe = new WindowsSystemResourceProbe(_dataDirectory);
-        InitializeMeetingsInfrastructure();
-        InitializeIdleUpdateMeetingHook();
-        InitializeSetupRules();
 
         // THE WINDOW IS READ WHEN THE STORE IS FIRST ASKED, not now: it does not exist yet, and the
         // Store needs it as the owner of its install prompt.
@@ -239,6 +236,11 @@ public partial class App : Application, IAsyncDisposable
             storeUpdates.IsStoreInstalled,
             ReadBuildMetadata(InstallOrigins.MetadataKey));
         _updateService = ChooseUpdateService(storeUpdates);
+
+        // After the lines above: it asks for the app's version, which comes from them.
+        InitializeMeetingsInfrastructure();
+        InitializeIdleUpdateMeetingHook();
+        InitializeSetupRules();
 
         UnhandledException += (_, eventArgs) =>
         {

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using EnviousWispr.Core.Credentials;
+using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Services.Credentials;
@@ -44,35 +45,14 @@ public sealed class WindowsCredentialApiKeyStore : IApiKeyStore
         _targetPrefix = targetPrefix;
     }
 
-    public ApiKeyReadResult Read(PolishProvider provider)
-    {
-        var targetName = TargetName(provider);
-        if (!CredRead(targetName, CredTypeGeneric, 0, out var nativeCredential))
-        {
-            return Marshal.GetLastWin32Error() == ErrorNotFound
-                ? ApiKeyReadResult.Missing
-                : ApiKeyReadResult.Unavailable;
-        }
+    /// <summary>
+    /// Where the Notion sign-in is kept: directly under this store's prefix, so <see cref="DeleteAll"/> removes it
+    /// and an isolated UAT copy has its own.
+    /// </summary>
+    public INoteSecretStore NotionSignInStore() =>
+        new WindowsCredentialNoteSecretStore($"{_targetPrefix}.NotionSignIn");
 
-        try
-        {
-            var credential = Marshal.PtrToStructure<Credential>(nativeCredential);
-            if (credential.CredentialBlob == IntPtr.Zero || credential.CredentialBlobSize == 0)
-            {
-                return ApiKeyReadResult.Unavailable;
-            }
-
-            var characterCount = checked((int)credential.CredentialBlobSize / sizeof(char));
-            var value = Marshal.PtrToStringUni(credential.CredentialBlob, characterCount);
-            return string.IsNullOrWhiteSpace(value)
-                ? ApiKeyReadResult.Unavailable
-                : ApiKeyReadResult.Found(value);
-        }
-        finally
-        {
-            CredFree(nativeCredential);
-        }
-    }
+    public ApiKeyReadResult Read(PolishProvider provider) => ReadTarget(TargetName(provider));
 
     public ApiKeyReadStatus GetStatus(PolishProvider provider)
     {
@@ -123,14 +103,63 @@ public sealed class WindowsCredentialApiKeyStore : IApiKeyStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         var targetName = TargetName(provider);
-        var blobSize = checked(value.Length * sizeof(char));
-        if (blobSize > MaximumCredentialBlobBytes)
+        if (!Fits(value))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(value),
                 $"API keys must be at most {MaximumCredentialBlobBytes / sizeof(char)} characters.");
         }
 
+        WriteTarget(targetName, value);
+        lock (_statusCacheLock)
+        {
+            _statusCache[provider] = ApiKeyReadStatus.Found;
+        }
+    }
+
+    public void Delete(PolishProvider provider)
+    {
+        DeleteTarget(TargetName(provider));
+        lock (_statusCacheLock)
+        {
+            _statusCache[provider] = ApiKeyReadStatus.Missing;
+        }
+    }
+
+    internal static bool Fits(string value) => value.Length <= MaximumCredentialBlobBytes / sizeof(char);
+
+    internal static ApiKeyReadResult ReadTarget(string targetName)
+    {
+        if (!CredRead(targetName, CredTypeGeneric, 0, out var nativeCredential))
+        {
+            return Marshal.GetLastWin32Error() == ErrorNotFound
+                ? ApiKeyReadResult.Missing
+                : ApiKeyReadResult.Unavailable;
+        }
+
+        try
+        {
+            var credential = Marshal.PtrToStructure<Credential>(nativeCredential);
+            if (credential.CredentialBlob == IntPtr.Zero || credential.CredentialBlobSize == 0)
+            {
+                return ApiKeyReadResult.Unavailable;
+            }
+
+            var characterCount = checked((int)credential.CredentialBlobSize / sizeof(char));
+            var value = Marshal.PtrToStringUni(credential.CredentialBlob, characterCount);
+            return string.IsNullOrWhiteSpace(value)
+                ? ApiKeyReadResult.Unavailable
+                : ApiKeyReadResult.Found(value);
+        }
+        finally
+        {
+            CredFree(nativeCredential);
+        }
+    }
+
+    /// <summary>The caller has checked that the value <see cref="Fits"/>.</summary>
+    internal static void WriteTarget(string targetName, string value)
+    {
         var secretBuffer = Marshal.StringToCoTaskMemUni(value);
         try
         {
@@ -138,7 +167,7 @@ public sealed class WindowsCredentialApiKeyStore : IApiKeyStore
             {
                 Type = CredTypeGeneric,
                 TargetName = targetName,
-                CredentialBlobSize = checked((uint)blobSize),
+                CredentialBlobSize = checked((uint)(value.Length * sizeof(char))),
                 CredentialBlob = secretBuffer,
                 Persist = CredPersistLocalMachine,
                 UserName = "EnviousWispr",
@@ -146,11 +175,6 @@ public sealed class WindowsCredentialApiKeyStore : IApiKeyStore
             if (!CredWrite(ref credential, 0))
             {
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Credential Manager write failed.");
-            }
-
-            lock (_statusCacheLock)
-            {
-                _statusCache[provider] = ApiKeyReadStatus.Found;
             }
         }
         finally
@@ -163,28 +187,13 @@ public sealed class WindowsCredentialApiKeyStore : IApiKeyStore
         }
     }
 
-    public void Delete(PolishProvider provider)
+    /// <summary>Deleting what is not there is not a failure.</summary>
+    internal static void DeleteTarget(string targetName)
     {
-        if (CredDelete(TargetName(provider), CredTypeGeneric, 0))
+        if (!CredDelete(targetName, CredTypeGeneric, 0) && Marshal.GetLastWin32Error() is var error && error != ErrorNotFound)
         {
-            lock (_statusCacheLock)
-            {
-                _statusCache[provider] = ApiKeyReadStatus.Missing;
-            }
-            return;
+            throw new Win32Exception(error, "Credential Manager delete failed.");
         }
-
-        var error = Marshal.GetLastWin32Error();
-        if (error == ErrorNotFound)
-        {
-            lock (_statusCacheLock)
-            {
-                _statusCache[provider] = ApiKeyReadStatus.Missing;
-            }
-            return;
-        }
-
-        throw new Win32Exception(error, "Credential Manager delete failed.");
     }
 
     /// <summary>
