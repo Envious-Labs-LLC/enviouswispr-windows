@@ -1711,6 +1711,21 @@
         </Setter>
     </Style>
 
+    <!-- The Your Words table: a line under every word, and the same insets in the heading and the rows. -->
+    <Style x:Key="BrandWordTableRowStyle" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandCardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style x:Key="BrandWordTableHeaderStyle" TargetType="Border" BasedOn="{StaticResource BrandWordTableRowStyle}">
+        <Setter Property="BorderThickness" Value="0,1,0,1" />
+    </Style>
+    <Style x:Key="BrandWordTableItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
     <!-- Top-right titlebar 32x32 soft-lavender rounded icon tile buttons (What's New / Feedback) -->
     <Style x:Key="BrandToolbarIconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="Width" Value="{StaticResource BrandToolbarControlHeight}" />

@@ -814,6 +814,7 @@ public sealed partial class DictionaryPageView : UserControl
             var hasRows = rows.Length > 0;
             var noMatch = !hasRows && totalCount > 0;
             DictionaryList.Visibility = hasRows ? Visibility.Visible : Visibility.Collapsed;
+            WordTableHeader.Visibility = DictionaryList.Visibility;
             if (DictionaryEmptyState is not null)
             {
                 DictionaryEmptyState.Visibility = !hasRows && !noMatch ? Visibility.Visible : Visibility.Collapsed;

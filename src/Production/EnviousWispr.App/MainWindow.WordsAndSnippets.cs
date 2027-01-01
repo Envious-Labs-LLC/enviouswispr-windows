@@ -18,9 +18,7 @@ public sealed class DictionaryWordRow
         ArgumentNullException.ThrowIfNull(entry);
         Entry = entry;
         CategoryLabel = WordCategoryFormatting.DisplayName(entry.Category);
-        AliasesText = entry.Aliases.Count > 0
-            ? string.Join(", ", entry.Aliases)
-            : Loc.T("No extra mishearings (matches canonical word)");
+        AliasesText = string.Join(", ", entry.Aliases);
         StrictnessLabel = entry.Strictness switch
         {
             MatchStrictness.Loose => Loc.T("Loose"),
