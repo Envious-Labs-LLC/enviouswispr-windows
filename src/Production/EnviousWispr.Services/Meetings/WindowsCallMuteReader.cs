@@ -16,6 +16,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private const string UatEnvironmentVariable = "ENVIOUSWISPR_UAT_MEETING_MUTE";
     private const int MaxUiaNodesVisited = 400;
     private const int MaxUiaDepth = 9;
+    private const string TeamsMuteButtonId = "microphone-button";
     private static readonly TimeSpan LiveReadBudget = TimeSpan.FromMilliseconds(220);
     private static readonly TimeSpan ZoomReadBudget = TimeSpan.FromMilliseconds(250);
     // A first search of a large meeting runs on after the read has answered "unknown".
@@ -598,6 +599,12 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             return CallSelfMuteState.Unknown;
         }
 
+        // The Teams app keeps its mute button deeper than the walk below goes, but under an id of its own (#914).
+        if (_inspectWindow is null && activeCall.IsTeamsApp && ReadTeamsAppButtons(candidates, cancellationToken) is { } teamsState)
+        {
+            return teamsState;
+        }
+
         var observed = CallSelfMuteState.Unknown;
         var deadlineTicks = Stopwatch.GetTimestamp() +
             (long)(_readBudget.TotalSeconds * Stopwatch.Frequency);
@@ -626,6 +633,50 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
                 // Conflicting states across windows must fail open.
                 return CallSelfMuteState.Unknown;
             }
+        }
+
+        return observed;
+    }
+
+    /// <summary>
+    /// What the mute buttons of the joined Teams calls say, or null when no window has one. Two calls that
+    /// disagree, or a button whose words are not known, answer unknown, so the voice is recorded.
+    /// </summary>
+    private static CallSelfMuteState? ReadTeamsAppButtons(List<IntPtr> windows, CancellationToken cancellationToken)
+    {
+        CallSelfMuteState? observed = null;
+        foreach (var hwnd in windows)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return CallSelfMuteState.Unknown;
+            }
+
+            AutomationElement? button;
+            try
+            {
+                button = AutomationElement.FromHandle(hwnd).FindFirst(
+                    TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, TeamsMuteButtonId));
+            }
+            catch (ElementNotAvailableException)
+            {
+                // The window closed since the list was made.
+                continue;
+            }
+
+            if (button is null)
+            {
+                continue;
+            }
+
+            var state = ClassifyControlLabel(button.Current.Name);
+            if (observed is { } earlier && earlier != state)
+            {
+                return CallSelfMuteState.Unknown;
+            }
+
+            observed = state;
         }
 
         return observed;
