@@ -202,13 +202,14 @@ public sealed class WhisperNonSpeechAndSeamTests
     }
 
     [Theory]
-    [InlineData(3, new[] { "Hello my friend", "Hello my friend again" })]
-    [InlineData(4, new[] { "Hello my friend", "Hello", "Hello my friend again" })]
-    public async Task WordsSomeLooksMissedStayOnTheScreenForTwoSeconds(int looksThatMissed, string[] shown)
+    [InlineData("whisper", 3, new[] { "Hello my friend", "Hello my friend again" })]
+    [InlineData("whisper", 4, new[] { "Hello my friend", "Hello", "Hello my friend again" })]
+    [InlineData("parakeet", 1, new[] { "Hello my friend", "Hello", "Hello my friend again" })]
+    public async Task WordsSomeLooksMissedStayOnTheScreenForTwoSecondsWithWhisper(string engineId, int looksThatMissed, string[] shown)
     {
         var session = DictationSessionId.Create();
         var engine = new ScriptedPreviewEngine(
-            ["Hello my friend", .. Enumerable.Repeat("Hello", looksThatMissed), "Hello my friend again"]);
+            ["Hello my friend", .. Enumerable.Repeat("Hello", looksThatMissed), "Hello my friend again"], engineId);
         var effects = new CapturingPreviewEffects { Engine = engine, Audio = new FixedAudioSource(session) };
         var clock = new Deterministic.ManualClock();
         var controller = new LivePreviewController(effects, new CapturingLogger(), clock, holdUnsettledWords: false);
@@ -473,10 +474,10 @@ public sealed class WhisperNonSpeechAndSeamTests
             Task.FromResult(new TextCommitResult(TextDeliveryRoute.ClipboardOnly, Delivered: true, ClipboardFallback: false, ClipboardRestored: false));
     }
 
-    private sealed class ScriptedPreviewEngine(string[] texts) : ILivePreviewEngine
+    private sealed class ScriptedPreviewEngine(string[] texts, string engineId = "whisper") : ILivePreviewEngine
     {
         private int _index;
-        public string EngineId => "whisper";
+        public string EngineId => engineId;
         public Task<RuntimeWorkerResult> StartAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new RuntimeWorkerResult(true, RuntimeWorkerState.Ready));
         public Task<LivePreviewUpdate> PreviewAsync(AudioSnapshot snapshot, long sequence, CancellationToken cancellationToken = default)
