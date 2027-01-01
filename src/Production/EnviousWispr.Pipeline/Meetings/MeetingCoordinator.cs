@@ -1975,13 +1975,14 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     /// </summary>
     private async Task RelabelHistoryEntryAsync(MeetingRecord record, CancellationToken cancellationToken)
     {
-        // Twice, for a row that changed in between.
-        for (var attempt = 0; attempt < 2; attempt++)
+        // Again for a row that changed in between. A row that keeps changing keeps its old name, never the old text.
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             if (await _env.HistoryStore.GetAsync(record.HistoryEntryId, cancellationToken).ConfigureAwait(false)
                 is not { WasPolished: true } kept)
             {
-                break;
+                await UpsertHistoryEntryAsync(record, cancellationToken).ConfigureAwait(false);
+                return;
             }
 
             var labels = BuildHistoryEntry(
@@ -1996,8 +1997,6 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 return;
             }
         }
-
-        await UpsertHistoryEntryAsync(record, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task UpsertHistoryEntryAsync(
