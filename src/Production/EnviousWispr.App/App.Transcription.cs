@@ -14,6 +14,7 @@ using EnviousWispr.ModelDelivery;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing.Learning;
 using EnviousWispr.Presentation;
+using EnviousWispr.Presentation.TranscribeFile;
 using EnviousWispr.Services.Runtime;
 
 namespace EnviousWispr.App;
@@ -997,16 +998,14 @@ public partial class App
     /// it took, never a path, a file name or a word.
     /// </remarks>
     private async Task<FileTranscriptionResult> TranscribeFileAsync(
-        string path,
-        FinalAsrEngine? model,
-        FileTranscriptionPolishConsent polishConsent,
+        FileRunRequest request,
         IProgress<FileTranscriptionProgress> progress,
         CancellationToken cancellationToken)
     {
         static FileTranscriptionResult Refused() =>
             new(FileTranscriptionOutcome.Failed, string.Empty, Pieces: 0, TimeSpan.Zero);
 
-        if (Leaving || (model is null && _transcriptionEngine is null) ||
+        if (Leaving || (request is { Model: null, Language: null } && _transcriptionEngine is null) ||
             _presentation is not { } presentation ||
             !presentation.TryEnter(out var lease))
         {
@@ -1033,7 +1032,7 @@ public partial class App
             using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Closing);
             var timer = System.Diagnostics.Stopwatch.StartNew();
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.FileTranscriptionStarted));
-            var result = await RunFileTranscriptionAsync(path, model, polishConsent, progress, run.Token)
+            var result = await RunFileTranscriptionAsync(request, progress, run.Token)
                 .ConfigureAwait(false);
 
             Guid? savedHistoryEntryId = null;
@@ -1062,7 +1061,7 @@ public partial class App
                         languageCode: result.DetectedLanguage,
                         polishProviderId: wasPolished ? result.PolishProviderId : null,
                         polishModelId: wasPolished ? result.PolishModelId : null,
-                        sourceFilePath: Path.GetFullPath(path),
+                        sourceFilePath: Path.GetFullPath(request.Path),
                         timingSidecar: result.TimingSidecar,
                         speakers: result.Speakers,
                         cancellationToken: CancellationToken.None).ConfigureAwait(false);

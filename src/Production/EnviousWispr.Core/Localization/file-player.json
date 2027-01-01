@@ -1,0 +1,14 @@
+[
+  {"en": "Back 15 seconds", "de": "15 Sekunden zurück", "es": "Retroceder 15 segundos", "fr": "Reculer de 15 secondes"},
+  {"en": "Forward 15 seconds", "de": "15 Sekunden vorwärts", "es": "Avanzar 15 segundos", "fr": "Avancer de 15 secondes"},
+  {"en": "Play again", "de": "Erneut abspielen", "es": "Volver a reproducir", "fr": "Rejouer"},
+  {"en": "Position", "de": "Position", "es": "Posición", "fr": "Position"},
+  {"en": "Playback speed {0}", "de": "Wiedergabegeschwindigkeit {0}", "es": "Velocidad de reproducción {0}", "fr": "Vitesse de lecture {0}"},
+  {"en": "Playback", "de": "Wiedergabe", "es": "Reproducción", "fr": "Lecture"},
+  {"en": "The recording can't be played right now.", "de": "Die Aufnahme kann gerade nicht abgespielt werden.", "es": "No se puede reproducir la grabación ahora.", "fr": "L’enregistrement ne peut pas être lu pour le moment."},
+  {"en": "Video", "de": "Video", "es": "Vídeo", "fr": "Vidéo"},
+  {"en": "Playing", "de": "Wird abgespielt", "es": "En reproducción", "fr": "En cours de lecture"},
+  {"en": "Hide", "de": "Ausblenden", "es": "Ocultar", "fr": "Masquer"},
+  {"en": "Hide video", "de": "Video ausblenden", "es": "Ocultar el vídeo", "fr": "Masquer la vidéo"},
+  {"en": "Show video", "de": "Video einblenden", "es": "Mostrar el vídeo", "fr": "Afficher la vidéo"}
+]

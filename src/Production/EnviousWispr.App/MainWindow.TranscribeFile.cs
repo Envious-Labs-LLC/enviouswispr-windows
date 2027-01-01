@@ -44,7 +44,7 @@ public sealed partial class MainWindow
     private FileTranscriptionPolishMockData? _transcribeFileUatMock;
 
     /// <summary>Runs one file through the app's transcription; null until the app has an engine to offer.</summary>
-    public Func<string, FinalAsrEngine?, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile { get; set; }
+    public Func<Presentation.TranscribeFile.FileRunRequest, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile { get; set; }
 
     /// <summary>Reports completed shape-only Transcribe a File attempt metrics to the host observability pipeline.</summary>
     public Action<FileImportJourneySummary>? CaptureFileImportJourney { get; set; }
@@ -330,7 +330,7 @@ public sealed partial class MainWindow
         FileTranscriptionResult? result = null;
         try
         {
-            result = await transcribe(filePath, model, polishConsent, trackedProgress, run.Token).ConfigureAwait(true);
+            result = await transcribe(new(filePath, model, Language: null, polishConsent), trackedProgress, run.Token).ConfigureAwait(true);
             ShowTranscribeFileResult(result, filePath, runJourney, wasAdmitted(), followsDictation);
         }
         finally
