@@ -39,6 +39,29 @@ public sealed class MeetingAutoSummaryTests
         });
     }
 
+    // Any error at all: one that got through would reach the window's queue, close the app, and leave the meeting
+    // owed to do the same at the next start.
+    [Theory]
+    [InlineData(typeof(InvalidOperationException))]
+    [InlineData(typeof(TaskCanceledException))]
+    public async Task AnUnexpectedErrorIsAFailedTryOnItsMeetingAndTheNextOneIsStillWritten(Type error)
+    {
+        await WithWorldAsync(async world =>
+        {
+            var newer = await world.AddAsync("second meeting", minutesAgo: 1);
+            var older = await world.AddAsync("first meeting", minutesAgo: 9);
+            world.Provider.Answers = message => message.Contains("first meeting", StringComparison.Ordinal)
+                ? throw (Exception)Activator.CreateInstance(error)!
+                : new PromptCompletionResult(PromptCompletionStatus.Succeeded, "- done");
+
+            await world.Writer.WakeAsync().WaitAsync(Limit);
+
+            Assert.Equal((false, null, MeetingSummaryFailureReason.Failed), await world.MarkAsync(older));
+            Assert.Equal("- done", await world.Store.LoadSummaryAsync(newer));
+            Assert.Equal(error, Assert.Single(world.Faults).GetType());
+        });
+    }
+
     [Fact]
     public async Task OnlyASummaryNobodyPressedForIsAskedOfTheAutomaticProvider()
     {
@@ -251,7 +274,8 @@ public sealed class MeetingAutoSummaryTests
                 () => Preferences,
                 _ => { Pressed++; return Provider; },
                 (_, _, _) => Task.CompletedTask,
-                createAutomaticProvider: _ => { ByItself++; return Provider; });
+                createAutomaticProvider: _ => { ByItself++; return Provider; },
+                onAutomaticFault: Faults.Add);
             Writer = NewWriter();
         }
 
@@ -267,6 +291,8 @@ public sealed class MeetingAutoSummaryTests
         public int Pressed { get; private set; }
 
         public int ByItself { get; private set; }
+
+        public List<Exception> Faults { get; } = [];
 
         public Task<MeetingSummaryOutcome> PressAsync(Guid meetingId) => _service.GenerateSummaryAsync(meetingId);
 

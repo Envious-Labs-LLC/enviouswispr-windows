@@ -55,6 +55,7 @@ public sealed class MeetingSummaryService
     private readonly Func<MeetingPreferences> _getPreferences;
     private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createProvider;
     private readonly Func<MeetingPreferences, IPromptCompletionProvider?> _createAutomaticProvider;
+    private readonly Action<Exception>? _onAutomaticFault;
     private readonly TimeProvider _timeProvider;
     private readonly Func<Guid, string, CancellationToken, Task> _applySuggestedTitle;
 
@@ -64,7 +65,8 @@ public sealed class MeetingSummaryService
         Func<MeetingPreferences, IPromptCompletionProvider?> createProvider,
         Func<Guid, string, CancellationToken, Task> applySuggestedTitle,
         TimeProvider? timeProvider = null,
-        Func<MeetingPreferences, IPromptCompletionProvider?>? createAutomaticProvider = null)
+        Func<MeetingPreferences, IPromptCompletionProvider?>? createAutomaticProvider = null,
+        Action<Exception>? onAutomaticFault = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _getPreferences = getPreferences ?? throw new ArgumentNullException(nameof(getPreferences));
@@ -72,6 +74,7 @@ public sealed class MeetingSummaryService
         _applySuggestedTitle = applySuggestedTitle ?? throw new ArgumentNullException(nameof(applySuggestedTitle));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _createAutomaticProvider = createAutomaticProvider ?? _createProvider;
+        _onAutomaticFault = onAutomaticFault;
     }
 
     /// <param name="waitsForTurn">Told true when another summary is being written first, and false at this one's turn.</param>
@@ -128,6 +131,14 @@ public sealed class MeetingSummaryService
         try
         {
             outcome = await WriteSummaryAsync(meetingId, preferences, automatic, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (automatic is not null &&
+            !(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            // Nobody pressed for this one, so whatever went wrong, the try has failed and is said on the meeting.
+            // Left owed, it would be tried again at every start and meet the same end (#904).
+            _onAutomaticFault?.Invoke(exception);
+            outcome = MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
         {

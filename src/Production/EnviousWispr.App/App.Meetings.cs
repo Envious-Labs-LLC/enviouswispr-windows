@@ -2,6 +2,7 @@ using EnviousWispr.Core.Localization;
 using EnviousWispr.App.Composition;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
@@ -99,7 +100,8 @@ public partial class App
             prefs => CreateSummaryProvider(prefs, automatic: false),
             _meetingCoordinator.ApplySuggestedTitleAsync,
             TimeProvider.System,
-            createAutomaticProvider: prefs => CreateSummaryProvider(prefs, automatic: true));
+            createAutomaticProvider: prefs => CreateSummaryProvider(prefs, automatic: true),
+            onAutomaticFault: RecordAutoSummaryFault);
 
         _autoSummaries = new MeetingAutoSummaryWriter(
             new MeetingAutoSummaryEnvironment(
@@ -112,7 +114,7 @@ public partial class App
                 HasMeetingWork: () => _meetingCoordinator?.HasFinalPassWork == true,
                 GetPreemptionToken: () => _resourceArbiter.CurrentBackgroundToken),
             run => !Leaving && _window is { } window
-                ? window.WriteOwedMeetingSummaryAsync(run)
+                ? window.WriteOwedMeetingSummaryAsync(run, RecordAutoSummaryFault)
                 : Task.FromResult(MeetingAutoSummaryResult.CannotWrite));
         // Raised when a meeting becomes ready and again when its speakers are named.
         _meetingCoordinator.MeetingUpdated += updated => _ = _autoSummaries.WakeAsync(updated);
@@ -137,6 +139,13 @@ public partial class App
             sqliteHistory.Cleared += OnHistoryCleared;
         }
     }
+
+    // The kind of error and never its message, which could carry words or an address.
+    private void RecordAutoSummaryFault(Exception exception) => _logger.Write(new AppLogEntry(
+        DateTimeOffset.UtcNow,
+        AppEventCode.MeetingAutoSummaryFailed,
+        AppFailureCategory.Unknown,
+        Fault: DeliveryFault.KindOf(exception)));
 
     /// <summary>The provider for one summary; <paramref name="automatic"/> when nobody pressed for it.</summary>
     private IPromptCompletionProvider? CreateSummaryProvider(MeetingPreferences prefs, bool automatic)

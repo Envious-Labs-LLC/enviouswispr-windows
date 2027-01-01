@@ -562,4 +562,7 @@ public enum AppEventCode
 
     /// <summary>Auto-stop could not use the voice model, so loudness alone decides for this recording (#839). Local only.</summary>
     AutoStopVoiceModelUnavailable,
+
+    /// <summary>A meeting summary the app wrote by itself met an unexpected error; only its kind is kept (#904). Local only.</summary>
+    MeetingAutoSummaryFailed,
 }

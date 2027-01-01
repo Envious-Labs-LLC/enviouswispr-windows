@@ -19,7 +19,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The app writing an owed summary by itself, from any thread. Ref: #904.</summary>
-    internal Task<MeetingAutoSummaryResult> WriteOwedMeetingSummaryAsync(MeetingAutoSummaryRun run)
+    internal Task<MeetingAutoSummaryResult> WriteOwedMeetingSummaryAsync(
+        MeetingAutoSummaryRun run, Action<Exception> onFault)
     {
         var done = new TaskCompletionSource<MeetingAutoSummaryResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var queued = DispatcherQueue.TryEnqueue(async () =>
@@ -28,8 +29,10 @@ public sealed partial class MainWindow
             {
                 done.SetResult(await WriteMeetingSummaryAsync(run.MeetingId, run).ConfigureAwait(true));
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
+            catch (Exception exception)
             {
+                // The last line: nobody pressed for this one, and an error left on the window's queue closes the app.
+                onFault(exception);
                 done.SetResult(MeetingAutoSummaryResult.Ran);
             }
         });
