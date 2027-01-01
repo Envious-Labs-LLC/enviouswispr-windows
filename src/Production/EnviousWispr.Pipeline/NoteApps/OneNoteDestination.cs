@@ -250,6 +250,9 @@ public sealed class OneNoteDestination : INoteDestination
             return Refused(barred, setup.SectionName);
         }
 
+        // The whole page is written out before there is one, so that a failure to write it leaves no empty page.
+        var unmade = Guid.NewGuid().ToString("N");
+        var content = OneNoteNoteText.Page(unmade, noteId, title, box);
         if (!mayWrite())
         {
             return Refused(NoteSendReason.TimedOut, setup.SectionName);
@@ -257,7 +260,7 @@ public sealed class OneNoteDestination : INoteDestination
 
         var pageId = app.NewPage(Id(section));
         // The mark, the title and the box go in together.
-        app.UpdatePage(OneNoteNoteText.Page(pageId, noteId, title, box));
+        app.UpdatePage(content.Replace(unmade, pageId, StringComparison.Ordinal));
         return ReadBack(app, pageId, noteId, words, setup.SectionName, link: null);
     }
 
@@ -393,7 +396,7 @@ public sealed class OneNoteDestination : INoteDestination
 
     // A title's words, as they read back from a page.
     private static string Words(string text) =>
-        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        string.Join(' ', OneNoteNoteText.Clean(text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static IReadOnlyList<OneNoteSection> Sections(XDocument tree) =>
     [

@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml;
 using System.Xml.Linq;
 using EnviousWispr.Core.Localization;
 
@@ -186,8 +187,34 @@ internal static partial class OneNoteNoteText
     private static XElement Line(string html, int style) =>
         new(One + "OE", new XAttribute("quickStyleIndex", style), new XElement(One + "T", new XCData(html)));
 
+    /// <summary>
+    /// The text without what XML cannot hold, since a page with it cannot be written out. A vertical tab, which a line
+    /// break pasted from Word can be, becomes a space; other such characters and half a surrogate pair are left out.
+    /// </summary>
+    public static string Clean(string text)
+    {
+        var kept = new StringBuilder(text.Length);
+        for (var at = 0; at < text.Length; at++)
+        {
+            if (text[at] == '\v')
+            {
+                kept.Append(' ');
+            }
+            else if (XmlConvert.IsXmlChar(text[at]))
+            {
+                kept.Append(text[at]);
+            }
+            else if (at + 1 < text.Length && XmlConvert.IsXmlSurrogatePair(text[at + 1], text[at]))
+            {
+                kept.Append(text[at]).Append(text[++at]);
+            }
+        }
+
+        return kept.ToString();
+    }
+
     private static string Escaped(string text) =>
-        text.Replace("&", "&amp;", StringComparison.Ordinal)
+        Clean(text).Replace("&", "&amp;", StringComparison.Ordinal)
             .Replace("<", "&lt;", StringComparison.Ordinal)
             .Replace(">", "&gt;", StringComparison.Ordinal);
 

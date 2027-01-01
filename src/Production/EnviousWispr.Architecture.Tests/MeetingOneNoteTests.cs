@@ -334,6 +334,34 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
             file => File.ReadAllText(file).Contains(Marker, StringComparison.Ordinal));
     }
 
+    // A manual line break pasted from Word can be a vertical tab. XML cannot hold it, nor most control characters, and
+    // a page that cannot be written out must not leave an empty one behind on every try.
+    [Fact]
+    public async Task CharactersXmlCannotHoldStillMakeOnePageThatUpdatesWithoutAsking()
+    {
+        var record = (await _store.TryGetAsync(_id))!;
+        await _store.SaveRecordAsync(record with { Title = "Pricing\vre\u0001view" });
+        await _store.SaveNotesAsync(_id, "first\vsecond th\u0001ird \ud83d\ude00");
+
+        Assert.Equal(NoteSendOutcome.Done, (await Send()).Outcome);
+        var page = Assert.Single(_oneNote.Pages);
+        Assert.Contains("first second third \ud83d\ude00", page.Words, StringComparison.Ordinal);
+        Assert.Equal("Pricing review", page.Title);
+        Assert.Equal((NotePageStatus.Sent, "Meetings"), await State());
+
+        await _store.SaveRecordAsync(record with { Title = "New name" });
+        await _store.SaveNotesAsync(_id, "newer\v\u0001");
+        Assert.True((await Update()).Succeeded);
+        Assert.Same(page, Assert.Single(_oneNote.Pages));
+        Assert.Contains("newer", page.Words, StringComparison.Ordinal);
+        Assert.Equal("New name", page.Title);
+
+        // Half a surrogate pair does not survive a file, so it is given to the page builder itself.
+        var note = new MeetingNote("t", DateTimeOffset.UnixEpoch, ["A\ud800"], []);
+        var written = OneNoteNoteText.Page("id", _id, "a\udc00b\ud83d\ude00", OneNoteNoteText.Box(note, _id));
+        Assert.Contains("<![CDATA[ab\ud83d\ude00]]>", written, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task TheSectionsListedAreTheOnesOutsideTheRecycleBin()
     {
