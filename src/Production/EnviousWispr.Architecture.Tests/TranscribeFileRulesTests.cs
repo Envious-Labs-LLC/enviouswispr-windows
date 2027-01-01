@@ -127,6 +127,21 @@ public sealed class TranscribeFileRulesTests
         Assert.Equal(new TranscribeFileNumbers("12 min", null, null, "14 of 14"), model.Numbers);
     }
 
+    [Fact]
+    public void TheSectionNumberCountsFromOneAndAShortFileShowsNoZeroMinutes()
+    {
+        var first = Working(new(Minutes(0.75), Minutes(0.75), IsPolishing: true, SectionActive: 1, SectionsDone: 0, SectionsTotal: 2));
+
+        Assert.Equal(("Cleaning section 1 of 2", "Section 1 of 2"), (first.Stages[2].Name, first.Stages[2].Value));
+        Assert.Equal("45 sec", first.Numbers.Transcribed);
+        Assert.Null(Working(new(Minutes(0.25), Minutes(0.75))).Numbers.Transcribed);
+    }
+
+    private static TranscribeFileWorkingModel Working(TranscribeFileRunCounts counts) =>
+        TranscribeFileText.Working(
+            counts, "a.wav", counts.AudioTotal, polishing: true, cleanAgain: false, null, null, null, false,
+            TranscribeFileText.Footer(TranscribeFileMoment.During));
+
     private static TimeSpan Minutes(double minutes) => TimeSpan.FromMinutes(minutes);
 
     private static TranscribeFileStep[] Reachable(TranscribeFilePageState page) =>

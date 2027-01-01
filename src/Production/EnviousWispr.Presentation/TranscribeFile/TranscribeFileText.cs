@@ -196,7 +196,7 @@ public static class TranscribeFileText
         {
             var sections = counts.SectionsTotal is > 0 ? counts.SectionsTotal : null;
             var done = sections is { } of ? Math.Clamp(counts.SectionsDone ?? 0, 0, of) : 0;
-            var current = sections is { } count ? Math.Min((counts.SectionActive ?? done) + 1, count) : 0;
+            var current = sections is { } count ? Math.Clamp(counts.SectionActive ?? (done + 1), 1, count) : 0;
             stages.Add(new(
                 !cleaning ? Loc.T("Cleaning up the text")
                     : sections is { } n ? Loc.Format("Cleaning section {0} of {1}", current, n)
@@ -207,11 +207,13 @@ public static class TranscribeFileText
                 cleaning ? cleaningLeft : null));
         }
 
+        // Under a minute there are no minutes to count: nothing until the words are in, then the length itself.
+        var reached = cleanAgain || total is not { } span ? null
+            : WholeMinutes(span) == 0 ? transcribed ? Duration(span) : null
+            : transcribed ? Loc.Format("{0} min", WholeMinutes(span))
+            : Loc.Format("{0} of {1} min", WholeMinutes(counts.AudioDone), WholeMinutes(span));
         var numbers = new TranscribeFileNumbers(
-            cleanAgain ? null
-                : !transcribed && total is { } both ? Loc.Format("{0} of {1} min", WholeMinutes(counts.AudioDone), WholeMinutes(both))
-                : total is { } only ? Loc.Format("{0} min", WholeMinutes(only))
-                : null,
+            reached,
             counts.Words?.ToString("N0", CultureInfo.CurrentCulture),
             counts.Speakers?.ToString(CultureInfo.CurrentCulture),
             counts.SectionsTotal is { } split ? Loc.Format("{0} of {1}", counts.SectionsDone ?? 0, split) : null);

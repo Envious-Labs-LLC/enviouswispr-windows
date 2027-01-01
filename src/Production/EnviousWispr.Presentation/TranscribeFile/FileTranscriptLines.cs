@@ -12,6 +12,9 @@ public static class FileTranscriptLines
     /// <summary>A one-voice paragraph ends at the first end of a sentence from this many words on.</summary>
     public const int ParagraphWords = 40;
 
+    /// <summary>The same length for Japanese and Chinese, which put no spaces between words.</summary>
+    public const int ParagraphCharacters = 100;
+
     // A polished paragraph is found in the original by its first words; a match further in would start it late.
     private const int AnchorWithin = 8;
     private const int AnchorWords = 3;
@@ -217,7 +220,28 @@ public static class FileTranscriptLines
             }
         }
 
+        foreach (var runs in edits)
+        {
+            TrimEnd(runs);
+        }
+
         return edits;
+    }
+
+    // The blank line before the next paragraph is not part of this one.
+    private static void TrimEnd(List<MarkedUpRun> runs)
+    {
+        while (runs.Count > 0)
+        {
+            var text = runs[^1].Text.TrimEnd();
+            if (text.Length > 0)
+            {
+                runs[^1] = runs[^1] with { Text = text };
+                return;
+            }
+
+            runs.RemoveAt(runs.Count - 1);
+        }
     }
 
     // Blank lines always end a paragraph; inside one, a sentence end does once it is long enough.
@@ -236,7 +260,14 @@ public static class FileTranscriptLines
             }
 
             var from = i;
-            while (i < text.Length && !char.IsWhiteSpace(text[i]))
+            var wideStop = false;
+            while (!wideStop && i < text.Length && !char.IsWhiteSpace(text[i]))
+            {
+                wideStop = IsWideStop(text[i++]);
+            }
+
+            // A Japanese or Chinese sentence ends with no space after it; its closing marks stay with it.
+            while (wideStop && i < text.Length && (IsWideStop(text[i]) || IsClosingMark(text[i])))
             {
                 i++;
             }
@@ -250,7 +281,10 @@ public static class FileTranscriptLines
                 breaks += text[next++] == '\n' ? 1 : 0;
             }
 
-            if (next == text.Length || breaks > 1 || (words >= ParagraphWords && EndsSentence(text[from..i])))
+            var longSentence = wideStop
+                ? i - start >= ParagraphCharacters
+                : words >= ParagraphWords && EndsSentence(text[from..i]);
+            if (next == text.Length || breaks > 1 || longSentence)
             {
                 paragraphs.Add((start, i));
                 start = -1;
@@ -261,6 +295,19 @@ public static class FileTranscriptLines
         return paragraphs;
     }
 
-    private static bool EndsSentence(string word) =>
-        word.TrimEnd('"', '\'', ')', ']', '\u2019', '\u201d', '\u00bb') is [.., '.' or '!' or '?' or '\u2026'];
+    private static bool EndsSentence(string word)
+    {
+        var end = word.Length;
+        while (end > 0 && IsClosingMark(word[end - 1]))
+        {
+            end--;
+        }
+
+        return end > 0 && word[end - 1] is '.' or '!' or '?' or '\u2026';
+    }
+
+    private static bool IsWideStop(char c) => c is '\u3002' or '\uff01' or '\uff1f';
+
+    private static bool IsClosingMark(char c) =>
+        c is '"' or '\'' or ')' or ']' or '\u2019' or '\u201d' or '\u00bb' or '\u300d' or '\u300f' or '\uff09';
 }

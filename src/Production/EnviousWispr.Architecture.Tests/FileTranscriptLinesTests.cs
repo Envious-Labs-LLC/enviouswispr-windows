@@ -54,6 +54,23 @@ public sealed class FileTranscriptLinesTests
 
         Assert.Equal(["um "], Removed(lines[0]));
         Assert.Equal(["so "], Removed(lines[1]));
+        Assert.Equal(
+            ["um The plan is set.", "so We ship."],
+            lines.Select(line => string.Concat(line.Edits!.Select(edit => edit.Text))));
+    }
+
+    [Theory]
+    [InlineData("\u3002")]
+    [InlineData("\uff01")]
+    [InlineData("\uff1f")]
+    public void TextWithoutSpacesIsCutAtAWideSentenceEndOnceItIsLongEnough(string mark)
+    {
+        var first = "\u77ED\u3044" + mark + new string('\u3042', 100) + mark + "\u300D";
+        var text = first + "\u6B21" + mark;
+
+        var lines = FileTranscriptLines.Build(text, text, null, null, TranscribeFileTextView.Cleaned);
+
+        Assert.Equal([first, "\u6B21" + mark], lines.Select(line => line.Text));
     }
 
     [Fact]
