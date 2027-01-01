@@ -279,24 +279,52 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
                 return null;
             }
 
-            // Bytes, so that a byte order mark somebody's editor added stays.
+            // Read as the page reads it and written back as it was: an editor may have added a mark or saved UTF-16.
             var bytes = File.ReadAllBytes(path);
-            var start = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0;
-            if (!string.Equals(Encoding.UTF8.GetString(bytes.AsSpan(start)), shownSummary, StringComparison.Ordinal) ||
+            using var reader = new StreamReader(new MemoryStream(bytes), new UTF8Encoding(false), true);
+            var written = reader.ReadToEnd();
+            var encoding = reader.CurrentEncoding;
+            if (!string.Equals(written, shownSummary, StringComparison.Ordinal) ||
                 MeetingActionItems.Set(shownSummary, line, done) is not { } ticked)
             {
                 return null;
             }
 
+            KeepLineThroughTicks(directory, shownSummary);
+            var mark = bytes.AsSpan().StartsWith(encoding.Preamble) ? encoding.Preamble.Length : 0;
             _ = AtomicFileWriter.WriteBytes(
                 path,
-                [.. bytes.AsSpan(0, start), .. Encoding.UTF8.GetBytes(ticked)],
+                [.. bytes.AsSpan(0, mark), .. encoding.GetBytes(ticked)],
                 flushToDisk: true);
             return ticked;
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    // A line kept before ticks has the marks in its fingerprint: the first tick would hide it (#911).
+    private static void KeepLineThroughTicks(string directory, string summary)
+    {
+        var path = Path.Combine(directory, SummaryLineFileName);
+        try
+        {
+            if (File.Exists(path) &&
+                JsonSerializer.Deserialize<SummaryLine>(ReadTextIfPresent(path), SerializerOptions) is
+                    { Text: { } words } kept &&
+                kept.SummaryHash == HashOfWritten(summary) && kept.SummaryHash != HashOf(summary))
+            {
+                _ = AtomicFileWriter.WriteText(
+                    path,
+                    JsonSerializer.Serialize(new SummaryLine(words, HashOf(summary)), SerializerOptions),
+                    flushToDisk: true);
+            }
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or SecurityException or JsonException)
+        {
+            // The line is an extra: it must not fail the tick.
         }
     }
 

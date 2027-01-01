@@ -53,6 +53,11 @@ public sealed class MeetingActionItemTests
         File.WriteAllText(file, Summary, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         var ticked = await store.SetActionItemAsync(id, await store.LoadSummaryAsync(id), 5, true);
         Assert.Equal([.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(ticked!)], File.ReadAllBytes(file));
+
+        // Saved as UTF-16 by an editor: the page shows it, so it can be ticked, and stays UTF-16.
+        File.WriteAllText(file, Summary, Encoding.Unicode);
+        ticked = await store.SetActionItemAsync(id, await store.LoadSummaryAsync(id), 5, true);
+        Assert.Equal([.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes(ticked!)], File.ReadAllBytes(file));
     });
 
     [Fact]
@@ -88,6 +93,10 @@ public sealed class MeetingActionItemTests
         File.WriteAllText(
             Path.Combine(store.GetMeetingDirectory(id), MeetingStore.SummaryLineFileName),
             $$"""{"text":"Kept before.","summaryHash":"{{old}}"}""");
+        Assert.Equal("Kept before.", await store.LoadSummaryLineAsync(id));
+
+        // It is still there after the first tick, which changes a mark the old fingerprint counted.
+        Assert.NotNull(await store.SetActionItemAsync(id, Summary, 3, true));
         Assert.Equal("Kept before.", await store.LoadSummaryLineAsync(id));
     });
 

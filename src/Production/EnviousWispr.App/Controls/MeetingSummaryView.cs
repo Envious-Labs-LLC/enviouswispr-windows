@@ -150,7 +150,8 @@ public sealed class MeetingSummaryView : StackPanel
         Grid.SetColumn(words, 1);
         var row = new Grid
         {
-            ColumnSpacing = Token("BrandSpacingXs"),
+            // Room for the keyboard's focus outline, which is drawn outside the box.
+            ColumnSpacing = Token("BrandSpacingS"),
             Margin = new Thickness(line.Depth * BoxSize, line.AfterGap ? Token("BrandSpacingM") : 0, 0, 0),
         };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

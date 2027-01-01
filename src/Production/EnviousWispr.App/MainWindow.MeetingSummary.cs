@@ -21,32 +21,43 @@ public sealed partial class MainWindow
         }
     }
 
-    private Task _actionItemSaves = Task.CompletedTask;
+    // What the last tick left in the summary it was put on.
+    private Task<(Guid Id, string Summary)> _actionItemSaves = Task.FromResult((Guid.Empty, string.Empty));
 
-    /// <summary>One tick at a time, each on the words the one before it saved. Ref: #911.</summary>
+    /// <summary>One tick at a time, each on the summary it was clicked on. Ref: #911.</summary>
     internal void MeetingActionItemTicked(int line, bool done)
     {
-        if (_activeDetailMeetingId is { } id)
+        if (_activeDetailMeetingId is { } id && _meetingDetailView is { } view)
         {
-            _actionItemSaves = SaveActionItemAsync(_actionItemSaves, id, line, done);
+            var waitsFor = _actionItemSaves.IsCompleted ? null : _actionItemSaves;
+            _actionItemSaves = SaveActionItemAsync(waitsFor, id, view.MeetingSummaryBody.ShownSummary, line, done);
         }
     }
 
-    private async Task SaveActionItemAsync(Task before, Guid id, int line, bool done)
+    // Saved even when another meeting has been opened since; only the open page is redrawn.
+    private async Task<(Guid Id, string Summary)> SaveActionItemAsync(
+        Task<(Guid Id, string Summary)>? before, Guid id, string clickedOn, int line, bool done)
     {
-        await before.ConfigureAwait(true);
-        if (_meetingHost is null || _meetingDetailView is not { } view || _activeDetailMeetingId != id ||
-            _shuttingDownProductWindows)
+        var text = clickedOn;
+        if (before is not null)
         {
-            return;
+            // A tick that waited goes on what the one before it left, where only ticks differ from what was clicked on.
+            var (other, left) = await before.ConfigureAwait(true);
+            if (other == id && MeetingActionItems.WithoutMarks(left) == MeetingActionItems.WithoutMarks(clickedOn))
+            {
+                text = left;
+            }
+        }
+
+        if (_meetingHost is null || _shuttingDownProductWindows)
+        {
+            return (id, text);
         }
 
         string? saved = null;
         try
         {
-            saved = await _meetingHost
-                .SetActionItemAsync(id, view.MeetingSummaryBody.ShownSummary, line, done)
-                .ConfigureAwait(true);
+            saved = await _meetingHost.SetActionItemAsync(id, text, line, done).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
         {
@@ -55,22 +66,29 @@ public sealed partial class MainWindow
 
         if (_shuttingDownProductWindows)
         {
-            return;
+            return (id, saved ?? text);
         }
 
+        var shown = _activeDetailMeetingId == id ? _meetingDetailView : null;
         if (saved is null)
         {
-            view.MeetingSummaryBody.SetBox(line, !done);
+            // Back to what the summary says, which after two quick clicks is not the opposite of the last one.
+            shown?.MeetingSummaryBody.SetBox(line, MeetingActionItems.Set(text, line, true) == text);
             ShowMessage(
                 Loc.T("Your change to the action item could not be saved."), string.Empty, InfoBarSeverity.Warning);
         }
-        else if (_activeDetailMeetingId == id)
+        else
         {
-            view.AcceptSummary(saved);
+            shown?.AcceptSummary(saved);
         }
 
         // A replaced summary is drawn now; the notes apps' lines and the draft's other column follow a tick.
-        await LoadMeetingDetailAsync(id).ConfigureAwait(true);
+        if (shown is not null)
+        {
+            await LoadMeetingDetailAsync(id).ConfigureAwait(true);
+        }
+
+        return (id, saved ?? text);
     }
 
     /// <summary>The app writing an owed summary by itself, from any thread. Ref: #904.</summary>
