@@ -1,9 +1,12 @@
+using System.IO;
+using System.Security;
 using EnviousWispr.App.Pages;
 using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace EnviousWispr.App;
 
@@ -16,6 +19,58 @@ public sealed partial class MainWindow
         {
             await WriteMeetingSummaryAsync(id, automatic: null).ConfigureAwait(true);
         }
+    }
+
+    private Task _actionItemSaves = Task.CompletedTask;
+
+    /// <summary>One tick at a time, each on the words the one before it saved. Ref: #911.</summary>
+    internal void MeetingActionItemTicked(int line, bool done)
+    {
+        if (_activeDetailMeetingId is { } id)
+        {
+            _actionItemSaves = SaveActionItemAsync(_actionItemSaves, id, line, done);
+        }
+    }
+
+    private async Task SaveActionItemAsync(Task before, Guid id, int line, bool done)
+    {
+        await before.ConfigureAwait(true);
+        if (_meetingHost is null || _meetingDetailView is not { } view || _activeDetailMeetingId != id ||
+            _shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        string? saved = null;
+        try
+        {
+            saved = await _meetingHost
+                .SetActionItemAsync(id, view.MeetingSummaryBody.ShownSummary, line, done)
+                .ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            // Said below, where the box goes back.
+        }
+
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        if (saved is null)
+        {
+            view.MeetingSummaryBody.SetBox(line, !done);
+            ShowMessage(
+                Loc.T("Your change to the action item could not be saved."), string.Empty, InfoBarSeverity.Warning);
+        }
+        else if (_activeDetailMeetingId == id)
+        {
+            view.AcceptSummary(saved);
+        }
+
+        // A replaced summary is drawn now; the notes apps' lines and the draft's other column follow a tick.
+        await LoadMeetingDetailAsync(id).ConfigureAwait(true);
     }
 
     /// <summary>The app writing an owed summary by itself, from any thread. Ref: #904.</summary>

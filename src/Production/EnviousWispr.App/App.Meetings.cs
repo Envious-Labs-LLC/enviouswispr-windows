@@ -1038,6 +1038,12 @@ public partial class App
                 ? svc.GenerateSummaryAsync(meetingId, waitsForTurn, automatic, cancellationToken)
                 : Task.FromResult(MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed));
 
+        public Task<string?> SetActionItemAsync(
+            Guid meetingId, string shownSummary, int line, bool done, CancellationToken cancellationToken = default) =>
+            _app._meetingStore is { } store
+                ? store.SetActionItemAsync(meetingId, shownSummary, line, done, cancellationToken)
+                : Task.FromResult<string?>(null);
+
         public void WakeAutoSummaries() => _ = _app._autoSummaries?.WakeAsync();
 
         public Task<bool> AcceptSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default) =>

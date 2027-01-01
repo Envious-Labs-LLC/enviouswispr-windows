@@ -15,7 +15,32 @@ namespace EnviousWispr.App.Controls;
 public sealed class MeetingSummaryView : StackPanel
 {
     private const string Bullet = "\u2022\u2002";
+    private const string TickedSign = "\u2611\u2002";
+    private const string UntickedSign = "\u2610\u2002";
+    private const double BoxSize = 32;
+    private readonly Dictionary<int, CheckBox> _boxes = [];
     private string _shown = string.Empty;
+
+    /// <summary>
+    /// The person ticked or unticked the action item on a line. Set before the first summary is shown: with nobody
+    /// listening the marks are shown as signs and take no clicks (#911).
+    /// </summary>
+    public event Action<int, bool>? ActionItemTicked;
+
+    /// <summary>The summary drawn here, which is the one a tick is about.</summary>
+    public string ShownSummary => _shown;
+
+    /// <summary>The summary as a tick saved it. The boxes already show it, so focus, selection and scroll stay.</summary>
+    public void Accept(string saved) => _shown = saved;
+
+    /// <summary>Puts a box back after a tick that was not saved. No click is raised.</summary>
+    public void SetBox(int line, bool ticked)
+    {
+        if (_boxes.TryGetValue(line, out var box))
+        {
+            box.IsChecked = ticked;
+        }
+    }
 
     public void Show(string? summary)
     {
@@ -28,6 +53,7 @@ public sealed class MeetingSummaryView : StackPanel
 
         _shown = summary;
         Children.Clear();
+        _boxes.Clear();
 
         var markup = MeetingSummaryMarkup.Read(summary);
         FlowDirection = markup.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
@@ -40,10 +66,7 @@ public sealed class MeetingSummaryView : StackPanel
                 block.Children.Add(Heading(heading, markup.IsRightToLeft));
             }
 
-            if (section.Lines.Count > 0)
-            {
-                block.Children.Add(Body(section.Lines, bulletWidth, markup.IsRightToLeft));
-            }
+            AddLines(block, section.Lines, bulletWidth, markup.IsRightToLeft);
 
             Children.Add(block);
         }
@@ -74,6 +97,65 @@ public sealed class MeetingSummaryView : StackPanel
         return heading;
     }
 
+    // Lines that are no action item stay one text, so a selection runs across them; each item is a row of its own.
+    private void AddLines(StackPanel block, IReadOnlyList<MeetingSummaryLine> lines, double bulletWidth, bool rightToLeft)
+    {
+        var text = new List<MeetingSummaryLine>();
+        foreach (var line in lines)
+        {
+            if (ActionItemTicked is null || line.Item is null)
+            {
+                text.Add(line);
+                continue;
+            }
+
+            AddText();
+            block.Children.Add(Row(line, line.Item.Value, rightToLeft));
+        }
+
+        AddText();
+
+        void AddText()
+        {
+            if (text.Count > 0)
+            {
+                block.Children.Add(Body(text, bulletWidth, rightToLeft));
+                text.Clear();
+            }
+        }
+    }
+
+    private Grid Row(MeetingSummaryLine line, MeetingActionItem item, bool rightToLeft)
+    {
+        var box = new CheckBox
+        {
+            IsChecked = item.IsDone,
+            MinWidth = 0,
+            Width = BoxSize,
+            MinHeight = BoxSize,
+            Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        AutomationProperties.SetName(box, string.Concat(line.Runs.Select(run => run.Text)));
+        box.Click += (_, _) => ActionItemTicked?.Invoke(item.Line, box.IsChecked == true);
+        _boxes[item.Line] = box;
+
+        var words = Body([line with { IsBullet = false, AfterGap = false, Item = null }], 0, rightToLeft);
+        // The first line of the words sits level with the box, at whatever text size Windows is set to.
+        words.Margin = new Thickness(0, Math.Max(0, (BoxSize - MeasureBodyHeight()) / 2), 0, 0);
+        Grid.SetColumn(words, 1);
+        var row = new Grid
+        {
+            ColumnSpacing = Token("BrandSpacingXs"),
+            Margin = new Thickness(line.Depth * BoxSize, line.AfterGap ? Token("BrandSpacingM") : 0, 0, 0),
+        };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.Children.Add(box);
+        row.Children.Add(words);
+        return row;
+    }
+
     private static RichTextBlock Body(IReadOnlyList<MeetingSummaryLine> lines, double bulletWidth, bool rightToLeft)
     {
         var body = new RichTextBlock
@@ -98,7 +180,8 @@ public sealed class MeetingSummaryView : StackPanel
             };
             if (line.IsBullet)
             {
-                paragraph.Inlines.Add(new Run { Text = Bullet });
+                var mark = line.Item is not { } item ? Bullet : item.IsDone ? TickedSign : UntickedSign;
+                paragraph.Inlines.Add(new Run { Text = mark });
             }
 
             foreach (var run in line.Runs)
@@ -122,11 +205,15 @@ public sealed class MeetingSummaryView : StackPanel
     /// <summary>Measured, so the hanging indent follows the text size the person chose in Windows.</summary>
     private static double MeasureBullet() => MeasureBody(Bullet + "x") - MeasureBody("x");
 
-    private static double MeasureBody(string text)
+    private static double MeasureBody(string text) => Probe(text).Width;
+
+    private static double MeasureBodyHeight() => Probe("x").Height;
+
+    private static Windows.Foundation.Size Probe(string text)
     {
         var probe = new TextBlock { Style = (Style)Application.Current.Resources["BrandBodyStyle"], Text = text };
         probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        return probe.DesiredSize.Width;
+        return probe.DesiredSize;
     }
 
     private static double Token(string key) => (double)Application.Current.Resources[key];

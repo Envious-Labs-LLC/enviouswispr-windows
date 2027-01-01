@@ -259,6 +259,47 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
     }
 
+    public async Task<string?> SetActionItemAsync(
+        Guid meetingId,
+        string shownSummary,
+        int line,
+        bool done,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(shownSummary);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var directory = GetMeetingDirectory(meetingId);
+            var path = Path.Combine(directory, SummaryFileName);
+            if (_deletedIds.Contains(meetingId) || TryReadRecordCore(directory) is not { DeletionRequested: false } ||
+                !File.Exists(path))
+            {
+                return null;
+            }
+
+            // Bytes, so that a byte order mark somebody's editor added stays.
+            var bytes = File.ReadAllBytes(path);
+            var start = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0;
+            if (!string.Equals(Encoding.UTF8.GetString(bytes.AsSpan(start)), shownSummary, StringComparison.Ordinal) ||
+                MeetingActionItems.Set(shownSummary, line, done) is not { } ticked)
+            {
+                return null;
+            }
+
+            _ = AtomicFileWriter.WriteBytes(
+                path,
+                [.. bytes.AsSpan(0, start), .. Encoding.UTF8.GetBytes(ticked)],
+                flushToDisk: true);
+            return ticked;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     // Its own file, so that a History page learns from one look that a meeting has none, and reads nothing more.
     public async Task<string?> LoadSummaryLineAsync(Guid meetingId, CancellationToken cancellationToken = default)
     {
@@ -279,10 +320,14 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         try
         {
             var line = JsonSerializer.Deserialize<SummaryLine>(ReadTextIfPresent(path), SerializerOptions);
-            return line is { Text: { Length: > 0 } text } &&
-                line.SummaryHash == HashOf(ReadTextIfPresent(Path.Combine(directory, SummaryFileName)))
-                    ? text
-                    : null;
+            if (line is not { Text: { Length: > 0 } text })
+            {
+                return null;
+            }
+
+            var summary = ReadTextIfPresent(Path.Combine(directory, SummaryFileName));
+            // The second is how a line was kept before ticks (#911).
+            return line.SummaryHash == HashOf(summary) || line.SummaryHash == HashOfWritten(summary) ? text : null;
         }
         catch (JsonException)
         {
@@ -342,8 +387,10 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         }
     }
 
-    // Line ends and the space around a summary do not make it another one.
-    private static string HashOf(string summary) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+    // Ticks, line ends and the space around a summary do not make it another one.
+    private static string HashOf(string summary) => HashOfWritten(MeetingActionItems.WithoutMarks(summary));
+
+    private static string HashOfWritten(string summary) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         summary.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Trim())));
 
     private sealed record SummaryLine(string Text, string SummaryHash);

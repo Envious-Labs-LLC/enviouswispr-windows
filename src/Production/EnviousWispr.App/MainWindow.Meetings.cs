@@ -592,7 +592,8 @@ public sealed partial class MainWindow
 
         if (detail.PendingCandidate is { } candidate)
         {
-            view.MeetingCompareCurrentBody.Show(candidate.CurrentSummary);
+            // The saved one, not the copy the draft kept: ticks made since are in it (#911).
+            view.MeetingCompareCurrentBody.Show(detail.Summary);
             view.MeetingCompareNewBody.Show(candidate.ProposedSummary);
             view.MeetingSummaryComparePanel.Visibility = Visibility.Visible;
         }
