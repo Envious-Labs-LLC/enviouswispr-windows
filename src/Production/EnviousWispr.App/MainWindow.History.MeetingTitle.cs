@@ -275,10 +275,10 @@ public sealed partial class MainWindow
 
         public string MeetingTitle => IsMeeting ? HistoryMeetingTitle.Shown(NameToRename, _entry.CreatedAt) : string.Empty;
 
-        /// <summary>The name in the app's language where the app gave it, else the stored one.</summary>
         /// <summary>The entry a saved file is named from: a meeting by the name its card shows.</summary>
         public DictationHistoryEntry ExportEntry => IsMeeting ? _entry with { TargetAppName = NameToRename ?? Loc.T("Untitled meeting") } : _entry;
 
+        /// <summary>The name in the app's language where the app gave it, else the stored one.</summary>
         public string? NameToRename =>
             MeetingShown is { Title: { } shown } read && read.StoredTitle == StoredMeetingTitle ? shown : StoredMeetingTitle;
 
