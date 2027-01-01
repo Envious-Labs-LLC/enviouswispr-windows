@@ -95,9 +95,9 @@ public sealed record AppSettings(
 
     public PortableProfile ToPortableProfile() => new(
         PortableProfile.CurrentSchemaVersion,
-        // The recording notice is a promise by the person at this PC, an input channel belongs to this PC's
-        // microphones and an added call app to its folders, so none of them leaves in a profile.
-        WithAddedCallApps(WithRecordingNotice(Preferences, accepted: false), apps: null) with { InputChannelByDeviceId = null },
+        // An input channel belongs to this PC's microphones and an added call app to its folders, so neither
+        // leaves in a profile.
+        WithAddedCallApps(Preferences, apps: null) with { InputChannelByDeviceId = null },
         UserData);
 
     /// <summary>Takes over an imported profile, keeping what belongs to this PC.</summary>
@@ -109,7 +109,7 @@ public sealed record AppSettings(
     public AppSettings Apply(PortableProfile profile, bool shorterKeepTimeAccepted = false)
     {
         var preferences = WithAddedCallApps(
-            WithRecordingNotice(profile.Preferences, Preferences.EffectiveMeetings.RecordingNoticeAccepted),
+            profile.Preferences,
             Preferences.EffectiveMeetings.AddedCallApps);
         preferences = preferences with { InputChannelByDeviceId = Preferences.InputChannelByDeviceId };
         var keptDays = Preferences.History.RetentionDays;
@@ -131,12 +131,4 @@ public sealed record AppSettings(
         ReferenceEquals(preferences.EffectiveMeetings.AddedCallApps, apps)
             ? preferences
             : preferences with { Meetings = preferences.EffectiveMeetings with { AddedCallApps = apps } };
-
-    private static UserPreferences WithRecordingNotice(UserPreferences preferences, bool accepted) =>
-        preferences.EffectiveMeetings.RecordingNoticeAccepted == accepted
-            ? preferences
-            : preferences with
-            {
-                Meetings = preferences.EffectiveMeetings with { RecordingNoticeAccepted = accepted },
-            };
 }

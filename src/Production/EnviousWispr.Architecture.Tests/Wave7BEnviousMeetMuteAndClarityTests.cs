@@ -607,7 +607,7 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Null(muteSwitch.Attribute("AutomationProperties.Name"));
 
         Assert.True(named.TryGetValue("MeetingStorageSummaryText", out _));
-        // Meetings are deleted in History, which "View recorded meetings" opens; Recordings settings lists none.
+        // Meetings are deleted in History, which "View recordings" opens; Recordings settings lists none.
         Assert.False(named.ContainsKey("ManageMeetingStorageButton"));
 
         Assert.True(named.TryGetValue("MeetingSummaryAboutYouDisabledNote", out var aboutDisabled));

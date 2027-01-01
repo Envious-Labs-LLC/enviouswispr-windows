@@ -42,7 +42,7 @@ public sealed class DataClaimTests
     }
 
     [Theory]
-    [InlineData("Pages/MeetingsPageView.xaml", "names of the people", 3)]
+    [InlineData("Pages/MeetingsPageView.xaml", "names of the people", 2)]
     [InlineData("../EnviousWispr.Presentation/WhatsNewPresentation.cs", "names of the people", 1)]
     [InlineData("MainWindow.AiPolish.cs", "hosted ones send text to Ollama's servers", 1)]
     [InlineData("Pages/MeetingsPageView.xaml", "If it cannot tell that you are muted, your voice is recorded.", 1)]

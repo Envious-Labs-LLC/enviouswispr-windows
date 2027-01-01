@@ -360,8 +360,6 @@ public sealed partial class MainWindow
             ? new Thickness(16, 8, 16, 12)
             : new Thickness(0, 12, 0, ScrollsItself(resolvedTag) ? 16 : 0);
 
-        AlignRecordingNoticeBanner(isHistoryPage, resolvedTag == "meetings");
-
         if (resolvedTag != "settings-transcribe-file")
         {
             ForgetFileSpeechModel();
@@ -394,7 +392,7 @@ public sealed partial class MainWindow
             if (!string.IsNullOrWhiteSpace(targetTab)) SelectMeetingsTab(targetTab);
             if (MeetingsTabStrip is not null) ApplyResponsiveTabStripLayout(MeetingsTabStrip);
             RefreshMeetingsPage();
-            // A link or a refused start lands on the recording notice, not on wherever the tab was left scrolled.
+            // A link lands at the top, not on wherever the tab was left scrolled.
             if (targetTab == "general" && MeetingsPage is { } meetingsPage) ScrollPageToTop(meetingsPage);
         }
         else if (pageKey == Pages.WindowPageKey.WhatsNew)
