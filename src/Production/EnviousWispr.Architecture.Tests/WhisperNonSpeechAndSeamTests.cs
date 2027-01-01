@@ -159,6 +159,42 @@ public sealed class WhisperNonSpeechAndSeamTests
                 "whisper"));
     }
 
+    [Theory]
+    [InlineData("[Humming]", "")]
+    [InlineData("(keyboard clacking) (keyboard clacking)", "")]
+    [InlineData("(\u7B11)", "")]
+    [InlineData("\uFF08\u7B11\uFF09", "")]
+    [InlineData("\u0295 \u0294", "")]
+    [InlineData("[", "")]
+    [InlineData("[Sounds of a car crash] There are a lot", "There are a lot")]
+    [InlineData("so I [Humming] said", "so I   said")]
+    [InlineData("no", "no")]
+    [InlineData("\u5BF9", "\u5BF9")]
+    public void ThePreviewShowsNoNoteAboutASoundAndKeepsEveryWordBesideIt(string heard, string shown) =>
+        Assert.Equal(shown, LivePreviewTextFormatter.WithoutSoundNotes(heard));
+
+    [Fact]
+    public async Task HummingAfterWordsShowsNoNoteAndLeavesTheWordsOnTheScreen()
+    {
+        var session = DictationSessionId.Create();
+        var engine = new ScriptedPreviewEngine(["Hello there", "[Humming]", "Hello there (humming)", "Hello there my friend"]);
+        var effects = new CapturingPreviewEffects { Engine = engine, Audio = new FixedAudioSource(session) };
+        var clock = new Deterministic.ManualClock();
+        var controller = new LivePreviewController(effects, new CapturingLogger(), clock, holdUnsettledWords: false);
+
+        await controller.StartAsync(session);
+        for (var pass = 1; pass <= 3; pass++)
+        {
+            await clock.WhenRegistered(pass).WaitAsync(TimeSpan.FromSeconds(10));
+            clock.Advance(LivePreviewCadence.CalmFloor);
+        }
+
+        await effects.WaitForCountAsync(2);
+        await controller.StopAsync();
+
+        Assert.Equal(["Hello there", "Hello there my friend"], effects.Texts);
+    }
+
     [Fact]
     public async Task LivePreviewControllerSuppressesWhitespaceAndDuplicateFramesWhilePreservingRealWords()
     {

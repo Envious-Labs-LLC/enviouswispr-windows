@@ -445,7 +445,7 @@ public sealed class LivePreviewController : IAsyncDisposable
                     else
                     {
                         stabilizedText = stabilizer.Stabilize(
-                            update.Text,
+                            LivePreviewTextFormatter.WithoutSoundNotes(update.Text),
                             snapshotPrefix,
                             snapshotBaseSample,
                             heardAt: _clock.GetElapsedTime(listening, started));
