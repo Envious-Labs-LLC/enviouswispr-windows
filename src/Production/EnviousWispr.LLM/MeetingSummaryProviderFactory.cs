@@ -42,7 +42,9 @@ public static class MeetingSummaryProviderFactory
         if (provider != PolishProvider.Ollama)
         {
             var model = ResolveCloudModel(provider, meetings.SummaryModelId, polish.OpenAiAuthMode);
-            return new MeetingSummaryDestination($"{provider}|{model}", OnThisPc: false);
+            // An API key and a ChatGPT subscription are two accounts, so a summary owed to one is not sent to the other.
+            var route = provider == PolishProvider.OpenAI ? $"{provider}|{polish.OpenAiAuthMode}" : $"{provider}";
+            return new MeetingSummaryDestination($"{route}|{model}", OnThisPc: false);
         }
 
         var chosen = meetings.SummaryModelId!.Trim();

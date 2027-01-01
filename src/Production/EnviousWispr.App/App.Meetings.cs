@@ -124,7 +124,7 @@ public partial class App
                 ? window.WriteOwedMeetingSummaryAsync(run)
                 : Task.FromResult(MeetingAutoSummaryResult.CannotWrite));
         // Raised when a meeting becomes ready and again when its speakers are named.
-        _meetingCoordinator.MeetingUpdated += updated => _ = _autoSummaries.WakeAsync();
+        _meetingCoordinator.MeetingUpdated += updated => _ = _autoSummaries.WakeAsync(updated);
 
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
         // Obsidian's vault list is under Windows' roaming folder, read from the variable so a test run can move it.

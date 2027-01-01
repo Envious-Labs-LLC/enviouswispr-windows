@@ -121,15 +121,31 @@ public sealed class MeetingSummaryService
         MeetingAutoSummaryRun? automatic,
         CancellationToken cancellationToken)
     {
-        var outcome = await WriteSummaryAsync(meetingId, preferences, automatic, cancellationToken).ConfigureAwait(false);
+        MeetingSummaryOutcome outcome;
+        try
+        {
+            outcome = await WriteSummaryAsync(meetingId, preferences, automatic, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            // A summary that cannot be saved has failed like any other, and is not asked for again to save it.
+            outcome = MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed);
+        }
+
         if (outcome.FailureReason != MeetingSummaryFailureReason.Cancelled)
         {
             MeetingSummaryFailureReason? failure = outcome.Succeeded ? null : outcome.FailureReason;
             await _store.UpdateAsync(
                 meetingId,
-                record => !record.SummaryPending && record.SummaryFailure == failure
+                record => !record.SummaryPending && record.SummaryFailure == failure && failure is null
                     ? null
-                    : record with { SummaryPending = false, SummaryPendingFor = null, SummaryFailure = failure },
+                    : record with
+                    {
+                        SummaryPending = false,
+                        SummaryPendingFor = null,
+                        SummaryFailure = failure,
+                        SummaryFailureProvider = failure is null ? null : preferences.SummaryProvider,
+                    },
                 CancellationToken.None).ConfigureAwait(false);
         }
 

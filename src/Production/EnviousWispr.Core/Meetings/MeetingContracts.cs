@@ -287,7 +287,9 @@ public sealed record MeetingRecord(
     // or an account. With SummaryPending; a summary owed to one place is not sent to another. Ref: #904.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SummaryPendingFor = null,
     // Why the last summary of this meeting was not written, so the meeting still says so after a restart.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MeetingSummaryFailureReason? SummaryFailure = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MeetingSummaryFailureReason? SummaryFailure = null,
+    // The service that try went to, so the reason still names it after another one is chosen.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PolishProvider? SummaryFailureProvider = null)
 {
     public const int CurrentFormatVersion = 1;
 

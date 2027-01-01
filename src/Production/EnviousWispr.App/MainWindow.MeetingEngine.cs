@@ -513,7 +513,7 @@ public sealed partial class MainWindow
         record.SummaryFailure is { } reason && !_meetingSummaries.IsWriting(record.Id) && _meetingHost is { } host
             ? MeetingSummaryCopy.FailureMessage(
                 MeetingSummaryOutcome.Failed(reason),
-                host.GetRuntimeSnapshot().Preferences.SummaryProvider)
+                record.SummaryFailureProvider ?? host.GetRuntimeSnapshot().Preferences.SummaryProvider)
             : null;
 
     /// <summary>Made on the window's thread, so it reports there.</summary>

@@ -646,6 +646,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 // A summary still owed over the old words is not written over them, and new words owe none.
                 SummaryPending = false,
                 SummaryPendingFor = null,
+                SummaryFailure = null,
+                SummaryFailureProvider = null,
             },
             cancellationToken).ConfigureAwait(false);
         if (queued is null)

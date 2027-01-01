@@ -27,9 +27,9 @@ public sealed class MeetingAutoSummaryTests
                 ? new PromptCompletionResult(PromptCompletionStatus.TimedOut)
                 : new PromptCompletionResult(PromptCompletionStatus.Succeeded, "- done");
 
-            await world.Queue.WakeAsync().WaitAsync(Limit);
+            await world.Writer.WakeAsync().WaitAsync(Limit);
             // The next start of the app finds nothing owed, so a failed one is not tried again by itself.
-            await world.NewQueue().WakeAsync().WaitAsync(Limit);
+            await world.NewWriter().WakeAsync().WaitAsync(Limit);
 
             Assert.Equal(2, world.Provider.Sent.Count);
             Assert.Contains("first meeting", world.Provider.Sent[0], StringComparison.Ordinal);
@@ -46,7 +46,7 @@ public sealed class MeetingAutoSummaryTests
         {
             var meeting = await world.AddAsync("we talked");
             world.HoldFirstRequest();
-            var writing = world.Queue.WakeAsync();
+            var writing = world.Writer.WakeAsync();
             await world.Provider.FirstRequest.Task.WaitAsync(Limit);
 
             await world.Quit.CancelAsync();
@@ -54,7 +54,7 @@ public sealed class MeetingAutoSummaryTests
             Assert.Equal((true, World.Key, null), await world.MarkAsync(meeting));
 
             world.Quit = new CancellationTokenSource();
-            await world.NewQueue().WakeAsync().WaitAsync(Limit);
+            await world.NewWriter().WakeAsync().WaitAsync(Limit);
             Assert.Equal((false, null, null), await world.MarkAsync(meeting));
         });
     }
@@ -69,13 +69,13 @@ public sealed class MeetingAutoSummaryTests
         {
             var meeting = await world.AddAsync("we talked");
             world.Dictating = true;
-            var writing = world.Queue.WakeAsync();
+            var writing = world.Writer.WakeAsync();
             await world.Waiting.Task.WaitAsync(Limit);
 
             world.Preferences = Local with { SummaryProvider = chosen, SummaryModelId = chosen == PolishProvider.Ollama ? "qwen3:4b" : null, WriteSummaryWhenMeetingEnds = switchOn };
             if (!switchOn)
             {
-                await world.Queue.SwitchedOffAsync();
+                await world.Writer.SwitchedOffAsync();
             }
 
             world.Dictating = false;
@@ -93,13 +93,13 @@ public sealed class MeetingAutoSummaryTests
         {
             var meeting = await world.AddAsync("we talked");
             var stopped = world.HoldFirstRequest();
-            var writing = world.Queue.WakeAsync();
+            var writing = world.Writer.WakeAsync();
             await world.Provider.FirstRequest.Task.WaitAsync(Limit);
 
             world.Dictating = true;
             await stopped.Task.WaitAsync(Limit);
             world.Preferences = Local with { WriteSummaryWhenMeetingEnds = false };
-            await world.Queue.SwitchedOffAsync();
+            await world.Writer.SwitchedOffAsync();
             Assert.Single(world.Provider.Sent);
             world.Dictating = false;
             await writing.WaitAsync(Limit);
@@ -117,7 +117,7 @@ public sealed class MeetingAutoSummaryTests
             var meeting = await world.AddAsync("we talked");
             await world.Store.SaveSummaryAsync(meeting, "mine");
 
-            await world.Queue.WakeAsync().WaitAsync(Limit);
+            await world.Writer.WakeAsync().WaitAsync(Limit);
 
             Assert.Empty(world.Provider.Sent);
             Assert.Equal("mine", await world.Store.LoadSummaryAsync(meeting));
@@ -140,6 +140,36 @@ public sealed class MeetingAutoSummaryTests
         Assert.Equal(onThisPc, destination!.OnThisPc);
         Assert.DoesNotContain("someone", destination.Key, StringComparison.Ordinal);
         Assert.DoesNotContain("hidden", destination.Key, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnApiKeyAndAChatGptSubscriptionAreTwoPlaces()
+    {
+        var chosen = new MeetingPreferences(PolishProvider.OpenAI, "gpt-5.1");
+        string Key(OpenAiAuthMode mode) => MeetingSummaryProviderFactory.Destination(
+            chosen, AppSettings.Default.Preferences.Polish with { OpenAiAuthMode = mode })!.Key;
+
+        Assert.NotEqual(Key(OpenAiAuthMode.ApiKey), Key(OpenAiAuthMode.ChatGptPlan));
+    }
+
+    [Fact]
+    public async Task AWaitThatTheSwitchEndsLetsGoWhileTheDictationStillRuns()
+    {
+        await WithWorldAsync(async world =>
+        {
+            await world.AddAsync("we talked");
+            var stopped = world.HoldFirstRequest();
+            var writing = world.Writer.WakeAsync();
+            await world.Provider.FirstRequest.Task.WaitAsync(Limit);
+            world.Dictating = true;
+            await stopped.Task.WaitAsync(Limit);
+
+            // The service chosen changes while the stopped one waits: it ends without the dictation ending.
+            world.Preferences = Local with { SummaryModelId = "qwen3:14b" };
+            await writing.WaitAsync(Limit);
+
+            Assert.Single(world.Provider.Sent);
+        });
     }
 
     [Fact]
@@ -184,14 +214,14 @@ public sealed class MeetingAutoSummaryTests
         {
             Store = store;
             _service = new MeetingSummaryService(store, () => Preferences, _ => Provider, (_, _, _) => Task.CompletedTask);
-            Queue = NewQueue();
+            Writer = NewWriter();
         }
 
         public MeetingStore Store { get; }
 
         public FakeProvider Provider { get; } = new();
 
-        public MeetingAutoSummaryWriter Queue { get; }
+        public MeetingAutoSummaryWriter Writer { get; }
 
         public volatile bool Dictating;
 
@@ -204,7 +234,7 @@ public sealed class MeetingAutoSummaryTests
 
         public static string Key => Destination(Local)!.Key;
 
-        public MeetingAutoSummaryWriter NewQueue() => new(
+        public MeetingAutoSummaryWriter NewWriter() => new(
             new MeetingAutoSummaryEnvironment(
                 Store,
                 () => Preferences,
