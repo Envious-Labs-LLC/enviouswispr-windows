@@ -109,14 +109,8 @@ public sealed class CallDetectionPolicy
     public bool ForgetFollowedCall()
     {
         var countingDown = _countdownStartedAtUtc.HasValue;
-        _detectorOwnedRecording = false;
-        _recordingStartedAtUtc = _pendingStartUntilUtc = _handStartedAtUtc = null;
-        _trackedAppName = null;
-        _trackedCall = null;
-        _activeCallKey = null;
-        _countdownStartedAtUtc = _micReleasedAtUtc = _releasedAtUtc = _quietStartedAtUtc = null;
-        _countdownDisplayed = false;
-        _lastCountdownSeconds = -1;
+        // The same as a hand start with detection off; the time is not used then.
+        NotifyRecordingStartedManually(MeetingCallDetectionMode.Off, activeCall: null, default);
         return countingDown;
     }
 

@@ -856,6 +856,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
             var holders = await _captureSource.GetActiveCaptureProcessesAsync(cancellationToken).ConfigureAwait(false);
             var signal = RequireLeaveButton(KnownCall(holders, cancellationToken), mode, isRecording, cancellationToken);
             var addedCalls = AddedCalls(holders);
+            var recentMeetingAudio = _hasRecentMeetingAudio?.Invoke() ?? false;
             var withdrawCountdown = false;
             CallDetectionDecision decision;
             lock (_gate)
@@ -873,7 +874,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
                 var followed = _policy.FollowedAddedApp;
                 addedCalls.RemoveAll(call => !Listed(call.CallingRoomKey));
                 signal = addedCalls.Find(call => call.CallingRoomKey == followed) ?? signal ?? addedCalls.FirstOrDefault();
-                var hasRecentAudio = (signal?.HasAudioSignal ?? false) || (_hasRecentMeetingAudio?.Invoke() ?? false);
+                var hasRecentAudio = (signal?.HasAudioSignal ?? false) || recentMeetingAudio;
                 _latestSignal = signal;
                 decision = _policy.Evaluate(
                     _timeProvider.GetUtcNow(),

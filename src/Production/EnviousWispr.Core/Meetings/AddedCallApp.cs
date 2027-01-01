@@ -108,7 +108,8 @@ public sealed partial record AddedCallApp(string Name, string FileName, string? 
     {
         ArgumentNullException.ThrowIfNull(added);
         ArgumentNullException.ThrowIfNull(registeredBrowsers);
-        if (program is null)
+        // A path too long to be saved would make the whole settings save fail.
+        if (program is null || From(program).Identity.Length > MaximumIdentityLength)
         {
             return AddCallAppRefusal.Unreadable;
         }

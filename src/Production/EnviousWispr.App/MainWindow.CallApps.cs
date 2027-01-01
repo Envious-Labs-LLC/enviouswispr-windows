@@ -108,7 +108,7 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = false,
         };
-        CallAppCandidate? Chosen() => (list.SelectedItem as FrameworkElement)?.Tag as CallAppCandidate;
+        CallAppCandidate? Chosen() => (list.SelectedItem as CallAppRow)?.Candidate;
         list.SelectionChanged += (_, _) =>
         {
             var chosen = Chosen();
@@ -118,35 +118,54 @@ public sealed partial class MainWindow
         async Task FillAsync()
         {
             lookAgain.IsEnabled = false;
-            var candidates = await ListCallAppCandidatesAsync(
-                _settings.Preferences.EffectiveMeetings.EffectiveAddedCallApps).ConfigureAwait(true);
             list.Items.Clear();
-            var names = candidates.Select(candidate => candidate.App).ToList();
-            foreach (var candidate in candidates)
+            refusal.Text = string.Empty;
+            var filled = false;
+            try
             {
-                var row = new Grid { ColumnSpacing = 12, Tag = candidate };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.Children.Add(CallAppName(candidate.App, names));
-                var spoken = candidate.App.Name;
-                if (candidate.UsesMicrophone)
+                var candidates = await ListCallAppCandidatesAsync(
+                    _settings.Preferences.EffectiveMeetings.EffectiveAddedCallApps).ConfigureAwait(true);
+                var names = candidates.Select(candidate => candidate.App).ToList();
+                foreach (var candidate in candidates)
                 {
-                    var tag = new TextBlock
+                    var row = new Grid { ColumnSpacing = 12 };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    row.Children.Add(CallAppName(candidate.App, names));
+                    var spoken = candidate.App.Name;
+                    if (candidate.UsesMicrophone)
                     {
-                        Text = Loc.T("Using your microphone"),
-                        Style = (Style)Application.Current.Resources["BrandHelperStyle"],
-                        VerticalAlignment = VerticalAlignment.Center,
+                        var tag = new TextBlock
+                        {
+                            Text = Loc.T("Using your microphone"),
+                            Style = (Style)Application.Current.Resources["BrandHelperStyle"],
+                            VerticalAlignment = VerticalAlignment.Center,
+                        };
+                        Grid.SetColumn(tag, 1);
+                        row.Children.Add(tag);
+                        spoken = $"{spoken}, {tag.Text}";
+                    }
+
+                    var item = new CallAppRow(candidate, spoken)
+                    {
+                        Content = row,
+                        HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     };
-                    Grid.SetColumn(tag, 1);
-                    row.Children.Add(tag);
-                    spoken = $"{spoken}, {tag.Text}";
+                    AutomationProperties.SetName(item, spoken);
+                    list.Items.Add(item);
                 }
 
-                AutomationProperties.SetName(row, spoken);
-                list.Items.Add(row);
+                filled = true;
             }
-
-            lookAgain.IsEnabled = true;
+            finally
+            {
+                // Whatever went wrong, the person can try again and is told so.
+                lookAgain.IsEnabled = true;
+                if (!filled)
+                {
+                    refusal.Text = Loc.T("EnviousWispr could not list your apps. Try Look again.");
+                }
+            }
         }
 
         lookAgain.Click += (_, _) => _ = FillAsync();
@@ -157,6 +176,13 @@ public sealed partial class MainWindow
         {
             await SaveAddedCallAppAsync(picked.App, add: true).ConfigureAwait(true);
         }
+    }
+
+    private sealed partial class CallAppRow(CallAppCandidate candidate, string spoken) : ListViewItem
+    {
+        public CallAppCandidate Candidate { get; } = candidate;
+
+        public override string ToString() => spoken;
     }
 
     // Reading every program with a window takes a moment, so it is done off the window's thread.
@@ -199,12 +225,11 @@ public sealed partial class MainWindow
         }
     }
 
+    // The list never offers this app or a shared part of Windows, so those two need no sentence.
     private static string RefusalText(AddCallAppRefusal reason) => reason switch
     {
-        AddCallAppRefusal.OwnApp => Loc.T("EnviousWispr cannot be added."),
         AddCallAppRefusal.Browser => Loc.T("Calls in a browser are found by the website, so a browser is not added."),
         AddCallAppRefusal.AlreadyThere => Loc.T("That app is already in the list."),
-        AddCallAppRefusal.SharedPart => Loc.T("That is a part of Windows or of many programs, so it cannot be added."),
         _ => Loc.T("Windows does not let EnviousWispr see which program this is."),
     };
 }

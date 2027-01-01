@@ -67,6 +67,14 @@ public sealed class AddedCallAppTests
     }
 
     [Fact]
+    public void AProgramTooDeepToBeSavedCannotBeAdded()
+    {
+        var deep = Program(1, $@"C:\{new string('a', AddedCallApp.MaximumIdentityLength)}\phone.exe");
+
+        Assert.Equal(AddCallAppRefusal.Unreadable, AddedCallApp.Refusal(deep, [], new HashSet<string>(), Windows));
+    }
+
+    [Fact]
     public void TheListHasMicrophoneUsersFirstAndNothingNobodyWouldLookFor()
     {
         var programs = new Programs(
