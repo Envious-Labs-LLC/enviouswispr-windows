@@ -48,5 +48,5 @@
   {"en": "Under {0} in your Notion", "de": "Unter „{0}“ in deinem Notion-Workspace", "es": "Dentro de «{0}» en tu espacio de trabajo de Notion", "fr": "Sous « {0} » dans votre espace Notion"},
   {"en": "Meeting notes go under this page in {0}.", "de": "Meeting-Notizen kommen in {0} unter diese Seite.", "es": "Las notas de reunión se guardan dentro de esta página en {0}.", "fr": "Les notes de réunion vont sous cette page dans {0}."},
   {"en": "You are signed in to {0}. Choose a page there to send notes.", "de": "Du bist bei {0} angemeldet. Wähle dort eine Seite, um Notizen zu senden.", "es": "Has iniciado sesión en {0}. Elige allí una página para enviar notas.", "fr": "Vous êtes connecté à {0}. Choisissez-y une page pour envoyer des notes."},
-  {"en": "Sign in again by {0}.", "de": "Melde dich bis zum {0} erneut an.", "es": "Vuelve a iniciar sesión antes del {0}.", "fr": "Reconnectez-vous avant le {0}."}
+  {"en": "Sign in again by {0}.", "de": "Melde dich bis zum {0} erneut an.", "es": "Vuelve a iniciar sesión a más tardar el {0}.", "fr": "Reconnectez-vous au plus tard le {0}."}
 ]
