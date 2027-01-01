@@ -41,6 +41,9 @@ internal static class SpokenPunctuationConfigureDialog
         {
             Text = SpokenPunctuationEditorPresentation.LanguagePickerLabel,
             VerticalAlignment = VerticalAlignment.Center,
+            // A long translation at a large text size wraps here, so the picker keeps its width.
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 180,
         };
         ApplyStyle(languageLabel, "BrandRowLabelStyle");
         AutomationProperties.SetLabeledBy(languageCombo, languageLabel);
@@ -373,7 +376,10 @@ internal static class SpokenPunctuationConfigureDialog
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var labelStack = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        // Left-aligned, the first column is as wide as its words and wraps before it pushes the help button out.
+        var titleRow = new Grid { ColumnSpacing = 6, HorizontalAlignment = HorizontalAlignment.Left };
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var periodTitle = new TextBlock
         {
             Text = SpokenPunctuationEditorPresentation.PeriodWordTitle,
@@ -381,10 +387,12 @@ internal static class SpokenPunctuationConfigureDialog
             VerticalAlignment = VerticalAlignment.Center,
         };
         ApplyStyle(periodTitle, "BrandRowLabelStyle");
-        titleRow.Children.Add(periodTitle);
-        titleRow.Children.Add(CreateHelpButton(
+        var periodHelp = CreateHelpButton(
             Loc.T("About English period word"),
-            SpokenPunctuationEditorPresentation.PeriodWordDescription));
+            SpokenPunctuationEditorPresentation.PeriodWordDescription);
+        Grid.SetColumn(periodHelp, 1);
+        titleRow.Children.Add(periodTitle);
+        titleRow.Children.Add(periodHelp);
 
         labelStack.Children.Add(titleRow);
         var periodDescription = new TextBlock
