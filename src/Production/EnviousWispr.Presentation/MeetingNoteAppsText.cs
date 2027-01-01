@@ -104,7 +104,6 @@ public static class MeetingNoteAppsText
     public static string NewerVersionItem => Loc.T("Update EnviousWispr");
     public static string NotesNotSaved => Loc.T("Your latest notes could not be saved, so we did not send this.");
     public static string FoldersUnreadable => Loc.T("We could not read your folders.");
-    public static string VaultNotChosenHint => Loc.T("Choose the vault for your notes.");
     public static string NoVaultChosen => Loc.T("No vault chosen");
     public static string ChoiceNotSaved => Loc.T("Your choice could not be saved. Try again.");
     public static string WhatToSend => Loc.T("What to send");
@@ -381,7 +380,6 @@ public static class MeetingNoteAppsText
     /// <summary>The words of the OneNote card and its setup dialog.</summary>
     public static class OneNote
     {
-        public static string Hint => Loc.T("Choose the section for your notes.");
         public static string Help => Loc.T("A meeting note is a page in your OneNote, in the section you choose.");
         public static string NotInstalled => Loc.T("The OneNote desktop app is not on this PC.");
         public static string NoAnswer => Loc.T("OneNote did not answer. Open OneNote, close any message it shows, then try again.");
@@ -423,8 +421,6 @@ public static class MeetingNoteAppsText
     /// <summary>The words of the Notion card, its setup dialog, its page list and its send dialog.</summary>
     public static class Notion
     {
-        public static string SignInHint => Loc.T("Sign in with your Notion account.");
-
         /// <summary>The sign-in ended while Notion is on: the card says so, and so does a meeting's line.</summary>
         public static string SignInToSend => Loc.T("Sign in to Notion again to send notes.");
         public static string Help => Loc.T("A meeting note is a page in your Notion, under the page that you choose.");

@@ -44,11 +44,18 @@ public sealed partial class MainWindow
         {
             _meetingTranscriptEngineChoices = engineOptions;
             RenderMeetingTranscriptEngineChoices(view, engineOptions, prefs.TranscriptEngineId, isLockedMidMeeting);
-            view.MeetingTranscriptEngineHelperText.Text = MeetingTranscriptEngineOptions.FormatEngineHelperText(
+            var engineText = MeetingTranscriptEngineOptions.FormatEngineHelperText(
                 prefs,
                 snapshot.DictationEngine,
                 snapshot.InstalledEngines ?? [],
                 isLockedMidMeeting);
+            view.MeetingTranscriptEngineHelperText.Text = engineText;
+            view.MeetingTranscriptEngineProblemText.Text = engineText;
+            var chosenEngineMissing = prefs.TranscriptEngineId is not null &&
+                snapshot.InstalledEngines?.Contains(effectiveEngine) != true;
+            view.MeetingTranscriptEngineProblemText.Visibility = isLockedMidMeeting || chosenEngineMissing
+                ? Visibility.Visible
+                : Visibility.Collapsed;
 
             _meetingTranscriptLanguageChoices = languageOptions;
             view.MeetingTranscriptLanguageRow.Visibility = languageOptions.Count > 2
@@ -179,6 +186,10 @@ public sealed partial class MainWindow
 
         view.MeetingSummaryCurrentEngineText.Text = card.EngineTitle;
         view.MeetingSummaryCurrentDetailText.Text = card.DetailText;
+        // With no engine chosen, the title and the "Off" chip already say so.
+        view.MeetingSummaryCurrentDetailText.Visibility = card.State == MeetingSummaryCardState.None
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         view.MeetingSummaryStatusChipText.Text = card.StatusBadgeText;
         ApplySummaryChipStyle(view.MeetingSummaryStatusChip, card.ChipStyleKey);
         ApplySummaryChipStyle(view.MeetingSummaryStatusChipText, card.ChipTextStyleKey);

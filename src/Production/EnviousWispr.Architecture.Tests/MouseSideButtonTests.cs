@@ -124,9 +124,12 @@ public sealed class MouseSideButtonTests
 
         Assert.True(Tap(tracker, clock));
         tracker.SetRecordingActive(true);
-        Assert.True(Tap(tracker, clock));
+        var second = tracker.ProcessSideButton(Back, isKeyDown: true, HotkeyModifiers.None);
+        Assert.Equal((true, PushToTalkSignal.Pressed, true), (second.Consume, second.Signal, second.IsHandsFree));
+        clock.Advance(50);
+        Assert.Null(tracker.ProcessSideButton(Back, isKeyDown: false, HotkeyModifiers.None).Signal);
         clock.Advance(400);
-        Assert.Equal(PushToTalkSignal.Pressed, tracker.TickDecision()?.Signal);
+        Assert.Null(tracker.TickDecision());
 
         clock.Advance(1000);
         Assert.True(Tap(tracker, clock));

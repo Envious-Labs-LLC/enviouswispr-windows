@@ -158,6 +158,17 @@
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="Foreground" Value="{ThemeResource BrandTextTertiaryBrush}" />
     </Style>
+    <!-- The Your Words table: its column names, and the plain text in its cells. -->
+    <Style x:Key="BrandWordTableCellStyle" TargetType="TextBlock" BasedOn="{StaticResource BrandHelperStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource BrandTextSecondaryBrush}" />
+        <Setter Property="MaxLines" Value="2" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="BrandWordTableHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource BrandWordTableCellStyle}">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
     <Style x:Key="BrandErrorHelperStyle" TargetType="TextBlock" BasedOn="{StaticResource BrandHelperStyle}">
         <Setter Property="Foreground" Value="{ThemeResource BrandErrorBrush}" />
     </Style>

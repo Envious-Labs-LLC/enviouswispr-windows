@@ -106,9 +106,18 @@ public sealed class HeldModifierKeysTests
         var (tracker, held) = CtrlWinBound();
 
         Tap(tracker, held);
-        Tap(tracker, held);
+        Feed(tracker, held, LeftControl, down: true, stateDown: []);
+        var second = Feed(tracker, held, LeftWindows, down: true, stateDown: [LeftControl]);
 
-        Assert.Equal(PushToTalkSignal.Pressed, TickPast(tracker, HotkeyGesturePolicy.MultiTapWindow));
+        Assert.Equal(PushToTalkSignal.Pressed, second.Signal);
+        Assert.True(second.IsHandsFree);
+        Assert.True(second.MaskMenuKey);
+
+        Feed(tracker, held, LeftWindows, down: false, stateDown: [LeftControl, LeftWindows]);
+        Feed(tracker, held, LeftControl, down: true, stateDown: [LeftControl, LeftWindows]); // the shell's
+        Feed(tracker, held, LeftWindows, down: false, stateDown: [LeftControl, LeftWindows]); // the shell's
+        Feed(tracker, held, LeftControl, down: false, stateDown: [LeftControl]);
+        Assert.Null(TickPast(tracker, HotkeyGesturePolicy.MultiTapWindow));
     }
 
     /// <summary>The raw keyboard state, as the hook used to pass it, starts nothing on a hold. The defect.</summary>

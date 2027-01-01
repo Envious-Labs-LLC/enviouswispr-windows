@@ -25,9 +25,9 @@ public sealed partial class MainWindow
         view.NoteAppsOneNoteOnText.Visibility = installed && on is not null ? Visibility.Visible : Visibility.Collapsed;
         view.NoteAppsOneNoteStatusText.Text = !installed
             ? Words.NotInstalled
-            : on is null ? Words.Hint : MeetingNoteAppsText.OneNoteDescription(on);
+            : on is null ? string.Empty : MeetingNoteAppsText.OneNoteDescription(on);
+        view.NoteAppsOneNoteStatusText.Visibility = installed && on is null ? Visibility.Collapsed : Visibility.Visible;
         view.NoteAppsOneNoteHelpText.Text = Words.Help;
-        view.NoteAppsOneNoteHelpText.Visibility = installed && on is null ? Visibility.Visible : Visibility.Collapsed;
         // Without OneNote there is nothing to set up; a setup that is on can still be turned off.
         view.NoteAppsOneNoteButton.Visibility = installed || on is not null ? Visibility.Visible : Visibility.Collapsed;
         view.NoteAppsOneNoteButton.Content = on is null ? Loc.T("Set up") : Loc.T("Change");

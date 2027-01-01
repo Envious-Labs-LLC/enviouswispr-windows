@@ -257,7 +257,7 @@
   {"en": "Remove mishearing {0} from {1}", "de": "Fehlerkennung {0} von {1} entfernen", "es": "Eliminar el error de reconocimiento «{0}» de {1}", "fr": "Supprimer l’erreur de transcription {0} de {1}"},
   {"en": "Remove mishearing", "de": "Fehlerkennung entfernen", "es": "Eliminar error de reconocimiento", "fr": "Supprimer l’erreur de transcription"},
   {"en": "You can add up to {0} mishearings per word.", "de": "Du kannst bis zu {0} Fehlerkennungen pro Wort hinzufügen.", "es": "Puedes añadir hasta {0} errores de reconocimiento por palabra.", "fr": "Vous pouvez ajouter jusqu’à {0} erreurs de transcription par mot."},
-  {"en": "No extra mishearings (matches canonical word)", "de": "Keine weiteren Fehlerkennungen (entspricht dem Wort selbst)", "es": "Sin otros errores de reconocimiento (coincide con la palabra correcta)", "fr": "Aucune autre erreur de transcription (correspond au mot exact)"},
+  {"en": "Fixes when you say", "de": "Falsch erkannte Formen", "es": "Formas mal reconocidas", "fr": "Formes mal reconnues"},
   {"en": "Loose", "de": "Locker", "es": "Suelto", "fr": "Souple"},
   {"en": "Strict", "de": "Streng", "es": "Estricto", "fr": "Strict"},
   {"en": "Balanced", "de": "Ausgewogen", "es": "Equilibrado", "fr": "Équilibré"},

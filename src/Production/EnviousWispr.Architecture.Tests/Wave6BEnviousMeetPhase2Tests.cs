@@ -23,7 +23,7 @@ public sealed class Wave6BEnviousMeetPhase2Tests
     {
         Assert.True(AppSettings.CurrentSchemaVersion >= 39);
         Assert.True(PortableProfile.CurrentSchemaVersion >= 32);
-        Assert.Equal(MeetingCallDetectionMode.Off, MeetingPreferences.Default.CallDetectionMode);
+        Assert.Equal(MeetingCallDetectionMode.Ask, MeetingPreferences.Default.CallDetectionMode);
         Assert.True(MeetingPreferences.Default.LiveWordsEnabled);
 
         await WithTempDirAsync(async dir =>
@@ -52,7 +52,7 @@ public sealed class Wave6BEnviousMeetPhase2Tests
             Assert.Equal(PolishProvider.OpenAI, meetings.SummaryProvider);
             Assert.True(meetings.PauseDictationDuringMeetings);
             Assert.False(meetings.ShowOnboardingIntro);
-            Assert.Equal(MeetingCallDetectionMode.Off, meetings.CallDetectionMode);
+            Assert.Equal(MeetingCallDetectionMode.Ask, meetings.CallDetectionMode);
             Assert.True(meetings.LiveWordsEnabled);
 
             var withPhase2 = migrated.Settings with
