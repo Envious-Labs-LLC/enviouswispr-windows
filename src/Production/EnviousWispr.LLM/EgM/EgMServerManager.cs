@@ -231,6 +231,7 @@ public sealed class EgMServerManager : IEgMServerRuntime
     private readonly SemaphoreSlim _borrowGate = new(1, 1);
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly Lock _startupLock = new();
+    private readonly Lock _disposeLock = new();
 
     private CancellationTokenSource? _startupStopCts;
     private IEgMProcessHandle? _process;
@@ -239,6 +240,9 @@ public sealed class EgMServerManager : IEgMServerRuntime
     private volatile EgMStartFailure _lastStartFailure;
     private int _stopGeneration;
     private int _attemptCount;
+    private int _activeGateUsers;
+    private readonly TaskCompletionSource _gateUsersDrained =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _usedCpuFallback;
     private volatile bool _disposed;
 
@@ -326,26 +330,39 @@ public sealed class EgMServerManager : IEgMServerRuntime
 
     public async Task<EgMServerLease?> BorrowAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        await _borrowGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        ObjectDisposedException.ThrowIf(!TryEnterGateUser(), this);
+
         var handedOver = false;
         try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            var endpoint = await EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
-            if (endpoint is null)
+            await _borrowGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var borrowGateHeld = true;
+            try
             {
-                return null;
-            }
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                var endpoint = await EnsureReadyCoreAsync(cancellationToken).ConfigureAwait(false);
+                if (endpoint is null)
+                {
+                    return null;
+                }
 
-            handedOver = true;
-            return new EgMServerLease(this, endpoint, stopOnDispose: true);
+                handedOver = true;
+                borrowGateHeld = false;
+                return new EgMServerLease(this, endpoint, stopOnDispose: true);
+            }
+            finally
+            {
+                if (borrowGateHeld)
+                {
+                    _borrowGate.Release();
+                }
+            }
         }
         finally
         {
             if (!handedOver)
             {
-                _borrowGate.Release();
+                ExitGateUser();
             }
         }
     }
@@ -356,16 +373,31 @@ public sealed class EgMServerManager : IEgMServerRuntime
         {
             if (stopOnDispose && !_disposed)
             {
-                await StopAsync(CancellationToken.None).ConfigureAwait(false);
+                await StopCoreAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
         finally
         {
             _borrowGate.Release();
+            ExitGateUser();
         }
     }
 
     public async Task<EgMServerEndpoint?> EnsureReadyAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(!TryEnterGateUser(), this);
+
+        try
+        {
+            return await EnsureReadyCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ExitGateUser();
+        }
+    }
+
+    private async Task<EgMServerEndpoint?> EnsureReadyCoreAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
@@ -417,14 +449,28 @@ public sealed class EgMServerManager : IEgMServerRuntime
 
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        Interlocked.Increment(ref _stopGeneration);
-        CancelStartup();
-
-        if (_disposed)
+        if (!TryEnterGateUser())
         {
+            Interlocked.Increment(ref _stopGeneration);
+            CancelStartup();
             await StopOwnedProcessAsync().ConfigureAwait(false);
             return;
         }
+
+        try
+        {
+            await StopCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ExitGateUser();
+        }
+    }
+
+    private async Task StopCoreAsync(CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _stopGeneration);
+        CancelStartup();
 
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -473,23 +519,29 @@ public sealed class EgMServerManager : IEgMServerRuntime
 
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        Task waitDrained;
+        lock (_disposeLock)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            waitDrained = _activeGateUsers == 0 ? Task.CompletedTask : _gateUsersDrained.Task;
         }
 
-        _disposed = true;
         Interlocked.Increment(ref _stopGeneration);
         CancelStartup();
+        TerminateImmediately();
 
-        await _lifecycleGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
+            await waitDrained.ConfigureAwait(false);
             await StopOwnedProcessAsync().ConfigureAwait(false);
         }
         finally
         {
-            _lifecycleGate.Release();
             _lifecycleGate.Dispose();
             _borrowGate.Dispose();
             _httpClient.Dispose();
@@ -501,6 +553,39 @@ public sealed class EgMServerManager : IEgMServerRuntime
         }
 
         GC.SuppressFinalize(this);
+    }
+
+    private bool TryEnterGateUser()
+    {
+        lock (_disposeLock)
+        {
+            if (_disposed)
+            {
+                return false;
+            }
+
+            _activeGateUsers++;
+            return true;
+        }
+    }
+
+    private void ExitGateUser()
+    {
+        TaskCompletionSource? completed = null;
+        lock (_disposeLock)
+        {
+            if (_activeGateUsers > 0)
+            {
+                _activeGateUsers--;
+            }
+
+            if (_disposed && _activeGateUsers == 0)
+            {
+                completed = _gateUsersDrained;
+            }
+        }
+
+        completed?.TrySetResult();
     }
 
     internal static (string WorkingDirectory, string RelativeModelEntry, string RelativeLora) ResolveRelativeLaunchPaths(

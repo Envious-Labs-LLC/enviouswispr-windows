@@ -147,12 +147,12 @@ public sealed partial class MainWindow
             return MeetingAutoSummaryResult.Ran;
         }
 
-        if (_meetingSummaries.Begin(id) is not { } token)
+        var service = _meetingHost.GetRuntimeSnapshot().Preferences.SummaryProvider;
+        if (_meetingSummaries.Begin(id, service) is not { } token)
         {
             return MeetingAutoSummaryResult.AlreadyBeingWritten;
         }
 
-        var service = _meetingHost.GetRuntimeSnapshot().Preferences.SummaryProvider;
         if (_activeDetailMeetingId == id && _meetingDetailView is { } shown)
         {
             shown.MeetingSummaryStatusText.Visibility = Visibility.Collapsed;

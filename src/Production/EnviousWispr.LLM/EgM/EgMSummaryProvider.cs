@@ -718,6 +718,11 @@ public sealed class EgMSummaryProvider : IEgMSummaryProvider
                 return new(0.20, 0.68, null, null, IsReduce: false);
             }
 
+            if (stage.StartsWith("reduce_merge:", StringComparison.Ordinal))
+            {
+                return new(0.66, 0.72, null, null, IsReduce: true);
+            }
+
             if (string.Equals(stage, "pass1_reduce", StringComparison.Ordinal))
             {
                 return new(0.70, 0.90, null, null, IsReduce: true);

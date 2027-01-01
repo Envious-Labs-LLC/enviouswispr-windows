@@ -526,6 +526,39 @@ public sealed class EgMServerManagerTests : IDisposable
         Assert.True(p2.KillCalled);
     }
 
+    [Fact]
+    public async Task DisposeAsyncDrainsInFlightLeaseWithoutThrowingOnBorrowGateRelease()
+    {
+        var portSeed = 54_700;
+        var process = new FakeProcessHandle(555);
+        var launcher = new FakeProcessLauncher(process);
+        using var handler = new StubHttpHandler(_ => Task.FromResult(JsonOk("""[{"id":0,"path":"egm-12b-biz-dpo-v2-lora.gguf","scale":0.45}]""")))
+        {
+            OnHealth = _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)),
+        };
+
+        var options = CreateOptions(preferGpu: false, allowCpuFallback: false, enableReasoning: false);
+        await using var manager = new EgMServerManager(
+            options,
+            handler,
+            launcher,
+            new FakeGpuProbe(vulkanAvailable: false),
+            TimeProvider.System,
+            () => Interlocked.Increment(ref portSeed));
+
+        var lease = await manager.BorrowAsync();
+        Assert.NotNull(lease);
+
+        var disposeTask = manager.DisposeAsync().AsTask();
+        // Dispose kills process immediately but waits for the active lease to finish unwinding before disposing semaphores.
+        await Task.Delay(30);
+        Assert.True(process.KillCalled);
+        Assert.False(disposeTask.IsCompleted);
+
+        await lease!.DisposeAsync();
+        await disposeTask;
+    }
+
     private EgMServerOptions CreateOptions(
         string? loraPath = null,
         bool preferGpu = true,

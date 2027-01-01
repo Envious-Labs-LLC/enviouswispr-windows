@@ -573,4 +573,89 @@ public sealed class EgMSummaryRecipeTests
         Assert.DoesNotContain("\u2013", MeetingSummaryHighlights.DefaultHeading + MeetingSummaryHighlights.DefaultExplanation, StringComparison.Ordinal);
         Assert.DoesNotContain("\u2014", MeetingSummaryHighlights.DefaultHeading + MeetingSummaryHighlights.DefaultExplanation, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task CallTimeoutExpiryMapsToTimedOutEvenWhenTransportReturnsCancelled()
+    {
+        var req = new EgMSummaryGenerationRequest(
+            Transcript: "[00:00] Alice: Ship the Windows EG-M toggle with 16 GB minimum memory check.",
+            CallTimeout: TimeSpan.FromMilliseconds(25),
+            AllowHighlightsFallback: false);
+
+        var result = await EgMSummaryRecipe.ExecuteAsync(
+            req,
+            async (_, ct) =>
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    return new PromptCompletionResult(
+                        PromptCompletionStatus.Cancelled,
+                        Error: new AppError(AppErrorCode.Cancelled, AppErrorStage.MeetingSummary, CanRetry: false));
+                }
+
+                return new PromptCompletionResult(PromptCompletionStatus.Succeeded, Content: "unexpected");
+            });
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(EgMSummaryFailureReason.TimedOut, result.FailureReason);
+    }
+
+    [Fact]
+    public async Task ChunkedReductionCompressesOversizedExtractsHierarchicallyToFitModelContext()
+    {
+        var turns = Enumerable.Range(1, 750)
+            .Select(i => $"[00:{i % 60:D2}] Alice: Topic batch {i} reviewed revenue metric {100 + i} dollars with engineering and finance signoff scheduled for quarter {((i - 1) % 4) + 1} with extended discussion details around rollout dependencies, compliance milestones, regional launch budgets, and live verification checks across multiple product teams.")
+            .ToArray();
+        var longTranscript = string.Join('\n', turns);
+        var seenStages = new List<string>();
+        var oversizedEvidenceSentence = string.Join(' ', Enumerable.Repeat("Verified metric milestone detail preserved with exact quarterly qualifier and regional owner attribution.", 70));
+
+        var req = new EgMSummaryGenerationRequest(
+            Transcript: longTranscript,
+            ContextTokens: 11_000,
+            OutputReserveTokens: 2_304,
+            AllowHighlightsFallback: false);
+
+        var result = await EgMSummaryRecipe.ExecuteAsync(
+            req,
+            (call, _) =>
+            {
+                seenStages.Add(call.Stage);
+                if (call.Stage.StartsWith("map:", StringComparison.Ordinal))
+                {
+                    return Task.FromResult(new PromptCompletionResult(
+                        PromptCompletionStatus.Succeeded,
+                        Content: $"### Verified Facts & Exact Qualifiers\n- {oversizedEvidenceSentence}"));
+                }
+
+                if (call.Stage.StartsWith("reduce_merge:", StringComparison.Ordinal))
+                {
+                    return Task.FromResult(new PromptCompletionResult(
+                        PromptCompletionStatus.Succeeded,
+                        Content: "### Verified Facts & Exact Qualifiers\n- Consolidated revenue metric 101 dollars approved across quarters 1 to 4."));
+                }
+
+                if (call.Stage == "pass1_reduce")
+                {
+                    Assert.True(
+                        call.UserMessage.Length < 12_000,
+                        $"Expected hierarchical reduce prompt to stay compact, got length {call.UserMessage.Length}.");
+                    return Task.FromResult(new PromptCompletionResult(
+                        PromptCompletionStatus.Succeeded,
+                        Content: "Title: Quarterly Finance Sync\nSubtitle: Team consolidated revenue targets and rollout dependencies.\n\n## Overview\n- Consolidated quarterly metrics with finance signoff."));
+                }
+
+                return Task.FromResult(new PromptCompletionResult(
+                    PromptCompletionStatus.Succeeded,
+                    Content: "Title: Quarterly Finance Sync\nSubtitle: Team consolidated revenue targets and rollout dependencies.\n\n## Overview\n- Consolidated quarterly metrics with finance signoff."));
+            });
+
+        Assert.True(result.Succeeded, result.FailureReason.ToString());
+        Assert.Contains(seenStages, s => s.StartsWith("reduce_merge:", StringComparison.Ordinal));
+        Assert.Contains("pass1_reduce", seenStages);
+    }
 }

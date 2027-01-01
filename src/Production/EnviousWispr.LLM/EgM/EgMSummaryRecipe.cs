@@ -1887,6 +1887,63 @@ public static partial class EgMSummaryRecipe
         return string.Join("\n\n", parts);
     }
 
+    private static string BuildReduceGroupPrompt(
+        string joinedBatchEvidence,
+        string factsBlock,
+        int groupIndex,
+        int totalGroups,
+        string langName)
+    {
+        var parts = new List<string>
+        {
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Consolidate batch {groupIndex} of {totalGroups} of chronological meeting evidence ({langName}, <= 260 words). Keep ONLY verified facts, exact numbers/qualifiers, speaker attributions, confirmed agreements vs pending proposals, unresolved questions, and note any later reversals.") +
+            " Use clean Markdown headings (`### Observed Speakers`, `### Superseded / Rejected Options`, `### Verified Facts & Exact Qualifiers`, `### Explicit Unconditional Agreements vs Pending Proposals`, `### Action Items`, `### Open Questions & User Notes`).",
+        };
+        if (factsBlock.Length > 0) parts.Add(factsBlock);
+        parts.Add($"Evidence Batch:\n{joinedBatchEvidence}");
+        return string.Join("\n\n", parts);
+    }
+
+    private static string FormatJoinedEvidence(IReadOnlyList<string> extracts) =>
+        string.Join(
+            "\n\n",
+            extracts.Select((extract, index) => string.Create(CultureInfo.InvariantCulture, $"Part {index + 1} Evidence:\n{extract}")));
+
+    private static List<List<string>> BuildBoundedEvidenceBatches(
+        IReadOnlyList<string> extracts,
+        int maxEvidenceTokens)
+    {
+        var batches = new List<List<string>>();
+        var current = new List<string>();
+        foreach (var extract in extracts)
+        {
+            if (current.Count == 0)
+            {
+                current.Add(extract);
+                continue;
+            }
+
+            current.Add(extract);
+            if (EstimateGemmaTokens(FormatJoinedEvidence(current)) <= maxEvidenceTokens)
+            {
+                continue;
+            }
+
+            current.RemoveAt(current.Count - 1);
+            batches.Add(current);
+            current = [extract];
+        }
+
+        if (current.Count > 0)
+        {
+            batches.Add(current);
+        }
+
+        return batches;
+    }
+
     public static IReadOnlyList<EgMSummaryMessage> BuildIndependentAuditorMessages(
         string draft,
         string cleanTx,
@@ -2768,7 +2825,17 @@ public static partial class EgMSummaryRecipe
                 throw new RecipeStageException(EgMSummaryFailureReason.TimedOut);
             }
 
-            if (cancellationToken.IsCancellationRequested || response.Status == PromptCompletionStatus.Cancelled)
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw new RecipeStageException(EgMSummaryFailureReason.Cancelled, response.Error);
+            }
+
+            if (callCts.IsCancellationRequested)
+            {
+                throw new RecipeStageException(EgMSummaryFailureReason.TimedOut, response.Error);
+            }
+
+            if (response.Status == PromptCompletionStatus.Cancelled)
             {
                 throw new RecipeStageException(EgMSummaryFailureReason.Cancelled, response.Error);
             }
@@ -2922,15 +2989,115 @@ public static partial class EgMSummaryRecipe
                 extracts.AddRange(partExtracts);
             }
 
-            var joined = string.Join(
-                "\n\n",
-                extracts.Select((extract, index) => string.Create(CultureInfo.InvariantCulture, $"Part {index + 1} Evidence:\n{extract}")));
+            var outputReserve = Math.Max(request.OutputReserveTokens, 2_304);
+            var reduceTemplateOverhead =
+                EstimateGemmaTokens(systemPrompt) +
+                EstimateGemmaTokens(BuildV51ReducePrompt(string.Empty, factsBlock, taggedNotes, lang, template)) +
+                outputReserve +
+                1_024;
+            var reduceEvidenceBudget = Math.Max(1_200, request.ContextTokens - reduceTemplateOverhead);
+            var mergeTemplateFixed =
+                EstimateGemmaTokens(systemPrompt) +
+                EstimateGemmaTokens(BuildReduceGroupPrompt(string.Empty, factsBlock, 1, 2, langName)) +
+                2_048;
+            var mergeEvidenceBudget = Math.Max(900, Math.Min(reduceEvidenceBudget, request.ContextTokens - mergeTemplateFixed));
+
+            async Task<List<string>> MergePairwiseHalfAsync(List<string> items, string compactPrefix)
+            {
+                var mid = Math.Max(1, items.Count / 2);
+                List<List<string>> halves = items.Count > 1
+                    ? [items.Take(mid).ToList(), items.Skip(mid).ToList()]
+                    : [items];
+                var merged = new List<string>(halves.Count);
+                for (var h = 0; h < halves.Count; h++)
+                {
+                    var groupPrompt = BuildReduceGroupPrompt(
+                        FormatJoinedEvidence(halves[h]),
+                        factsBlock,
+                        h + 1,
+                        halves.Count,
+                        langName);
+                    merged.Add(await InvokeCompactRetryAsync(
+                        [new("system", systemPrompt), new("user", groupPrompt)],
+                        string.Create(CultureInfo.InvariantCulture, $"reduce_merge:{h + 1}/{halves.Count}"),
+                        compactPrefix).ConfigureAwait(false));
+                }
+
+                return merged;
+            }
+
+            while (extracts.Count > 1 &&
+                   EstimateGemmaTokens(FormatJoinedEvidence(extracts)) > reduceEvidenceBudget)
+            {
+                var batches = BuildBoundedEvidenceBatches(extracts, mergeEvidenceBudget);
+                if (batches.Count == 1 && extracts.Count > 1)
+                {
+                    var mid = extracts.Count / 2;
+                    batches =
+                    [
+                        extracts.Take(mid).ToList(),
+                        extracts.Skip(mid).ToList(),
+                    ];
+                }
+
+                var nextExtracts = new List<string>(batches.Count);
+                for (var b = 0; b < batches.Count; b++)
+                {
+                    var batch = batches[b];
+                    var stageName = string.Create(CultureInfo.InvariantCulture, $"reduce_merge:{b + 1}/{batches.Count}");
+                    var batchPrompt = BuildReduceGroupPrompt(
+                        FormatJoinedEvidence(batch),
+                        factsBlock,
+                        b + 1,
+                        batches.Count,
+                        langName);
+                    try
+                    {
+                        nextExtracts.Add(await InvokeCompactRetryAsync(
+                            [new("system", systemPrompt), new("user", batchPrompt)],
+                            stageName,
+                            batch.Count == 1 ? "KEEP CONCISE UNDER 200 WORDS.\n\n" : "KEEP CONCISE UNDER 240 WORDS.\n\n")
+                            .ConfigureAwait(false));
+                    }
+                    catch (RecipeStageException ex) when (
+                        ex.Reason == EgMSummaryFailureReason.InputTooLarge && batch.Count > 1)
+                    {
+                        nextExtracts.AddRange(await MergePairwiseHalfAsync(batch, "KEEP CONCISE UNDER 220 WORDS.\n\n").ConfigureAwait(false));
+                    }
+                }
+
+                if (nextExtracts.Count >= extracts.Count &&
+                    EstimateGemmaTokens(FormatJoinedEvidence(nextExtracts)) >= EstimateGemmaTokens(FormatJoinedEvidence(extracts)))
+                {
+                    break;
+                }
+
+                extracts = nextExtracts;
+            }
+
             request.Progress?.Report(new EgMSummaryProgress(EgMSummaryProgressStage.WritingSummary, 0.70));
+            var joined = FormatJoinedEvidence(extracts);
             var rp = BuildV51ReducePrompt(joined, factsBlock, taggedNotes, lang, template);
-            var draft = await InvokeCompactRetryAsync(
-                [new("system", systemPrompt), new("user", rp)],
-                "pass1_reduce",
-                "KEEP CONCISE UNDER 320 WORDS.\n\n").ConfigureAwait(false);
+            string draft;
+            try
+            {
+                draft = await InvokeCompactRetryAsync(
+                    [new("system", systemPrompt), new("user", rp)],
+                    "pass1_reduce",
+                    "KEEP CONCISE UNDER 320 WORDS.\n\n").ConfigureAwait(false);
+            }
+            catch (RecipeStageException ex) when (
+                ex.Reason == EgMSummaryFailureReason.InputTooLarge && extracts.Count > 1)
+            {
+                extracts = await MergePairwiseHalfAsync(extracts, "KEEP CONCISE UNDER 220 WORDS.\n\n").ConfigureAwait(false);
+                joined = FormatJoinedEvidence(extracts);
+                rp = BuildV51ReducePrompt(joined, factsBlock, taggedNotes, lang, template);
+                draft = await InvokeCompactRetryAsync(
+                    [new("system", systemPrompt), new("user", rp)],
+                    "pass1_reduce",
+                    "KEEP CONCISE UNDER 320 WORDS.\n\n").ConfigureAwait(false);
+            }
+
             return await FinalizeAsync(draft, joined).ConfigureAwait(false);
         }
 

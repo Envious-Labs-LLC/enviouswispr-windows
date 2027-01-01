@@ -351,10 +351,7 @@ public sealed partial class MainWindow
         }
 
         _isRemovingEgM = true;
-        if (_meetingHost?.GetRuntimeSnapshot().Preferences.SummaryProvider == PolishProvider.EgM)
-        {
-            _meetingSummaries.CancelAll();
-        }
+        _meetingSummaries.CancelProvider(PolishProvider.EgM);
 
         RefreshMeetingEgMCard();
         EgMModelRemoveRequested?.Invoke();

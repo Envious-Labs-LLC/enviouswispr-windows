@@ -242,6 +242,22 @@ public sealed class MeetingSummaryFailureTests
     }
 
     [Fact]
+    public void CancelProviderCancelsOnlyMatchingProviderWrites()
+    {
+        var summaries = new MeetingSummaryActivity();
+        var (ollamaMeeting, egmMeeting) = (Guid.NewGuid(), Guid.NewGuid());
+        var ollamaToken = summaries.Begin(ollamaMeeting, PolishProvider.Ollama)!.Value;
+        var egmToken = summaries.Begin(egmMeeting, PolishProvider.EgM)!.Value;
+
+        summaries.CancelProvider(PolishProvider.EgM);
+
+        Assert.True(egmToken.IsCancellationRequested);
+        Assert.False(summaries.IsWriting(egmMeeting));
+        Assert.False(ollamaToken.IsCancellationRequested);
+        Assert.True(summaries.IsWriting(ollamaMeeting));
+    }
+
+    [Fact]
     public async Task EachSummaryServiceKeepsTheModelNamedForIt()
     {
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
