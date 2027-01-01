@@ -170,6 +170,8 @@ public sealed class WhisperNonSpeechAndSeamTests
     [InlineData("so I [Humming] said", "so I   said")]
     [InlineData("no", "no")]
     [InlineData("\u5BF9", "\u5BF9")]
+    [InlineData("\U00020BB7", "\U00020BB7")]
+    [InlineData("see [1] first", "see [1] first")]
     public void ThePreviewShowsNoNoteAboutASoundAndKeepsEveryWordBesideIt(string heard, string shown) =>
         Assert.Equal(shown, LivePreviewTextFormatter.WithoutSoundNotes(heard));
 
@@ -177,7 +179,7 @@ public sealed class WhisperNonSpeechAndSeamTests
     public async Task HummingAfterWordsShowsNoNoteAndLeavesTheWordsOnTheScreen()
     {
         var session = DictationSessionId.Create();
-        var engine = new ScriptedPreviewEngine(["Hello there", "[Humming]", "Hello there (humming)", "Hello there my friend"]);
+        var engine = new ScriptedPreviewEngine(["Hello there", "Hello my", "[Humming]", "Hello my friend"]);
         var effects = new CapturingPreviewEffects { Engine = engine, Audio = new FixedAudioSource(session) };
         var clock = new Deterministic.ManualClock();
         var controller = new LivePreviewController(effects, new CapturingLogger(), clock, holdUnsettledWords: false);
@@ -186,13 +188,14 @@ public sealed class WhisperNonSpeechAndSeamTests
         for (var pass = 1; pass <= 3; pass++)
         {
             await clock.WhenRegistered(pass).WaitAsync(TimeSpan.FromSeconds(10));
-            clock.Advance(LivePreviewCadence.CalmFloor);
+            clock.Advance(TimeSpan.FromSeconds(3)); // long enough for two looks to agree
         }
 
-        await effects.WaitForCountAsync(2);
+        await effects.WaitForCountAsync(3);
         await controller.StopAsync();
 
-        Assert.Equal(["Hello there", "Hello there my friend"], effects.Texts);
+        // "Hello" is agreed by now and "my" is still settling: the hum takes neither away.
+        Assert.Equal(["Hello there", "Hello my", "Hello my friend"], effects.Texts);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 using EnviousWispr.Core.Preview;
@@ -22,9 +23,9 @@ public static partial class LivePreviewTextFormatter
     private const int RegexTimeoutMilliseconds = 5_000;
 
     // Any sound, in any language: [Humming], (keyboard clacking), （笑）. The list a final text is cleaned with
-    // names only the common ones, because a bracket in a final text can be the person's own.
+    // names only the common ones, because a bracket in a final text can be the person's own. [1] is no sound.
     [GeneratedRegex(
-        @"\[[^\]\r\n]{1,80}\]|\([^)\r\n]{1,80}\)|\uFF08[^\uFF09\r\n]{1,80}\uFF09",
+        @"\[(?!\s*\d+\s*\])[^\]\r\n]{1,80}\]|\((?!\s*\d+\s*\))[^)\r\n]{1,80}\)|\uFF08[^\uFF09\r\n]{1,80}\uFF09",
         RegexOptions.CultureInvariant,
         matchTimeoutMilliseconds: RegexTimeoutMilliseconds)]
     private static partial Regex SoundNotePattern();
@@ -46,7 +47,7 @@ public static partial class LivePreviewTextFormatter
         try
         {
             var words = SoundNotePattern().Replace(heard, " ").Trim();
-            return words.Any(IsPartOfAWord) ? words : string.Empty;
+            return words.EnumerateRunes().Any(IsPartOfAWord) ? words : string.Empty;
         }
         catch (RegexMatchTimeoutException)
         {
@@ -55,8 +56,8 @@ public static partial class LivePreviewTextFormatter
     }
 
     // \u0294 and \u0295 count as letters, and Whisper draws a face with them over typing and breath.
-    private static bool IsPartOfAWord(char character) =>
-        char.IsLetterOrDigit(character) && character is not ('\u0294' or '\u0295');
+    private static bool IsPartOfAWord(Rune character) =>
+        Rune.IsLetterOrDigit(character) && character.Value is not (0x0294 or 0x0295);
 
     public static string Format(
         string? rawText,
