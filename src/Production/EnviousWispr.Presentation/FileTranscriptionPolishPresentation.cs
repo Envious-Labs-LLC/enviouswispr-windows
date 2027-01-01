@@ -1,5 +1,6 @@
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Localization;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -28,7 +29,8 @@ public sealed record FileTranscriptionPrivacyNotice(
     string Body,
     bool IsLocalOnly);
 
-/// <summary>Caller consent bound to a specific approved polish provider/model and cloud opt-in state.</summary>
+/// <summary>The AI polish one run was started with, as the page showed it: provider, model, and here or in the cloud.</summary>
+/// <param name="AllowCloud">The model shown runs off this PC; false means it was shown as running here.</param>
 public sealed record FileTranscriptionPolishConsent(
     bool Enabled,
     bool AllowCloud,
@@ -231,6 +233,10 @@ public static class FileTranscriptionPolishPresentation
             IsLocalOnly: true);
     }
 
+    /// <summary>
+    /// Whether the AI that would polish now is the one the run was started with. WHAT WAS SHOWN IS WHAT RUNS: another
+    /// provider, another model, or the same one now running somewhere else gets nothing.
+    /// </summary>
     public static bool IsConsentAuthorizedForSetup(
         FileTranscriptionPolishConsent? consent,
         PolishProvider activeProvider,
@@ -242,28 +248,21 @@ public static class FileTranscriptionPolishPresentation
             return false;
         }
 
-        if (activeProvider == PolishProvider.None || consent.ApprovedProvider != activeProvider)
-        {
-            return false;
-        }
-
-        if (!setupUsesLocalRuntime && !consent.AllowCloud)
-        {
-            return false;
-        }
-
-        if (activeProvider == PolishProvider.Ollama &&
-            !string.IsNullOrWhiteSpace(activeModelId) &&
-            !string.Equals(
-                consent.ApprovedModelId?.Trim(),
-                activeModelId.Trim(),
-                StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        return true;
+        return activeProvider != PolishProvider.None &&
+            consent.ApprovedProvider == activeProvider &&
+            consent.AllowCloud != setupUsesLocalRuntime &&
+            IsSamePolishModel(activeProvider, consent.ApprovedModelId, activeModelId);
     }
+
+    private static bool IsSamePolishModel(PolishProvider provider, string? shown, string? active) => provider switch
+    {
+        // One model only, so the provider says it all.
+        PolishProvider.S1Mini => true,
+        PolishProvider.EgOne => EgOneModelCatalog.NormalizeOrDefault(shown) == EgOneModelCatalog.NormalizeOrDefault(active),
+        PolishProvider.Ollama => OllamaModelCatalog.SameModel(shown, active),
+        _ => !string.IsNullOrWhiteSpace(shown) &&
+            string.Equals(shown.Trim(), active?.Trim(), StringComparison.OrdinalIgnoreCase),
+    };
 
     public static string? ClassifyPolishBlockCategory(HistoryPolishReadiness readiness)
     {

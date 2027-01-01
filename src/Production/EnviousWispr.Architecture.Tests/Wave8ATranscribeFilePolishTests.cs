@@ -642,6 +642,21 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
             PolishProvider.OpenAI,
             "gpt-5-mini",
             setupUsesLocalRuntime: false));
+        Assert.False(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            new FileTranscriptionPolishConsent(Enabled: true, AllowCloud: true, PolishProvider.OpenAI, "gpt-5-mini"),
+            PolishProvider.OpenAI,
+            "gpt-5",
+            setupUsesLocalRuntime: false));
+        Assert.False(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            new FileTranscriptionPolishConsent(Enabled: true, AllowCloud: false, PolishProvider.EgOne, EgOneModelCatalog.FullId),
+            PolishProvider.EgOne,
+            EgOneModelCatalog.MiniId,
+            setupUsesLocalRuntime: true));
+        Assert.False(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            new FileTranscriptionPolishConsent(Enabled: true, AllowCloud: true, PolishProvider.Ollama, "qwen2.5:3b"),
+            PolishProvider.Ollama,
+            "qwen2.5:3b",
+            setupUsesLocalRuntime: true));
     }
 
     [Fact]

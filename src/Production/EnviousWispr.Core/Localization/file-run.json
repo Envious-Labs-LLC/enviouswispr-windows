@@ -1,0 +1,4 @@
+[
+  {"en": "AI Polish did not run because the AI changed after this started. Your words were kept.", "de": "Die KI-Nachbearbeitung wurde nicht ausgeführt, weil die KI nach dem Start geändert wurde. Dein Text ist erhalten geblieben.", "es": "Pulido con IA no se ejecutó porque la IA cambió después de empezar. Tu texto se ha conservado.", "fr": "La retouche IA n’a pas été lancée, car l’IA a changé après le démarrage. Votre texte a été conservé."},
+  {"en": "AI Polish was interrupted, so nothing changed.", "de": "Die KI-Nachbearbeitung wurde unterbrochen, daher wurde nichts geändert.", "es": "Pulido con IA se interrumpió, así que no cambió nada.", "fr": "La retouche IA a été interrompue : rien n’a changé."}
+]
