@@ -12,7 +12,7 @@ public sealed class UpdateSourceSentencesTests
         const InstallOrigin Direct = InstallOrigin.DirectDownload;
         Assert.Equal("You have version 1.2.2.", UpdateSourcePresentation.InstalledSentence(Direct, "1.2.2"));
         Assert.Equal(
-            "EnviousWispr looks for a new version about once an hour. It installs one only when you choose Install update, unless you turn on automatic updates. Your settings, history, and models stay on this PC.",
+            "EnviousWispr looks for a new version about once an hour. It installs one only when you choose Install update, unless automatic updates are on. Your settings, history, and models stay on this PC.",
             UpdateSourcePresentation.DirectDownloadSourceText);
         Assert.Equal(
             "Downloads new versions in the background and installs them while you are away.",

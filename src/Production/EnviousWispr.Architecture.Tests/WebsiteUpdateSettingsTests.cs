@@ -9,6 +9,52 @@ namespace EnviousWispr.Architecture.Tests;
 public sealed class WebsiteUpdateSettingsTests
 {
     [Fact]
+    public async Task ANewInstallStartsWithQuietUpdatesOnAndKeepsThemOnTheNextStart()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var store = Store(directory);
+
+            var first = await store.LoadAsync();
+            Assert.Equal(SettingsLoadStatus.Missing, first.Status);
+            Assert.True(first.Settings.InstallWebsiteUpdatesAutomatically);
+
+            await store.SaveAsync(first.Settings with { LaunchCount = 1 });
+            var second = await Store(directory).LoadAsync();
+            Assert.Equal(SettingsLoadStatus.Loaded, second.Status);
+            Assert.True(second.Settings.InstallWebsiteUpdatesAutomatically);
+        });
+    }
+
+    [Theory]
+    [InlineData("words kept", SettingsLoadStatus.Missing)]
+    [InlineData("words damaged", SettingsLoadStatus.Invalid)]
+    [InlineData("words lost too", SettingsLoadStatus.Missing)]
+    public async Task APersonWhoseSettingsAreLostIsNotANewInstall(string words, SettingsLoadStatus expected)
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            await Store(directory).SaveAsync(AppSettings.FreshInstall with { InstallWebsiteUpdatesAutomatically = false });
+            File.Delete(Path.Combine(directory, "settings.json"));
+            var wordsPath = Path.Combine(directory, "user-data.json");
+            Assert.True(File.Exists(wordsPath));
+            if (words == "words damaged")
+            {
+                await File.WriteAllTextAsync(wordsPath, "{ damaged");
+            }
+            else if (words == "words lost too")
+            {
+                File.Delete(wordsPath);
+            }
+
+            var result = await Store(directory).LoadAsync();
+
+            Assert.Equal(expected, result.Status);
+            Assert.False(result.Settings.InstallWebsiteUpdatesAutomatically);
+        });
+    }
+
+    [Fact]
     public async Task AVersion49FileStartsWithQuietUpdatesOffWhateverTheStoreChoiceSays()
     {
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
@@ -65,4 +111,7 @@ public sealed class WebsiteUpdateSettingsTests
             Assert.Equal("4.5.6", imported.GivenUpUpdateVersion);
         });
     }
+
+    private static JsonSettingsStore Store(string directory) =>
+        new(Path.Combine(directory, "settings.json"), Path.Combine(directory, "user-data.json"));
 }

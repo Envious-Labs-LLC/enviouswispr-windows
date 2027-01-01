@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using EnviousWispr.Core.Localization;
+using EnviousWispr.Core.Presentation;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -44,6 +45,16 @@ public sealed partial class LocalizationTableTests
             {
                 FromXaml(File.ReadAllText(file), relative, uses, problems);
             }
+        }
+
+        // The settings search keeps its entries in English and looks each one up at search time, so it asks for
+        // every word it shows or matches on.
+        foreach (var entry in SettingsSearchCatalog.Entries)
+        {
+            var asked = new[] { entry.DisplayName, entry.SectionTitle, entry.Keywords }
+                .Concat(entry.EnumerateFallbackSteps().Select(step => step.RevealHint))
+                .Append(entry.TargetRevealHint);
+            uses.AddRange(asked.OfType<string>().Select(english => new Use(english, "", $"search entry {entry.Id}")));
         }
 
         // The language names are looked up by the list's own entries, so LanguageScreenNamesTests holds that table.
