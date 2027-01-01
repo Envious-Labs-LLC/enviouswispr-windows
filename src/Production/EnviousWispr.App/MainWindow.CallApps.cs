@@ -46,7 +46,9 @@ public sealed partial class MainWindow
                     () => WindowsAppIcon.ForCallApp(id, CallAppPicturePixels),
                     (saved, isOn) => saved with
                     {
-                        CallAppsOff = [.. saved.EffectiveCallAppsOff.Where(other => other != id), .. isOn ? [] : new[] { id }],
+                        CallAppsOff = isOn
+                            ? saved.EffectiveCallAppsOff.Where(other => other != id).ToArray()
+                            : saved.EffectiveCallAppsOff.Where(other => other != id).Append(id).ToArray(),
                     });
             }
 
@@ -65,13 +67,11 @@ public sealed partial class MainWindow
                     () => WindowsAppIcon.ForAddedApp(app, CallAppPicturePixels),
                     (saved, isOn) => saved with
                     {
-                        AddedCallApps =
-                        [
-                            .. saved.EffectiveAddedCallApps.Select(other =>
-                                string.Equals(other.Identity, app.Identity, StringComparison.OrdinalIgnoreCase)
-                                    ? other with { IsOff = !isOn }
-                                    : other),
-                        ],
+                        AddedCallApps = saved.EffectiveAddedCallApps
+                            .Select(other => string.Equals(other.Identity, app.Identity, StringComparison.OrdinalIgnoreCase)
+                                ? other with { IsOff = !isOn }
+                                : other)
+                            .ToArray(),
                     });
             }
 
