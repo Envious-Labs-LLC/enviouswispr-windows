@@ -196,7 +196,7 @@ public sealed class MeetingPassSafetyTests : IDisposable
 
     [Theory]
     [InlineData(null, "1 of 3 minutes", "2 of 3 minutes")]
-    [InlineData(119_000L, "0 of 1 minutes", "1 of 1 minutes")] // Ends partway through a minute.
+    [InlineData(119_000L, "0 of 1 minute", "1 of 1 minute")] // Ends partway through a minute.
     public async Task ThePagesCountMovesThroughTheMeetingsMinutesAndGoesAwayAfterwards(long? lengthMs, string second, string third)
     {
         MeetingCoordinator? coordinator = null;

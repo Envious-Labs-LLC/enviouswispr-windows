@@ -1387,7 +1387,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         public void Report(TimeSpan value)
         {
             var total = (long)(length?.TotalMinutes ?? 0);
-            var count = total > 0 ? Loc.Format("{0} of {1} minutes", Math.Min(total, (long)value.TotalMinutes), total) : null;
+            var count = total > 0 ? Loc.Plural(total, "{1} of {0} minute", "{1} of {0} minutes", Math.Min(total, (long)value.TotalMinutes)) : null;
             if (count != coordinator.TranscriptionCount)
             {
                 coordinator.TranscriptionCount = count;
@@ -1421,7 +1421,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         var total = length / 60_000;
         var all = Math.Max(1, pass.Record.MicSegments.Concat(pass.Record.SystemSegments).Sum(segment => segment.FrameCount));
         // The whole length is shared out before it is cut to minutes, so 1:59 does not stay at 0 until the end.
-        var count = total > 0 ? Loc.Format("{0} of {1} minutes", Math.Min(total, length * pass.HeardSamples / all / 60_000), total) : null;
+        var count = total > 0 ? Loc.Plural(total, "{1} of {0} minute", "{1} of {0} minutes", Math.Min(total, length * pass.HeardSamples / all / 60_000)) : null;
         if (count != TranscriptionCount)
         {
             TranscriptionCount = count;
