@@ -150,12 +150,17 @@ public partial class App
             EnsureChatGptSessionStore(),
             polish.OllamaEndpoint,
             SummaryStillChosen(prefs, polish),
+            // Read for each request: polish may be moved to this model while a long summary is being written.
             automatic
-                ? MeetingSummaryProviderFactory.AutomaticSummaryKeepAlive(
-                    prefs,
-                    polish.OllamaEndpoint,
-                    EffectivePolishProvider(polish) == PolishProvider.Ollama ? ConfiguredOllama(polish) : null)
-                : OllamaPolishOptions.ResidentKeepAlive);
+                ? () =>
+                {
+                    var now = _settings.Preferences.Polish;
+                    return MeetingSummaryProviderFactory.AutomaticSummaryKeepAlive(
+                        prefs,
+                        polish.OllamaEndpoint,
+                        EffectivePolishProvider(now) == PolishProvider.Ollama ? ConfiguredOllama(now) : null);
+                }
+                : null);
     }
 
     /// <summary>

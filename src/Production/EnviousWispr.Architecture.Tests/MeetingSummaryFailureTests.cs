@@ -49,12 +49,31 @@ public sealed class MeetingSummaryFailureTests
             polishModel is null ? default((string?, string)?) : (polishAddress, polishModel));
         var handler = new OllamaFake(HttpStatusCode.OK, """{"message":{"content":"- done"},"done_reason":"stop"}""");
         await using var provider = new OllamaPolishProvider(
-            new OllamaPolishOptions(null, "qwen3:4b", KeepAlive: keepAlive), handler);
+            new OllamaPolishOptions(null, "qwen3:4b", KeepAlive: () => keepAlive), handler);
 
         Assert.True((await provider.CompletePromptAsync("Summarize.", "a long meeting")).Succeeded);
 
         using var sent = JsonDocument.Parse(handler.ChatBody);
         Assert.Equal(held, sent.RootElement.GetProperty("keep_alive").GetString());
+    }
+
+    [Fact]
+    public async Task TheTimeOllamaHoldsTheModelIsReadForEachPartOfASummary()
+    {
+        var held = "2m";
+        var handler = new OllamaFake(HttpStatusCode.OK, """{"message":{"content":"- done"},"done_reason":"stop"}""");
+        await using var provider = new OllamaPolishProvider(
+            new OllamaPolishOptions(null, "qwen3:4b", KeepAlive: () => held), handler);
+        async Task<string?> SentAsync()
+        {
+            await provider.CompletePromptAsync("Summarize.", "a long meeting");
+            using var sent = JsonDocument.Parse(handler.ChatBody);
+            return sent.RootElement.GetProperty("keep_alive").GetString();
+        }
+
+        Assert.Equal("2m", await SentAsync());
+        held = "60m";
+        Assert.Equal("60m", await SentAsync());
     }
 
     [Theory]

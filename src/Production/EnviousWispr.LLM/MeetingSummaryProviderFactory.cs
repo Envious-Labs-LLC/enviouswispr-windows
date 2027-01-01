@@ -109,7 +109,7 @@ public static class MeetingSummaryProviderFactory
         IChatGptSessionTokenSource? chatGptSessionSource = null,
         string? defaultOllamaEndpoint = null,
         Func<bool>? stillChosen = null,
-        string ollamaKeepAlive = OllamaPolishOptions.ResidentKeepAlive)
+        Func<string>? ollamaKeepAlive = null)
     {
         ArgumentNullException.ThrowIfNull(meetingPreferences);
         ArgumentNullException.ThrowIfNull(apiKeyStore);
