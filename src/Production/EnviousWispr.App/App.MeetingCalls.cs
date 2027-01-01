@@ -62,7 +62,8 @@ public partial class App
             showsLeaveButton: _callMuteReader.ShowsLeaveButtonAsync,
             timeProvider: TimeProvider.System,
             addedApps: () => _settings.Preferences.EffectiveMeetings.EffectiveAddedCallApps,
-            programs: new WindowsProgramReader());
+            programs: new WindowsProgramReader(),
+            callAppsOff: () => _settings.Preferences.EffectiveMeetings.EffectiveCallAppsOff);
         _callDetector.DecisionRaised += OnCallDetectorDecisionRaised;
         _callDetector.Start();
 

@@ -1,48 +1,258 @@
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
+using EnviousWispr.App.Controls;
 using EnviousWispr.App.Pages;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Settings;
 using EnviousWispr.Services.Meetings;
+using EnviousWispr.Services.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace EnviousWispr.App;
 
-/// <summary>The call apps a person added: their rows on the Call Apps tab and the list they are picked from.</summary>
+/// <summary>The Call Apps tab: a switch for each call app, and the apps a person added.</summary>
 public sealed partial class MainWindow
 {
-    // The rows on screen, so a refresh that changes nothing does not take the focus from a Remove button.
-    private (MeetingsPageView View, string Rows)? _shownCallApps;
+    private const int CallAppPicturePixels = 64;
 
-    private void ShowAddedCallApps(MeetingsPageView view, IReadOnlyList<AddedCallApp> apps)
+    // The rows on screen, so a refresh that changes nothing does not take the focus from a switch or a Remove button.
+    private (MeetingsPageView View, string Rows, Dictionary<string, ToggleSwitch> Switches)? _shownCallApps;
+
+    // Each picture is read once for as long as the app runs.
+    private readonly Dictionary<string, Task<byte[]?>> _callAppPictures = new(StringComparer.OrdinalIgnoreCase);
+
+    private void ShowCallApps(MeetingsPageView view, MeetingPreferences preferences)
     {
-        var rows = string.Join('\n', apps.Select(app => app.Identity));
-        if (_shownCallApps is { } shown && ReferenceEquals(shown.View, view) && shown.Rows == rows)
+        var added = preferences.EffectiveAddedCallApps;
+        var rows = string.Join('\n', added.Select(app => app.Identity));
+        if (_shownCallApps is not { } shown || !ReferenceEquals(shown.View, view) || shown.Rows != rows)
+        {
+            var switches = new Dictionary<string, ToggleSwitch>(StringComparer.OrdinalIgnoreCase);
+            view.CallAppSwitchList.Children.Clear();
+            foreach (var (id, appName) in CallAppCatalog.Switches)
+            {
+                var isBrowser = id == CallAppCatalog.BrowserSwitch;
+                var name = isBrowser ? Loc.T("Meetings in a browser") : appName;
+                AddCallAppRow(
+                    view, switches, id, name, CallAppLabel(name), isBrowser ? BrowserCallsHelp() : null,
+                    isBrowser ? "\uE774" : "\uE714",
+                    () => WindowsAppIcon.ForCallApp(id, CallAppPicturePixels),
+                    (saved, isOn) => saved with
+                    {
+                        CallAppsOff = [.. saved.EffectiveCallAppsOff.Where(other => other != id), .. isOn ? [] : new[] { id }],
+                    });
+            }
+
+            foreach (var app in added)
+            {
+                var remove = new Button
+                {
+                    Content = Loc.T("Remove"),
+                    Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                AutomationProperties.SetName(remove, Loc.Format("Remove {0}", SpokenName(app, added)));
+                remove.Click += (_, _) => _ = SaveAddedCallAppAsync(app, add: false);
+                AddCallAppRow(
+                    view, switches, app.Identity, SpokenName(app, added), CallAppName(app, added), remove, "\uE714",
+                    () => WindowsAppIcon.ForAddedApp(app, CallAppPicturePixels),
+                    (saved, isOn) => saved with
+                    {
+                        AddedCallApps =
+                        [
+                            .. saved.EffectiveAddedCallApps.Select(other =>
+                                string.Equals(other.Identity, app.Identity, StringComparison.OrdinalIgnoreCase)
+                                    ? other with { IsOff = !isOn }
+                                    : other),
+                        ],
+                    });
+            }
+
+            _shownCallApps = shown = (view, rows, switches);
+        }
+
+        var isPaused = preferences.CallDetectionMode == MeetingCallDetectionMode.Off;
+        view.CallAppsPausedPanel.Visibility = isPaused ? Visibility.Visible : Visibility.Collapsed;
+        var off = preferences.EffectiveCallAppsOff.Concat(added.Where(app => app.IsOff).Select(app => app.Identity))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var previousUpdating = _isUpdatingMeetingControls;
+        _isUpdatingMeetingControls = true;
+        try
+        {
+            foreach (var (id, toggle) in shown.Switches)
+            {
+                toggle.IsOn = !off.Contains(id);
+                toggle.IsEnabled = !isPaused;
+            }
+        }
+        finally
+        {
+            _isUpdatingMeetingControls = previousUpdating;
+        }
+    }
+
+    private void AddCallAppRow(
+        MeetingsPageView view,
+        Dictionary<string, ToggleSwitch> switches,
+        string id,
+        string spoken,
+        FrameworkElement label,
+        FrameworkElement? beside,
+        string glyph,
+        Func<byte[]?> readPicture,
+        Func<MeetingPreferences, bool, MeetingPreferences> change)
+    {
+        var resources = Application.Current.Resources;
+        var row = new SettingRow
+        {
+            Background = ThemeResourceLookup.Resolve<Brush>(view, "BrandHitTestBrush"),
+            ColumnSpacing = 12,
+            IsDoubleTapEnabled = false,
+            MinHeight = 40,
+        };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Tapped += SettingRow_Tapped;
+
+        var picture = new ContentControl
+        {
+            ContentTemplate = (DataTemplate)view.Resources["CallAppGlyphTemplate"],
+            Content = glyph,
+            IsTabStop = false,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetAccessibilityView(picture, AccessibilityView.Raw);
+        row.Children.Add(picture);
+        _ = ShowCallAppPictureAsync(picture, id, readPicture);
+
+        var words = new Grid { ColumnSpacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        // A help button sits by the name; Remove sits at the far side, by the switch.
+        words.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        words.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        words.Children.Add(label);
+        if (beside is not null)
+        {
+            Grid.SetColumn(beside, 1);
+            words.Children.Add(beside);
+            if (beside is Button { Flyout: not null })
+            {
+                words.HorizontalAlignment = HorizontalAlignment.Left;
+            }
+        }
+
+        Grid.SetColumn(words, 1);
+        row.Children.Add(words);
+
+        var toggle = new ToggleSwitch
+        {
+            Style = (Style)resources["BrandToggleSwitchStyle"],
+            OnContent = string.Empty,
+            OffContent = string.Empty,
+            MinWidth = 0,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(toggle, spoken);
+        AutomationProperties.SetAutomationId(toggle, $"CallAppSwitch.{id}");
+        toggle.Toggled += async (_, _) =>
+        {
+            if (_isUpdatingMeetingControls || _meetingHost is null || _shuttingDownProductWindows)
+            {
+                return;
+            }
+
+            var isOn = toggle.IsOn;
+            await _meetingHost.SaveMeetingPreferencesAsync(saved => change(saved, isOn)).ConfigureAwait(true);
+        };
+        Grid.SetColumn(toggle, 2);
+        row.Children.Add(toggle);
+        switches[id] = toggle;
+
+        if (view.CallAppSwitchList.Children.Count > 0)
+        {
+            view.CallAppSwitchList.Children.Add(new ContentControl
+            {
+                ContentTemplate = (DataTemplate)view.Resources["CallAppDividerTemplate"],
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                IsTabStop = false,
+            });
+        }
+
+        view.CallAppSwitchList.Children.Add(row);
+    }
+
+    // The app's own picture takes the place of the drawn one when Windows has it.
+    private async Task ShowCallAppPictureAsync(ContentControl place, string id, Func<byte[]?> read)
+    {
+        if (!_callAppPictures.TryGetValue(id, out var reading))
+        {
+            _callAppPictures[id] = reading = Task.Run(read);
+        }
+
+        byte[]? pixels;
+        try
+        {
+            pixels = await reading.ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is COMException or InvalidCastException)
         {
             return;
         }
 
-        _shownCallApps = (view, rows);
-        view.AddedCallAppsEmptyText.Visibility = apps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        view.AddedCallAppsList.Children.Clear();
-        foreach (var app in apps)
+        if (pixels is null || _shuttingDownProductWindows)
         {
-            var row = new Grid { ColumnSpacing = 12 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(CallAppName(app, apps));
-            var remove = new Button
-            {
-                Content = Loc.T("Remove"),
-                Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
-            };
-            AutomationProperties.SetName(remove, Loc.Format("Remove {0}", SpokenName(app, apps)));
-            remove.Click += (_, _) => _ = SaveAddedCallAppAsync(app, add: false);
-            Grid.SetColumn(remove, 1);
-            row.Children.Add(remove);
-            view.AddedCallAppsList.Children.Add(row);
+            return;
         }
+
+        var bitmap = new WriteableBitmap(CallAppPicturePixels, CallAppPicturePixels);
+        pixels.CopyTo(0, bitmap.PixelBuffer, 0, pixels.Length);
+        place.ContentTemplate = null;
+        place.Content = new Image { Source = bitmap, Width = 28, Height = 28 };
+    }
+
+    private static TextBlock CallAppLabel(string name)
+    {
+        var label = new TextBlock
+        {
+            Text = name,
+            Style = (Style)Application.Current.Resources["BrandRowLabelStyle"],
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        // The switch carries the name for a screen reader.
+        AutomationProperties.SetAccessibilityView(label, AccessibilityView.Raw);
+        return label;
+    }
+
+    private static Button BrowserCallsHelp()
+    {
+        var resources = Application.Current.Resources;
+        var help = new Button
+        {
+            Style = (Style)resources["BrandHelpButtonStyle"],
+            Content = new FontIcon { Glyph = "\uE9CE", FontSize = (double)resources["BrandHelpGlyphSize"] },
+            Flyout = new Flyout
+            {
+                FlyoutPresenterStyle = (Style)resources["BrandHelpFlyoutPresenterStyle"],
+                Content = new TextBlock
+                {
+                    Text = Loc.T("Google Meet, Google Voice, Dialpad, HubSpot, Outreach, Aircall, and web calling tabs in Chrome, Edge, Brave, Firefox, Arc, and Vivaldi."),
+                    Style = (Style)resources["BrandBodyStyle"],
+                    MaxWidth = (double)resources["BrandHelpFlyoutMaxWidth"],
+                    TextWrapping = TextWrapping.Wrap,
+                },
+            },
+        };
+        AutomationProperties.SetName(help, Loc.T("About Meetings in a browser"));
+        ToolTipService.SetToolTip(help, Loc.T("What is this?"));
+        return help;
     }
 
     // The window's own copy of the settings is not updated by a meeting setting; the meeting host's is.
@@ -95,7 +305,7 @@ public sealed partial class MainWindow
             Style = (Style)Application.Current.Resources["BrandHelperStyle"],
             TextWrapping = TextWrapping.Wrap,
         };
-        AutomationProperties.SetLiveSetting(refusal, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(refusal, AutomationLiveSetting.Polite);
         var lookAgain = new Button
         {
             Content = Loc.T("Look again"),
@@ -233,7 +443,7 @@ public sealed partial class MainWindow
         }).ConfigureAwait(true);
         if (_meetingsPageView is { } view && !_shuttingDownProductWindows)
         {
-            ShowAddedCallApps(view, SavedCallApps());
+            ShowCallApps(view, _meetingHost.GetRuntimeSnapshot().Preferences);
         }
     }
 

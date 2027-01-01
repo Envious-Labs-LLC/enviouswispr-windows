@@ -5,6 +5,15 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:EnviousWispr.App.Controls"
     xmlns:l="using:EnviousWispr.App.Localization">
+    <UserControl.Resources>
+        <!-- The Call Apps rows are made in code; their colours are here so they follow the theme. -->
+        <DataTemplate x:Key="CallAppGlyphTemplate">
+            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Foreground="{ThemeResource BrandAccentBrush}" Glyph="{Binding}" />
+        </DataTemplate>
+        <DataTemplate x:Key="CallAppDividerTemplate">
+            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+        </DataTemplate>
+    </UserControl.Resources>
     <ScrollViewer x:Name="MeetingsPage" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='EnviousMeet page'}" HorizontalScrollMode="Disabled" Visibility="Collapsed">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{StaticResource BrandFluentPageMaxWidth}" /></Grid.ColumnDefinitions>
@@ -645,118 +654,62 @@
                 <StackPanel x:Name="MeetingsPanelCallApps" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingL}" Visibility="Collapsed">
                     <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                         <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" AutomationProperties.AccessibilityView="Raw" />
-                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Center" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE717;" AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
                                     <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='Monitored call apps'}" VerticalAlignment="Center" />
-                                        <Button x:Name="MeetingsCallAppsHelpButton" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Monitored call apps'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='Notice calls in'}" VerticalAlignment="Center" />
+                                        <Button x:Name="MeetingsCallAppsHelpButton" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Notice calls in'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
                                             <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
                                                     <StackPanel Spacing="{StaticResource BrandSpacingS}">
-                                                        <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Call detection watches for known conferencing apps and browser call windows. A recording also reads window titles and browser addresses to find your call, also when Call detection is off.'}" TextWrapping="Wrap" />
-                                                        <TextBlock x:Name="MeetingsCallAppsStatusText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Manual recording only. Microphone activity in call apps is not monitored.'}" TextWrapping="Wrap" />
+                                                        <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Turn off an app to never be asked about its calls. A recording that is already running goes on.'}" TextWrapping="Wrap" />
+                                                        <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='EnviousMeet checks for calls on your PC and never sends this anywhere. A recording also reads window titles and browser addresses to find your call, also when Call detection is off or its app is turned off.'}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
                                     </Grid>
                                 </StackPanel>
-                                <Button Grid.Column="2" Click="GoToMeetingsGeneralTabButton_Click" Content="{l:T Text='When a call starts'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                            </Grid>
+
+                            <controls:SettingRow x:Name="CallAppsPausedPanel" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Call detection is off, so these switches are paused. Your choices are kept.'}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <Button x:Name="OpenMeetingsGeneralButton" x:FieldModifier="internal" Grid.Column="2" Click="GoToMeetingsGeneralTabButton_Click" Content="{l:T Text='Open General'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </controls:SettingRow>
 
-                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                            <StackPanel x:Name="CallAppSwitchList" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" />
 
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7F4;" AutomationProperties.AccessibilityView="Raw" />
-                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
-                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                            <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Desktop conferencing apps'}" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Desktop conferencing apps'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                <Button x:Name="AddCallAppButton" x:FieldModifier="internal" Click="AddCallAppButton_Click" Content="{l:T Text='Add an app…'}" Style="{StaticResource BrandQuietButtonStyle}" />
+                                        <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About adding your own call apps'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
                                             <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Zoom, Microsoft Teams, Slack, Webex, and Discord.'}" TextWrapping="Wrap" />
+                                                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                        <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='EnviousMeet asks before recording when one of these uses your microphone. It never starts recording by itself for them.'}" TextWrapping="Wrap" />
+                                                    </StackPanel>
                                                 </Flyout>
                                             </Button.Flyout>
                                         </Button>
-                                    </Grid>
-                                </StackPanel>
-                            </Grid>
-
-                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE710;" AutomationProperties.AccessibilityView="Raw" />
-                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
-                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Your own call apps'}" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Your own call apps'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
-                                            <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
-                                            <Button.Flyout>
-                                                <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='EnviousMeet asks before recording when one of these uses your microphone. It never starts recording by itself for them.'}" TextWrapping="Wrap" />
-                                                </Flyout>
-                                            </Button.Flyout>
-                                        </Button>
-                                    </Grid>
-                                    <TextBlock x:Name="AddedCallAppsEmptyText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='No apps added yet.'}" TextWrapping="Wrap" />
-                                    <StackPanel x:Name="AddedCallAppsList" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" />
-                                    <Button x:Name="AddCallAppButton" x:FieldModifier="internal" Click="AddCallAppButton_Click" Content="{l:T Text='Add an app…'}" Style="{StaticResource BrandQuietButtonStyle}" />
-                                </StackPanel>
-                            </Grid>
-
-                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
-
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE774;" AutomationProperties.AccessibilityView="Raw" />
-                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
-                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Browser calls'}" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Browser calls'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
-                                            <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
-                                            <Button.Flyout>
-                                                <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                    <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Google Meet, Google Voice, Dialpad, HubSpot, Outreach, Aircall, and web calling tabs in Chrome, Edge, Brave, Firefox, Arc, and Vivaldi.'}" TextWrapping="Wrap" />
-                                                </Flyout>
-                                            </Button.Flyout>
-                                        </Button>
-                                    </Grid>
-                                </StackPanel>
                             </Grid>
                         </StackPanel>
                     </Border>

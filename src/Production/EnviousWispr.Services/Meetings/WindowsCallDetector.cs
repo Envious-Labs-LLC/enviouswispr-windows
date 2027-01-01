@@ -492,6 +492,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     private (string Call, DateTimeOffset Since)? _buttonSought;
 
     private readonly Func<IReadOnlyList<AddedCallApp>>? _addedApps;
+    private readonly Func<IReadOnlyList<string>>? _callAppsOff;
     private readonly IRunningProgramSource? _programs;
     private readonly string _windowsFolder;
 
@@ -510,7 +511,8 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         Func<DetectedCallSignal, CancellationToken, Task<bool>>? showsLeaveButton = null,
         Func<IReadOnlyList<AddedCallApp>>? addedApps = null,
         IRunningProgramSource? programs = null,
-        string? windowsFolder = null)
+        string? windowsFolder = null,
+        Func<IReadOnlyList<string>>? callAppsOff = null)
     {
         _captureSource = captureSource ?? throw new ArgumentNullException(nameof(captureSource));
         _windowSource = windowSource ?? throw new ArgumentNullException(nameof(windowSource));
@@ -522,6 +524,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         _callSoundHeardAtUtc = callSoundHeardAtUtc;
         _showsLeaveButton = showsLeaveButton;
         _addedApps = addedApps;
+        _callAppsOff = callAppsOff;
         _programs = programs;
         _windowsFolder = windowsFolder ?? WindowsProgramReader.WindowsFolder;
     }
@@ -585,10 +588,15 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         return call is null ? null : call with { SharesMicrophone = CallAppCatalog.HasSecondCall(captureProcesses, openWindows) };
     }
 
+    private bool IsSwitchedOff(string? processName) =>
+        CallAppCatalog.SwitchFor(processName) is { } id && _callAppsOff?.Invoke().Contains(id) == true;
+
+    private List<AddedCallApp> AddedAppsOn() => [.. (_addedApps?.Invoke() ?? []).Where(app => !app.IsOff)];
+
     /// <summary>The added apps on the microphone, directly or through a helper of theirs.</summary>
     private List<DetectedCallSignal> AddedCalls(IReadOnlyList<ActiveCaptureProcess> holders)
     {
-        var added = _addedApps?.Invoke() ?? [];
+        var added = AddedAppsOn();
         var calls = new List<DetectedCallSignal>();
         if (added.Count == 0 || _programs is null)
         {
@@ -854,18 +862,29 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
             }
 
             var holders = await _captureSource.GetActiveCaptureProcessesAsync(cancellationToken).ConfigureAwait(false);
-            var signal = RequireLeaveButton(KnownCall(holders, cancellationToken), mode, isRecording, cancellationToken);
+            // Call mute and names still find a switched-off app's call (ProbeActiveCallAsync): the switch is about
+            // being asked and about starting, not about a recording the person made.
+            var watched = holders.Where(holder => !IsSwitchedOff(holder.ProcessName)).ToList();
+            var signal = RequireLeaveButton(KnownCall(watched, cancellationToken), mode, isRecording, cancellationToken);
             var addedCalls = AddedCalls(holders);
             var recentMeetingAudio = _hasRecentMeetingAudio?.Invoke() ?? false;
             var withdrawCountdown = false;
             CallDetectionDecision decision;
             lock (_gate)
             {
-                // The list is read again here: an app removed while this poll ran is not offered by it.
-                var added = _addedApps?.Invoke() ?? [];
+                // The switches and the list are read again here: an app turned off or removed while this poll ran
+                // is not offered by it.
+                if (IsSwitchedOff(signal?.ProcessName))
+                {
+                    signal = null;
+                }
+
+                var added = AddedAppsOn();
                 bool Listed(string? identity) =>
                     added.Any(app => string.Equals(app.Identity, identity, StringComparison.OrdinalIgnoreCase));
-                if (_policy.FollowedAddedApp is { } removed && !Listed(removed))
+                if (_policy.FollowedAddedApp is { } removed
+                    ? !Listed(removed)
+                    : IsSwitchedOff(_policy.FollowedCall?.ProcessName))
                 {
                     withdrawCountdown = _policy.ForgetFollowedCall();
                 }

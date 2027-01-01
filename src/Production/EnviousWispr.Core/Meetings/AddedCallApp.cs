@@ -34,7 +34,7 @@ public sealed record CallAppCandidate(AddedCallApp App, bool UsesMicrophone, Add
 /// A program a person added as a call app. It is known by its Store app id, or by its file name and its folder with
 /// version numbers left out, so an update that moves it to a new version folder keeps it.
 /// </summary>
-public sealed partial record AddedCallApp(string Name, string FileName, string? AppId = null, string? Folder = null)
+public sealed partial record AddedCallApp(string Name, string FileName, string? AppId = null, string? Folder = null, bool IsOff = false)
 {
     public const int MaximumCount = 50;
     public const int MaximumNameLength = 128;
