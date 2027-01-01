@@ -81,6 +81,25 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
         Assert.All(_events, counted => Assert.Equal(NoteApp.OneNote, counted.App));
     }
 
+    // An item ticked on the meeting page arrives ticked, and the page says it changed until it does. Ref: #911.
+    [Fact]
+    public async Task ATickedActionItemArrivesTicked()
+    {
+        await _store.SaveSummaryAsync(_id, "## Action items\n- call Sam\n- [ ] write");
+        await Send();
+        var page = Assert.Single(_oneNote.Pages);
+        string[] Boxes() => [.. page.Box.Descendants(One + "Tag").Select(tag => (string)tag.Attribute("completed")!)];
+        Assert.Equal(["false", "false"], Boxes());
+
+        var ticked = await _store.SetActionItemAsync(_id, await _store.LoadSummaryAsync(_id), 1, true);
+        Assert.NotNull(await _store.SetActionItemAsync(_id, ticked!, 2, true));
+
+        Assert.Equal(NotePageStatus.ChangedSinceSent, (await _service.GetStateAsync(_id)).Status);
+        Assert.True((await Update()).Succeeded);
+        Assert.Equal(["true", "true"], Boxes());
+        Assert.Equal((NotePageStatus.Sent, "Meetings"), await State());
+    }
+
     // What the user changed inside our box is never replaced unasked, and never by an answer about older words.
     [Theory]
     [InlineData("words")]
