@@ -185,6 +185,26 @@ public sealed class MeetingAutoSummaryTests
         });
     }
 
+    // A meeting recorded before summaries wrote themselves has words and no mark (#919).
+    [Fact]
+    public async Task AMeetingThatWasNeverMarkedIsNotSummarizedAndNothingIsWithNoServiceChosen()
+    {
+        await WithWorldAsync(async world =>
+        {
+            var earlier = await world.AddAsync("an earlier talk");
+            await world.Store.UpdateAsync(earlier, record => record with { SummaryPending = false, SummaryPendingFor = null });
+            await world.Writer.WakeAsync().WaitAsync(Limit);
+
+            world.Preferences = new MeetingPreferences();
+            var owed = await world.AddAsync("we talked");
+            await world.NewWriter().WakeAsync().WaitAsync(Limit);
+
+            Assert.Empty(world.Provider.Sent);
+            Assert.Null(MeetingSummaryProviderFactory.Destination(world.Preferences, AppSettings.Default.Preferences.Polish));
+            Assert.Equal((false, null, null), await world.MarkAsync(owed));
+        });
+    }
+
     [Theory]
     [InlineData(PolishProvider.Ollama, "qwen3:4b", null, true)]
     [InlineData(PolishProvider.Ollama, "qwen3:4b", "http://127.0.0.1:11434", true)]
@@ -233,18 +253,19 @@ public sealed class MeetingAutoSummaryTests
     }
 
     [Fact]
-    public async Task TheSwitchIsOffForAnOlderSettingsFileAndStaysOnOnceTurnedOn()
+    public async Task TheSwitchIsOnUntilSomebodyTurnsItOff()
     {
         await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
         {
             var path = Path.Combine(directory, "settings.json");
-            var on = AppSettings.Default with
+            Assert.True(AppSettings.FreshInstall.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds);
+            var off = AppSettings.Default with
             {
-                Preferences = AppSettings.Default.Preferences with { Meetings = Local },
+                Preferences = AppSettings.Default.Preferences with { Meetings = Local with { WriteSummaryWhenMeetingEnds = false } },
             };
-            await new JsonSettingsStore(path).SaveAsync(on);
+            await new JsonSettingsStore(path).SaveAsync(off);
             var reread = await new JsonSettingsStore(path).LoadAsync();
-            Assert.True(reread.Settings.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds);
+            Assert.False(reread.Settings.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds);
 
             var file = JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
             file["schemaVersion"] = 50;
@@ -252,7 +273,7 @@ public sealed class MeetingAutoSummaryTests
             await File.WriteAllTextAsync(path, file.ToJsonString());
 
             var older = await new JsonSettingsStore(path).LoadAsync();
-            Assert.False(older.Settings.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds);
+            Assert.True(older.Settings.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds);
             Assert.Equal("qwen3:4b", older.Settings.Preferences.EffectiveMeetings.SummaryModelId);
         });
     }
