@@ -105,16 +105,10 @@
                 <!-- AI Summary section -->
                 <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
-                                <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='AI Summary'}" />
-                                <TextBlock x:Name="MeetingSummaryHintText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Generate a structured overview with key points, decisions, and action items.'}" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                        <pages:HeadingRow Spacing="{StaticResource BrandSpacingM}" LineSpacing="{StaticResource BrandSpacingXs}">
+                            <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='AI Summary'}" />
+                            <TextBlock x:Name="MeetingSummaryHintText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Generate a structured overview with key points, decisions, and action items.'}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
                                 <ProgressRing x:Name="MeetingSummaryProgress" x:FieldModifier="internal" Width="18" Height="18" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center" />
                                 <Button x:Name="MeetingSummaryCopyButton" x:FieldModifier="internal" Click="MeetingSummaryCopyButton_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Copy summary'}" Visibility="Collapsed">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
@@ -124,7 +118,7 @@
                                 </Button>
                                 <Button x:Name="MeetingGenerateSummaryButton" x:FieldModifier="internal" Click="MeetingGenerateSummaryButton_Click" Content="{l:T Text='Write summary'}" IsEnabled="False" Style="{StaticResource BrandPrimaryButtonStyle}" />
                             </StackPanel>
-                        </Grid>
+                        </pages:HeadingRow>
 
                         <Border x:Name="MeetingSummaryReadinessPanel" x:FieldModifier="internal" Padding="12,10" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{StaticResource BrandButtonRadius}" Visibility="Collapsed">
                             <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
