@@ -384,7 +384,7 @@ public static class MeetingNoteAppsText
         public static string Hint => Loc.T("Choose the section for your notes.");
         public static string Help => Loc.T("A meeting note is a page in your OneNote, in the section you choose.");
         public static string NotInstalled => Loc.T("The OneNote desktop app is not on this PC.");
-        public static string NoAnswer => Loc.T("OneNote did not answer. Close any message it shows.");
+        public static string NoAnswer => Loc.T("OneNote did not answer. Open OneNote, close any message it shows, then try again.");
         public static string SetUpTitle => Loc.T("Set up OneNote");
         public static string ChangeTitle => Loc.T("Change OneNote");
         public static string TurnOn => Loc.T("Turn on OneNote");

@@ -238,6 +238,20 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
         Assert.Equal((NotePageStatus.Sent, "Meetings"), await State());
     }
 
+    // The user asked for another page: an update that lost its answer does not stand in for it.
+    [Fact]
+    public async Task SendAgainAfterALostUpdateStillMakesAnotherPage()
+    {
+        await Send();
+        await _store.SaveNotesAsync(_id, "newer");
+        _oneNote.FailAfter = ("UpdatePage", Com(0x800706BA));
+        Assert.Equal(NoteSendReason.Unsure, (await Update()).Reason);
+
+        Assert.True((await _service.SendAsync(new(_id, Again: true))).Succeeded);
+
+        Assert.Equal(2, _oneNote.Pages.Count);
+    }
+
     [Fact]
     public async Task APageThatNeverGotItsTextStaysUnconfirmed()
     {
@@ -366,7 +380,7 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
     [InlineData(NoteSendReason.FolderMissing, true, "We cannot find the section Meetings. Open its notebook in OneNote.", "Try again")]
     [InlineData(NoteSendReason.PlaceReadOnly, false, "You cannot add notes to this section.", "Choose section…|Try again")]
     [InlineData(NoteSendReason.NoteLocked, false, "This section is locked. Unlock it in OneNote.", "Try again")]
-    [InlineData(NoteSendReason.TimedOut, false, "OneNote did not answer. Close any message it shows.", "Try again")]
+    [InlineData(NoteSendReason.TimedOut, false, "OneNote did not answer. Open OneNote, close any message it shows, then try again.", "Try again")]
     [InlineData(NoteSendReason.AppMissing, false, "The OneNote desktop app is not on this PC.", "")]
     [InlineData(NoteSendReason.NoteMissing, true, "We cannot find this note in OneNote.", "Send again")]
     public void AFailureSaysWhyAndNamesOneNote(NoteSendReason reason, bool isUpdate, string why, string buttons)

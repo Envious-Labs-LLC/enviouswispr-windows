@@ -468,7 +468,8 @@ public sealed class NoteSendService
             }
         }
 
-        else if (!_destination.LooksWhenShown && sent.Pending is { Absent: false } unanswered)
+        else if (!_destination.LooksWhenShown && sent.Pending is { Absent: false } unanswered &&
+            (!sent.HasNote || sent.NoteId != unanswered.NoteId))
         {
             // Nothing has looked for this write yet, and it may be there: looking comes before a second note.
             sent = await SettleAsync(id, meeting.Directory, sent, cancellationToken).ConfigureAwait(false);
