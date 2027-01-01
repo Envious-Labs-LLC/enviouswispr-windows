@@ -36,7 +36,7 @@ public static class RecordToolbarButtonPresentation
 /// <summary>Paired suggested export filenames (&lt;AppName&gt; YYYY-MM-DD HH-mm) for audio and text (#5001).</summary>
 public static class HistoryExportNaming
 {
-    private const string DefaultStem = "Dictation";
+    private static string DefaultStem => Loc.T("Dictation");
     private const int MaximumStemLength = 80;
     private static readonly char[] AdditionalWindowsInvalidChars = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 

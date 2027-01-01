@@ -768,7 +768,16 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
         {
             var json = File.ReadAllText(path, Encoding.UTF8);
             var record = JsonSerializer.Deserialize<MeetingRecord>(json, SerializerOptions);
-            return record is null || record.Id == Guid.Empty ? null : record;
+            if (record is null || record.Id == Guid.Empty)
+            {
+                return null;
+            }
+
+            // A record from before the flag does not say who named it. A name worded as the app words a call could
+            // be either, so it counts as the person's and is never shown in other words.
+            return !record.HasCustomTitle && !json.Contains("\"hasCustomTitle\"", StringComparison.Ordinal) && MeetingShownText.IsInTheAppsWords(record)
+                ? record with { HasCustomTitle = true }
+                : record;
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException or SecurityException)
         {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using EnviousWispr.Core.Localization;
+using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -166,6 +167,11 @@ public static class HistoryDiaryPresentation
 
         if (!string.IsNullOrWhiteSpace(entry.TargetAppName)
             && HistorySearch.Finds(entry.TargetAppName, trimmedQuery))
+        {
+            return true;
+        }
+
+        if (entry.MeetingId is not null && MeetingShownText.ShownNameContains(entry.TargetAppName, trimmedQuery))
         {
             return true;
         }

@@ -324,7 +324,7 @@ public sealed partial class MainWindow
             // "Doesn't support Japanese" has no subject on this screen; "Parakeet is less accurate for Greek" has one.
             var reason = rec.Speech.IsParakeetAvailable
                 ? rec.Speech.ParakeetUnavailableReason
-                : Loc.Format("{0} doesn't support {1}", SpeechModels.Parakeet.Name, rec.EffectiveLanguageEntry?.EnglishName ?? Loc.T("your language"));
+                : Loc.Format("{0} doesn't support {1}", SpeechModels.Parakeet.Name, rec.EffectiveLanguageEntry is { } unsupported ? LanguageScreenNames.InSentence(unsupported.Code, unsupported.EnglishName) : Loc.T("your language"));
             OnboardingLanguageAdviceText.Text = Loc.Format(
                 "{0}. EnviousWispr will recommend {1} on the next step.",
                 reason,
@@ -340,7 +340,7 @@ public sealed partial class MainWindow
             !string.Equals(code, suggestedEntry.Code, StringComparison.OrdinalIgnoreCase))
         {
             OnboardingSuggestedLanguageButton.Visibility = Visibility.Visible;
-            OnboardingSuggestedLanguageText.Text = Loc.Format("Suggested from Windows: {0}", suggestedEntry.DisplayName);
+            OnboardingSuggestedLanguageText.Text = Loc.Format("Suggested from Windows: {0}", LanguageScreenNames.InList(suggestedEntry));
             AutomationProperties.SetName(OnboardingSuggestedLanguageButton, OnboardingSuggestedLanguageText.Text);
         }
         else
@@ -362,8 +362,8 @@ public sealed partial class MainWindow
     private static string CohereSetupPitch(FinalAsrEngine engine, WindowsSetupRecommendation rec) =>
         engine == rec.Speech.PrimaryEngine && rec.EffectiveLanguageEntry is { } language
             ? engine == FinalAsrEngine.CohereLarge
-                ? Loc.Format("The most accurate way to dictate in {0}.", language.EnglishName)
-                : Loc.Format("Small and quick, in {0} and 13 more languages.", language.EnglishName)
+                ? Loc.Format("The most accurate way to dictate in {0}.", LanguageScreenNames.InSentence(language.Code, language.EnglishName))
+                : Loc.Format("Small and quick, in {0} and 13 more languages.", LanguageScreenNames.InSentence(language.Code, language.EnglishName))
             : EnginePolishPresentation.DescribeEngine(engine).Description;
 
     private void RefreshOnboardingLanguageList()
@@ -389,7 +389,7 @@ public sealed partial class MainWindow
             : SetupLanguageMetadata.SearchPickerEntries(query)
                 .Select(entry => new OnboardingLanguageRow(
                     entry.Code,
-                    entry.DisplayName,
+                    LanguageScreenNames.InList(entry),
                     entry.PickerSubtitle,
                     OnboardingLanguageModels(entry.Code)))
                 .ToArray();
@@ -477,7 +477,7 @@ public sealed partial class MainWindow
             : Loc.Format("One-time download: {0}.", sizeLabel);
         OnboardingSpeechPickSpeedText.Text = speedNote;
         OnboardingSpeechPickLanguageNoteText.Text = rec.EffectiveLanguageEntry is { } entry
-            ? Loc.Format("Tailored for {0}.", entry.DisplayName)
+            ? Loc.Format("Tailored for {0}.", LanguageScreenNames.InSentence(entry.Code, entry.DisplayName))
             : Loc.T("Automatic language detection.");
     }
 

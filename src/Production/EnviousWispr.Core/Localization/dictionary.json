@@ -461,5 +461,11 @@
   {"en": "Replace my {0} correction", "de": "Meine Korrektur ersetzen ({0})", "es": "Reemplazar mi corrección ({0})", "fr": "Remplacer ma correction ({0})"},
   {"en": "Replace my {0} corrections", "de": "Meine {0} Korrekturen ersetzen", "es": "Reemplazar mis {0} correcciones", "fr": "Remplacer mes {0} corrections"},
   {"en": "{0} correction now matches the list you imported.", "de": "{0} Korrektur stimmt jetzt mit der importierten Liste überein.", "es": "{0} corrección coincide ahora con la lista que importaste.", "fr": "{0} correction correspond maintenant à la liste importée."},
-  {"en": "{0} corrections now match the list you imported.", "de": "{0} Korrekturen stimmen jetzt mit der importierten Liste überein.", "es": "{0} correcciones coinciden ahora con la lista que importaste.", "fr": "{0} corrections correspondent maintenant à la liste importée."}
+  {"en": "{0} corrections now match the list you imported.", "de": "{0} Korrekturen stimmen jetzt mit der importierten Liste überein.", "es": "{0} correcciones coinciden ahora con la lista que importaste.", "fr": "{0} corrections correspondent maintenant à la liste importée."},
+  {"en": "my email", "de": "meine E-Mail", "es": "mi correo", "fr": "mon e-mail"},
+  {"en": "my email = john.doe@example.com", "de": "meine E-Mail = max.mustermann@example.com", "es": "mi correo = juan.perez@example.com", "fr": "mon e-mail = jean.dupont@example.com"},
+  {"en": "EnviousWispr can't read those files yet. Try the {0} you exported, a CSV, or a plain list.", "de": "EnviousWispr kann diese Dateien noch nicht lesen. Versuche es mit der exportierten Datei {0}, einer CSV-Datei oder einer einfachen Liste.", "es": "EnviousWispr todavía no puede leer esos archivos. Prueba con el {0} que exportaste, un CSV o una lista sencilla.", "fr": "EnviousWispr ne peut pas encore lire ces fichiers. Essayez le fichier {0} que vous avez exporté, un CSV ou une liste simple."},
+  {"en": "{0} becomes {1}", "de": "{0} wird zu {1}", "es": "{0} se convierte en {1}", "fr": "{0} devient {1}"},
+  {"en": "{0} becomes {1}, matched loosely", "de": "{0} wird zu {1}, lockerer Abgleich", "es": "{0} se convierte en {1}, coincidencia suelta", "fr": "{0} devient {1}, correspondance souple"},
+  {"en": "{0} becomes {1}, matched strictly", "de": "{0} wird zu {1}, strenger Abgleich", "es": "{0} se convierte en {1}, coincidencia estricta", "fr": "{0} devient {1}, correspondance stricte"}
 ]

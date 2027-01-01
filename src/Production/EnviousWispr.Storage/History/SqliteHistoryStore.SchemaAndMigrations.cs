@@ -1,6 +1,7 @@
 using System.Security;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Settings;
 using Microsoft.Data.Sqlite;
 
@@ -247,6 +248,10 @@ public sealed partial class SqliteHistoryStore
                 "ew_language_shown_contains",
                 (string? languageCode, string? needle) =>
                     needle is not null && LanguageScreenNames.ShownNameContains(languageCode, needle));
+            connection.CreateFunction(
+                "ew_meeting_shown_contains",
+                (string? title, string? needle) =>
+                    needle is not null && MeetingShownText.ShownNameContains(title, needle));
 
             using (var pragma = connection.CreateCommand())
             {

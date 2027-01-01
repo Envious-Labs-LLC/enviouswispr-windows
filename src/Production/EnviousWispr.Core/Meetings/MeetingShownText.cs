@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Core.Speakers;
@@ -6,8 +7,8 @@ using EnviousWispr.Core.Speakers;
 namespace EnviousWispr.Core.Meetings;
 
 /// <summary>
-/// What the app itself writes about a meeting, its line labels and the sentence in place of a missing transcript, as a
-/// person reads it in the app's language. What is stored, and what a summary is written from, stays English.
+/// What the app itself writes about a meeting, its line labels, the sentence in place of a missing transcript and the
+/// name it gave a call, as a person reads it in the app's language. What is stored, and what a summary is written from, stays English.
 /// </summary>
 public static partial class MeetingShownText
 {
@@ -27,6 +28,53 @@ public static partial class MeetingShownText
             SpeakerTurn.Both => Loc.T("Both"),
             { } heard => Loc.Format("Speaker {0}", heard),
         };
+    }
+
+    /// <summary>
+    /// The name a meeting is shown by. One the app gave a detected call reads in the app's language; one a person
+    /// typed reads as typed, even in the same words.
+    /// </summary>
+    public static string? Title(MeetingRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var title = record.Title;
+        if (record.HasCustomTitle || title is null || !IsInTheAppsWords(record))
+        {
+            return title;
+        }
+
+        return MeetingCallerFormatter.IsAutoPartyTitle(record)
+            ? Loc.Format("Call with {0}", title.Trim()[MeetingCallerFormatter.DefaultCallWithPrefix.Length..])
+            : Loc.Format("{0} call", title[..^CallAppCatalog.DetectedCallTitle(string.Empty).Length]);
+    }
+
+    /// <summary>
+    /// Whether a History search asks for words of a call's name as another language words it. A search has no record,
+    /// so a typed name worded as the app words a call is found by both of its wordings.
+    /// </summary>
+    public static bool ShownNameContains(string? storedTitle, string query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (storedTitle is null || Loc.Language == LocCatalog.English.Language)
+        {
+            return false;
+        }
+
+        var shown = CallAppCatalog.IsDetectedCallTitle(storedTitle) || storedTitle == MeetingCallerFormatter.DefaultGoogleVoiceTitle
+            ? Loc.Format("{0} call", storedTitle[..^CallAppCatalog.DetectedCallTitle(string.Empty).Length])
+            : storedTitle.StartsWith(MeetingCallerFormatter.DefaultCallWithPrefix, StringComparison.Ordinal)
+                ? Loc.Format("Call with {0}", storedTitle[MeetingCallerFormatter.DefaultCallWithPrefix.Length..])
+                : null;
+        return shown is not null && HistorySearch.Finds(shown, query);
+    }
+
+    /// <summary>True when the title is worded as the app words a call, whoever wrote it.</summary>
+    public static bool IsInTheAppsWords(MeetingRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return CallAppCatalog.IsDetectedCallTitle(record.Title) ||
+            record.Title == MeetingCallerFormatter.DefaultGoogleVoiceTitle ||
+            MeetingCallerFormatter.IsAutoPartyTitle(record);
     }
 
     /// <summary>One of the app's own sentences stored where a transcript would be; other words come back unchanged.</summary>

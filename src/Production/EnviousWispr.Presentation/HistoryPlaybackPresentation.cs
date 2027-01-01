@@ -528,8 +528,8 @@ public static class HistoryPlaybackPresentation
         if (isKeyRejected)
         {
             return new ActivePolishProviderBadgePresentation(
-                BadgeText: "Key rejected",
-                StatusText: $"{providerName} did not accept your API key.",
+                BadgeText: Loc.T("Key rejected"),
+                StatusText: Loc.Format("{0} did not accept your API key.", providerName),
                 ChipStyleKey: "BrandErrorChipStyle",
                 ChipTextStyleKey: "BrandErrorChipTextStyle");
         }
@@ -538,8 +538,8 @@ public static class HistoryPlaybackPresentation
         {
             var displayName = EnviousWispr.Core.Polish.CloudModelDisplayNames.Format(unavailableModelId, provider);
             return new ActivePolishProviderBadgePresentation(
-                BadgeText: "Model unavailable",
-                StatusText: $"{providerName} no longer lists {displayName} on your account. Choose another model.",
+                BadgeText: Loc.T("Model unavailable"),
+                StatusText: Loc.Format("{0} no longer lists {1} on your account. Choose another model.", providerName, displayName),
                 ChipStyleKey: "BrandWarningChipStyle",
                 ChipTextStyleKey: "BrandWarningChipTextStyle");
         }

@@ -320,7 +320,7 @@ public sealed partial class MainWindow
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             Height = 180,
-            PlaceholderText = "my email = john.doe@example.com",
+            PlaceholderText = Loc.T("my email = john.doe@example.com"),
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, Loc.T("Snippets to import"));
         var readAs = new ComboBox { Header = Loc.T("Read as"), Items = { Loc.T("List"), "CSV" }, SelectedIndex = 0, Visibility = Visibility.Collapsed };

@@ -44,6 +44,11 @@ public static class WhatsNewPresentation
             Loc.T("New in This Version"),
             [
                 new(
+                    "new-languages",
+                    "\uF2B7",
+                    Loc.T("Now in German, French and Spanish"),
+                    Loc.T("EnviousWispr follows your Windows language. To pick another, open App Settings, App language, then relaunch.")),
+                new(
                     "new-microphone-recovers",
                     "\uE720",
                     Loc.T("A stuck microphone comes back by itself"),

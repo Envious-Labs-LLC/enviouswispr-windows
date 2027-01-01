@@ -161,7 +161,7 @@ public sealed partial class MainWindow
             view.MeetingSummarySection.Loaded -= OnMeetingSummarySectionLoaded;
             view.MeetingSummaryChoicesPanel.Visibility = Visibility.Collapsed;
             view.MeetingSummaryChangeButton.Content = MeetingSummaryCardPresentation.ChangeButtonClosedText;
-            AutomationProperties.SetName(view.MeetingSummaryChangeButton, "Change summary engine");
+            AutomationProperties.SetName(view.MeetingSummaryChangeButton, Loc.T("Change summary engine"));
         }
     }
 

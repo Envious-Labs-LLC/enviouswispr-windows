@@ -703,6 +703,7 @@ public static class SettingsSearchCatalog
 
         // App Settings
         new("app.appearance.theme", "Appearance & Theme", "Appearance · App Settings", "settings-app", "appearance", "SystemThemeSegmentButton", "AppearanceSection", "light dark system theme reduce motion animations colors"),
+        new("app.appearance.language", "App language", "Appearance · App Settings", "settings-app", "appearance", "AppLanguageComboBox", "AppearanceSection", "interface language menus windows german french spanish english deutsch francais espanol"),
         new("app.appearance.startup", "Start at login", "Appearance · App Settings", "settings-app", "appearance", "StartAtLoginToggle", "AppearanceSection", "launch automatically windows startup sign in"),
         new("app.permissions", "Permissions", "Permissions · App Settings", "settings-app", "permissions", "PermissionsMicrophoneText", "PermissionsSection", "microphone privacy windows access consent status"),
         new("app.privacy.metrics", "Share usage metrics", "Privacy · App Settings", "settings-app", "privacy", "ShareUsageMetricsToggle", "PrivacySection", "telemetry analytics usage metrics anonymous opt out privacy"),

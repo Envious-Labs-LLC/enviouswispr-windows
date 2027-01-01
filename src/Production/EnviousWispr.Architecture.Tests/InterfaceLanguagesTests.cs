@@ -70,30 +70,31 @@ public sealed class InterfaceLanguagesTests
         Assert.Empty(Directory.GetFileSystemEntries(folder.Path));
     }
 
-    // The words are the app's, the order and the clock stay Windows'; a Spanish "de" never ends up in a German date.
+    // The date is the app language's, the clock stays Windows'. The comma of the British long date differs between
+    // Windows versions, so it is left out of the comparison.
     [Theory]
-    [InlineData("en-US", "de", "Donnerstag, Dezember 31, 2026 2:05 PM")]
-    [InlineData("de-DE", "en", "Thursday, 31. December 2026 14:05")]
-    [InlineData("es-ES", "de", "Donnerstag, 31 Dezember 2026 14:05")]
-    [InlineData("es-ES", "en", "Thursday, 31 December 2026 14:05")]
-    [InlineData("de-AT", "de", "Donnerstag, 31. Dezember 2026 14:05")]
-    [InlineData("he-IL", "fr", "jeudi, 31 décembre 2026 14:05")]
-    public void AScreenDateTakesItsWordsFromTheApp(string windows, string language, string expected)
+    [InlineData("en-US", "de", "Donnerstag 31. Dezember 2026 2:05 PM", "31.12.2026")]
+    [InlineData("es-ES", "de", "Donnerstag 31. Dezember 2026 14:05", "31.12.2026")]
+    [InlineData("en-US", "fr", "jeudi 31 d\u00E9cembre 2026 2:05 PM", "31/12/2026")]
+    [InlineData("de-DE", "es", "jueves 31 de diciembre de 2026 14:05", "31/12/2026")]
+    [InlineData("he-IL", "fr", "jeudi 31 d\u00E9cembre 2026 14:05", "31/12/2026")]
+    // A region that writes the day first keeps it in an English app.
+    [InlineData("de-DE", "en", "Thursday 31 December 2026 14:05", "31/12/2026")]
+    [InlineData("nl-NL", "en", "Thursday 31 December 2026 14:05", "31/12/2026")]
+    // Its own date carries words ("de"); none of them reaches the English one.
+    [InlineData("pt-PT", "en", "Thursday 31 December 2026 14:05", "31/12/2026")]
+    // Every other region gets the month first.
+    [InlineData("ja-JP", "en", "Thursday December 31 2026 14:05", "12/31/2026")]
+    // A Windows set to the app's own language is left as it is.
+    [InlineData("de-AT", "de", "Donnerstag 31. Dezember 2026 14:05", "31.12.2026")]
+    [InlineData("en-US", "en", "Thursday December 31 2026 2:05 PM", "12/31/2026")]
+    public void AScreenDateIsWrittenAsTheAppsLanguageWritesIt(string windows, string language, string longDate, string shortDate)
     {
         var culture = ScreenDates.For(new CultureInfo(windows, useUserOverride: false), language);
+        var at = new DateTime(2026, 12, 31, 14, 5, 0);
 
-        Assert.Equal(expected, new DateTime(2026, 12, 31, 14, 5, 0).ToString("f", culture));
-    }
-
-    [Fact]
-    public void AnEscapedLetterInAWindowsDateFormatLeavesNoLoneBackslash()
-    {
-        var windows = (CultureInfo)new CultureInfo("en-GB", useUserOverride: false).Clone();
-        windows.DateTimeFormat.LongDatePattern = @"dddd d MMMM yyyy \T";
-
-        var culture = ScreenDates.For(windows, "de");
-
-        Assert.Equal("Donnerstag 31 Dezember 2026", new DateTime(2026, 12, 31).ToString("D", culture));
+        Assert.Equal(longDate, at.ToString("f", culture).Replace(",", "", StringComparison.Ordinal));
+        Assert.Equal(shortDate, at.ToString("d", culture));
     }
 
     private sealed class TemporaryFolder : IDisposable

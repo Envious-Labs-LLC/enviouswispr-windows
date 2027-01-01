@@ -94,7 +94,8 @@ public static class MeetingFormatters
     public static string DisplayTitle(MeetingRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        return string.IsNullOrWhiteSpace(record.Title) ? Loc.T("Untitled meeting") : record.Title.Trim();
+        var title = MeetingShownText.Title(record);
+        return string.IsNullOrWhiteSpace(title) ? Loc.T("Untitled meeting") : title.Trim();
     }
 }
 

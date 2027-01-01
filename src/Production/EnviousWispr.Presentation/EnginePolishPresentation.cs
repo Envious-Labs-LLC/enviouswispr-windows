@@ -558,8 +558,8 @@ public static class EnginePolishPresentation
                 SpeedText: Loc.T("Fast"),
                 MemoryText: Loc.T("~1.6 GB memory"),
                 DefaultDiskSizeText: "~1.4 GB disk",
-                EnglishScoreText: "96%",
-                InternationalScoreText: "82%",
+                EnglishScoreText: Loc.Format("{0}%", 96),
+                InternationalScoreText: Loc.Format("{0}%", 82),
                 CompactMemoryText: "~1.6 GB"),
             EgOneMicroModelId => new EgOneTierFacts(
                 ModelId: EgOneMicroModelId,
@@ -570,8 +570,8 @@ public static class EnginePolishPresentation
                 SpeedText: Loc.T("Fastest"),
                 MemoryText: Loc.T("~1.0 GB memory"),
                 DefaultDiskSizeText: "~520 MB disk",
-                EnglishScoreText: "92%",
-                InternationalScoreText: "71%",
+                EnglishScoreText: Loc.Format("{0}%", 92),
+                InternationalScoreText: Loc.Format("{0}%", 71),
                 CompactMemoryText: "~1.0 GB"),
             _ => new EgOneTierFacts(
                 ModelId: EgOneFullModelId,
@@ -582,8 +582,8 @@ public static class EnginePolishPresentation
                 SpeedText: Loc.T("Standard speed"),
                 MemoryText: Loc.T("~3.4 GB memory"),
                 DefaultDiskSizeText: "~3.0 GB disk",
-                EnglishScoreText: "97%",
-                InternationalScoreText: "86%",
+                EnglishScoreText: Loc.Format("{0}%", 97),
+                InternationalScoreText: Loc.Format("{0}%", 86),
                 CompactMemoryText: "~3.4 GB"),
         };
 

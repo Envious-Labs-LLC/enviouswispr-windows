@@ -264,8 +264,9 @@ public static class SnippetImportMessages
 
     public static string TooLarge => Loc.T("That is too big to be a snippet list. Check you picked the right one.");
 
-    public static string UnsupportedType(string extension) =>
-        Loc.Format("EnviousWispr can't read {0} files yet. Try the {1} you exported, a CSV, or a plain list.", SnippetImportTextPolicy.Describe(extension), SnippetsTransferDocument.DefaultFileName);
+    public static string UnsupportedType(string extension) => extension.Length == 0
+        ? Loc.Format("EnviousWispr can't read those files yet. Try the {0} you exported, a CSV, or a plain list.", SnippetsTransferDocument.DefaultFileName)
+        : Loc.Format("EnviousWispr can't read {0} files yet. Try the {1} you exported, a CSV, or a plain list.", SnippetImportTextPolicy.Describe(extension), SnippetsTransferDocument.DefaultFileName);
 
     public static string MalformedCsv(int line) =>
         Loc.Format("That CSV has a quoting problem on line {0}. Nothing was imported.", line);

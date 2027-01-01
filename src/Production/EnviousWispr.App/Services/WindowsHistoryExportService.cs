@@ -55,7 +55,7 @@ internal static class WindowsHistoryExportService
             window,
             HistoryExportNaming.SuggestBaseFileName(entry),
             ".wav",
-            "WAV audio");
+            Loc.T("WAV audio"));
         if (file is null || cancellationToken.IsCancellationRequested)
         {
             return new HistoryAudioExportResult(HistoryAudioExportOutcome.Cancelled);
@@ -151,7 +151,7 @@ internal static class WindowsHistoryExportService
                 UnavailableReason: reason);
         }
 
-        var suggestedStem = SubtitleExporter.SuggestDefaultStem(suggestedName, "Transcript");
+        var suggestedStem = SubtitleExporter.SuggestDefaultStem(suggestedName, Loc.T("Transcript"));
         var file = await PickSaveFileAsync(
             window,
             suggestedStem,

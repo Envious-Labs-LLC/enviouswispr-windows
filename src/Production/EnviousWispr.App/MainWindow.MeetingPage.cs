@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         }
 
         var record = detail.Record;
-        var title = record.Title ?? string.Empty;
+        var title = MeetingShownText.Title(record) ?? string.Empty;
         var anotherMeeting = edits.ShownId != record.Id;
         if (anotherMeeting)
         {
