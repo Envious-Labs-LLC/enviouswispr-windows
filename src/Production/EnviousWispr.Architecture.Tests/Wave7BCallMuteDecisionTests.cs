@@ -42,6 +42,31 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Equal(expected, read);
     }
 
+    // When this fails, a person who is muted in the Teams app is recorded (#914).
+    [Theory]
+    [InlineData(CallSelfMuteState.Muted, "Unmute mic")]
+    [InlineData(CallSelfMuteState.Unmuted, "Mute mic (Ctrl+Shift+M)")]
+    [InlineData(CallSelfMuteState.Unknown, "Mikrofon")]
+    [InlineData(CallSelfMuteState.Unknown, "Unmute mic", "Mute mic")]
+    public async Task TheTeamsAppsMuteButtonIsReadHoweverDeepItSits(CallSelfMuteState expected, params string[] callWindows)
+    {
+        using var teams = new TeamsWindows(callWindows);
+        var reader = new WindowsCallMuteReader(
+            new Microphone([new ActiveCaptureProcess(200, "ms-teams")]),
+            captureMuteProbe: null,
+            timeProvider: null,
+            // The window belongs to another process than the one on the microphone, as in the real app.
+            visibleWindows: () => teams.Handles
+                .Select(handle => new WindowsVisibleWindowSource.EnumeratedWindowInfo(handle, 100, "ms-teams", "Meeting"))
+                .ToList(),
+            inspectWindow: null,
+            readBudget: TimeSpan.FromSeconds(30));
+
+        var read = await reader.ReadSelfMuteAsync(new DetectedCallSignal("Microsoft Teams", "ms-teams", IsBrowser: false, ProcessId: 200));
+
+        Assert.Equal(expected, read.State);
+    }
+
     [Fact]
     public void ZoomsOwnWordsInOtherLanguagesAreRead()
     {
@@ -121,6 +146,78 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
             // The decision is under test, not the live time limit, which a busy machine can overrun.
             readBudget: TimeSpan.FromSeconds(30));
         return (await reader.ReadSelfMuteAsync(call)).State;
+    }
+
+    /// <summary>Real windows off the screen: one without a call, as Teams keeps, then one per button label.</summary>
+    private sealed class TeamsWindows : IDisposable
+    {
+        private readonly Thread _thread;
+        private System.Windows.Forms.Form? _first;
+
+        public TeamsWindows(string[] labels)
+        {
+            var ready = new TaskCompletionSource<IReadOnlyList<IntPtr>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _thread = new Thread(() =>
+            {
+                try
+                {
+                    var forms = labels.Prepend(null).Select(Build).ToList();
+                    _first = forms[0];
+                    ready.SetResult(forms.Select(form => form.Handle).ToList());
+                    System.Windows.Forms.Application.Run();
+                    forms.ForEach(form => form.Dispose());
+                }
+                catch (Exception exception)
+                {
+                    ready.TrySetException(exception);
+                }
+            })
+            { IsBackground = true };
+            _thread.SetApartmentState(ApartmentState.STA);
+            _thread.Start();
+            Handles = ready.Task.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+        }
+
+        public IReadOnlyList<IntPtr> Handles { get; }
+
+        public void Dispose()
+        {
+            _first!.BeginInvoke(System.Windows.Forms.Application.ExitThread);
+            _thread.Join(TimeSpan.FromSeconds(10));
+        }
+
+        private static System.Windows.Forms.Form Build(string? label)
+        {
+            var form = new OffScreenForm();
+            System.Windows.Forms.Control parent = form;
+            // Teams has it at 11.
+            for (var depth = 1; depth < 11; depth++)
+            {
+                var panel = new System.Windows.Forms.Panel { Dock = System.Windows.Forms.DockStyle.Fill };
+                parent.Controls.Add(panel);
+                parent = panel;
+            }
+
+            if (label is not null)
+            {
+                parent.Controls.Add(new System.Windows.Forms.Button { Name = "microphone-button", Text = label });
+            }
+
+            form.Show();
+            return form;
+        }
+    }
+
+    private sealed class OffScreenForm : System.Windows.Forms.Form
+    {
+        public OffScreenForm()
+        {
+            ShowInTaskbar = false;
+            StartPosition = System.Windows.Forms.FormStartPosition.Manual;
+            Location = new System.Drawing.Point(-4000, -4000);
+        }
+
+        protected override bool ShowWithoutActivation => true;
     }
 
     private sealed class Microphone(IReadOnlyList<ActiveCaptureProcess> users) : ICaptureSessionSource

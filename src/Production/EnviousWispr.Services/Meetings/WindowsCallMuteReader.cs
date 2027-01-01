@@ -16,6 +16,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private const string UatEnvironmentVariable = "ENVIOUSWISPR_UAT_MEETING_MUTE";
     private const int MaxUiaNodesVisited = 400;
     private const int MaxUiaDepth = 9;
+    private const string TeamsMuteButtonId = "microphone-button";
     private static readonly TimeSpan LiveReadBudget = TimeSpan.FromMilliseconds(220);
     private static readonly TimeSpan ZoomReadBudget = TimeSpan.FromMilliseconds(250);
     // A first search of a large meeting runs on after the read has answered "unknown".
@@ -611,7 +612,8 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
 
             var windowState = _inspectWindow is not null
                 ? _inspectWindow(hwnd, activeCall.IsBrowser)
-                : InspectSingleWindowBfs(hwnd, activeCall.IsBrowser, deadlineTicks, cancellationToken);
+                : (activeCall.IsTeamsApp ? ReadTeamsAppButton(hwnd) : null) ??
+                  InspectSingleWindowBfs(hwnd, activeCall.IsBrowser, deadlineTicks, cancellationToken);
             if (windowState == CallSelfMuteState.Unknown)
             {
                 continue;
@@ -629,6 +631,25 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         }
 
         return observed;
+    }
+
+    /// <summary>
+    /// What the mute button of a joined call in the Teams app says, or null when this window has none. The app
+    /// keeps it deeper than the walk goes, but under an id of its own (#914).
+    /// </summary>
+    private static CallSelfMuteState? ReadTeamsAppButton(IntPtr hwnd)
+    {
+        try
+        {
+            var button = AutomationElement.FromHandle(hwnd).FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, TeamsMuteButtonId));
+            return button is null ? null : ClassifyControlLabel(button.Current.Name);
+        }
+        catch (ElementNotAvailableException)
+        {
+            return null;
+        }
     }
 
     private static CallSelfMuteState InspectSingleWindowBfs(
