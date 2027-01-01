@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.App.Composition;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
@@ -254,8 +255,8 @@ public partial class App
                 if (!stopResult.Succeeded)
                 {
                     NotifyMeetingActionNotice(
-                        "Meeting recording could not stop cleanly",
-                        stopResult.ErrorMessage ?? "Check your audio and storage settings.",
+                        Loc.T("Meeting recording could not stop cleanly"),
+                        stopResult.ErrorMessage ?? Loc.T("Check your audio and storage settings."),
                         isError: true);
                     return;
                 }
@@ -263,8 +264,8 @@ public partial class App
                 if (stopResult.UsedMicOnlyFallback)
                 {
                     NotifyMeetingActionNotice(
-                        "Recorded microphone only",
-                        "Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed.",
+                        Loc.T("Recorded microphone only"),
+                        Loc.T("Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed."),
                         isError: false);
                 }
 
@@ -279,8 +280,8 @@ public partial class App
             else if (!startResult.Succeeded)
             {
                 NotifyMeetingActionNotice(
-                    "Meeting recording could not start",
-                    startResult.ErrorMessage ?? "Check that your microphone is connected and allowed in Windows Privacy settings.",
+                    Loc.T("Meeting recording could not start"),
+                    startResult.ErrorMessage ?? Loc.T("Check that your microphone is connected and allowed in Windows Privacy settings."),
                     isError: true);
             }
         }
@@ -290,8 +291,8 @@ public partial class App
         catch
         {
             NotifyMeetingActionNotice(
-                "Meeting action failed",
-                "Could not change the meeting recording state cleanly. Check your audio and storage settings.",
+                Loc.T("Meeting action failed"),
+                Loc.T("Could not change the meeting recording state cleanly. Check your audio and storage settings."),
                 isError: true);
         }
     }
@@ -369,7 +370,7 @@ public partial class App
     {
         var text = stillListed ? MeetingCaptureCopy.NotSaved : MeetingCaptureCopy.NotInHistory;
         window.TryShowMeetingNotice(text, warning: true);
-        ShowTrayWarning("Meeting not saved to History", text);
+        ShowTrayWarning(Loc.T("Meeting not saved to History"), text);
         // Its page is now the only way to it, and a stop from the tray icon opens and shows none.
         if (!stillListed)
         {
@@ -883,12 +884,12 @@ public partial class App
         public Task<MeetingStartResult> StartMeetingAsync(CancellationToken cancellationToken = default) =>
             _app._meetingCoordinator is { } c
                 ? c.StartMeetingAsync(cancellationToken: cancellationToken)
-                : Task.FromResult(new MeetingStartResult(false, ErrorMessage: "EnviousMeet is unavailable."));
+                : Task.FromResult(new MeetingStartResult(false, ErrorMessage: Loc.T("EnviousMeet is unavailable.")));
 
         public Task<MeetingStopResult> StopMeetingAsync(CancellationToken cancellationToken = default) =>
             _app._meetingCoordinator is { } c
                 ? c.StopMeetingAsync(cancellationToken)
-                : Task.FromResult(new MeetingStopResult(false, ErrorMessage: "EnviousMeet is unavailable."));
+                : Task.FromResult(new MeetingStopResult(false, ErrorMessage: Loc.T("EnviousMeet is unavailable.")));
 
         public async Task<MeetingDetailSnapshot?> LoadDetailAsync(
             Guid meetingId,
@@ -917,7 +918,8 @@ public partial class App
 
             var summary = await store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
             var candidate = await store.LoadSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
-            return new MeetingDetailSnapshot(record, notes, summary, candidate);
+            var callLog = await store.LoadCallSpeakersAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            return new MeetingDetailSnapshot(record, notes, summary, candidate, callLog?.Names);
         }
 
         public Task<int> SaveNotesAsync(Guid meetingId, string notes, CancellationToken cancellationToken = default) =>

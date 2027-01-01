@@ -134,7 +134,8 @@ public static class AppSettingsValidator
         (preferences.Polish.EgOneModelId is null ||
             (!string.IsNullOrWhiteSpace(preferences.Polish.EgOneModelId) &&
              preferences.Polish.EgOneModelId.Length <= 256 &&
-             Polish.EgOneModelCatalog.IsKnown(preferences.Polish.EgOneModelId))) &&
+             Polish.EgOneModelCatalog.IsSize(preferences.Polish.EgOneModelId))) &&
+        (preferences.Polish.S1Control is null || preferences.Polish.S1Control.IsDefined) &&
         // A stored threshold below the policy floor is not invalid - the policy clamps it up, so
         // rejecting the file here would reset every setting a user has over one number. Only a
         // value that cannot be a duration at all is rejected.

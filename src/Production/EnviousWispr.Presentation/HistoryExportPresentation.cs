@@ -126,8 +126,8 @@ public static class HistorySourceRevealHelper
         {
             return new HistorySourceRevealCheck(
                 Succeeded: false,
-                ErrorTitle: "Original file unavailable",
-                ErrorMessage: "The original audio file path is missing for this transcription.");
+                ErrorTitle: Loc.T("Original file unavailable"),
+                ErrorMessage: Loc.T("The original audio file path is missing for this transcription."));
         }
 
         string fullPath;
@@ -155,11 +155,11 @@ public static class HistorySourceRevealHelper
     private static HistorySourceRevealCheck Unavailable(string? fileName)
     {
         var message = string.IsNullOrWhiteSpace(fileName)
-            ? "The original audio file could not be found on disk. It may have been moved, renamed, or deleted."
-            : $"“{fileName}” could not be found at its original location. It may have been moved, renamed, or deleted.";
+            ? Loc.T("The original audio file could not be found on disk. It may have been moved, renamed, or deleted.")
+            : Loc.Format("“{0}” could not be found at its original location. It may have been moved, renamed, or deleted.", fileName);
         return new HistorySourceRevealCheck(
             Succeeded: false,
-            ErrorTitle: "Original file unavailable",
+            ErrorTitle: Loc.T("Original file unavailable"),
             ErrorMessage: message);
     }
 }
@@ -302,8 +302,8 @@ public sealed class HistoryAudioExportWorkflow
         {
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "Audio could not be saved",
-                ErrorMessage: "Choose a valid file path before saving the audio recording.");
+                ErrorTitle: Loc.T("Audio could not be saved"),
+                ErrorMessage: Loc.T("Choose a valid file path before saving the audio recording."));
         }
 
         string fullDestinationPath;
@@ -318,16 +318,16 @@ public sealed class HistoryAudioExportWorkflow
         {
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "Audio could not be saved",
-                ErrorMessage: "That destination path is not valid.");
+                ErrorTitle: Loc.T("Audio could not be saved"),
+                ErrorMessage: Loc.T("That destination path is not valid."));
         }
 
         if (string.IsNullOrWhiteSpace(destinationDirectory))
         {
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "Audio could not be saved",
-                ErrorMessage: "Choose a folder inside a valid drive or directory.");
+                ErrorTitle: Loc.T("Audio could not be saved"),
+                ErrorMessage: Loc.T("Choose a folder inside a valid drive or directory."));
         }
 
         DictationHistoryEntry? initialEntry;
@@ -346,8 +346,8 @@ public sealed class HistoryAudioExportWorkflow
             CleanupPlaceholderIfApprovedEmpty(fullDestinationPath, approvedDestinationStamp, cleanupEmptyPlaceholderOnFailure);
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.RecordingUnavailable,
-                ErrorTitle: "Recording unavailable",
-                ErrorMessage: "This dictation’s audio recording was removed or expired before it could be saved.",
+                ErrorTitle: Loc.T("Recording unavailable"),
+                ErrorMessage: Loc.T("This dictation’s audio recording was removed or expired before it could be saved."),
                 SourceMissingFromArchive: true);
         }
 
@@ -359,8 +359,8 @@ public sealed class HistoryAudioExportWorkflow
             CleanupPlaceholderIfApprovedEmpty(fullDestinationPath, approvedDestinationStamp, cleanupEmptyPlaceholderOnFailure);
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.RecordingUnavailable,
-                ErrorTitle: "Recording unavailable",
-                ErrorMessage: "This dictation’s local audio recording is no longer available on this PC.",
+                ErrorTitle: Loc.T("Recording unavailable"),
+                ErrorMessage: Loc.T("This dictation’s local audio recording is no longer available on this PC."),
                 SourceMissingFromArchive: true);
         }
 
@@ -371,8 +371,8 @@ public sealed class HistoryAudioExportWorkflow
         {
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.DestinationMatchesSource,
-                ErrorTitle: "Choose another save location",
-                ErrorMessage: "Cannot save exported audio inside EnviousWispr’s internal recording archive folder.");
+                ErrorTitle: Loc.T("Choose another save location"),
+                ErrorMessage: Loc.T("Cannot save exported audio inside EnviousWispr’s internal recording archive folder."));
         }
 
         var admittedSourceStamp = ExportFileStamp.Capture(fullSourcePath);
@@ -381,8 +381,8 @@ public sealed class HistoryAudioExportWorkflow
             CleanupPlaceholderIfApprovedEmpty(fullDestinationPath, approvedDestinationStamp, cleanupEmptyPlaceholderOnFailure);
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.RecordingUnavailable,
-                ErrorTitle: "Recording unavailable",
-                ErrorMessage: "This dictation’s local audio recording is no longer available on this PC.",
+                ErrorTitle: Loc.T("Recording unavailable"),
+                ErrorMessage: Loc.T("This dictation’s local audio recording is no longer available on this PC."),
                 SourceMissingFromArchive: true);
         }
 
@@ -416,8 +416,8 @@ public sealed class HistoryAudioExportWorkflow
                 CleanupPlaceholderIfApprovedEmpty(fullDestinationPath, approvedDestinationStamp, cleanupEmptyPlaceholderOnFailure);
                 return new HistoryAudioExportResult(
                     HistoryAudioExportOutcome.SourceChangedDuringExport,
-                    ErrorTitle: "Recording no longer available",
-                    ErrorMessage: "The dictation or its recording was removed while saving, so nothing was written to your chosen file.",
+                    ErrorTitle: Loc.T("Recording no longer available"),
+                    ErrorMessage: Loc.T("The dictation or its recording was removed while saving, so nothing was written to your chosen file."),
                     SourceMissingFromArchive: true);
             }
 
@@ -428,8 +428,8 @@ public sealed class HistoryAudioExportWorkflow
                 CleanupPlaceholderIfApprovedEmpty(fullDestinationPath, approvedDestinationStamp, cleanupEmptyPlaceholderOnFailure);
                 return new HistoryAudioExportResult(
                     HistoryAudioExportOutcome.SourceChangedDuringExport,
-                    ErrorTitle: "Recording no longer available",
-                    ErrorMessage: "The local audio recording disappeared while saving, so nothing was written to your chosen file.",
+                    ErrorTitle: Loc.T("Recording no longer available"),
+                    ErrorMessage: Loc.T("The local audio recording disappeared while saving, so nothing was written to your chosen file."),
                     SourceMissingFromArchive: true);
             }
 
@@ -438,8 +438,8 @@ public sealed class HistoryAudioExportWorkflow
                 CleanupPlaceholderIfApprovedEmpty(fullDestinationPath, approvedDestinationStamp, cleanupEmptyPlaceholderOnFailure);
                 return new HistoryAudioExportResult(
                     HistoryAudioExportOutcome.SourceChangedDuringExport,
-                    ErrorTitle: "Recording changed while saving",
-                    ErrorMessage: "The local audio recording changed while preparing the file, so the export was stopped without changing your destination.");
+                    ErrorTitle: Loc.T("Recording changed while saving"),
+                    ErrorMessage: Loc.T("The local audio recording changed while preparing the file, so the export was stopped without changing your destination."));
             }
 
             var currentDestStamp = ExportFileStamp.Capture(fullDestinationPath);
@@ -447,8 +447,8 @@ public sealed class HistoryAudioExportWorkflow
             {
                 return new HistoryAudioExportResult(
                     HistoryAudioExportOutcome.DestinationChangedDuringExport,
-                    ErrorTitle: "Destination file changed",
-                    ErrorMessage: "Another change happened at that location while preparing the audio file, so EnviousWispr left the existing file untouched.");
+                    ErrorTitle: Loc.T("Destination file changed"),
+                    ErrorMessage: Loc.T("Another change happened at that location while preparing the audio file, so EnviousWispr left the existing file untouched."));
             }
 
             var preservedBackupPath = await CommitStagedAudioAsync(
@@ -464,10 +464,10 @@ public sealed class HistoryAudioExportWorkflow
                 return new HistoryAudioExportResult(
                     HistoryAudioExportOutcome.WriteFailed,
                     PreservedOriginalBackupPath: preservedFallbackPath,
-                    ErrorTitle: "Audio could not be saved",
+                    ErrorTitle: Loc.T("Audio could not be saved"),
                     ErrorMessage: preservedFallbackPath is { } preserved
-                        ? $"Windows could not replace the chosen file. The previous file could not be restored automatically and was kept beside it as “{Path.GetFileName(preserved)}”."
-                        : "Windows could not write the audio file to that location. Any existing file there was left intact.");
+                        ? Loc.Format("Windows could not replace the chosen file. The previous file could not be restored automatically and was kept beside it as “{0}”.", Path.GetFileName(preserved))
+                        : Loc.T("Windows could not write the audio file to that location. Any existing file there was left intact."));
             }
 
             return new HistoryAudioExportResult(
@@ -485,8 +485,8 @@ public sealed class HistoryAudioExportWorkflow
             CleanupPlaceholderIfApprovedEmpty(fullDestinationPath, approvedDestinationStamp, cleanupEmptyPlaceholderOnFailure);
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "Audio could not be saved",
-                ErrorMessage: "Windows could not read or write the audio file at that location. Choose another folder and try again.");
+                ErrorTitle: Loc.T("Audio could not be saved"),
+                ErrorMessage: Loc.T("Windows could not read or write the audio file at that location. Choose another folder and try again."));
         }
         finally
         {
@@ -746,8 +746,8 @@ public static class StagedTextExportWorkflow
         {
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "File could not be saved",
-                ErrorMessage: "Choose a valid file path before saving.");
+                ErrorTitle: Loc.T("File could not be saved"),
+                ErrorMessage: Loc.T("Choose a valid file path before saving."));
         }
 
         string fullDestinationPath;
@@ -762,16 +762,16 @@ public static class StagedTextExportWorkflow
         {
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "File could not be saved",
-                ErrorMessage: "That destination path is not valid.");
+                ErrorTitle: Loc.T("File could not be saved"),
+                ErrorMessage: Loc.T("That destination path is not valid."));
         }
 
         if (string.IsNullOrWhiteSpace(destinationDirectory))
         {
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "File could not be saved",
-                ErrorMessage: "Choose a folder inside a valid drive or directory.");
+                ErrorTitle: Loc.T("File could not be saved"),
+                ErrorMessage: Loc.T("Choose a folder inside a valid drive or directory."));
         }
 
         var stagedPath = Path.Combine(destinationDirectory, $".enviouswispr-export-{Guid.NewGuid():N}.tmp");
@@ -797,8 +797,8 @@ public static class StagedTextExportWorkflow
             {
                 return new HistoryAudioExportResult(
                     HistoryAudioExportOutcome.DestinationChangedDuringExport,
-                    ErrorTitle: "Destination file changed",
-                    ErrorMessage: "Another change happened at that location while preparing the file, so EnviousWispr left the existing file untouched.");
+                    ErrorTitle: Loc.T("Destination file changed"),
+                    ErrorMessage: Loc.T("Another change happened at that location while preparing the file, so EnviousWispr left the existing file untouched."));
             }
 
             var (failed, fallback) = await HistoryAudioExportWorkflow.CommitStagedReplacementAsync(
@@ -817,10 +817,10 @@ public static class StagedTextExportWorkflow
                 return new HistoryAudioExportResult(
                     HistoryAudioExportOutcome.WriteFailed,
                     PreservedOriginalBackupPath: preservedFallbackPath,
-                    ErrorTitle: "File could not be saved",
+                    ErrorTitle: Loc.T("File could not be saved"),
                     ErrorMessage: preservedFallbackPath is { } preserved
-                        ? $"Windows could not replace the chosen file. The previous file could not be restored automatically and was kept beside it as “{Path.GetFileName(preserved)}”."
-                        : "Windows could not write the file to that location. Any existing file there was left intact.");
+                        ? Loc.Format("Windows could not replace the chosen file. The previous file could not be restored automatically and was kept beside it as “{0}”.", Path.GetFileName(preserved))
+                        : Loc.T("Windows could not write the file to that location. Any existing file there was left intact."));
             }
 
             return new HistoryAudioExportResult(
@@ -844,8 +844,8 @@ public static class StagedTextExportWorkflow
                 cleanupEmptyPlaceholderOnFailure);
             return new HistoryAudioExportResult(
                 HistoryAudioExportOutcome.WriteFailed,
-                ErrorTitle: "File could not be saved",
-                ErrorMessage: "Windows could not write the file at that location. Choose another folder and try again.");
+                ErrorTitle: Loc.T("File could not be saved"),
+                ErrorMessage: Loc.T("Windows could not write the file at that location. Choose another folder and try again."));
         }
         finally
         {

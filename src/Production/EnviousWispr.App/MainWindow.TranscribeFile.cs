@@ -1,6 +1,7 @@
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.PostProcessing;
@@ -68,9 +69,8 @@ public sealed partial class MainWindow
     {
         if (!hasCompletedOnboarding || OnboardingView?.Visibility == Visibility.Visible)
         {
-            SetOnboardingReliabilityNotice(
-                "Finish setting up EnviousWispr",
-                "Finish setting up EnviousWispr, then open the file again.");
+            SetOnboardingReliabilityNotice(Loc.T("Finish setting up EnviousWispr"),
+                Loc.T("Finish setting up EnviousWispr, then open the file again."));
             return;
         }
 
@@ -78,8 +78,8 @@ public sealed partial class MainWindow
         {
             OpenPage("settings-transcribe-file");
             ShowMessage(
-                "Transcription in progress",
-                "Finish or stop the current file transcription before opening another file.",
+                Loc.T("Transcription in progress"),
+                Loc.T("Finish or stop the current file transcription before opening another file."),
                 InfoBarSeverity.Warning);
             return;
         }
@@ -89,8 +89,8 @@ public sealed partial class MainWindow
         {
             NoteUploadRefusalIfUnpicked(FileImportJourneySource.Incoming, "cannot_read");
             ShowMessage(
-                check.ErrorTitle ?? "Could not open file",
-                check.ErrorMessage ?? "That file could not be opened.",
+                check.ErrorTitle ?? Loc.T("Could not open file"),
+                check.ErrorMessage ?? Loc.T("That file could not be opened."),
                 InfoBarSeverity.Warning);
             return;
         }
@@ -117,8 +117,8 @@ public sealed partial class MainWindow
         {
             FileImportJourney().NoteStartRefused("engine_busy");
             ShowMessage(
-                "Not ready yet",
-                "A file transcription is already running. Try again when it finishes.",
+                Loc.T("Not ready yet"),
+                Loc.T("A file transcription is already running. Try again when it finishes."),
                 InfoBarSeverity.Informational);
             return;
         }
@@ -141,8 +141,8 @@ public sealed partial class MainWindow
             _stagedTranscribeFilePath = null;
             SyncTranscribeFileStateToView();
             ShowMessage(
-                check.ErrorTitle ?? "File unavailable",
-                check.ErrorMessage ?? "That file is no longer available on disk.",
+                check.ErrorTitle ?? Loc.T("File unavailable"),
+                check.ErrorMessage ?? Loc.T("That file is no longer available on disk."),
                 InfoBarSeverity.Warning);
             return;
         }
@@ -218,7 +218,7 @@ public sealed partial class MainWindow
             _transcribeFileDropZoneDragActive = true;
             UpdateTranscribeDropZoneVisualState();
             e.AcceptedOperation = DataPackageOperation.Copy;
-            e.DragUIOverride.Caption = "Drop audio or video file to transcribe";
+            e.DragUIOverride.Caption = Loc.T("Drop audio or video file to transcribe");
             e.DragUIOverride.IsCaptionVisible = true;
             e.DragUIOverride.IsContentVisible = true;
         }
@@ -259,8 +259,8 @@ public sealed partial class MainWindow
             if (!MediaFileHandoffPolicy.IsSupportedExtension(ext))
             {
                 NoteUploadRefusalIfUnpicked(FileImportJourneySource.Drop, "unsupported_format");
-                var display = string.IsNullOrWhiteSpace(ext) ? "This file type" : $"'{ext}'";
-                ShowMessage("Unsupported file type", $"{display} is not a supported audio or video format.", InfoBarSeverity.Warning);
+                var display = string.IsNullOrWhiteSpace(ext) ? Loc.T("This file type") : $"'{ext}'";
+                ShowMessage(Loc.T("Unsupported file type"), Loc.Format("{0} is not a supported audio or video format.", display), InfoBarSeverity.Warning);
                 return;
             }
 
@@ -275,7 +275,7 @@ public sealed partial class MainWindow
             return false;
         }
 
-        ShowMessage("Not ready yet", _transcribeFileRun is null ? "Transcription is still starting. Try again in a moment." : "A file transcription is already running. Try again when it finishes.", InfoBarSeverity.Informational);
+        ShowMessage(Loc.T("Not ready yet"), _transcribeFileRun is null ? Loc.T("Transcription is still starting. Try again in a moment.") : Loc.T("A file transcription is already running. Try again when it finishes."), InfoBarSeverity.Informational);
         return true;
     }
 
@@ -303,7 +303,7 @@ public sealed partial class MainWindow
                 SyncTranscribeFileStateToView();
             }
 
-            ShowMessage("Not ready yet", _transcribeFileRun is null ? "Transcription is still starting. Try again in a moment." : "A file transcription is already running. Try again when it finishes.", InfoBarSeverity.Informational);
+            ShowMessage(Loc.T("Not ready yet"), _transcribeFileRun is null ? Loc.T("Transcription is still starting. Try again in a moment.") : Loc.T("A file transcription is already running. Try again when it finishes."), InfoBarSeverity.Informational);
             return;
         }
 
@@ -317,7 +317,7 @@ public sealed partial class MainWindow
         TranscribeFileProgress.IsIndeterminate = true;
         TranscribeFileProgress.Visibility = Visibility.Visible;
         SetTranscribeFileStep(FileTranscriptionStepState.StartStep);
-        _transcribeFileWorkingText = $"Working on {Path.GetFileName(filePath)}...";
+        _transcribeFileWorkingText = Loc.Format("Working on {0}...", Path.GetFileName(filePath));
         _transcribeFileLoadingModel = false;
         ShowTranscribeFileStatus(_transcribeFileWorkingText);
         BringTranscribeFileStopIntoView();
@@ -361,7 +361,7 @@ public sealed partial class MainWindow
         FileImportJourney().NoteStopped();
         _transcribeFileRun?.Cancel();
         SetTranscribeFileStep(FileTranscriptionStepState.ChooseFileStep);
-        ShowTranscribeFileStatus("Stopping after the piece in progress...");
+        ShowTranscribeFileStatus(Loc.T("Stopping after the piece in progress..."));
     }
 
     private void ShowTranscribeFileProgress(FileTranscriptionProgress progress)
@@ -390,11 +390,11 @@ public sealed partial class MainWindow
             var fraction = Math.Clamp(progress.AudioDone / total, 0, 1);
             TranscribeFileProgress.IsIndeterminate = false;
             TranscribeFileProgress.Value = fraction;
-            ShowTranscribeFileStatus($"Transcribed {Minutes(progress.AudioDone)} of {Minutes(total)}");
+            ShowTranscribeFileStatus(Loc.Format("Transcribed {0} of {1}", Minutes(progress.AudioDone), Minutes(total)));
         }
         else
         {
-            ShowTranscribeFileStatus($"Transcribed {Minutes(progress.AudioDone)}");
+            ShowTranscribeFileStatus(Loc.Format("Transcribed {0}", Minutes(progress.AudioDone)));
         }
     }
 
@@ -417,18 +417,18 @@ public sealed partial class MainWindow
 
         var (status, showText) = result.Outcome switch
         {
-            FileTranscriptionOutcome.Completed => ($"Done: {Minutes(result.AudioDone)} of audio.", true),
-            FileTranscriptionOutcome.Empty => ("No speech was found in that file.", false),
-            FileTranscriptionOutcome.Cancelled when string.IsNullOrWhiteSpace(result.Text) => ("Stopped.", false),
-            FileTranscriptionOutcome.Cancelled => ("Stopped. The words so far are below.", true),
+            FileTranscriptionOutcome.Completed => (Loc.Format("Done: {0} of audio.", Minutes(result.AudioDone)), true),
+            FileTranscriptionOutcome.Empty => (Loc.T("No speech was found in that file."), false),
+            FileTranscriptionOutcome.Cancelled when string.IsNullOrWhiteSpace(result.Text) => (Loc.T("Stopped."), false),
+            FileTranscriptionOutcome.Cancelled => (Loc.T("Stopped. The words so far are below."), true),
             FileTranscriptionOutcome.Failed when result.UnloadableModel is { } unloadable =>
                 (FileSpeechModelPresentation.CouldNotLoadText(unloadable), false),
             FileTranscriptionOutcome.Failed when string.IsNullOrWhiteSpace(result.Text) && result.FileUnreadable =>
                 (FileTranscriptionResult.UnreadableFileSentence, false),
             FileTranscriptionOutcome.Failed when string.IsNullOrWhiteSpace(result.Text) =>
-                ("That file could not be transcribed. Choose Dictation Settings -> Engine to check the engine.", false),
-            FileTranscriptionOutcome.Failed => ("Transcription stopped part way. The words so far are below.", true),
-            _ => ("That file could not be transcribed.", false),
+                (Loc.T("That file could not be transcribed. Choose Dictation Settings -> Engine to check the engine."), false),
+            FileTranscriptionOutcome.Failed => (Loc.T("Transcription stopped part way. The words so far are below."), true),
+            _ => (Loc.T("That file could not be transcribed."), false),
         };
         RecordTranscribeFileResultJourney(runJourney ?? FileImportJourney(), result, admittedInRun, followsDictation, showText);
         ShowTranscribeFileStatus(status);
@@ -800,7 +800,7 @@ public sealed partial class MainWindow
         ClearTranscribeFileCopyAnswer();
         if (!copied)
         {
-            ShowMessage("Not copied", ClipboardBusyMessage, InfoBarSeverity.Error);
+            ShowMessage(Loc.T("Not copied"), ClipboardBusyMessage, InfoBarSeverity.Error);
             return;
         }
 
@@ -814,7 +814,7 @@ public sealed partial class MainWindow
         if (TranscribeFileCopyIcon is not null && TranscribeFileCopyText is not null)
         {
             TranscribeFileCopyIcon.Glyph = "\uE73E";
-            TranscribeFileCopyText.Text = "Copied";
+            TranscribeFileCopyText.Text = Loc.T("Copied");
             AnnounceCopied(TranscribeFileCopyText);
         }
 
@@ -826,7 +826,7 @@ public sealed partial class MainWindow
         var resultJourney = _displayedResultJourney;
         var suggestedStem = SubtitleExporter.SuggestDefaultStem(Path.GetFileName(_lastTranscribedFilePath), "Transcript");
         var picker = new FileSavePicker { SuggestedFileName = suggestedStem, DefaultFileExtension = ".txt" };
-        picker.FileTypeChoices.Add("Text", [".txt"]);
+        picker.FileTypeChoices.Add(Loc.T("Text"), [".txt"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         var file = await picker.PickSaveFileAsync();
         if (file is null)
@@ -838,11 +838,11 @@ public sealed partial class MainWindow
         {
             await File.WriteAllTextAsync(file.Path, CurrentTranscribeFileDocument()).ConfigureAwait(true);
             RecordDisplayedResultSaved(resultJourney, file.Name);
-            ShowMessage("Saved", "The transcript was saved.", InfoBarSeverity.Success);
+            ShowMessage(Loc.T("Saved"), Loc.T("The transcript was saved."), InfoBarSeverity.Success);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            ShowMessage("Not saved", "The transcript could not be written there. Choose another place.", InfoBarSeverity.Error);
+            ShowMessage(Loc.T("Not saved"), Loc.T("The transcript could not be written there. Choose another place."), InfoBarSeverity.Error);
         }
     }
 
@@ -883,13 +883,13 @@ public sealed partial class MainWindow
             if (saveResult.Outcome == SubtitleSaveOutcome.Succeeded)
             {
                 RecordDisplayedResultSaved(resultJourney, format == SubtitleFormat.Srt ? ".srt" : ".vtt");
-                ShowMessage("Saved", "The subtitle file was saved.", InfoBarSeverity.Success);
+                ShowMessage(Loc.T("Saved"), Loc.T("The subtitle file was saved."), InfoBarSeverity.Success);
             }
             else if (saveResult.Outcome != SubtitleSaveOutcome.Cancelled)
             {
                 ShowMessage(
-                    saveResult.ErrorTitle ?? "Subtitles could not be saved",
-                    saveResult.ErrorMessage ?? "Windows could not save the subtitle file.",
+                    saveResult.ErrorTitle ?? Loc.T("Subtitles could not be saved"),
+                    saveResult.ErrorMessage ?? Loc.T("Windows could not save the subtitle file."),
                     saveResult.Outcome == SubtitleSaveOutcome.Unavailable ? InfoBarSeverity.Warning : InfoBarSeverity.Error);
             }
         }

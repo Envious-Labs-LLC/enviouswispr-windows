@@ -44,6 +44,7 @@ $requiredIds = @(
     'whisper-final-model',
     'whisper-preview-model',
     'eg1-model',
+    's1-mini-model',
     'llama-server-windows',
     'transcribe-cpp-windows',
     'cohere-transcribe-models',
@@ -72,6 +73,9 @@ $expectedEvidence = @{
     'eg1-model' = @(
         'Apache-2.0 AND LicenseRef-EG-1-Community-Model-1.0',
         'https://models.enviouswispr.com/eg1/EG-1-MODEL-LICENSE.txt')
+    's1-mini-model' = @(
+        'Apache-2.0 AND LicenseRef-S1-mini-naming-term',
+        'https://huggingface.co/superwhisper/s1-mini-GGUF/blob/34add00a48a2e5d24e5a4ee5405a99620a3a240c/LICENSE')
     'llama-server-windows' = @(
         'MIT',
         'https://github.com/ggml-org/llama.cpp/blob/master/LICENSE')

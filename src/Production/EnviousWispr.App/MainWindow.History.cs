@@ -18,6 +18,7 @@ using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.App;
 
@@ -127,7 +128,7 @@ public sealed partial class MainWindow
         }
         if (HistoryAppFilterText is not null)
         {
-            HistoryAppFilterText.Text = "Any app";
+            HistoryAppFilterText.Text = Loc.T("Any app");
         }
 
         UpdateHistoryFilterSegmentButtons();
@@ -182,13 +183,13 @@ public sealed partial class MainWindow
         }
         if (HistorySelectToggleText is not null)
         {
-            HistorySelectToggleText.Text = isSelectionMode ? "Done" : "Select";
+            HistorySelectToggleText.Text = isSelectionMode ? Loc.T("Done") : Loc.T("Select");
         }
         if (HistorySelectToggleButton is not null)
         {
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
                 HistorySelectToggleButton,
-                isSelectionMode ? "Done selecting dictations" : "Select dictations");
+                isSelectionMode ? Loc.T("Done selecting dictations") : Loc.T("Select dictations"));
         }
     }
 
@@ -305,7 +306,7 @@ public sealed partial class MainWindow
             Content = question.Body,
             PrimaryButtonText = question.Confirm,
             PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary)
@@ -346,7 +347,7 @@ public sealed partial class MainWindow
             }
             else
             {
-                ShowMessage("History could not be changed", "The private history file was left untouched.", InfoBarSeverity.Error);
+                ShowMessage(Loc.T("History could not be changed"), Loc.T("The private history file was left untouched."), InfoBarSeverity.Error);
             }
         }
         finally
@@ -376,7 +377,7 @@ public sealed partial class MainWindow
             Content = question.Body,
             PrimaryButtonText = question.Confirm,
             PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary)
@@ -411,7 +412,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            ShowMessage("History could not be cleared", "The private history file was left untouched.", InfoBarSeverity.Error);
+            ShowMessage(Loc.T("History could not be cleared"), Loc.T("The private history file was left untouched."), InfoBarSeverity.Error);
         }
     }
 
@@ -507,6 +508,7 @@ public sealed partial class MainWindow
             (resolvedPaths, resolvedTimingPresence) = await Task.Run(
                 () => (ResolveRecordingPathsForPage(pageEntries), ResolveTimingAvailabilityForPage(pageEntries)),
                 cts.Token).ConfigureAwait(true);
+            await LoadMeetingLinesAsync(pageEntries, cts.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested || _session.Closing || _shuttingDownProductWindows)
         {
@@ -708,7 +710,7 @@ public sealed partial class MainWindow
             _historyAppFilter = null;
             if (HistoryAppFilterText is not null)
             {
-                HistoryAppFilterText.Text = "Any app";
+                HistoryAppFilterText.Text = Loc.T("Any app");
             }
         }
         _historyVisibleLimit = HistoryDiaryPresentation.DefaultPageSize;
@@ -751,11 +753,11 @@ public sealed partial class MainWindow
         // A filter button says what it is set to, not only that it is one. Every change of either runs this (#660).
         if (HistoryDateFilterButton is not null && HistoryDateFilterText is not null)
         {
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HistoryDateFilterButton, $"Filter by date: {HistoryDateFilterText.Text}");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HistoryDateFilterButton, Loc.Format("Filter by date: {0}", HistoryDateFilterText.Text));
         }
         if (HistoryAppFilterButton is not null && HistoryAppFilterText is not null)
         {
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HistoryAppFilterButton, $"Filter by app: {HistoryAppFilterText.Text}");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HistoryAppFilterButton, Loc.Format("Filter by app: {0}", HistoryAppFilterText.Text));
         }
 
         var activeQuiet = Application.Current.Resources["BrandQuietActiveButtonStyle"] as Style;
@@ -826,8 +828,11 @@ public sealed partial class MainWindow
                 }
 
                 var isShowingEdits = _showingEditsIds.Contains(entry.Id);
+                var meetingLines = ShownMeetingLines(entry);
                 var diffResult = isShowingEdits && HistoryDiaryPresentation.CanCompareEdits(entry)
-                    ? _historyDiffCache.GetOrCompute(entry.OriginalText, entry.Text)
+                    ? _historyDiffCache.GetOrCompute(
+                        meetingLines?.OriginalText ?? entry.OriginalText,
+                        meetingLines?.Text ?? entry.Text)
                     : HistoryDiffResult.Empty;
                 var editsViewMode = _editsViewModes.GetValueOrDefault(entry.Id, HistoryEditsViewMode.MarkedUp);
                 var isSelected = _selectedHistoryIds.Contains(entry.Id);
@@ -841,6 +846,7 @@ public sealed partial class MainWindow
                 if (_renderedItemsById.TryGetValue(entry.Id, out var existing)
                     && (existing.IsRenaming
                         || (Equals(existing.Entry, entry)
+                            && Equals(existing.MeetingShown, meetingLines)
                             && existing.HasAudioRecording == hasRecording
                             && existing.HasTimingSidecar == hasTimingSidecar)))
                 {
@@ -888,7 +894,8 @@ public sealed partial class MainWindow
                         hasTimingSidecar: hasTimingSidecar,
                         isExportingSubtitles: _subtitleExportWorkflow.IsExporting(entry.Id),
                         isWaveformExpanded: isWaveformExpanded,
-                        titleEdit: _titleEdit);
+                        titleEdit: _titleEdit,
+                        meetingShown: meetingLines);
                 }
 
                 var rerun = _rerunLines.GetValueOrDefault(entry.Id);
@@ -921,7 +928,7 @@ public sealed partial class MainWindow
             HistoryLoadMoreContainer.Visibility = _historyHasMore ? Visibility.Visible : Visibility.Collapsed;
             if (_historyHasMore)
             {
-                LoadMoreHistoryButton.Content = $"Show older dictations ({_historyRemainingCount} more)";
+                LoadMoreHistoryButton.Content = Loc.Format("Show older dictations ({0} more)", _historyRemainingCount);
             }
         }
         if (ResetHistoryFiltersBarButton is not null)

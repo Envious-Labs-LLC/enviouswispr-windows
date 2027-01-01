@@ -117,7 +117,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Asks before something that cannot be undone.</summary>
-    private async Task<bool> ConfirmAsync(string title, string body, string confirmLabel, string closeLabel = "Keep them")
+    private async Task<bool> ConfirmAsync(string title, string body, string confirmLabel, string? closeLabel = null)
     {
         var dialog = new ContentDialog
         {
@@ -126,7 +126,7 @@ public sealed partial class MainWindow
             Content = body,
             PrimaryButtonText = confirmLabel,
             PrimaryButtonStyle = (Style)Application.Current.Resources["BrandDestructiveButtonStyle"],
-            CloseButtonText = closeLabel,
+            CloseButtonText = closeLabel ?? Loc.T("Keep them"),
             DefaultButton = ContentDialogButton.Close,
         };
 
@@ -400,15 +400,6 @@ public sealed partial class MainWindow
     /// </remarks>
     private static void SetLiveVisibility(TextBlock region, Visibility visibility) =>
         SetLiveRegion(region, region.Text, visibility);
-
-    /// <summary>What every surface says about settings that freeze when a recording starts.</summary>
-    /// <remarks>
-    /// ONE STRING, LIKE macOS'S OWN `SettingsCopy`, because it appeared in two places and the two
-    /// were already different - a banner and an inline helper line saying the same thing in
-    /// different words is how a user decides one of them means something else.
-    /// </remarks>
-    private const string FrozenPerRecordingCopy =
-        "Changes made during a recording apply to the next recording.";
 
     private void ShowMessage(string title, string message, InfoBarSeverity severity) =>
         ShowMessage(title, message, severity, offer: null);

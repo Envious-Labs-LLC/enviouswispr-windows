@@ -326,7 +326,7 @@ public sealed class Wave6ABluetoothPracticeAndSettingsCraftTests
             root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml")));
         var noMatchState = Assert.Single(dictionaryDoc.Descendants(), e => NameOf(e) == "DictionaryNoMatchState");
         var clearButton = Assert.Single(noMatchState.Descendants(), e => NameOf(e) == "ClearDictionaryFiltersButton");
-        Assert.Equal("Clear filters", (string?)clearButton.Attribute("Content"));
+        Assert.Equal("{l:T Text='Clear filters'}", (string?)clearButton.Attribute("Content"));
 
         var dictionaryCodeBehind = File.ReadAllText(Path.Combine(
             root, "src", "Production", "EnviousWispr.App", "Pages", "DictionaryPageView.xaml.cs"));

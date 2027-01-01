@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Services.Settings;
 
@@ -779,7 +780,8 @@ public sealed class JsonSettingsStoreTests
             Polish = new PolishPreferences(
                 PolishProvider.Ollama,
                 "qwen3:4b",
-                "http://127.0.0.1:11434"),
+                "http://127.0.0.1:11434",
+                S1Control: new S1ControlSettings(S1Styling.Casual, S1Structure.Prose, S1Context.Email)),
             History = new HistoryPreferences(IsEnabled: false, RetentionDays: 14),
             Theme = AppTheme.Dark,
             LivePreviewEnabled = true,

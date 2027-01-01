@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -22,13 +23,14 @@ public sealed record HistoryRemoval(int Entries, int Recordings);
 /// </summary>
 public static class HistoryRetentionChoices
 {
-    private static readonly HistoryRetentionOption[] Presets =
+    // Made on each read, so the words are in the app's language.
+    private static HistoryRetentionOption[] Presets =>
     [
-        new(0, "Keep until you delete it"),
-        new(7, "After 7 days"),
-        new(30, "After 30 days"),
-        new(90, "After 90 days"),
-        new(365, "After 1 year"),
+        new(0, Loc.T("Keep until you delete it")),
+        new(7, Loc.T("After 7 days")),
+        new(30, Loc.T("After 30 days")),
+        new(90, Loc.T("After 90 days")),
+        new(365, Loc.T("After 1 year")),
     ];
 
     /// <summary>Resolves dropdown items and selected index for a stored retention value.</summary>
@@ -85,21 +87,24 @@ public static class HistoryRetentionChoices
     /// </summary>
     public static (string Title, string Body) ShorterKeepTimeQuestion(int days, HistoryRemoval? removal)
     {
-        var period = days switch { 365 => "1 year", 1 => "1 day", _ => $"{days} days" };
+        // Each case is one whole sentence: joined halves cannot be translated.
+        var title = days == 365
+            ? Loc.T("Keep for 1 year?")
+            : Loc.Plural(days, "Keep for {0} day?", "Keep for {0} days?");
         var body = removal switch
         {
-            null => "The entries this deletes can't be counted right now.",
-            { Entries: 1, Recordings: 0 } => "1 History entry is older and will be deleted.",
-            { Entries: 1 } => "1 History entry is older and will be deleted, with its saved recording.",
-            { Recordings: 0 } => $"{removal.Entries} History entries are older and will be deleted.",
-            { Recordings: 1 } => $"{removal.Entries} History entries are older and will be deleted, with 1 saved recording.",
-            _ => $"{removal.Entries} History entries are older and will be deleted, with {removal.Recordings} saved recordings.",
+            null => Loc.T("The entries this deletes can't be counted right now."),
+            { Entries: 1, Recordings: 0 } => Loc.T("1 History entry is older and will be deleted."),
+            { Entries: 1 } => Loc.T("1 History entry is older and will be deleted, with its saved recording."),
+            { Recordings: 0 } => Loc.Format("{0} History entries are older and will be deleted.", removal.Entries),
+            { Recordings: 1 } => Loc.Format("{0} History entries are older and will be deleted, with 1 saved recording.", removal.Entries),
+            _ => Loc.Format("{0} History entries are older and will be deleted, with {1} saved recordings.", removal.Entries, removal.Recordings),
         };
-        return ($"Keep for {period}?", $"{body} This can't be undone.");
+        return (title, body + " " + Loc.T("This can't be undone."));
     }
 
     private static bool IsPreset(int days) => Array.Exists(Presets, preset => preset.Days == days);
 
     private static string FormatCustomLabel(int days) =>
-        days == 1 ? "After 1 day (custom)" : $"After {days} days (custom)";
+        Loc.Plural(days, "After {0} day (custom)", "After {0} days (custom)");
 }

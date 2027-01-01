@@ -1,6 +1,6 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Pipeline.NoteApps;
 
@@ -13,11 +13,11 @@ internal static class NotionNoteText
     /// <summary>Date, people, the note, then our marker.</summary>
     public static string Text(MeetingNote note, Guid id)
     {
-        var sections = new List<string> { Escaped(note.Date.ToString("D", CultureInfo.CurrentCulture)) };
+        var sections = new List<string> { Escaped(note.Date.ToString("D", Loc.Dates)) };
         var names = note.People.Select(Escaped).Where(name => name.Length > 0).ToList();
         if (names.Count > 0)
         {
-            sections.Add("People: " + string.Join(", ", names));
+            sections.Add(Loc.Format("People: {0}", string.Join(", ", names)));
         }
 
         var body = new Body();

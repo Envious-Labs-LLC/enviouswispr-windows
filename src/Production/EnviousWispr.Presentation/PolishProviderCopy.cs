@@ -1,4 +1,4 @@
-using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Settings;
 
@@ -38,6 +38,7 @@ public static class PolishProviderCopy
     public static string DisplayName(PolishProvider provider) => provider switch
     {
         PolishProvider.EgOne => "EG-1",
+        PolishProvider.S1Mini => "S1-mini",
         PolishProvider.OpenAI => "OpenAI",
         PolishProvider.Anthropic => "Anthropic",
         PolishProvider.Gemini => "Gemini",
@@ -46,7 +47,7 @@ public static class PolishProviderCopy
 
     /// <summary>Under the model row when the remembered model is not in the list any more (the Mac's words).</summary>
     public static string ModelNoLongerAvailable(string modelName) =>
-        $"{modelName} is no longer available with your key. Choose another.";
+        Loc.Format("{0} is no longer available with your key. Choose another.", modelName);
 
     /// <summary>The words for what a model discovery came back with.</summary>
     /// <remarks>
@@ -72,25 +73,24 @@ public static class PolishProviderCopy
         PolishModelDiscovery discovery)
     {
         var count = discovery.ModelIds.Count;
-        var plural = count == 1 ? string.Empty : "s";
         if (provider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan)
         {
             return discovery.Status switch
             {
                 PolishModelDiscoveryStatus.Ready when count > 0 =>
-                    $"{count.ToString(CultureInfo.CurrentCulture)} compatible OpenAI model{plural} available on your ChatGPT plan.",
+                    Loc.Plural(count, "{0} compatible OpenAI model available on your ChatGPT plan.", "{0} compatible OpenAI models available on your ChatGPT plan."),
                 PolishModelDiscoveryStatus.Ready =>
-                    "OpenAI returned no compatible transcript-polish models for your ChatGPT plan.",
+                    Loc.T("OpenAI returned no compatible transcript-polish models for your ChatGPT plan."),
                 PolishModelDiscoveryStatus.MissingCredential =>
-                    "Sign in with ChatGPT to load available models.",
+                    Loc.T("Sign in with ChatGPT to load available models."),
                 PolishModelDiscoveryStatus.CredentialUnavailable =>
-                    "Your ChatGPT session needs attention before loading models.",
+                    Loc.T("Your ChatGPT session needs attention before loading models."),
                 PolishModelDiscoveryStatus.KeyRejected =>
-                    "ChatGPT rejected the active session while listing models. Sign in again and try refreshing.",
+                    Loc.T("ChatGPT rejected the active session while listing models. Sign in again and try refreshing."),
                 PolishModelDiscoveryStatus.ProviderUnavailable =>
-                    "OpenAI model discovery is temporarily unavailable. Check your connection and try again.",
+                    Loc.T("OpenAI model discovery is temporarily unavailable. Check your connection and try again."),
                 PolishModelDiscoveryStatus.InvalidResponse =>
-                    "OpenAI returned an unrecognized model catalog. Try refreshing again.",
+                    Loc.T("OpenAI returned an unrecognized model catalog. Try refreshing again."),
                 _ => throw new ArgumentOutOfRangeException(nameof(discovery), discovery.Status, null),
             };
         }
@@ -98,25 +98,30 @@ public static class PolishProviderCopy
         return discovery.Status switch
         {
             PolishModelDiscoveryStatus.Ready when provider == PolishProvider.Ollama =>
-                $"{count.ToString(CultureInfo.CurrentCulture)} Ollama model{plural} available. Local models stay on this PC; hosted models run on Ollama's servers.",
+                Loc.Plural(count,
+                    "{0} Ollama model available. Local models stay on this PC; hosted models run on Ollama's servers.",
+                    "{0} Ollama models available. Local models stay on this PC; hosted models run on Ollama's servers."),
             PolishModelDiscoveryStatus.OllamaNotReady =>
-                "Ollama is not ready at this endpoint. Start Ollama or enter another loopback endpoint.",
+                Loc.T("Ollama is not ready at this endpoint. Start Ollama or enter another loopback endpoint."),
             PolishModelDiscoveryStatus.Ready when count > 0 =>
-                $"{count.ToString(CultureInfo.CurrentCulture)} compatible {DisplayName(provider)} model{plural} available to the stored key. No transcript or generation request was sent.",
+                Loc.Plural(count,
+                    "{0} compatible {1} model available to the stored key. No transcript or generation request was sent.",
+                    "{0} compatible {1} models available to the stored key. No transcript or generation request was sent.",
+                    DisplayName(provider)),
             PolishModelDiscoveryStatus.Ready =>
-                $"{DisplayName(provider)} returned no compatible transcript-polish models.",
+                Loc.Format("{0} returned no compatible transcript-polish models.", DisplayName(provider)),
             PolishModelDiscoveryStatus.MissingCredential =>
-                "Save your API key to load available models.",
+                Loc.T("Save your API key to load available models."),
             PolishModelDiscoveryStatus.CredentialUnavailable =>
-                "Windows Credential Manager could not provide the stored key. No provider request was sent.",
+                Loc.T("Windows Credential Manager could not provide the stored key. No provider request was sent."),
             PolishModelDiscoveryStatus.KeyRejected =>
-                $"{DisplayName(provider)} rejected the stored key while listing models. Replace the key and try again.",
+                Loc.Format("{0} rejected the stored key while listing models. Replace the key and try again.", DisplayName(provider)),
             PolishModelDiscoveryStatus.ListingDenied =>
-                $"{DisplayName(provider)} does not let this key list models. AI polish may still work with it.",
+                Loc.Format("{0} does not let this key list models. AI polish may still work with it.", DisplayName(provider)),
             PolishModelDiscoveryStatus.ProviderUnavailable =>
-                $"{DisplayName(provider)} model discovery is temporarily unavailable. Check your connection and try again.",
+                Loc.Format("{0} model discovery is temporarily unavailable. Check your connection and try again.", DisplayName(provider)),
             PolishModelDiscoveryStatus.InvalidResponse =>
-                $"{DisplayName(provider)} returned an unrecognized model catalog. Try refreshing again.",
+                Loc.Format("{0} returned an unrecognized model catalog. Try refreshing again.", DisplayName(provider)),
             _ => throw new ArgumentOutOfRangeException(nameof(discovery), discovery.Status, null),
         };
     }
@@ -130,9 +135,10 @@ public static class PolishProviderCopy
     /// </remarks>
     public static string DirectProviderKeyStatus(PolishProvider provider) => provider switch
     {
-        PolishProvider.Ollama => "Ollama runs on this PC and does not use a direct cloud API key here. Local models stay on this PC; hosted models run on Ollama's servers.",
-        PolishProvider.EgOne => "EG-1 runs on this PC and does not use a cloud API key.",
-        _ => "AI polish is off; no provider key is used.",
+        PolishProvider.Ollama => Loc.T("Ollama runs on this PC and does not use a direct cloud API key here. Local models stay on this PC; hosted models run on Ollama's servers."),
+        PolishProvider.EgOne => Loc.T("EG-1 runs on this PC and does not use a cloud API key."),
+        PolishProvider.S1Mini => Loc.T("S1-mini runs on this PC and does not use a cloud API key."),
+        _ => Loc.T("AI polish is off; no provider key is used."),
     };
 
     /// <summary>What the key box says about a stored cloud key, and what that means for dictation.</summary>
@@ -144,17 +150,13 @@ public static class PolishProviderCopy
     /// </remarks>
     public static string CloudKeyStatus(PolishProvider provider, ApiKeyReadStatus status) => status switch
     {
+        // Two sentences, so the English one starts the way it is spoken.
+        ApiKeyReadStatus.Found when provider is PolishProvider.OpenAI or PolishProvider.Anthropic =>
+            Loc.Format("An {0} key is stored in Windows Credential Manager.", DisplayName(provider)),
         ApiKeyReadStatus.Found =>
-            $"{CredentialArticle(provider)} {DisplayName(provider)} key is stored in Windows Credential Manager.",
+            Loc.Format("A {0} key is stored in Windows Credential Manager.", DisplayName(provider)),
         ApiKeyReadStatus.Missing =>
-            $"No {DisplayName(provider)} key is stored on this PC. Dictation still "
-                + "works. Without a key, text is pasted without AI polish.",
-        _ => "Windows Credential Manager status is unavailable. No key value was revealed.",
+            Loc.Format("No {0} key is stored on this PC. Dictation still works. Without a key, text is pasted without AI polish.", DisplayName(provider)),
+        _ => Loc.T("Windows Credential Manager status is unavailable. No key value was revealed."),
     };
-
-    /// <summary>"A" or "An" for the provider, so the sentence starts the way it is spoken.</summary>
-    private static string CredentialArticle(PolishProvider provider) => provider is
-        PolishProvider.OpenAI or PolishProvider.Anthropic
-            ? "An"
-            : "A";
 }

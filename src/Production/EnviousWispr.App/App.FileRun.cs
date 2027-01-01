@@ -4,6 +4,7 @@ using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Core.Speakers;
 using EnviousWispr.LLM;
@@ -193,8 +194,8 @@ public partial class App
                             polishSetup.UsesLocalRuntime))
                     {
                         return (null, !polishSetup.UsesLocalRuntime
-                            ? "AI Polish was skipped because this destination sends text off this PC and was not opted in."
-                            : "AI Polish was skipped because the active provider changed after starting.");
+                            ? Loc.T("AI Polish was skipped because this destination sends text off this PC and was not opted in.")
+                            : Loc.T("AI Polish was skipped because the active provider changed after starting."));
                     }
 
                     return (polishSetup, null);

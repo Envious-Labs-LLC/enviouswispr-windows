@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Presentation;
@@ -25,8 +26,10 @@ public sealed class SpeakerPersonRow(int voice, int? colour, string typed, strin
     public string Typed { get; set; } = typed;
 
     /// <summary>What the voice is called while it has no name.</summary>
-    public string DefaultName { get; } =
-        defaultName ?? string.Create(CultureInfo.InvariantCulture, $"Speaker {voice}");
+    public string DefaultName { get; } = defaultName ?? Loc.Format("Speaker {0}", voice);
+
+    /// <summary>Names to pick from for this voice, as read from the call; none where nothing was read.</summary>
+    public IReadOnlyList<string> Offered { get; init; } = [];
 
     public override string ToString() => Typed.Length == 0 ? DefaultName : Typed;
 }
@@ -36,25 +39,26 @@ public static class SpeakerTranscriptPresentation
 {
     public const int ColourCount = 6;
 
-    public const string FailedSentence = "Couldn't add speaker labels to this recording.";
+    public static string FailedSentence => Loc.T("Couldn't add speaker labels to this recording.");
 
-    public const string DidNotFinishSentence = "Speaker detection didn't finish for this recording.";
+    public static string DidNotFinishSentence => Loc.T("Speaker detection didn't finish for this recording.");
 
-    public const string NoWordTimesSentence = "Speaker labels need the Parakeet or Whisper model.";
+    public static string NoWordTimesSentence => Loc.T("Speaker labels need the Parakeet or Whisper model.");
 
-    public const string NamePlaceholder = "Speaker name";
+    public static string NamePlaceholder => Loc.T("Speaker name");
 
-    public const string RenameName = "Rename speaker";
+    public static string CallNamesLabel => Loc.T("Names from the call");
 
-    public const string NameNotSavedSentence = "Couldn't save the name.";
+    public static string RenameName => Loc.T("Rename speaker");
+
+    public static string NameNotSavedSentence => Loc.T("Couldn't save the name.");
 
     /// <summary>How many voices the list of names shows before it is asked for the rest.</summary>
     public const int PeopleShownAtFirst = 3;
 
-    public static string ShowMore(int hidden) =>
-        string.Create(CultureInfo.InvariantCulture, $"Show {hidden} more");
+    public static string ShowMore(int hidden) => Loc.Format("Show {0} more", hidden);
 
-    public const string ShowLess = "Show less";
+    public static string ShowLess => Loc.T("Show less");
 
     /// <summary>The voices heard, each once, in the order they are numbered.</summary>
     public static IReadOnlyList<SpeakerPersonRow> People(SpeakerLabels labels)
@@ -77,12 +81,12 @@ public static class SpeakerTranscriptPresentation
     {
         ArgumentNullException.ThrowIfNull(labels);
         var voices = labels.Turns.Select(turn => turn.Voice).Where(voice => voice != SpeakerTurn.Both).Distinct().Count();
-        return string.Create(CultureInfo.InvariantCulture, $"{voices} speakers");
+        return Loc.Plural(voices, "{0} speaker", "{0} speakers");
     }
 
     /// <summary>The result's heading, with the number of speakers after it when there are any.</summary>
     public static string Heading(string? saved, SpeakerLabels? labels) =>
-        labels is null ? saved ?? "Transcript" : $"{saved ?? "Transcript"} \u00b7 {Count(labels)}";
+        labels is null ? saved ?? Loc.T("Transcript") : $"{saved ?? Loc.T("Transcript")} \u00b7 {Count(labels)}";
 
     /// <summary>The turns, as cleaned up or, with <paramref name="asHeard"/>, as they were before AI polish.</summary>
     public static IReadOnlyList<SpeakerTurnRow> Rows(SpeakerLabels labels, string unpolished, bool asHeard = false)
@@ -92,7 +96,7 @@ public static class SpeakerTranscriptPresentation
         return
         [
             .. labels.Turns.Select(turn => new SpeakerTurnRow(
-                labels.NameOf(turn.Voice),
+                labels.ShownNameOf(turn.Voice),
                 Clock(turn.StartMs),
                 asHeard ? unpolished[turn.Start..turn.End] : turn.Text,
                 turn.Voice == SpeakerTurn.Both ? null : ColourOf(turn.Voice),

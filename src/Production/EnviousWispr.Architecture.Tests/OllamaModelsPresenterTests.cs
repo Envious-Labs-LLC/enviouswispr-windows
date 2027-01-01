@@ -137,9 +137,11 @@ public sealed class OllamaModelsPresenterTests
 
         var download = presenter.DownloadAsync("qwen3:0.6b", presenter.Context!, null);
         await entered.Task.WaitAsync(Patience);
+        Assert.True(presenter.Downloading);
         presenter.Stop();
         var change = await download.WaitAsync(Patience);
 
+        Assert.False(presenter.Downloading);
         Assert.StartsWith("Download stopped", change!.View.Notice, StringComparison.Ordinal);
         Assert.Equal(inspections + 1, host.Inspections);
     }

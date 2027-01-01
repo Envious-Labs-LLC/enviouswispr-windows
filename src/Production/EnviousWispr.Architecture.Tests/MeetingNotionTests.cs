@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using EnviousWispr.Core.Credentials;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Core.Settings;
@@ -597,33 +598,24 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
     [Fact]
     public void TheNoteReadsAsWrittenAndNotionMarksAreEscaped()
     {
-        var culture = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
-        try
-        {
-            var note = new MeetingNote(
-                "T",
-                new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero),
-                ["Dana <Lee>"],
-                [
-                    new(NoteBlockKind.Heading, "Decisions", Level: 5),
-                    new(NoteBlockKind.Bullet, "costs $5 <soon>", Level: 3),
-                    new(NoteBlockKind.Task, "call", Level: 1, Mark: "x"),
-                    new(NoteBlockKind.Paragraph, "first\nsecond"),
-                    new(NoteBlockKind.Paragraph, "```\n<raw>"),
-                    new(NoteBlockKind.Heading, "My notes", Level: 2, IsPlain: true),
-                    new(NoteBlockKind.Paragraph, "12:00 *A*: #1", IsPlain: true),
-                ]);
+        var note = new MeetingNote(
+            "T",
+            new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero),
+            ["Dana <Lee>"],
+            [
+                new(NoteBlockKind.Heading, "Decisions", Level: 5),
+                new(NoteBlockKind.Bullet, "costs $5 <soon>", Level: 3),
+                new(NoteBlockKind.Task, "call", Level: 1, Mark: "x"),
+                new(NoteBlockKind.Paragraph, "first\nsecond"),
+                new(NoteBlockKind.Paragraph, "```\n<raw>"),
+                new(NoteBlockKind.Heading, "My notes", Level: 2, IsPlain: true),
+                new(NoteBlockKind.Paragraph, "12:00 *A*: #1", IsPlain: true),
+            ]);
 
-            Assert.Equal(
-                "Mittwoch, 23. Dezember 2026\n\nPeople: Dana \\<Lee\\>\n\n#### Decisions\n\n- costs \\$5 \\<soon>\n\t- [x] call"
-                + "\n\nfirst\\\nsecond\n\n```\n<raw>\n```\n\n## My notes\n\n12:00 \\*A\\*: \\#1\n\nEnviousMeet 3F2A91C4",
-                NotionNoteText.Text(note, Guid.Parse("3f2a91c4-0000-4000-8000-000000000001")));
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = culture;
-        }
+        Assert.Equal(
+            note.Date.ToString("D", Loc.Dates) + "\n\nPeople: Dana \\<Lee\\>\n\n#### Decisions\n\n- costs \\$5 \\<soon>\n\t- [x] call"
+            + "\n\nfirst\\\nsecond\n\n```\n<raw>\n```\n\n## My notes\n\n12:00 \\*A\\*: \\#1\n\nEnviousMeet 3F2A91C4",
+            NotionNoteText.Text(note, Guid.Parse("3f2a91c4-0000-4000-8000-000000000001")));
     }
 
     [Theory]

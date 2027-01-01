@@ -371,7 +371,9 @@ public sealed partial class SqliteHistoryStore
             var indexed = CultureInfo.CurrentCulture.TwoLetterISOLanguageName is "tr" or "az"
                 ? trimmed.Split('i', 'I').MaxBy(part => part.Length)!
                 : trimmed;
-            if (indexed.Length >= 3 && Ascii.IsValid(trimmed))
+            // Nor does it hold a language's name in the app's language: words from such a name are not asked of it.
+            var shownLanguage = LanguageScreenNames.AnyShownNameContains(trimmed);
+            if (!shownLanguage && indexed.Length >= 3 && Ascii.IsValid(trimmed))
             {
                 var escapedFtsPhrase = "\"" + indexed.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
                 // SQLite fetches the index's hits one by one by their id. For words that are in many entries that
@@ -382,7 +384,8 @@ public sealed partial class SqliteHistoryStore
             }
 
             clauses.Add(
-                "(ew_contains(e.text, $q) OR ew_contains(e.original_text, $q) OR ew_contains(e.engine_id, $q) OR ew_contains(e.polish_model_id, $q) OR ew_contains(e.polish_provider_id, $q) OR ew_contains(e.search_labels, $q))");
+                "(ew_contains(e.text, $q) OR ew_contains(e.original_text, $q) OR ew_contains(e.engine_id, $q) OR ew_contains(e.polish_model_id, $q) OR ew_contains(e.polish_provider_id, $q) OR ew_contains(e.search_labels, $q)"
+                + (shownLanguage ? " OR ew_language_shown_contains(e.language_code, $q))" : ")"));
             parameters.Add(("$q", trimmed));
         }
 

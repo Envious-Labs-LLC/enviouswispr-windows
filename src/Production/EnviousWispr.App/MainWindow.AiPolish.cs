@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Distribution;
@@ -113,12 +114,13 @@ public sealed partial class MainWindow
     // and the second instance would otherwise be a defect nobody wrote.
     private readonly SelectableChoiceOption[] PolishProviderChoices =
     [
-        new("None", "Basic cleanup only."),
-        new("EG-1", "Polishes on this PC with our own Envious Grammar model.", "Recommended"),
-        new("Ollama", "Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers."),
-        new("OpenAI", "Sends transcript text directly to your OpenAI account."),
-        new("Anthropic", "Sends transcript text directly to your Anthropic account."),
-        new("Gemini", "Sends transcript text directly to your Google Gemini account."),
+        new(Loc.T("None", "polish provider"), Loc.T("Basic cleanup only.")),
+        new("EG-1", Loc.T("Polishes on this PC with our own Envious Grammar model."), Loc.T("Recommended")),
+        new("S1-mini", Loc.T("Small model by Superwhisper, on this PC and happiest in English.")),
+        new("Ollama", Loc.T("Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers.")),
+        new("OpenAI", Loc.T("Sends transcript text directly to your OpenAI account.")),
+        new("Anthropic", Loc.T("Sends transcript text directly to your Anthropic account.")),
+        new("Gemini", Loc.T("Sends transcript text directly to your Google Gemini account.")),
     ];
 
     private PolishProvider _lastNonNonePolishProvider = PolishProvider.EgOne;
@@ -334,9 +336,7 @@ public sealed partial class MainWindow
                 : Visibility.Collapsed;
         }
 
-        var selectedEgOneState = provider == PolishProvider.EgOne
-            ? ResolveEgOneDisplayState(ResolveSelectedEgOneModelId())
-            : null;
+        var selectedEgOneState = ResolveBuiltInPolishState(provider);
         var isOllamaHosted = provider == PolishProvider.Ollama && IsSelectedOllamaModelHosted();
         var openAiAuthMode = provider == PolishProvider.OpenAI ? _openAiAuthMode : OpenAiAuthMode.ApiKey;
         var (chatGptSnapshot, _, chatGptStorageUnreadable) = GetChatGptAuthState();
@@ -381,6 +381,7 @@ public sealed partial class MainWindow
             ActivePolishProviderIcon.Glyph = provider switch
             {
                 PolishProvider.EgOne => "\uE70F",
+                PolishProvider.S1Mini => "\uE8D2",
                 PolishProvider.Ollama => "\uE968",
                 _ => "\uE753",
             };
@@ -399,9 +400,25 @@ public sealed partial class MainWindow
             DictationOutputLanguageStatusText.Text = outputLanguage.StatusText;
         }
 
+        if (BuiltInPolishPanel is not null)
+        {
+            BuiltInPolishPanel.Visibility = provider.IsBuiltInLocal() ? Visibility.Visible : Visibility.Collapsed;
+        }
+        var egOneVisibility = provider == PolishProvider.EgOne ? Visibility.Visible : Visibility.Collapsed;
+        var s1MiniVisibility = provider == PolishProvider.S1Mini ? Visibility.Visible : Visibility.Collapsed;
         if (EgOneSettingsPanel is not null)
         {
-            EgOneSettingsPanel.Visibility = provider == PolishProvider.EgOne ? Visibility.Visible : Visibility.Collapsed;
+            EgOneSettingsPanel.Visibility = egOneVisibility;
+            EgOneWhyCard.Visibility = egOneVisibility;
+        }
+        if (S1MiniSettingsPanel is not null)
+        {
+            S1MiniSettingsPanel.Visibility = s1MiniVisibility;
+            S1MiniWhyCard.Visibility = s1MiniVisibility;
+        }
+        if (provider == PolishProvider.S1Mini)
+        {
+            UpdateS1MiniCard();
         }
         if (provider == PolishProvider.EgOne)
         {
@@ -433,7 +450,7 @@ public sealed partial class MainWindow
         string? downloadingModelId)
     {
         ArgumentNullException.ThrowIfNull(states);
-        foreach (var modelId in EgOneModelCatalog.AllIds)
+        foreach (var modelId in EgOneModelCatalog.LocalIds)
         {
             if (states.TryGetValue(modelId, out var state))
             {
@@ -445,6 +462,7 @@ public sealed partial class MainWindow
         _activeEgOneDownloadModelId = downloadingModelId;
         _hasEgOneInventorySnapshot = true;
         UpdateEgOneCards();
+        UpdateS1MiniCard();
         UpdateActivePolishProviderBadgeIfEgOneSelected();
         SyncLiveInventoryToOnboarding();
     }
@@ -452,7 +470,7 @@ public sealed partial class MainWindow
     public void SetEgOneDelivery(string modelId, ModelDeliveryPresentation presentation)
     {
         ArgumentNullException.ThrowIfNull(presentation);
-        var normalizedId = EnginePolishPresentation.NormalizeEgOneModelId(modelId);
+        var normalizedId = EgOneModelCatalog.NormalizeOrDefault(modelId);
         var existing = _egOneModelStates.GetValueOrDefault(
             normalizedId,
             EgOneModelState.Unknown(normalizedId));
@@ -467,8 +485,41 @@ public sealed partial class MainWindow
             : null;
         _hasEgOneInventorySnapshot = true;
         UpdateEgOneCards();
+        UpdateS1MiniCard();
         UpdateActivePolishProviderBadgeIfEgOneSelected();
         SyncLiveInventoryToOnboarding();
+    }
+
+    private EgOneModelState? ResolveBuiltInPolishState(PolishProvider provider) => provider switch
+    {
+        PolishProvider.EgOne => ResolveEgOneDisplayState(ResolveSelectedEgOneModelId()),
+        PolishProvider.S1Mini => ResolveEgOneDisplayState(EgOneModelCatalog.S1MiniId),
+        _ => null,
+    };
+
+    private void UpdateS1MiniCard()
+    {
+        if (S1MiniSettingsPanel is not { Visibility: Visibility.Visible })
+        {
+            return;
+        }
+
+        var state = ResolveEgOneDisplayState(EgOneModelCatalog.S1MiniId);
+        var card = S1MiniPresentation.Describe(
+            state,
+            _activeEgOneDownloadModelId is not null && _activeEgOneDownloadModelId != EgOneModelCatalog.S1MiniId,
+            _egOneServerExecutableExists);
+        S1MiniDescriptionText.Text = S1MiniPresentation.Description;
+        S1MiniSpecsText.Text = card.SpecsText;
+        SetLiveText(S1MiniStatusText, card.StatusText);
+        S1MiniDownloadButton.Content = card.DownloadButtonText;
+        S1MiniDownloadButton.IsEnabled = card.DownloadButtonEnabled;
+        S1MiniDownloadButton.Visibility = card.ShowDownloadButton ? Visibility.Visible : Visibility.Collapsed;
+        S1MiniCancelButton.Visibility = card.ShowCancelButton ? Visibility.Visible : Visibility.Collapsed;
+        S1MiniRemoveButton.IsEnabled = card.RemoveButtonEnabled;
+        S1MiniRemoveButton.Visibility = card.ShowRemoveButton ? Visibility.Visible : Visibility.Collapsed;
+        S1MiniProgress.Value = card.DownloadPercent;
+        S1MiniProgress.Visibility = card.ShowProgress ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private string ResolveSelectedEgOneModelId()
@@ -485,15 +536,15 @@ public sealed partial class MainWindow
 
     private void UpdateActivePolishProviderBadgeIfEgOneSelected()
     {
-        if (PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices)) != PolishProvider.EgOne)
+        var provider = PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices));
+        if (!provider.IsBuiltInLocal())
         {
             return;
         }
 
-        var selectedState = ResolveEgOneDisplayState(ResolveSelectedEgOneModelId());
         var summaryBadge = EnginePolishPresentation.DescribeActivePolishProvider(
-            PolishProvider.EgOne,
-            selectedState,
+            provider,
+            ResolveBuiltInPolishState(provider),
             _egOneServerExecutableExists,
             isOllamaHosted: false);
         ApplyActivePolishProviderBadge(summaryBadge);
@@ -540,7 +591,7 @@ public sealed partial class MainWindow
 
     private EgOneModelState ResolveEgOneDisplayState(string modelId)
     {
-        var normalizedId = EnginePolishPresentation.NormalizeEgOneModelId(modelId);
+        var normalizedId = EgOneModelCatalog.NormalizeOrDefault(modelId);
         if (_hasEgOneInventorySnapshot && _egOneModelStates.TryGetValue(normalizedId, out var state))
         {
             return state;
@@ -1232,7 +1283,7 @@ public sealed partial class MainWindow
 
         var normalizedId = EnginePolishPresentation.NormalizeEgOneModelId(rawModelId);
         var tier = EnginePolishPresentation.DescribeEgOneTier(normalizedId);
-        ShowEgOneNotice($"Checking {tier.Title}...");
+        ShowEgOneNotice(Loc.Format("Checking {0}...", tier.Title));
         var outcome = EgOneTestLiveRequested is not null
             ? await EgOneTestLiveRequested(normalizedId).ConfigureAwait(true)
             : new EgOneTestLiveOutcome(EgOneTestLiveStatus.Unreachable);
@@ -1243,11 +1294,11 @@ public sealed partial class MainWindow
 
         var notice = outcome.Status switch
         {
-            EgOneTestLiveStatus.Ready => $"{tier.Title} is running and ready.",
+            EgOneTestLiveStatus.Ready => Loc.Format("{0} is running and ready.", tier.Title),
             EgOneTestLiveStatus.Slow => string.Equals(outcome.Reason, "probe_output_unexpected", StringComparison.Ordinal)
-                ? $"{tier.Title} is running, though its self-check output looked unusual."
-                : $"{tier.Title} is running and ready (warm-up responded slowly).",
-            _ => $"Could not reach {tier.Title}. Restart EnviousWispr and try again.",
+                ? Loc.Format("{0} is running, though its self-check output looked unusual.", tier.Title)
+                : Loc.Format("{0} is running and ready (warm-up responded slowly).", tier.Title),
+            _ => Loc.Format("Could not reach {0}. Restart EnviousWispr and try again.", tier.Title),
         };
         ShowEgOneNotice(notice);
         UpdateEgOneCards();
@@ -1277,37 +1328,13 @@ public sealed partial class MainWindow
         var activeProvider = _settings?.Preferences.Polish.Provider
             ?? PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices));
         var isSelected = string.Equals(normalizedId, selectedEgOne, StringComparison.Ordinal);
-        if (isSelected)
+        if (isSelected && !await ConfirmBuiltInModelRemovalAsync(
+                EnginePolishPresentation.DescribeEgOneRemovalDialog(
+                    normalizedId,
+                    isCurrentlySelected: true,
+                    egOneActiveProvider: activeProvider == PolishProvider.EgOne)).ConfigureAwait(true))
         {
-            if (Content?.XamlRoot is not { } xamlRoot)
-            {
-                return;
-            }
-
-            var confirmation = EnginePolishPresentation.DescribeEgOneRemovalDialog(
-                normalizedId,
-                isCurrentlySelected: true,
-                egOneActiveProvider: activeProvider == PolishProvider.EgOne);
-            var dialog = new ContentDialog
-            {
-                XamlRoot = xamlRoot,
-                RequestedTheme = WindowRoot.ActualTheme,
-                Title = confirmation.Title,
-                Content = new TextBlock
-                {
-                    Text = confirmation.Message,
-                    TextWrapping = TextWrapping.Wrap,
-                },
-                PrimaryButtonText = confirmation.ConfirmButtonText,
-                PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-                CloseButtonText = confirmation.CancelButtonText,
-                DefaultButton = ContentDialogButton.Close,
-            };
-
-            if (await TryShowContentDialogAsync(dialog) != ContentDialogResult.Primary || _session.Closing)
-            {
-                return;
-            }
+            return;
         }
 
         if (IsSpeechEngineBusy?.Invoke() == true)
@@ -1318,6 +1345,90 @@ public sealed partial class MainWindow
 
         EgOneModelRemoveRequested?.Invoke(normalizedId);
     }
+
+    private async Task<bool> ConfirmBuiltInModelRemovalAsync(EgOneRemovalConfirmation confirmation)
+    {
+        if (Content?.XamlRoot is not { } xamlRoot)
+        {
+            return false;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = xamlRoot,
+            RequestedTheme = WindowRoot.ActualTheme,
+            Title = confirmation.Title,
+            Content = new TextBlock
+            {
+                Text = confirmation.Message,
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = confirmation.ConfirmButtonText,
+            PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
+            CloseButtonText = confirmation.CancelButtonText,
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await TryShowContentDialogAsync(dialog) == ContentDialogResult.Primary && !_session.Closing;
+    }
+
+    internal void S1MiniDownloadButton_Click(object sender, RoutedEventArgs e)
+    {
+        ShowEgOneNotice(string.Empty);
+        EgOneModelDownloadRequested?.Invoke(EgOneModelCatalog.S1MiniId);
+    }
+
+    internal async void S1MiniRemoveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session.Closing)
+        {
+            return;
+        }
+
+        ShowEgOneNotice(string.Empty);
+        if (IsSpeechEngineBusy?.Invoke() == true)
+        {
+            ShowEgOneNotice(EnginePolishPresentation.EgOneRemovalBlockedBusyNotice);
+            return;
+        }
+
+        // The card only shows while S1-mini is the chosen provider, so the question is always asked.
+        if (!await ConfirmBuiltInModelRemovalAsync(EnginePolishPresentation.DescribeEgOneRemovalDialog(
+                EgOneModelCatalog.S1MiniId,
+                isCurrentlySelected: true,
+                egOneActiveProvider: false)).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        if (IsSpeechEngineBusy?.Invoke() == true)
+        {
+            ShowEgOneNotice(EnginePolishPresentation.EgOneRemovalBlockedBusyNotice);
+            return;
+        }
+
+        EgOneModelRemoveRequested?.Invoke(EgOneModelCatalog.S1MiniId);
+    }
+
+    internal void S1MiniControlComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isApplyingSettings || _settings is null)
+        {
+            return;
+        }
+
+        _ = TriggerAutoSaveAsync();
+    }
+
+    /// <summary>The three settings on the page, or null when the page never built them.</summary>
+    private S1ControlSettings? SelectedS1Control() =>
+        S1MiniToneComboBox is null || S1MiniStructureComboBox is null || S1MiniContextComboBox is null ||
+        S1MiniToneComboBox.SelectedIndex < 0 || S1MiniStructureComboBox.SelectedIndex < 0 ||
+        S1MiniContextComboBox.SelectedIndex < 0
+            ? null
+            : new S1ControlSettings(
+                (S1Styling)S1MiniToneComboBox.SelectedIndex,
+                (S1Structure)S1MiniStructureComboBox.SelectedIndex,
+                (S1Context)S1MiniContextComboBox.SelectedIndex);
 
     private (bool ServerExists, bool ModelExists) CheckEgOneLocalAssets(string normalizedModelId, string? configuredModelId = null)
     {
@@ -1413,6 +1524,10 @@ public sealed partial class MainWindow
             _selectedEgOneModelId ??= EnginePolishPresentation.EgOneFullModelId;
             _selectedPolishModelId = _polishModelSetByApp = _selectedEgOneModelId;
         }
+        else if (provider == PolishProvider.S1Mini)
+        {
+            _selectedPolishModelId = _polishModelSetByApp = EgOneModelCatalog.S1MiniId;
+        }
         else if (ProviderSettingsPresenter.UsesAModel(provider) && _settings is { } saved)
         {
             _selectedPolishModelId = _polishModelSetByApp =
@@ -1427,7 +1542,7 @@ public sealed partial class MainWindow
         _cloudUnavailableModel = null;
         UpdateFasterPolishUi();
         RefreshApiKeyStatus();
-        var chooseDefault = allowDefaultModel && provider != PolishProvider.EgOne;
+        var chooseDefault = allowDefaultModel && !provider.IsBuiltInLocal();
         await RefreshPolishModelChoicesAsync(
             provider,
             chooseDefault: chooseDefault,
@@ -1549,12 +1664,12 @@ public sealed partial class MainWindow
         {
             case ApiKeySaveOutcome.NotACloudProvider:
                 ShowMessage(
-                    "No cloud key needed",
-                    "Choose OpenAI, Anthropic, or Gemini before storing a provider key.",
+                    Loc.T("No cloud key needed"),
+                    Loc.T("Choose OpenAI, Anthropic, or Gemini before storing a provider key."),
                     InfoBarSeverity.Informational);
                 return;
             case ApiKeySaveOutcome.EmptyKey:
-                ShowMessage("Enter an API key", "The key field is empty.", InfoBarSeverity.Warning);
+                ShowMessage(Loc.T("Enter an API key"), Loc.T("The key field is empty."), InfoBarSeverity.Warning);
                 ApiKeyPasswordBox.Focus(FocusState.Programmatic);
                 return;
             case ApiKeySaveOutcome.Saved:
@@ -1576,8 +1691,8 @@ public sealed partial class MainWindow
                 RefreshApiKeyStatus();
                 UpdateHistoryPolishState();
                 ShowMessage(
-                    $"{PolishProviderCopy.DisplayName(provider)} key saved",
-                    "The key is stored in Windows Credential Manager. It is not part of settings, profiles, history, or diagnostics.",
+                    Loc.Format("{0} key saved", PolishProviderCopy.DisplayName(provider)),
+                    Loc.T("The key is stored in Windows Credential Manager. It is not part of settings, profiles, history, or diagnostics."),
                     InfoBarSeverity.Success);
                 await RefreshPolishModelChoicesAsync(provider, chooseDefault: true)
                     .ConfigureAwait(true);
@@ -1588,8 +1703,8 @@ public sealed partial class MainWindow
                 ApiKeyPasswordBox.Password = string.Empty;
                 RefreshApiKeyStatus();
                 ShowMessage(
-                    "API key was not saved",
-                    "Windows Credential Manager is unavailable. No key was written to settings or exports.",
+                    Loc.T("API key was not saved"),
+                    Loc.T("Windows Credential Manager is unavailable. No key was written to settings or exports."),
                     InfoBarSeverity.Error);
                 return;
         }
@@ -1605,8 +1720,8 @@ public sealed partial class MainWindow
             case ApiKeyRemovalCheck.NothingStored:
                 RefreshApiKeyStatus();
                 ShowMessage(
-                    "No stored key to remove",
-                    $"No {PolishProviderCopy.DisplayName(provider)} key is stored for EnviousWispr in Windows Credential Manager.",
+                    Loc.T("No stored key to remove"),
+                    Loc.Format("No {0} key is stored for EnviousWispr in Windows Credential Manager.", PolishProviderCopy.DisplayName(provider)),
                     InfoBarSeverity.Informational);
                 return;
             default:
@@ -1643,16 +1758,16 @@ public sealed partial class MainWindow
                 .ConfigureAwait(true);
             UpdateActivePolishProviderDisplay();
             ShowMessage(
-                $"{PolishProviderCopy.DisplayName(provider)} key removed",
-                "The stored credential was removed from Windows Credential Manager.",
+                Loc.Format("{0} key removed", PolishProviderCopy.DisplayName(provider)),
+                Loc.T("The stored credential was removed from Windows Credential Manager."),
                 InfoBarSeverity.Success);
         }
         else
         {
             RefreshApiKeyStatus();
             ShowMessage(
-                "API key could not be removed",
-                "Windows Credential Manager is unavailable. Existing settings were not changed.",
+                Loc.T("API key could not be removed"),
+                Loc.T("Windows Credential Manager is unavailable. Existing settings were not changed."),
                 InfoBarSeverity.Error);
         }
     }
@@ -1660,7 +1775,7 @@ public sealed partial class MainWindow
     internal async void RefreshPolishModelsButton_Click(object sender, RoutedEventArgs e)
     {
         var provider = PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices));
-        if (provider is PolishProvider.None or PolishProvider.EgOne)
+        if (provider == PolishProvider.None || provider.IsBuiltInLocal())
         {
             return;
         }
@@ -1670,7 +1785,7 @@ public sealed partial class MainWindow
         // the same sentence twice and says nothing the second time, leaving somebody who pressed the
         // button with no confirmation it did anything. Saying "refreshing" first guarantees the
         // result is always a change from what preceded it.
-        SetLiveText(ApiKeyStatusText, "Refreshing the list of available models...");
+        SetLiveText(ApiKeyStatusText, Loc.T("Refreshing the list of available models..."));
         await RefreshPolishModelChoicesAsync(provider, chooseDefault: false)
             .ConfigureAwait(true);
     }
@@ -1972,8 +2087,8 @@ public sealed partial class MainWindow
                 .ToArray();
             PolishModelPicker.ItemsSource = pickerItems;
             PolishModelPicker.PlaceholderText = pickerItems.Length > 0
-                ? "Choose a model"
-                : "No models listed";
+                ? Loc.T("Choose a model")
+                : Loc.T("No models listed");
             PolishModelPicker.SelectedIndex = selectedIndex >= 0 && selectedIndex < pickerItems.Length
                 ? selectedIndex
                 : -1;
@@ -2191,7 +2306,7 @@ public sealed partial class MainWindow
                 var displayName = CloudModelDisplayNames.Format(outcome.CheckedModelId, outcome.Provider);
                 SetLiveText(
                     ApiKeyStatusText,
-                    $"{PolishProviderCopy.DisplayName(outcome.Provider)} no longer lists {displayName} on your account. Choose another model.");
+                    Loc.Format("{0} no longer lists {1} on your account. Choose another model.", PolishProviderCopy.DisplayName(outcome.Provider), displayName));
             }
         }
 
@@ -2215,8 +2330,8 @@ public sealed partial class MainWindow
         ApiKeyPasswordBox.IsEnabled = isCloudProvider;
         SaveApiKeyButton.IsEnabled = isCloudProvider;
         ApiKeyPasswordBox.PlaceholderText = isCloudProvider
-            ? $"Enter {PolishProviderCopy.DisplayName(provider)} API key"
-            : "Choose a direct cloud provider to manage its key";
+            ? Loc.Format("Enter {0} API key", PolishProviderCopy.DisplayName(provider))
+            : Loc.T("Choose a direct cloud provider to manage its key");
 
         if (!isCloudProvider)
         {

@@ -550,7 +550,7 @@ public partial class App
         _settings = current;
         var currentPolish = current.Preferences.Polish;
         if (currentPolish.Provider == PolishProvider.EgOne &&
-            string.Equals(ConfiguredEgOneModelId(currentPolish), egOneModelId, StringComparison.Ordinal))
+            string.Equals(ConfiguredLocalModelId(currentPolish), egOneModelId, StringComparison.Ordinal))
         {
             return !Leaving;
         }
@@ -678,7 +678,7 @@ public partial class App
         _polishProvider is EgOnePolishProvider egOne &&
         string.Equals(egOne.ModelId, modelId, StringComparison.Ordinal) &&
         _settings.Preferences.Polish.Provider == PolishProvider.EgOne &&
-        string.Equals(ConfiguredEgOneModelId(_settings.Preferences.Polish), modelId, StringComparison.Ordinal);
+        string.Equals(ConfiguredLocalModelId(_settings.Preferences.Polish), modelId, StringComparison.Ordinal);
 
     private async Task<bool> EnsureOnboardingActivationAsync(
         Func<Task<bool>> tryReconfigureAsync,
@@ -862,6 +862,7 @@ public partial class App
         WhisperModelIds.Preview => Loc.T("the Live Preview model"),
         EgOneModelCatalog.FullId or EgOneModelCatalog.MiniId or EgOneModelCatalog.MicroId =>
             CloudModelDisplayNames.Format(modelId, PolishProvider.EgOne),
+        EgOneModelCatalog.S1MiniId => "S1-mini",
         _ => modelId,
     };
 

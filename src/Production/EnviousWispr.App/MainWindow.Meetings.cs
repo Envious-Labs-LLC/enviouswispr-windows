@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.App.Pages;
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Meetings;
@@ -211,7 +212,7 @@ public sealed partial class MainWindow
             }
             catch
             {
-                stopResult = new MeetingStopResult(false, ErrorMessage: "Check your audio and storage settings.");
+                stopResult = new MeetingStopResult(false, ErrorMessage: Loc.T("Check your audio and storage settings."));
             }
 
             if (_shuttingDownProductWindows)
@@ -224,8 +225,8 @@ public sealed partial class MainWindow
             if (!stopResult.Succeeded)
             {
                 ShowMessage(
-                    "Meeting recording could not stop cleanly",
-                    stopResult.ErrorMessage ?? "Check your audio device settings.",
+                    Loc.T("Meeting recording could not stop cleanly"),
+                    stopResult.ErrorMessage ?? Loc.T("Check your audio device settings."),
                     InfoBarSeverity.Warning);
                 return;
             }
@@ -233,8 +234,8 @@ public sealed partial class MainWindow
             if (stopResult.UsedMicOnlyFallback)
             {
                 ShowMessage(
-                    "Recorded microphone only",
-                    "Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed.",
+                    Loc.T("Recorded microphone only"),
+                    Loc.T("Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed."),
                     InfoBarSeverity.Warning);
             }
 
@@ -262,7 +263,7 @@ public sealed partial class MainWindow
         {
             startResult = new MeetingStartResult(
                 false,
-                ErrorMessage: "Check that your microphone is connected and allowed in Windows Privacy settings.");
+                ErrorMessage: Loc.T("Check that your microphone is connected and allowed in Windows Privacy settings."));
         }
 
         if (_shuttingDownProductWindows)
@@ -279,8 +280,8 @@ public sealed partial class MainWindow
         else if (!startResult.Succeeded)
         {
             ShowMessage(
-                "Meeting recording could not start",
-                startResult.ErrorMessage ?? "Check that your microphone is connected and allowed in Windows Privacy settings.",
+                Loc.T("Meeting recording could not start"),
+                startResult.ErrorMessage ?? Loc.T("Check that your microphone is connected and allowed in Windows Privacy settings."),
                 InfoBarSeverity.Error);
         }
     }
@@ -395,12 +396,10 @@ public sealed partial class MainWindow
 
         view.MeetingsElapsedChip.Visibility = snapshot.IsRecording ? Visibility.Visible : Visibility.Collapsed;
         view.MeetingsElapsedText.Text = MeetingFormatters.FormatElapsed(snapshot.Elapsed);
-        view.MeetingsStatusTitleText.Text = snapshot.IsRecording
-            ? "Recording meeting..."
-            : "Ready to record a meeting";
+        view.MeetingsStatusTitleText.Text = snapshot.IsRecording ? Loc.T("Recording meeting...") : Loc.T("Ready to record a meeting");
         view.MeetingsStatusSubtitleText.Text = snapshot.IsRecording
-            ? "Capturing microphone and system playback tracks locally. Stop anytime from History or the tray icon."
-            : "Start recording anytime from History or the system tray icon.";
+            ? Loc.T("Capturing microphone and system playback tracks locally. Stop anytime from History or the tray icon.")
+            : Loc.T("Start recording anytime from History or the system tray icon.");
         ApplyMeetingCaptureWarning(view, snapshot);
         UpdateMeetingsActiveBannerVisibility(view, snapshot.IsRecording);
     }
@@ -548,13 +547,12 @@ public sealed partial class MainWindow
             RenderMeetingSpeakers(view, detail);
 
             view.MeetingDetailTranscriptText.Text = !string.IsNullOrWhiteSpace(record.TranscriptText)
-                ? record.TranscriptText
+                ? MeetingTextUtilities.ShownTranscript(record, record.TranscriptText)
                 : record.State switch
                 {
-                    MeetingLifecycleState.Queued or MeetingLifecycleState.Processing =>
-                        "Transcribing meeting audio... Live dictation continues to take priority.",
-                    MeetingLifecycleState.Failed => record.FailedTranscriptText,
-                    _ => "No speech was detected in this recording.",
+                    MeetingLifecycleState.Queued or MeetingLifecycleState.Processing => Loc.T("Transcribing meeting audio... Live dictation continues to take priority."),
+                    MeetingLifecycleState.Failed => MeetingShownText.Sentence(record.FailedTranscriptText),
+                    _ => Loc.T("No speech was detected in this recording."),
                 };
         }
         finally
@@ -679,11 +677,11 @@ public sealed partial class MainWindow
 
         var (ext, label) = format switch
         {
-            MeetingExportFormat.MixedWav => (".wav", "WAV audio"),
-            MeetingExportFormat.Srt => (".srt", "SRT subtitles"),
-            MeetingExportFormat.Vtt => (".vtt", "WebVTT subtitles"),
-            MeetingExportFormat.Markdown => (".md", "Markdown document"),
-            _ => (".md", "Document"),
+            MeetingExportFormat.MixedWav => (".wav", Loc.T("WAV audio")),
+            MeetingExportFormat.Srt => (".srt", Loc.T("SRT subtitles")),
+            MeetingExportFormat.Vtt => (".vtt", Loc.T("WebVTT subtitles")),
+            MeetingExportFormat.Markdown => (".md", Loc.T("Markdown document")),
+            _ => (".md", Loc.T("Document")),
         };
 
         var targetMeetingId = record.Id;
@@ -713,13 +711,13 @@ public sealed partial class MainWindow
         if (result.Succeeded && result.DestinationPath is { } savedPath)
         {
             _ = WindowsHistoryExportService.TryRevealInExplorer(savedPath);
-            ShowMessage("Export complete", Path.GetFileName(savedPath), InfoBarSeverity.Success);
+            ShowMessage(Loc.T("Export complete"), Path.GetFileName(savedPath), InfoBarSeverity.Success);
         }
         else
         {
             ShowMessage(
-                "Export could not be completed",
-                result.ErrorMessage ?? "Could not write the export file.",
+                Loc.T("Export could not be completed"),
+                result.ErrorMessage ?? Loc.T("Could not write the export file."),
                 InfoBarSeverity.Warning);
         }
     }
@@ -734,11 +732,11 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
-            Title = "Delete meeting audio?",
-            Content = "This deletes the recorded audio segments to free disk space. Your transcript, notes, and AI summary stay intact, though Transcribe again will no longer be available.",
-            PrimaryButtonText = "Delete audio",
+            Title = Loc.T("Delete meeting audio?"),
+            Content = Loc.T("This deletes the recorded audio segments to free disk space. Your transcript, notes, and AI summary stay intact, though Transcribe again will no longer be available."),
+            PrimaryButtonText = Loc.T("Delete audio"),
             PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary || _shuttingDownProductWindows)
@@ -772,7 +770,7 @@ public sealed partial class MainWindow
             Content = HistoryDeleteCopy.Meeting.Body,
             PrimaryButtonText = HistoryDeleteCopy.Meeting.Confirm,
             PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary || _shuttingDownProductWindows)

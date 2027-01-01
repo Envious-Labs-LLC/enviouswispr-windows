@@ -95,11 +95,19 @@ person said or typed.
     cohere-transcribe-large, cohere-transcribe-small, whisper-large-v3-turbo, whisper-small, eg-1, eg-1-mini,
     eg-1-micro, or other), `result` (ok, failed, cancelled), `failure` (the download's failure category, absent
     when it succeeded), `seconds`, `during_setup`.
-  - `update.install_started`, when Install update is pressed in a copy from our website: `from_version`,
-    `to_version`.
-  - `update.install_completed`, on the first start of the new version: `from_version`, `to_version`.
+  - `update.offered`, when a copy from our website finds a newer version, once for each version in one run:
+    `from_version`, `to_version`, `automatic` (whether automatic updates are on).
+  - `update.check_failing`, once in one run, when the check for updates has had no answer for 6 hours although
+    Windows says there is a network: `from_version`.
+  - `update.install_started`, when an update starts to install in a copy from our website: `from_version`,
+    `to_version`, `source` (button, automatic).
+  - `update.install_completed`, on the first start of the new version: `from_version`, `to_version`, `source`
+    (button, automatic).
   - `update.install_failed`, when an update attempt ends without the new version: `from_version`, `reason`
-    (download_failed, unverified, not_unpacked, not_installed, busy, cancelled, app_closed, failed).
+    (download_failed, unverified, not_unpacked, not_installed, busy, cancelled, app_closed, failed), `source`
+    (button, automatic).
+  - `update.automatic_given_up`, when automatic updates stop trying a version and offer it openly:
+    `from_version`, `to_version`, `reason` (download_failed, unverified, not_unpacked, waited_too_long).
 - Sending a meeting note to a notes app adds one usage count, `meeting.note_sent`, for each finished send or update:
   `note_app` (obsidian, notion), `action` (sent, updated) and `result` (done, or one of not_set_up, nothing_to_send,
   vault_missing, folder_missing, place_read_only, note_locked, write_failed, note_missing, timed_out, unsure,

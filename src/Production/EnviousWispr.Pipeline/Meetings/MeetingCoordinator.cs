@@ -4,6 +4,7 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -143,6 +144,11 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     public DateTimeOffset? ActiveStartedAtUtc => _activeRecord?.CreatedAtUtc;
 
+    /// <summary>The meeting being recorded and how far into it we are, on the recording's own clock.</summary>
+    public MeetingMoment? ActiveMoment => _activeSession is { } session && _activeRecord is { } record
+        ? new MeetingMoment(record.Id, _timeProvider.GetUtcNow() - session.StartedAtUtc)
+        : null;
+
     public bool ActiveUsedMicOnlyFallback => _activeSession?.UsedMicOnlyFallback ?? false;
 
     /// <summary>What the meeting being recorded is not getting just now.</summary>
@@ -210,7 +216,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             enteredGate = true;
             if (_activeSession is not null)
             {
-                return new MeetingStartResult(false, _activeRecord, "A meeting is already recording.");
+                return new MeetingStartResult(false, _activeRecord, Loc.T("A meeting is already recording."));
             }
 
             if (_env.GetExternalStartBlocker?.Invoke() is { } externalBlocker)
@@ -237,7 +243,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
             {
-                return new MeetingStartResult(false, ErrorMessage: "Could not create local storage for this meeting.");
+                return new MeetingStartResult(false, ErrorMessage: Loc.T("Could not create local storage for this meeting."));
             }
 
             IMeetingRecordingSession session;
@@ -263,7 +269,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 {
                 }
 
-                return new MeetingStartResult(false, ErrorMessage: "Could not start microphone capture for the meeting.");
+                return new MeetingStartResult(false, ErrorMessage: Loc.T("Could not start microphone capture for the meeting."));
             }
 
             record = record with
@@ -301,7 +307,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 {
                 }
 
-                return new MeetingStartResult(false, ErrorMessage: "Could not save local meeting state.");
+                return new MeetingStartResult(false, ErrorMessage: Loc.T("Could not save local meeting state."));
             }
 
             _activeSession = session;
@@ -347,7 +353,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             var record = _activeRecord;
             if (session is null || record is null)
             {
-                return new MeetingStopResult(false, ErrorMessage: "No meeting recording is currently active.");
+                return new MeetingStopResult(false, ErrorMessage: Loc.T("No meeting recording is currently active."));
             }
 
             _activeSession = null;
@@ -422,7 +428,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                     false,
                     finalRecord,
                     usedMicOnlyFallback,
-                    "Could not save meeting metadata to disk. Captured audio segments were preserved for recovery.");
+                    Loc.T("Could not save meeting metadata to disk. Captured audio segments were preserved for recovery."));
             }
 
             if (hasAudio)
@@ -1103,6 +1109,10 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                     var owesSpeakers = !hadSpeakers && _env.DetectSpeakers is not null &&
                         MeetingSpeakers.SideToTellApart(correctedTurns) is not null;
 
+                    var callLog = hadSpeakers
+                        ? await _env.Store.LoadCallSpeakersAsync(meetingId, cancellationToken).ConfigureAwait(false)
+                        : null;
+
                     // Over the latest record, so a title, notes or a typed name from meanwhile stay, and a
                     // deleted meeting is never brought back.
                     var ready = await ChangeSavedAsync(
@@ -1110,8 +1120,10 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                         latest =>
                         {
                             var finalTurns = division?.Turns ?? correctedTurns;
-                            var (names, unplaced) = MeetingSpeakers.CarryNames(
+                            var (carried, unplaced) = MeetingSpeakers.CarryNames(
                                 latest.Turns, latest.SpeakerNames, latest.UnplacedSpeakerNames, finalTurns);
+                            var names = MeetingSpeakers.WithCallNames(
+                                carried, latest.DismissedCallNames, CallSpeakerNamer.Propose(callLog, finalTurns));
                             return latest with
                             {
                                 State = MeetingLifecycleState.Ready,
@@ -1210,20 +1222,14 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         try
         {
             var division = await TellApartAsync(record, record.Turns, passCts.Token).ConfigureAwait(false);
+            var callLog = await _env.Store.LoadCallSpeakersAsync(record.Id, passCts.Token).ConfigureAwait(false);
             var written = await ChangeSavedAsync(
                 record.Id,
                 latest => latest is not { State: MeetingLifecycleState.Ready, SpeakerState: MeetingSpeakerState.Pending }
                     ? null
                     : division.Turns is not { } turns
                         ? latest with { SpeakerState = division.Problem }
-                        : latest with
-                        {
-                            Turns = turns,
-                            TranscriptText = MeetingTextUtilities.ComposePlainTranscript(turns, latest.SpeakerNames),
-                            RawTranscriptText = MeetingTextUtilities.ComposePlainTranscript(
-                                MeetingTextUtilities.AsHeard(turns), latest.SpeakerNames),
-                            SpeakerState = null,
-                        },
+                        : WithSpeakers(latest, turns, callLog),
                 passCts.Token).ConfigureAwait(false);
             if (written is not null)
             {
@@ -1244,6 +1250,25 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             // The words are already written, so nothing here may mark the meeting as failed.
             await SaveSpeakerFailureAsync(record.Id).ConfigureAwait(false);
         }
+    }
+
+    private static MeetingRecord WithSpeakers(
+        MeetingRecord latest,
+        IReadOnlyList<MeetingTranscriptTurn> turns,
+        CallSpeakerLog? callLog)
+    {
+        var names = MeetingSpeakers.WithCallNames(
+            latest.SpeakerNames, latest.DismissedCallNames, CallSpeakerNamer.Propose(callLog, turns));
+        return latest with
+        {
+            Turns = turns,
+            TranscriptText = MeetingTextUtilities.ComposePlainTranscript(turns, names),
+            RawTranscriptText = MeetingTextUtilities.ComposePlainTranscript(MeetingTextUtilities.AsHeard(turns), names),
+            SpeakerNames = names,
+            SpeakerRevision = latest.SpeakerRevision +
+                (NamesShown(latest.SpeakerNames).SequenceEqual(NamesShown(names)) ? 0 : 1),
+            SpeakerState = null,
+        };
     }
 
     private async Task SaveSpeakerFailureAsync(Guid meetingId)
@@ -1362,7 +1387,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         public void Report(TimeSpan value)
         {
             var total = (long)(length?.TotalMinutes ?? 0);
-            var count = total > 0 ? $"{Math.Min(total, (long)value.TotalMinutes)} of {total} minutes" : null;
+            var count = total > 0 ? Loc.Plural(total, "{1} of {0} minute", "{1} of {0} minutes", Math.Min(total, (long)value.TotalMinutes)) : null;
             if (count != coordinator.TranscriptionCount)
             {
                 coordinator.TranscriptionCount = count;
@@ -1396,7 +1421,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         var total = length / 60_000;
         var all = Math.Max(1, pass.Record.MicSegments.Concat(pass.Record.SystemSegments).Sum(segment => segment.FrameCount));
         // The whole length is shared out before it is cut to minutes, so 1:59 does not stay at 0 until the end.
-        var count = total > 0 ? $"{Math.Min(total, length * pass.HeardSamples / all / 60_000)} of {total} minutes" : null;
+        var count = total > 0 ? Loc.Plural(total, "{1} of {0} minute", "{1} of {0} minutes", Math.Min(total, length * pass.HeardSamples / all / 60_000)) : null;
         if (count != TranscriptionCount)
         {
             TranscriptionCount = count;

@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Core.Presentation;
 
@@ -89,14 +91,70 @@ public static class SettingsSearchCatalog
         "app", "dictate", "dictation", "option", "options", "record", "recording", "setting", "settings",
     };
 
-    private static readonly IndexedEntry[] IndexedEntries = BuildEntries()
-        .Select((entry, index) => CreateIndexedEntry(entry, index))
-        .ToArray();
+    // What another language leaves out or counts for little, beside the English words: its own text
+    // names products and Windows things in English too.
+    private static readonly Dictionary<string, (string[] Stop, string[] Generic)> LanguageWords = new(StringComparer.Ordinal)
+    {
+        ["de"] = (
+            ["der", "die", "das", "den", "dem", "ein", "eine", "und", "oder", "mit", "fur", "im", "zu", "zum", "zur", "von", "beim", "bei", "auf", "wenn", "ich"],
+            ["diktat", "diktieren", "einstellung", "einstellungen", "aufnahme", "aufnehmen"]),
+        ["es"] = (
+            ["el", "la", "los", "las", "un", "una", "de", "del", "al", "y", "o", "con", "para", "en", "cuando", "por"],
+            ["dictado", "dictar", "ajuste", "ajustes", "opcion", "opciones", "grabacion", "grabar"]),
+        ["fr"] = (
+            ["le", "la", "les", "l", "un", "une", "des", "du", "de", "d", "et", "ou", "avec", "pour", "dans", "au", "aux", "en", "quand", "sur"],
+            ["dictee", "dicter", "reglage", "reglages", "enregistrement", "enregistrer"]),
+    };
 
-    private static readonly Dictionary<string, double> TokenWeights = BuildTokenWeights(IndexedEntries);
+    private static readonly SettingsSearchEntry[] BuiltEntries = BuildEntries();
 
-    public static IReadOnlyList<SettingsSearchEntry> Entries { get; } =
-        IndexedEntries.Select(item => item.Entry).ToArray();
+    private static readonly ConcurrentDictionary<string, LanguageIndex> Indexes = new(StringComparer.Ordinal);
+
+    /// <summary>Every entry in English, as it is written; <see cref="Search"/> answers in the app's language.</summary>
+    public static IReadOnlyList<SettingsSearchEntry> Entries => BuiltEntries;
+
+    private static LanguageIndex IndexFor(LocCatalog words) =>
+        Indexes.GetOrAdd(words.Language, _ => BuildIndex(words));
+
+    private static LanguageIndex BuildIndex(LocCatalog words)
+    {
+        var stop = new HashSet<string>(StopWords, StringComparer.Ordinal);
+        var generic = new HashSet<string>(GenericDomainWords, StringComparer.Ordinal);
+        if (LanguageWords.TryGetValue(words.Language, out var own))
+        {
+            stop.UnionWith(own.Stop);
+            generic.UnionWith(own.Generic);
+        }
+
+        var entries = BuiltEntries
+            .Select((entry, position) =>
+            {
+                if (words.Language == LocCatalog.English.Language)
+                {
+                    return CreateIndexedEntry(entry, entry.Keywords, position);
+                }
+
+                return CreateIndexedEntry(Translate(entry, words), words.T(entry.Keywords), position);
+            })
+            .ToArray();
+        return new LanguageIndex(entries, BuildTokenWeights(entries, stop, generic), stop, generic);
+    }
+
+    // The words a person reads. Ids, pages and element names stay as written.
+    private static SettingsSearchEntry Translate(SettingsSearchEntry entry, LocCatalog words)
+    {
+        string? Hint(string? english) => english is null ? null : words.T(english);
+        return entry with
+        {
+            DisplayName = words.T(entry.DisplayName),
+            SectionTitle = words.T(entry.SectionTitle),
+            FallbackRevealHint = Hint(entry.FallbackRevealHint),
+            TargetRevealHint = Hint(entry.TargetRevealHint),
+            AdditionalFallbacks = entry.AdditionalFallbacks?
+                .Select(step => step with { RevealHint = Hint(step.RevealHint) })
+                .ToArray(),
+        };
+    }
 
     /// <summary>
     /// Normalizes text by stripping invisible format characters and variation selectors, folding German
@@ -161,7 +219,10 @@ public static class SettingsSearchCatalog
         return normalized.ToString().Trim();
     }
 
-    public static IReadOnlyList<SettingsSearchMatch> Search(string? query, int maxResults = DefaultMaxResults)
+    public static IReadOnlyList<SettingsSearchMatch> Search(string? query, int maxResults = DefaultMaxResults) =>
+        SearchIn(Loc.Current, query, maxResults);
+
+    internal static IReadOnlyList<SettingsSearchMatch> SearchIn(LocCatalog words, string? query, int maxResults = DefaultMaxResults)
     {
         if (maxResults <= 0)
         {
@@ -185,9 +246,22 @@ public static class SettingsSearchCatalog
 
         var matches = new List<(SettingsSearchMatch Match, int OriginalIndex)>();
 
-        foreach (var item in IndexedEntries)
+        // Someone using the app in another language may still type the English name or word, so each entry
+        // is scored both ways and keeps its better score. What is shown is always the app's language.
+        var index = IndexFor(words);
+        var english = IndexFor(LocCatalog.English);
+        foreach (var item in index.Entries)
         {
-            if (TryScore(item, normalizedQuery, queryTokens, out var score))
+            var found = TryScore(index, item, normalizedQuery, queryTokens, out var score);
+            if (!ReferenceEquals(index, english)
+                && TryScore(english, english.Entries[item.OriginalIndex], normalizedQuery, queryTokens, out var englishScore)
+                && (!found || englishScore > score))
+            {
+                found = true;
+                score = englishScore;
+            }
+
+            if (found)
             {
                 matches.Add((new SettingsSearchMatch(item.Entry, score), item.OriginalIndex));
             }
@@ -202,6 +276,7 @@ public static class SettingsSearchCatalog
     }
 
     private static bool TryScore(
+        LanguageIndex index,
         IndexedEntry item,
         string normalizedQuery,
         string[] queryTokens,
@@ -235,7 +310,7 @@ public static class SettingsSearchCatalog
             score += 65;
         }
 
-        var specificTokenCount = queryTokens.Count(static t => !StopWords.Contains(t) && !GenericDomainWords.Contains(t));
+        var specificTokenCount = queryTokens.Count(t => !index.StopWords.Contains(t) && !index.GenericWords.Contains(t));
         var matchedTokenCount = 0;
         var matchedSpecificCount = 0;
         double maxRawTokenScore = 0;
@@ -247,8 +322,8 @@ public static class SettingsSearchCatalog
             {
                 matchedTokenCount++;
                 maxRawTokenScore = Math.Max(maxRawTokenScore, rawTokenScore);
-                score += rawTokenScore * GetTokenWeight(token);
-                if (!StopWords.Contains(token) && !GenericDomainWords.Contains(token))
+                score += rawTokenScore * GetTokenWeight(index, token);
+                if (!index.StopWords.Contains(token) && !index.GenericWords.Contains(token))
                 {
                     matchedSpecificCount++;
                 }
@@ -283,7 +358,10 @@ public static class SettingsSearchCatalog
         return score > 0;
     }
 
-    private static Dictionary<string, double> BuildTokenWeights(IndexedEntry[] entries)
+    private static Dictionary<string, double> BuildTokenWeights(
+        IndexedEntry[] entries,
+        HashSet<string> stopWords,
+        HashSet<string> genericWords)
     {
         var docCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var item in entries)
@@ -306,11 +384,11 @@ public static class SettingsSearchCatalog
                 ? Math.Log((totalDocs + 1.0) / (df + 0.5)) / logDenominator
                 : 1.0;
 
-            if (StopWords.Contains(term))
+            if (stopWords.Contains(term))
             {
                 weights[term] = 0.12;
             }
-            else if (GenericDomainWords.Contains(term))
+            else if (genericWords.Contains(term))
             {
                 weights[term] = 0.22 + (0.14 * idf);
             }
@@ -323,19 +401,19 @@ public static class SettingsSearchCatalog
         return weights;
     }
 
-    private static double GetTokenWeight(string token)
+    private static double GetTokenWeight(LanguageIndex index, string token)
     {
-        if (TokenWeights.TryGetValue(token, out var exactWeight))
+        if (index.TokenWeights.TryGetValue(token, out var exactWeight))
         {
             return exactWeight;
         }
 
-        if (StopWords.Contains(token))
+        if (index.StopWords.Contains(token))
         {
             return 0.12;
         }
 
-        if (GenericDomainWords.Contains(token))
+        if (index.GenericWords.Contains(token))
         {
             return 0.26;
         }
@@ -484,11 +562,11 @@ public static class SettingsSearchCatalog
             || (value >= 0xE0100 && value <= 0xE01EF);
     }
 
-    private static IndexedEntry CreateIndexedEntry(SettingsSearchEntry entry, int index)
+    private static IndexedEntry CreateIndexedEntry(SettingsSearchEntry entry, string keywords, int index)
     {
         var titleNormalized = NormalizeText(entry.DisplayName);
         var sectionNormalized = NormalizeText(entry.SectionTitle);
-        var keywordsNormalized = NormalizeText(entry.Keywords);
+        var keywordsNormalized = NormalizeText(keywords);
 
         return new IndexedEntry(
             entry,
@@ -598,8 +676,12 @@ public static class SettingsSearchCatalog
 
         // AI Polish
         new("ai-polish.main", "AI Polish", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle", "AiPolishSection", "enable ai polish rewrite cleanup grammar format tone llm", ScoreAdjustment: 120),
-        new("ai-polish.provider", "AI Polish provider", "AI Polish", "settings-ai-polish", null, "PolishProviderComboBox", "ChangePolishProviderButton", "provider model engine eg-1 ollama openai anthropic claude gemini", AdditionalFallbacks: [new("EnableAiPolishToggle", "Turn on Enable AI Polish to show AI Polish provider."), new("AiPolishSection", "Turn on Enable AI Polish to show AI Polish provider.")]),
+        new("ai-polish.provider", "AI Polish provider", "AI Polish", "settings-ai-polish", null, "PolishProviderComboBox", "ChangePolishProviderButton", "provider model engine eg-1 s1-mini superwhisper ollama openai anthropic claude gemini", AdditionalFallbacks: [new("EnableAiPolishToggle", "Turn on Enable AI Polish to show AI Polish provider."), new("AiPolishSection", "Turn on Enable AI Polish to show AI Polish provider.")]),
         new("ai-polish.eg1", "Local EG-1 models", "AI Polish", "settings-ai-polish", null, "EgOneSettingsPanel", "ChangePolishProviderButton", "eg-1 eg1 on device offline local polish lightest balanced full mini micro size", FallbackRevealHint: "Choose EG-1 in AI Polish provider to show Local EG-1 models.", AdditionalFallbacks: [new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose EG-1, to show Local EG-1 models."), new("AiPolishSection", "Turn on Enable AI Polish, then choose EG-1, to show Local EG-1 models.")]),
+        new("ai-polish.s1mini", "S1-mini by Superwhisper", "AI Polish", "settings-ai-polish", null, "S1MiniSettingsPanel", "ChangePolishProviderButton", "s1-mini s1 mini superwhisper on device offline local polish small english", FallbackRevealHint: "Choose S1-mini in AI Polish provider to show S1-mini.", AdditionalFallbacks: [new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose S1-mini, to show S1-mini."), new("AiPolishSection", "Turn on Enable AI Polish, then choose S1-mini, to show S1-mini.")]),
+        new("ai-polish.s1mini-tone", "S1-mini tone", "AI Polish", "settings-ai-polish", null, "S1MiniToneRow", "ChangePolishProviderButton", "s1-mini tone styling casual semi-casual semi-formal formal", ScoreAdjustment: -10, FallbackRevealHint: "Choose S1-mini in AI Polish provider to show Tone.", AdditionalFallbacks: [new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose S1-mini, to show Tone."), new("AiPolishSection", "Turn on Enable AI Polish, then choose S1-mini, to show Tone.")]),
+        new("ai-polish.s1mini-structure", "S1-mini structure", "AI Polish", "settings-ai-polish", null, "S1MiniStructureRow", "ChangePolishProviderButton", "s1-mini structure prose lists bullet points", ScoreAdjustment: -10, FallbackRevealHint: "Choose S1-mini in AI Polish provider to show Structure.", AdditionalFallbacks: [new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose S1-mini, to show Structure."), new("AiPolishSection", "Turn on Enable AI Polish, then choose S1-mini, to show Structure.")]),
+        new("ai-polish.s1mini-context", "S1-mini context", "AI Polish", "settings-ai-polish", null, "S1MiniContextRow", "ChangePolishProviderButton", "s1-mini context general email greeting sign-off", ScoreAdjustment: -10, FallbackRevealHint: "Choose S1-mini in AI Polish provider to show Context.", AdditionalFallbacks: [new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose S1-mini, to show Context."), new("AiPolishSection", "Turn on Enable AI Polish, then choose S1-mini, to show Context.")]),
         new("ai-polish.ollama-endpoint", "Ollama endpoint", "AI Polish", "settings-ai-polish", null, "OllamaEndpointTextBoxRow", "ChangePolishProviderButton", "ollama url server host port endpoint local ai polish", ScoreAdjustment: -10, FallbackRevealHint: "Choose Ollama in AI Polish provider to show Ollama endpoint.", AdditionalFallbacks: [new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose Ollama, to show Ollama endpoint."), new("AiPolishSection", "Turn on Enable AI Polish, then choose Ollama, to show Ollama endpoint.")]),
         new("ai-polish.ollama-models", "Ollama models", "AI Polish", "settings-ai-polish", null, "OllamaModelsRow", "OllamaSettingsPanel", "ollama download pull local hosted chat model list", ScoreAdjustment: -10, FallbackRevealHint: "Start Ollama on this PC to show Ollama models.", AdditionalFallbacks: [new("ChangePolishProviderButton", "Choose Ollama in AI Polish provider to show Ollama models."), new("EnableAiPolishToggle", "Turn on Enable AI Polish, then choose Ollama, to show Ollama models."), new("AiPolishSection", "Turn on Enable AI Polish, then choose Ollama, to show Ollama models.")]),
         new("ai-polish.chatgpt", "ChatGPT sign-in", "AI Polish", "settings-ai-polish", null, "ChatGptPrimaryTitleText", "OpenAiChatGptPlanAuthCard", "chatgpt plan subscription account oauth openai sign in", FallbackRevealHint: "Choose ChatGPT plan to show ChatGPT sign-in.", AdditionalFallbacks: [new("ChangePolishProviderButton", "Choose OpenAI, then ChatGPT plan, to show ChatGPT sign-in."), new("EnableAiPolishToggle", "Turn on Enable AI Polish, choose OpenAI, then ChatGPT plan, to show ChatGPT sign-in."), new("AiPolishSection", "Turn on Enable AI Polish, choose OpenAI, then ChatGPT plan, to show ChatGPT sign-in.")]),
@@ -630,8 +712,8 @@ public static class SettingsSearchCatalog
         new("app.backup.profile", "Portable profile backup", "Backup · App Settings", "settings-app", "backup", "PortableProfileSection", "PortableProfileSection", "export import transfer settings words snippets json backup"),
         new("app.backup.delete-all", "Delete all EnviousWispr data", "Backup · App Settings", "settings-app", "backup", "DeleteAllDataButton", "YourDataSection", "erase wipe reset factory delete user data export zip"),
         new("app.updates", "Updates & Licenses", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "CheckForUpdatesButton", "UpdatesSection", "check for updates microsoft store version release notes"),
-        new("app.updates.auto-updates", "Install updates automatically", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "InstallUpdatesAutomaticallyToggle", "UpdatesSection", "background store auto update idle install", FallbackRevealHint: "This copy installs an update only when you choose Install update."),
-        new("app.updates.tray-updates", "Show update badge in system tray", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "ShowTrayUpdateAlertToggle", "UpdatesSection", "tray icon update notification alert dot", FallbackRevealHint: "In this copy, a waiting update is shown here and in the tray menu."),
+        new("app.updates.auto-updates", "Install updates automatically", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "InstallUpdatesAutomaticallyToggle", "UpdatesSection", "background store auto update idle install"),
+        new("app.updates.tray-updates", "Show update badge in system tray", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "ShowTrayUpdateAlertToggle", "UpdatesSection", "tray icon update notification alert dot"),
         new("app.licenses", "Open source licenses", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "ViewGplLicenseButton", "LicensesSection", "third party attributions legal notices licenses gplv3"),
         new("app.licenses.notices", "Third-party notices", "Updates & Licenses · App Settings", "settings-app", "updates-licenses", "ViewThirdPartyNoticesButton", "LicensesSection", "whisper mit third party attributions legal notices open source"),
 
@@ -643,6 +725,12 @@ public static class SettingsSearchCatalog
         new("history.main", "History", "History", "history", null, "HistorySearchBox", "HistoryPage", "diary past dictations transcripts search filter audio export copy paste"),
         new("whats-new.main", "What's New", "What's New", "whats-new", null, "WhatsNewBuildInfoText", "WhatsNewPage", "release notes changelog version updates"),
     ];
+
+    private sealed record LanguageIndex(
+        IndexedEntry[] Entries,
+        Dictionary<string, double> TokenWeights,
+        HashSet<string> StopWords,
+        HashSet<string> GenericWords);
 
     private sealed record IndexedEntry(
         SettingsSearchEntry Entry,

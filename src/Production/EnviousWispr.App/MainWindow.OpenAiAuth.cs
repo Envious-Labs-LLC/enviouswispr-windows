@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Services.Shell;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
@@ -143,8 +144,8 @@ public sealed partial class MainWindow
         {
             ChatGptRetryButton.Content = snapshot.Block is ChatGptPlanBlock.LimitReached or ChatGptPlanBlock.PlanUseDisabled &&
                 phase.Kind == ChatGptSignInPhaseKind.Idle
-                    ? "Try plan again"
-                    : "Try again";
+                    ? Loc.T("Try plan again")
+                    : Loc.T("Try again");
         }
 
         SetControlVisibility(ChatGptTurnOnPlanUseButton, model.ShowTurnOnPlanUseButton);
@@ -201,7 +202,7 @@ public sealed partial class MainWindow
 
         if (ChatGptPrivacyDetailsButton is not null)
         {
-            ChatGptPrivacyDetailsButton.Content = _chatGptPrivacyExpanded ? "Hide privacy details" : "Privacy details";
+            ChatGptPrivacyDetailsButton.Content = _chatGptPrivacyExpanded ? Loc.T("Hide privacy details") : Loc.T("Privacy details");
         }
     }
 
@@ -253,8 +254,8 @@ public sealed partial class MainWindow
     internal void ShowChatGptSignOutStorageError()
     {
         ShowMessage(
-            "Could not remove ChatGPT sign-in",
-            "Could not remove the saved ChatGPT sign-in. Try again.",
+            Loc.T("Could not remove ChatGPT sign-in"),
+            Loc.T("Could not remove the saved ChatGPT sign-in. Try again."),
             InfoBarSeverity.Error);
     }
 

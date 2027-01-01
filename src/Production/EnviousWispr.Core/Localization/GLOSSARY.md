@@ -28,11 +28,24 @@ it is "retouche IA".
 
 French puts a non-breaking space (U+00A0) before `: ; ? !` and inside `« »`, and writes the apostrophe `’`.
 Quote another control by its exact label in the same language: „…“ in German, « … » in French, «…» in Spanish.
+Spanish quotes are always «…», also around a word or a name, never “…”, even where the macOS sentence has them.
 
 ## Never translated
 
 The app's name, product and provider names, language names in their own language, words the app listens for or
 reads from a file (spoken commands, CSV headers, emoji names), and text sent to a model.
+
+## One term, one wording
+
+| English | German | French | Spanish |
+|---|---|---|---|
+| API key | API-Schlüssel | clé API | clave de API |
+| app | App | app | app (Windows' own names keep "aplicaciones" and "applications") |
+| PC | PC | PC | PC, never "equipo" or "ordenador" |
+| Live Preview | Live-Vorschau | Aperçu en direct | Vista previa en tiempo real |
+| Model ID | Modell-ID | ID du modèle | ID del modelo |
+| About you | Über dich | À propos de vous | Sobre ti |
+| video | Video | vidéo | vídeo (as the Mac app mostly writes it) |
 
 ## Words for Windows itself: say what the person's Windows shows
 
@@ -89,6 +102,7 @@ says "Paramètres" and "Configuración" for its own.
 | Dictation | Diktat | Dictée | Dictado |
 | Dictionary | Wörterbuch | Dictionnaire | Diccionario |
 | Your Words | Deine Wörter | Vos mots | Tus palabras |
+| Speaker (a person talking, not a loudspeaker) | Sprecher | Intervenant | Participante |
 | History | Verlauf | Historique | Historial |
 | Meetings | Meetings | Réunions | Reuniones |
 | Push to Talk | Zum Sprechen drücken | Appuyer pour parler | Pulsar para hablar |

@@ -4,13 +4,14 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.App;
 
 /// <summary>A meeting's name on its History card: the pencil, the field and the one write it makes.</summary>
 public sealed partial class MainWindow
 {
-    private const string MeetingRenameFailed = "The new name couldn't be saved.";
+    private static string MeetingRenameFailed => Loc.T("The new name couldn't be saved.");
     private readonly MeetingTitleEdit _titleEdit = new();
     private Task _titleWrite = Task.CompletedTask; // the last write sent, which the exit waits for
 
@@ -280,9 +281,9 @@ public sealed partial class MainWindow
 
         public bool CanRename => !_isSelectionMode;
 
-        public string RenameMeetingName => $"{MeetingTitle}, Rename meeting";
+        public string RenameMeetingName => Loc.Format("{0}, Rename meeting", MeetingTitle);
 
-        public string OpenMeetingName => $"Open {MeetingTitle}";
+        public string OpenMeetingName => Loc.Format("Open {0}", MeetingTitle);
 
         public string TitleDraft => IsRenaming ? _titleEdit.Draft : string.Empty;
 

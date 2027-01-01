@@ -59,6 +59,7 @@ public static class TrayMenuFormatting
         var polishLabel = polish switch
         {
             PolishProvider.EgOne => "EG-1",
+            PolishProvider.S1Mini => "S1-mini",
             PolishProvider.Ollama => "Ollama",
             PolishProvider.OpenAI => "OpenAI",
             PolishProvider.Anthropic => "Anthropic",

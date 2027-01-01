@@ -32,6 +32,9 @@ public enum OnboardingPolishChoiceKind
     OpenAI,
     Claude,
     Gemini,
+
+    /// <summary>Chosen in Settings and kept: Setup never offers it, and rerunning Setup must not drop it (#841).</summary>
+    S1Mini,
 }
 
 /// <summary>Non-secret user choices recorded across onboarding steps. Never stores API keys or tokens.</summary>

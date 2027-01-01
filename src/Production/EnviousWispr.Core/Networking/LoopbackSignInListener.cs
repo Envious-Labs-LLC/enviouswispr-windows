@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -10,15 +11,15 @@ namespace EnviousWispr.Core.Networking;
 /// </summary>
 public sealed class LoopbackSignInListener : IAsyncDisposable, IDisposable
 {
-    internal const string SuccessHtml =
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
+    internal static string SuccessHtml =>
+        "<!DOCTYPE html><html lang=\"" + Loc.Language + "\"><head><meta charset=\"utf-8\">" +
         "<title>EnviousWispr</title>" +
         "<style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#111318;color:#f5f7fa;" +
         "display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}" +
         ".card{max-width:420px;padding:32px;border-radius:12px;background:#1a1e26;text-align:center}" +
         "h1{font-size:20px;margin:0 0 12px}p{font-size:14px;color:#b8c0cc;margin:0;line-height:1.5}</style>" +
-        "</head><body><div class=\"card\"><h1>Return to EnviousWispr</h1>" +
-        "<p>You can close this browser tab and return to EnviousWispr.</p>" +
+        "</head><body><div class=\"card\"><h1>" + WebUtility.HtmlEncode(Loc.T("Return to EnviousWispr")) + "</h1>" +
+        "<p>" + WebUtility.HtmlEncode(Loc.T("You can close this browser tab and return to EnviousWispr.")) + "</p>" +
         "</div></body></html>";
 
     private readonly TcpListener _listener;

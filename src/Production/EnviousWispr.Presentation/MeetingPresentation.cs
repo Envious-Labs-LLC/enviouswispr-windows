@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Meetings;
@@ -30,29 +31,29 @@ public static class MeetingFormatters
 
     public static string FormatRecordButtonLabel(bool isRecording, TimeSpan elapsed) =>
         isRecording
-            ? $"Stop meeting ({FormatElapsed(elapsed)})"
-            : "Record a meeting";
+            ? Loc.Format("Stop meeting ({0})", FormatElapsed(elapsed))
+            : Loc.T("Record a meeting");
 
     public static string FormatStatusLabel(MeetingRecord record, string? count = null)
     {
         ArgumentNullException.ThrowIfNull(record);
         if (record is { SpeakerState: MeetingSpeakerState.Pending, State: MeetingLifecycleState.Ready or MeetingLifecycleState.Processing })
         {
-            return count is null ? "Finding who said what" : $"Finding who said what, {count}";
+            return count is null ? Loc.T("Finding who said what") : Loc.Format("Finding who said what, {0}", count);
         }
 
         return record.State switch
         {
-            MeetingLifecycleState.Recording => "Recording",
-            MeetingLifecycleState.Stopping => "Stopping...",
-            MeetingLifecycleState.Interrupted => "Interrupted (recovering)",
-            MeetingLifecycleState.Queued => "Queued for transcription",
-            MeetingLifecycleState.Processing => count is null ? "Transcribing..." : $"Transcribing {count}",
+            MeetingLifecycleState.Recording => Loc.T("Recording"),
+            MeetingLifecycleState.Stopping => Loc.T("Stopping..."),
+            MeetingLifecycleState.Interrupted => Loc.T("Interrupted (recovering)"),
+            MeetingLifecycleState.Queued => Loc.T("Queued for transcription"),
+            MeetingLifecycleState.Processing => count is null ? Loc.T("Transcribing...") : Loc.Format("Transcribing {0}", count),
             MeetingLifecycleState.Ready => MeetingMissingParts.Lines(record).Count > 0
-                ? "Ready, part missing"
-                : "Ready",
-            MeetingLifecycleState.Failed => "Transcription failed",
-            _ => "Meeting",
+                ? Loc.T("Ready, part missing")
+                : Loc.T("Ready"),
+            MeetingLifecycleState.Failed => Loc.T("Transcription failed"),
+            _ => Loc.T("Meeting"),
         };
     }
 
@@ -62,11 +63,11 @@ public static class MeetingFormatters
         var micOnly = record.MicStatus == MeetingTrackStatus.Captured &&
             record.SystemStatus != MeetingTrackStatus.Captured &&
             record.SystemStatus != MeetingTrackStatus.Off
-            ? "Microphone only (call audio capture was unavailable)."
+            ? Loc.T("Microphone only (call audio capture was unavailable).")
             : null;
         var fallback = string.IsNullOrWhiteSpace(record.EngineFallbackNote)
             ? null
-            : record.EngineFallbackNote.Trim();
+            : MeetingShownText.FallbackNote(record.EngineFallbackNote.Trim());
         string?[] notes = [micOnly, .. MeetingMissingParts.Lines(record), fallback];
         var warning = string.Join(' ', notes.Where(static note => note is not null));
         return warning.Length == 0 ? null : warning;
@@ -81,7 +82,7 @@ public static class MeetingFormatters
     public static string FormatDetailMetadata(MeetingRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var createdText = record.CreatedAtUtc.ToLocalTime().ToString("f", CultureInfo.CurrentCulture);
+        var createdText = record.CreatedAtUtc.ToLocalTime().ToString("f", Loc.Dates);
         var durationText = FormatElapsed(TimeSpan.FromMilliseconds(record.EffectiveDurationMs));
         var showEngine = record.State == MeetingLifecycleState.Ready ||
             !string.IsNullOrWhiteSpace(record.TranscriptEngineId ?? record.EngineId);
@@ -93,7 +94,7 @@ public static class MeetingFormatters
     public static string DisplayTitle(MeetingRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        return string.IsNullOrWhiteSpace(record.Title) ? "Untitled meeting" : record.Title.Trim();
+        return string.IsNullOrWhiteSpace(record.Title) ? Loc.T("Untitled meeting") : record.Title.Trim();
     }
 }
 
@@ -126,13 +127,20 @@ public static class MeetingMissingParts
                 continue;
             }
 
-            var subject = track == MeetingTrackKind.Microphone ? "what you said" : "the call sound";
-            var opening = ranges.Count == 1 ? $"Part of {subject} is missing" : $"Parts of {subject} are missing";
             var named = string.Join(", ", ranges.Take(Named));
-            var more = ranges.Count > Named
-                ? string.Create(CultureInfo.InvariantCulture, $" and {ranges.Count - Named} more")
-                : string.Empty;
-            lines.Add($"{opening}: {named}{more}.");
+            if (ranges.Count > Named)
+            {
+                named = Loc.Format("{0} and {1} more", named, ranges.Count - Named);
+            }
+
+            // Whole sentences: the words around the subject change with it in the other languages.
+            lines.Add((track == MeetingTrackKind.Microphone, ranges.Count == 1) switch
+            {
+                (true, true) => Loc.Format("Part of what you said is missing: {0}.", named),
+                (true, false) => Loc.Format("Parts of what you said are missing: {0}.", named),
+                (false, true) => Loc.Format("Part of the call sound is missing: {0}.", named),
+                (false, false) => Loc.Format("Parts of the call sound are missing: {0}.", named),
+            });
         }
 
         return lines;
@@ -162,8 +170,8 @@ public static class MeetingMissingParts
                 // A side still missing at the end is said however short: it was not a switch that worked.
                 .Where(static range => range.ToTheEnd || range.Missing >= WorthSayingMs)
                 .Select(static range => range.ToTheEnd
-                    ? $"from {At(range.From)} to the end"
-                    : $"{At(range.From)} to {At(range.To)}"),
+                    ? Loc.Format("from {0} to the end", At(range.From))
+                    : Loc.Format("{0} to {1}", At(range.From), At(range.To))),
         ];
     }
 
@@ -177,30 +185,30 @@ public sealed record MeetingCaptureNotice(string Pill, string? Title = null, str
 public static class MeetingCaptureCopy
 {
     /// <summary>History would not take a change to a meeting it already lists.</summary>
-    public const string NotSaved = "A change to a meeting could not be saved. Its last saved state is kept.";
+    public static string NotSaved => Loc.T("A change to a meeting could not be saved. Its last saved state is kept.");
 
     /// <summary>History would not take a meeting at all, so its page is the only way to it.</summary>
-    public const string NotInHistory =
-        "This meeting could not be saved to History. Copy its text before you leave its page.";
+    public static string NotInHistory =>
+        Loc.T("This meeting could not be saved to History. Copy its text before you leave its page.");
 
-    public const string SubtitleWhileWarning = "Stop anytime from History or the tray icon.";
+    public static string SubtitleWhileWarning => Loc.T("Stop anytime from History or the tray icon.");
 
     /// <summary>Said as a meeting starts with no speech engine to write it out with afterwards.</summary>
-    public static readonly MeetingCaptureNotice NoSpeechEngine = new(
-        "No speech engine downloaded. The meeting is being recorded.",
-        "No speech engine downloaded",
-        "The meeting is being recorded. Download one in Settings, then use Transcribe again.",
-        new("Open settings", PillActionKind.OpenTranscriptionSettings, "Open speech engine settings"));
+    public static MeetingCaptureNotice NoSpeechEngine => new(
+        Loc.T("No speech engine downloaded. The meeting is being recorded."),
+        Loc.T("No speech engine downloaded"),
+        Loc.T("The meeting is being recorded. Download one in Settings, then use Transcribe again."),
+        new(Loc.T("Open settings"), PillActionKind.OpenTranscriptionSettings, Loc.T("Open speech engine settings")));
 
-    private const string Lost = "Microphone disconnected.";
-    private const string CallLost = "Call sound stopped recording.";
-    private const string VoiceLost = "Your voice is not being recorded.";
-    private const string NothingLost = "Nothing is being recorded.";
-    private const string Reconnect = "Connect a microphone and recording goes on.";
-    private const string OnlyMicrophone = "Only your microphone is being recorded. Trying to get it back.";
+    private static string Lost => Loc.T("Microphone disconnected.");
+    private static string CallLost => Loc.T("Call sound stopped recording.");
+    private static string VoiceLost => Loc.T("Your voice is not being recorded.");
+    private static string NothingLost => Loc.T("Nothing is being recorded.");
+    private static string Reconnect => Loc.T("Connect a microphone and recording goes on.");
+    private static string OnlyMicrophone => Loc.T("Only your microphone is being recorded. Trying to get it back.");
 
-    private const string NotSaving =
-        "This meeting is no longer being saved. Your disk may be full. What was recorded until now is kept.";
+    private static string NotSaving =>
+        Loc.T("This meeting is no longer being saved. Your disk may be full. What was recorded until now is kept.");
 
     /// <summary>The warning on the meeting page, or null when everything wanted is being recorded.</summary>
     /// <param name="callSoundWanted">Whether this meeting set out to record the call sound and could.</param>
@@ -217,7 +225,7 @@ public static class MeetingCaptureCopy
             return $"{Lost} {MicrophoneBody(health, callSoundWanted)}";
         }
 
-        return health.CallSoundDown ? $"The call sound stopped recording. {OnlyMicrophone}" : null;
+        return health.CallSoundDown ? $"{Loc.T("The call sound stopped recording.")} {OnlyMicrophone}" : null;
     }
 
     /// <summary>What to say when a meeting's recording goes from one state to another, or null.</summary>
@@ -230,7 +238,7 @@ public static class MeetingCaptureCopy
         ArgumentNullException.ThrowIfNull(after);
         if (after.NotSaving)
         {
-            return before.NotSaving ? null : new(NotSaving, "Meeting not being saved", NotSaving);
+            return before.NotSaving ? null : new(NotSaving, Loc.T("Meeting not being saved"), NotSaving);
         }
 
         var lostMicrophone = after.MicrophoneDown && !before.MicrophoneDown;
@@ -238,43 +246,43 @@ public static class MeetingCaptureCopy
         if ((lostMicrophone || lostCallSound) && after.MicrophoneDown && after.CallSoundDown)
         {
             return new(
-                $"Microphone and call sound disconnected. {NothingLost}",
-                "Microphone disconnected",
+                $"{Loc.T("Microphone and call sound disconnected.")} {NothingLost}",
+                Loc.T("Microphone disconnected"),
                 $"{NothingLost} {Reconnect}");
         }
 
         if (lostMicrophone)
         {
-            return new($"{Lost} {VoiceLost}", "Microphone disconnected", MicrophoneBody(after, callSoundWanted));
+            return new($"{Lost} {VoiceLost}", Loc.T("Microphone disconnected"), MicrophoneBody(after, callSoundWanted));
         }
 
         if (lostCallSound)
         {
-            return new(CallLost, "Call sound stopped recording", OnlyMicrophone);
+            return new(CallLost, Loc.T("Call sound stopped recording"), OnlyMicrophone);
         }
 
         if (before.MicrophoneDown && !after.MicrophoneDown)
         {
-            return new("Microphone is back. Recording again.");
+            return new(Loc.T("Microphone is back. Recording again."));
         }
 
-        return before.CallSoundDown && !after.CallSoundDown ? new("Call sound is recording again.") : null;
+        return before.CallSoundDown && !after.CallSoundDown ? new(Loc.T("Call sound is recording again.")) : null;
     }
 
     private static string MicrophoneBody(MeetingCaptureHealth health, bool callSoundWanted) =>
         callSoundWanted && !health.CallSoundDown
-            ? $"{VoiceLost} The call sound still is. {Reconnect}"
+            ? $"{VoiceLost} {Loc.T("The call sound still is.")} {Reconnect}"
             : $"{NothingLost} {Reconnect}";
 }
 
 public static class MeetingDictationPolicy
 {
-    public const string PauseSettingLabel = "Turn off dictation during meetings";
+    public static string PauseSettingLabel => Loc.T("Turn off dictation during meetings");
 
-    public const string PauseSettingDescription =
-        "Prevent push-to-talk or toolbar dictation from starting while a meeting recording is active.";
+    public static string PauseSettingDescription =>
+        Loc.T("Prevent push-to-talk or toolbar dictation from starting while a meeting recording is active.");
 
-    public const string DictationPausedNoticeText = "Dictation paused during meetings";
+    public static string DictationPausedNoticeText => Loc.T("Dictation paused during meetings");
 
     public static bool ShouldPauseDictation(bool isMeetingRecording, MeetingPreferences? preferences) =>
         isMeetingRecording && (preferences?.PauseDictationDuringMeetings ?? false);
@@ -284,13 +292,13 @@ public sealed record MeetingSummaryEngineChoice(PolishProvider Provider, string 
 
 public static class MeetingSummaryEngineCatalog
 {
-    public static IReadOnlyList<MeetingSummaryEngineChoice> Choices { get; } =
+    public static IReadOnlyList<MeetingSummaryEngineChoice> Choices =>
     [
-        new(PolishProvider.None, "Off"),
+        new(PolishProvider.None, Loc.T("Off")),
         new(PolishProvider.OpenAI, "OpenAI"),
         new(PolishProvider.Anthropic, "Anthropic (Claude)"),
         new(PolishProvider.Gemini, "Google Gemini"),
-        new(PolishProvider.Ollama, "Ollama (local or cloud)"),
+        new(PolishProvider.Ollama, Loc.T("Ollama (local or cloud)")),
     ];
 
     public static int IndexFor(PolishProvider provider)
@@ -314,13 +322,13 @@ public static class MeetingSummaryEngineCatalog
 
 public static class MeetingSummaryCopy
 {
-    public const string NothingToSummarize = "Nothing to summarize";
+    public static string NothingToSummarize => Loc.T("Nothing to summarize");
 
-    public const string KeepNewLabel = "Keep new";
+    public static string KeepNewLabel => Loc.T("Keep new");
 
-    public const string KeepCurrentLabel = "Keep current";
+    public static string KeepCurrentLabel => Loc.T("Keep current");
 
-    public const string WaitingForAnother = "Waiting for another summary to finish.";
+    public static string WaitingForAnother => Loc.T("Waiting for another summary to finish.");
 
     public static string FailureMessage(MeetingSummaryOutcome outcome, PolishProvider provider = PolishProvider.None)
     {
@@ -328,46 +336,46 @@ public static class MeetingSummaryCopy
         return outcome.FailureReason switch
         {
             MeetingSummaryFailureReason.EmptyTranscript => NothingToSummarize,
-            MeetingSummaryFailureReason.NotesUnreadable => "Your notes could not be read, so no summary was written.",
+            MeetingSummaryFailureReason.NotesUnreadable => Loc.T("Your notes could not be read, so no summary was written."),
             MeetingSummaryFailureReason.ProviderNotConfigured =>
-                "Choose a summary engine in EnviousMeet settings first.",
+                Loc.T("Choose a summary engine in EnviousMeet settings first."),
             MeetingSummaryFailureReason.UnsupportedModel =>
-                "The selected model is too small to summarize meetings. Choose another model in EnviousMeet settings.",
+                Loc.T("The selected model is too small to summarize meetings. Choose another model in EnviousMeet settings."),
             MeetingSummaryFailureReason.InputTooLarge =>
-                "This meeting was too long for the selected model's context limit.",
+                Loc.T("This meeting was too long for the selected model's context limit."),
             MeetingSummaryFailureReason.OutputTruncated =>
-                "The summary was cut off before finishing. Try again or choose a larger model.",
+                Loc.T("The summary was cut off before finishing. Try again or choose a larger model."),
             MeetingSummaryFailureReason.OllamaTooOld =>
-                "Summaries need Ollama 0.12.6 or later. Update Ollama if it is older, make sure it is running, then try again.",
+                Loc.T("Summaries need Ollama 0.12.6 or later. Update Ollama if it is older, make sure it is running, then try again."),
             MeetingSummaryFailureReason.TimedOut when provider == PolishProvider.Ollama =>
-                "Ollama took too long to write the summary. Try again, or choose a smaller model.",
+                Loc.T("Ollama took too long to write the summary. Try again, or choose a smaller model."),
             MeetingSummaryFailureReason.TimedOut =>
-                "The summary request timed out. Check your connection and try again.",
+                Loc.T("The summary request timed out. Check your connection and try again."),
             MeetingSummaryFailureReason.CredentialMissing =>
-                "Add or refresh your API credential for the summary provider in AI Polish settings.",
+                Loc.T("Add or refresh your API credential for the summary provider in AI Polish settings."),
             MeetingSummaryFailureReason.ProviderUnavailable =>
-                "The summary provider is currently unreachable.",
+                Loc.T("The summary provider is currently unreachable."),
             MeetingSummaryFailureReason.Rejected =>
-                "The summary provider rejected this request. Check the selected model name and account access.",
-            MeetingSummaryFailureReason.Cancelled => "Summary generation was cancelled.",
-            _ => "Could not write a summary for this meeting.",
+                Loc.T("The summary provider rejected this request. Check the selected model name and account access."),
+            MeetingSummaryFailureReason.Cancelled => Loc.T("Summary generation was cancelled."),
+            _ => Loc.T("Could not write a summary for this meeting."),
         };
     }
 }
 
 public static class MeetingMuteCopy
 {
-    public const string FollowSwitchTitle = "Follow call mute";
+    public static string FollowSwitchTitle => Loc.T("Follow call mute");
 
-    public const string FollowSwitchDescription =
-        "Pause microphone recording on your voice track while you are muted in a call app. Leaves system audio and your Windows microphone mute untouched.";
+    public static string FollowSwitchDescription =>
+        Loc.T("Pause microphone recording on your voice track while you are muted in a call app. Leaves system audio and your Windows microphone mute untouched.");
 
-    public const string MicMutedViaCall = "Mic muted via call";
+    public static string MicMutedViaCall => Loc.T("Mic muted via call");
 
-    public const string FollowingCallMute = "Following call mute";
+    public static string FollowingCallMute => Loc.T("Following call mute");
 
-    public const string CallMuteUnavailable =
-        "EnviousMeet can't see your mute button, so your voice is being recorded.";
+    public static string CallMuteUnavailable =>
+        Loc.T("EnviousMeet can't see your mute button, so your voice is being recorded.");
 
     public static string? FormatStatusBadge(MeetingMuteFollowState state) => state switch
     {
@@ -380,8 +388,8 @@ public static class MeetingMuteCopy
 
 public static class MeetingStorageCopy
 {
-    public const string AboutYouDisabledNote =
-        "Choose a summary provider above to include your name and role in summaries.";
+    public static string AboutYouDisabledNote =>
+        Loc.T("Choose a summary provider above to include your name and role in summaries.");
 }
 
 public sealed record MeetingTranscriptEngineChoiceItem(
@@ -406,8 +414,8 @@ public sealed record MeetingTranscribeAgainChoiceItem(
 /// <summary>Headless view-model options for EnviousMeet transcript engine &amp; language selection.</summary>
 public static class MeetingTranscriptEngineOptions
 {
-    public const string MidMeetingLockHelperText =
-        "Finish the current meeting before changing the transcript engine or language.";
+    public static string MidMeetingLockHelperText =>
+        Loc.T("Finish the current meeting before changing the transcript engine or language.");
 
     public static FinalAsrEngine ResolveEffectiveEngineForSettings(
         MeetingPreferences preferences,
@@ -425,7 +433,7 @@ public static class MeetingTranscriptEngineOptions
         {
             new(
                 null,
-                "Match dictation engine",
+                Loc.T("Match dictation engine"),
                 dictationEngine,
                 installedEngines.Contains(dictationEngine),
                 MatchesDictation: true),
@@ -435,7 +443,7 @@ public static class MeetingTranscriptEngineOptions
         {
             var installed = installedEngines.Contains(engine);
             var displayName = MeetingTranscriptEngineCatalog.DisplayNameForEngine(engine);
-            var label = installed ? displayName : $"{displayName} (Not installed)";
+            var label = installed ? displayName : Loc.Format("{0} (Not installed)", displayName);
             items.Add(new MeetingTranscriptEngineChoiceItem(
                 FinalAsrEngineChoices.ToPersistedValue(engine),
                 label,
@@ -485,7 +493,7 @@ public static class MeetingTranscriptEngineOptions
         var dictationName = MeetingTranscriptEngineCatalog.DisplayNameForEngine(dictationEngine);
         if (normalizedId is null)
         {
-            return $"Follows your Speech engine setting ({dictationName}). Live dictation keeps priority.";
+            return Loc.Format("Follows your Speech engine setting ({0}). Live dictation keeps priority.", dictationName);
         }
 
         var requestedEngine = MeetingTranscriptEngineCatalog.ResolveRequestedEngine(normalizedId, dictationEngine);
@@ -493,30 +501,30 @@ public static class MeetingTranscriptEngineOptions
         if (!installedEngines.Contains(requestedEngine))
         {
             return requestedEngine != dictationEngine
-                ? $"{requestedName} is not installed on this PC yet. Meetings will use {dictationName} until downloaded."
-                : $"{requestedName} is not installed on this PC yet. Download it in Dictation Settings, Engine, to transcribe meetings.";
+                ? Loc.Format("{0} is not installed on this PC yet. Meetings will use {1} until downloaded.", requestedName, dictationName)
+                : Loc.Format("{0} is not installed on this PC yet. Download it in Dictation Settings, Engine, to transcribe meetings.", requestedName);
         }
 
-        return $"Always transcribes finished meetings with {requestedName}. Live dictation keeps priority.";
+        return Loc.Format("Always transcribes finished meetings with {0}. Live dictation keeps priority.", requestedName);
     }
 
     public static IReadOnlyList<MeetingTranscriptLanguageChoiceItem> BuildLanguageOptions(FinalAsrEngine effectiveEngine)
     {
         var items = new List<MeetingTranscriptLanguageChoiceItem>
         {
-            new(null, "Match dictation"),
-            new(LanguageCatalog.AutomaticCode, "Automatic (detect)"),
+            new(null, Loc.T("Match dictation")),
+            new(LanguageCatalog.AutomaticCode, Loc.T("Automatic (detect)")),
         };
 
         var seenCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in LanguageCatalog.EntriesForEngine(effectiveEngine))
+        foreach (var entry in LanguageScreenNames.InScreenOrder(LanguageCatalog.EntriesForEngine(effectiveEngine)))
         {
             if (entry.IsAutomatic || !seenCodes.Add(entry.LockCode))
             {
                 continue;
             }
 
-            items.Add(new MeetingTranscriptLanguageChoiceItem(entry.LockCode, entry.DisplayName));
+            items.Add(new MeetingTranscriptLanguageChoiceItem(entry.LockCode, LanguageScreenNames.InList(entry)));
         }
 
         return items;
@@ -552,16 +560,28 @@ public static class MeetingTranscriptEngineOptions
         var normalized = MeetingTranscriptEngineCatalog.NormalizePreferenceLanguageCode(preferences.TranscriptLanguageCode);
         if (normalized is null)
         {
-            var dictationLanguage = LanguageCatalog.EnglishNameFor(dictationLanguageCode);
-            return $"Follows your dictation language ({dictationLanguage}).";
+            return Loc.Format("Follows your dictation language ({0}).", LanguageInSentence(dictationLanguageCode));
         }
 
         if (string.Equals(normalized, LanguageCatalog.AutomaticCode, StringComparison.OrdinalIgnoreCase))
         {
-            return "Automatically detects the spoken language in each meeting segment.";
+            return Loc.T("Automatically detects the spoken language in each meeting segment.");
         }
 
-        return $"Transcribes finished meetings in {LanguageCatalog.EnglishNameFor(normalized)}.";
+        return Loc.Format("Transcribes finished meetings in {0}.", LanguageInSentence(normalized));
+    }
+
+    private static string LanguageInSentence(string? code)
+    {
+        var english = LanguageCatalog.EnglishNameFor(code);
+        if (Loc.Language == LocCatalog.English.Language)
+        {
+            return english;
+        }
+
+        return LanguageCatalog.TryGetEntry(code, out var entry) && !entry.IsAutomatic
+            ? LanguageScreenNames.InSentence(code, english)
+            : Loc.T("Automatic detection");
     }
 
     public static IReadOnlyList<MeetingTranscribeAgainChoiceItem> BuildTranscribeAgainChoices(
@@ -598,9 +618,9 @@ public static class MeetingTranscriptEngineOptions
             var isCurrent = currentEngine == engine;
             var name = MeetingTranscriptEngineCatalog.DisplayNameForEngine(engine);
             var label = !installed
-                ? $"{name} (Not installed)"
+                ? Loc.Format("{0} (Not installed)", name)
                 : isCurrent
-                    ? $"{name} (current)"
+                    ? Loc.Format("{0} (current)", name)
                     : name;
             items.Add(new MeetingTranscribeAgainChoiceItem(
                 engine,
@@ -671,12 +691,12 @@ public sealed record MeetingSummaryDetailCardModel(
 /// <summary>Pure readiness and disclosure rules for the EnviousMeet summary cards.</summary>
 public static class MeetingSummaryCardPresentation
 {
-    public const string ReadyHintText =
-        "Generate a structured overview with key points, decisions, and action items.";
+    public static string ReadyHintText =>
+        Loc.T("Generate a structured overview with key points, decisions, and action items.");
 
-    public const string ChangeButtonClosedText = "Change";
+    public static string ChangeButtonClosedText => Loc.T("Change");
 
-    public const string ChangeButtonOpenText = "Done";
+    public static string ChangeButtonOpenText => Loc.T("Done");
 
     public static MeetingSummaryCardState ResolveState(MeetingSummaryReadinessContext context)
     {
@@ -700,9 +720,9 @@ public static class MeetingSummaryCardPresentation
             ChipStyleKey: providerEval.ChipStyleKey,
             ChipTextStyleKey: providerEval.ChipTextStyleKey,
             ChangeButtonText: isExpanded ? ChangeButtonOpenText : ChangeButtonClosedText,
-            ChangeButtonAccessibleName: isExpanded ? "Done changing summary engine" : "Change summary engine",
+            ChangeButtonAccessibleName: isExpanded ? Loc.T("Done changing summary engine") : Loc.T("Change summary engine"),
             ShowCredentialLink: showCredentialLink,
-            CredentialLinkText: "Open AI Polish settings");
+            CredentialLinkText: Loc.T("Open AI Polish settings"));
     }
 
     public static MeetingSummaryDetailCardModel DescribeDetail(
@@ -729,7 +749,7 @@ public static class MeetingSummaryCardPresentation
     {
         ArgumentNullException.ThrowIfNull(readiness);
 
-        var buttonText = hasExistingSummary ? "Write again" : "Write summary";
+        var buttonText = hasExistingSummary ? Loc.T("Write again") : Loc.T("Write summary");
         var providerEval = EvaluateProviderReadiness(readiness);
 
         if (state is MeetingLifecycleState.Recording
@@ -745,7 +765,7 @@ public static class MeetingSummaryCardPresentation
                 ButtonText: buttonText,
                 HintText: ReadyHintText,
                 ShowReadinessExplanation: true,
-                ExplanationText: "Finish transcribing the meeting first.",
+                ExplanationText: Loc.T("Finish transcribing the meeting first."),
                 ShowSettingsAction: false,
                 SettingsActionText: string.Empty,
                 SettingsTarget: MeetingSummarySettingsTarget.None);
@@ -754,8 +774,8 @@ public static class MeetingSummaryCardPresentation
         if (string.IsNullOrWhiteSpace(transcriptText) && string.IsNullOrWhiteSpace(notesText))
         {
             var emptyReason = state == MeetingLifecycleState.Failed
-                ? "Transcribe this meeting or add notes before writing a summary."
-                : "Nothing to summarize yet. No transcript speech or notes were captured.";
+                ? Loc.T("Transcribe this meeting or add notes before writing a summary.")
+                : Loc.T("Nothing to summarize yet. No transcript speech or notes were captured.");
             return new MeetingSummaryDetailCardModel(
                 ProviderState: providerEval.State,
                 IsReady: false,
@@ -806,12 +826,12 @@ public static class MeetingSummaryCardPresentation
                 return new ProviderReadinessEvaluation(
                     State: MeetingSummaryCardState.SelectedNeedsSetup,
                     EngineTitle: "EG-1",
-                    SettingsDetailText: "EG-1 cannot write meeting summaries. Choose another provider.",
-                    StatusBadgeText: "Needs setup",
+                    SettingsDetailText: Loc.T("EG-1 cannot write meeting summaries. Choose another provider."),
+                    StatusBadgeText: Loc.T("Needs setup"),
                     ChipStyleKey: "BrandWarningChipStyle",
                     ChipTextStyleKey: "BrandWarningChipTextStyle",
-                    DetailExplanation: "EG-1 cannot write meeting summaries. Choose another AI Summary provider in EnviousMeet settings.",
-                    SettingsActionText: "EnviousMeet settings",
+                    DetailExplanation: Loc.T("EG-1 cannot write meeting summaries. Choose another AI Summary provider in EnviousMeet settings."),
+                    SettingsActionText: Loc.T("EnviousMeet settings"),
                     SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
 
             case PolishProvider.OpenAI when context.OpenAiAuthMode == OpenAiAuthMode.ChatGptPlan:
@@ -829,13 +849,13 @@ public static class MeetingSummaryCardPresentation
             default:
                 return new ProviderReadinessEvaluation(
                     State: MeetingSummaryCardState.None,
-                    EngineTitle: "No summary engine chosen",
-                    SettingsDetailText: "Choose an engine when you are ready. Meetings are not summarized until then.",
-                    StatusBadgeText: "Off",
+                    EngineTitle: Loc.T("No summary engine chosen"),
+                    SettingsDetailText: Loc.T("Choose an engine when you are ready. Meetings are not summarized until then."),
+                    StatusBadgeText: Loc.T("Off"),
                     ChipStyleKey: "BrandNeutralChipStyle",
                     ChipTextStyleKey: "BrandNeutralChipTextStyle",
-                    DetailExplanation: "Choose an AI Summary provider in EnviousMeet settings.",
-                    SettingsActionText: "EnviousMeet settings",
+                    DetailExplanation: Loc.T("Choose an AI Summary provider in EnviousMeet settings."),
+                    SettingsActionText: Loc.T("EnviousMeet settings"),
                     SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
         }
     }
@@ -849,7 +869,7 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.Ready,
                 EngineTitle: "OpenAI",
                 SettingsDetailText: FormatModelSummary(context.SummaryModelId, PolishProvider.OpenAI, isChatGptPlan: true),
-                StatusBadgeText: "Ready",
+                StatusBadgeText: Loc.T("Ready"),
                 ChipStyleKey: "BrandSuccessChipStyle",
                 ChipTextStyleKey: "BrandSuccessChipTextStyle",
                 DetailExplanation: string.Empty,
@@ -861,20 +881,20 @@ public static class MeetingSummaryCardPresentation
         var (badge, explanation) = block switch
         {
             ChatGptPlanBlock.LimitReached => (
-                "Limit reached",
-                "Your ChatGPT plan reached its usage limit. Switch to an API key in AI Polish settings or choose another provider."),
+                Loc.T("Limit reached"),
+                Loc.T("Your ChatGPT plan reached its usage limit. Switch to an API key in AI Polish settings or choose another provider.")),
             ChatGptPlanBlock.NotEligible => (
-                "Needs setup",
-                "Your ChatGPT plan cannot be used for summaries. Switch to an API key in AI Polish settings or choose another provider."),
+                Loc.T("Needs setup"),
+                Loc.T("Your ChatGPT plan cannot be used for summaries. Switch to an API key in AI Polish settings or choose another provider.")),
             ChatGptPlanBlock.PlanUseDisabled => (
-                "Needs setup",
-                "Turn on ChatGPT plan use in AI Polish settings to write summaries."),
+                Loc.T("Needs setup"),
+                Loc.T("Turn on ChatGPT plan use in AI Polish settings to write summaries.")),
             _ when context.ChatGptSession?.Status == ChatGptSessionStatus.SignedOutByServer => (
-                "Sign in",
-                "Sign in with ChatGPT again in AI Polish settings to write summaries."),
+                Loc.T("Sign in"),
+                Loc.T("Sign in with ChatGPT again in AI Polish settings to write summaries.")),
             _ => (
-                "Sign in",
-                "Sign in with ChatGPT in AI Polish settings to write summaries."),
+                Loc.T("Sign in"),
+                Loc.T("Sign in with ChatGPT in AI Polish settings to write summaries.")),
         };
 
         return new ProviderReadinessEvaluation(
@@ -885,7 +905,7 @@ public static class MeetingSummaryCardPresentation
             ChipStyleKey: "BrandWarningChipStyle",
             ChipTextStyleKey: "BrandWarningChipTextStyle",
             DetailExplanation: explanation,
-            SettingsActionText: "AI Polish settings",
+            SettingsActionText: Loc.T("AI Polish settings"),
             SettingsTarget: MeetingSummarySettingsTarget.AiPolishSettings);
     }
 
@@ -897,31 +917,31 @@ public static class MeetingSummaryCardPresentation
 
         if (!context.HasCloudCredential)
         {
-            var missingDetail = $"Add an API key for {shortName} in AI Polish settings to write summaries.";
+            var missingDetail = Loc.Format("Add an API key for {0} in AI Polish settings to write summaries.", shortName);
             return new ProviderReadinessEvaluation(
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: catalogTitle,
                 SettingsDetailText: missingDetail,
-                StatusBadgeText: "Needs key",
+                StatusBadgeText: Loc.T("Needs key"),
                 ChipStyleKey: "BrandWarningChipStyle",
                 ChipTextStyleKey: "BrandWarningChipTextStyle",
-                DetailExplanation: $"Add an API key for {shortName} to write summaries.",
-                SettingsActionText: "AI Polish settings",
+                DetailExplanation: Loc.Format("Add an API key for {0} to write summaries.", shortName),
+                SettingsActionText: Loc.T("AI Polish settings"),
                 SettingsTarget: MeetingSummarySettingsTarget.AiPolishSettings);
         }
 
         if (context.IsCloudKeyRejected)
         {
-            var rejectedDetail = $"Replace your rejected {shortName} API key in AI Polish settings.";
+            var rejectedDetail = Loc.Format("Replace your rejected {0} API key in AI Polish settings.", shortName);
             return new ProviderReadinessEvaluation(
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: catalogTitle,
                 SettingsDetailText: rejectedDetail,
-                StatusBadgeText: "Key rejected",
+                StatusBadgeText: Loc.T("Key rejected"),
                 ChipStyleKey: "BrandErrorChipStyle",
                 ChipTextStyleKey: "BrandErrorChipTextStyle",
-                DetailExplanation: $"Replace your rejected {shortName} API key in AI Polish settings to write summaries.",
-                SettingsActionText: "AI Polish settings",
+                DetailExplanation: Loc.Format("Replace your rejected {0} API key in AI Polish settings to write summaries.", shortName),
+                SettingsActionText: Loc.T("AI Polish settings"),
                 SettingsTarget: MeetingSummarySettingsTarget.AiPolishSettings);
         }
 
@@ -929,7 +949,7 @@ public static class MeetingSummaryCardPresentation
             State: MeetingSummaryCardState.Ready,
             EngineTitle: catalogTitle,
             SettingsDetailText: FormatModelSummary(context.SummaryModelId, context.SummaryProvider, isChatGptPlan: false),
-            StatusBadgeText: "Ready",
+            StatusBadgeText: Loc.T("Ready"),
             ChipStyleKey: "BrandSuccessChipStyle",
             ChipTextStyleKey: "BrandSuccessChipTextStyle",
             DetailExplanation: string.Empty,
@@ -947,12 +967,12 @@ public static class MeetingSummaryCardPresentation
             return new ProviderReadinessEvaluation(
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: engineTitle,
-                SettingsDetailText: "Enter a valid local Ollama endpoint URL.",
-                StatusBadgeText: "Needs setup",
+                SettingsDetailText: Loc.T("Enter a valid local Ollama endpoint URL."),
+                StatusBadgeText: Loc.T("Needs setup"),
                 ChipStyleKey: "BrandWarningChipStyle",
                 ChipTextStyleKey: "BrandWarningChipTextStyle",
-                DetailExplanation: "Enter a valid local Ollama endpoint in EnviousMeet settings.",
-                SettingsActionText: "EnviousMeet settings",
+                DetailExplanation: Loc.T("Enter a valid local Ollama endpoint in EnviousMeet settings."),
+                SettingsActionText: Loc.T("EnviousMeet settings"),
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
         }
 
@@ -961,12 +981,12 @@ public static class MeetingSummaryCardPresentation
             return new ProviderReadinessEvaluation(
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: engineTitle,
-                SettingsDetailText: "Enter an Ollama model ID to write summaries.",
-                StatusBadgeText: "Needs model",
+                SettingsDetailText: Loc.T("Enter an Ollama model ID to write summaries."),
+                StatusBadgeText: Loc.T("Needs model"),
                 ChipStyleKey: "BrandWarningChipStyle",
                 ChipTextStyleKey: "BrandWarningChipTextStyle",
-                DetailExplanation: "Add an Ollama model ID in EnviousMeet settings to write summaries.",
-                SettingsActionText: "EnviousMeet settings",
+                DetailExplanation: Loc.T("Add an Ollama model ID in EnviousMeet settings to write summaries."),
+                SettingsActionText: Loc.T("EnviousMeet settings"),
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
         }
 
@@ -975,21 +995,20 @@ public static class MeetingSummaryCardPresentation
             return new ProviderReadinessEvaluation(
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: engineTitle,
-                SettingsDetailText: "This model is too small to summarize meetings. Choose another model.",
-                StatusBadgeText: "Unsupported",
+                SettingsDetailText: Loc.T("This model is too small to summarize meetings. Choose another model."),
+                StatusBadgeText: Loc.T("Unsupported"),
                 ChipStyleKey: "BrandWarningChipStyle",
                 ChipTextStyleKey: "BrandWarningChipTextStyle",
-                DetailExplanation: "The selected Ollama model is too small to summarize meetings. Choose another model in EnviousMeet settings.",
-                SettingsActionText: "EnviousMeet settings",
+                DetailExplanation: Loc.T("The selected Ollama model is too small to summarize meetings. Choose another model in EnviousMeet settings."),
+                SettingsActionText: Loc.T("EnviousMeet settings"),
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
         }
 
         return new ProviderReadinessEvaluation(
             State: MeetingSummaryCardState.Ready,
             EngineTitle: engineTitle,
-            SettingsDetailText: $"Model: {context.SummaryModelId.Trim()}. Local models stay on this PC; hosted models "
-                + "send the transcript, your notes and meeting details to Ollama's servers.",
-            StatusBadgeText: "Configured",
+            SettingsDetailText: Loc.Format("Model: {0}. Local models stay on this PC; hosted models send the transcript, your notes and meeting details to Ollama's servers.", context.SummaryModelId.Trim()),
+            StatusBadgeText: Loc.T("Configured"),
             ChipStyleKey: "BrandNeutralChipStyle",
             ChipTextStyleKey: "BrandNeutralChipTextStyle",
             DetailExplanation: string.Empty,
@@ -1015,14 +1034,14 @@ public static class MeetingSummaryCardPresentation
         if (string.IsNullOrWhiteSpace(modelId))
         {
             return isChatGptPlan
-                ? "Using your ChatGPT plan with the default OpenAI model."
-                : "Using the default cloud model.";
+                ? Loc.T("Using your ChatGPT plan with the default OpenAI model.")
+                : Loc.T("Using the default cloud model.");
         }
 
         var formatted = CloudModelDisplayNames.Format(modelId.Trim(), provider);
         return isChatGptPlan
-            ? $"Using your ChatGPT plan ({formatted})."
-            : $"Model: {formatted}";
+            ? Loc.Format("Using your ChatGPT plan ({0}).", formatted)
+            : Loc.Format("Model: {0}", formatted);
     }
 
     private static bool IsSmallDictationOnlyModel(string modelId)

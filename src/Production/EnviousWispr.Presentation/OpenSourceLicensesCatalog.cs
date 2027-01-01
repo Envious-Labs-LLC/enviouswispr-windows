@@ -1,4 +1,5 @@
 using System.Text;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Presentation;
 
@@ -24,8 +25,8 @@ public static class OpenSourceLicensesCatalog
     public const string GplLicenseFileName = "LICENSE-GPLv3.txt";
     public const string ThirdPartyNoticesFileName = "THIRD-PARTY-NOTICES.md";
 
-    private const string UnavailableMessage =
-        "License information is not available in this build. Please reinstall EnviousWispr or view LICENSE and THIRD-PARTY-NOTICES.md in the source repository.";
+    private static string UnavailableMessage =>
+        Loc.T("License information is not available in this build. Please reinstall EnviousWispr or view LICENSE and THIRD-PARTY-NOTICES.md in the source repository.");
 
     public static OpenSourceLicenseDocument Load(OpenSourceLicenseDocumentKind kind, string? baseDirectory = null)
     {
@@ -50,13 +51,13 @@ public static class OpenSourceLicensesCatalog
             ? new OpenSourceLicenseDocument(
                 OpenSourceLicenseDocumentKind.Gpl3,
                 "GNU General Public License (GPL-3.0)",
-                "Copyleft license governing EnviousWispr source and builds.",
+                Loc.T("Copyleft license governing EnviousWispr source and builds."),
                 UnavailableMessage,
                 IsAvailable: false)
             : new OpenSourceLicenseDocument(
                 OpenSourceLicenseDocumentKind.Gpl3,
                 "GNU General Public License (GPL-3.0)",
-                "Copyleft license governing EnviousWispr source and builds.",
+                Loc.T("Copyleft license governing EnviousWispr source and builds."),
                 text,
                 IsAvailable: true);
     }
@@ -103,16 +104,16 @@ public static class OpenSourceLicensesCatalog
         {
             return new OpenSourceLicenseDocument(
                 OpenSourceLicenseDocumentKind.ThirdPartyNotices,
-                "Third-Party Notices & Model Licenses",
-                "Attribution and licenses for open-source dependencies, Whisper, and runtimes.",
+                Loc.T("Third-Party Notices & Model Licenses"),
+                Loc.T("Attribution and licenses for open-source dependencies, Whisper, and runtimes."),
                 UnavailableMessage,
                 IsAvailable: false);
         }
 
         return new OpenSourceLicenseDocument(
             OpenSourceLicenseDocumentKind.ThirdPartyNotices,
-            "Third-Party Notices & Model Licenses",
-            "Attribution and licenses for open-source dependencies, Whisper, and runtimes.",
+            Loc.T("Third-Party Notices & Model Licenses"),
+            Loc.T("Attribution and licenses for open-source dependencies, Whisper, and runtimes."),
             string.Join($"{Environment.NewLine}{Environment.NewLine}----------------------------------------{Environment.NewLine}{Environment.NewLine}", sections),
             IsAvailable: true);
     }

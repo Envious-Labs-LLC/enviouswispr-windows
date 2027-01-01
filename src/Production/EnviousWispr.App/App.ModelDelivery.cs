@@ -324,9 +324,9 @@ public partial class App
         var storeFile = storeInstalled
             ? EgOneRuntimeLocator.TryResolveInstalledGgufInDirectory(active.Installed!.DirectoryPath, normalizedId)
             : null;
-        var configuredModelId = ConfiguredEgOneModelId(_settings.Preferences.Polish);
+        var configuredModelId = ConfiguredLocalModelId(_settings.Preferences.Polish);
         var envOverride = string.Equals(normalizedId, configuredModelId, StringComparison.Ordinal)
-            ? Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_MODEL_PATH")
+            ? ModelFileOverrideFor(normalizedId)
             : null;
         var legacyFile = EgOneRuntimeLocator.ResolveModelFile(_dataDirectory, normalizedId, envOverride);
         var installed = storeFile is not null || EgOneRuntimeLocator.IsModelFileReady(legacyFile);
@@ -402,7 +402,7 @@ public partial class App
     private async Task RefreshEgOneInventoryAsync()
     {
         var states = new Dictionary<string, EgOneModelState>(StringComparer.Ordinal);
-        foreach (var modelId in EgOneModelCatalog.AllIds)
+        foreach (var modelId in EgOneModelCatalog.LocalIds)
         {
             states[modelId] = await ProbeEgOneModelAsync(modelId).ConfigureAwait(true);
         }

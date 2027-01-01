@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Input;
@@ -125,7 +126,7 @@ public sealed partial class MeetingDetailView : UserControl
     private void ShowSummaryCopied(bool copied)
     {
         MeetingSummaryCopyGlyph.Glyph = copied ? "\uE73E" : "\uE8C8";
-        MeetingSummaryCopyText.Text = copied ? "Copied" : "Copy";
+        MeetingSummaryCopyText.Text = copied ? Loc.T("Copied") : Loc.T("Copy");
     }
 
     private void MeetingDetailBackButton_Click(object sender, RoutedEventArgs e) =>
@@ -249,6 +250,56 @@ public sealed partial class MeetingDetailView : UserControl
 
     private void MeetingDetailNotesBox_LostFocus(object sender, RoutedEventArgs e) =>
         Host.MeetingDetailNotesBox_LostFocus(sender, e);
+}
+
+/// <summary>
+/// Three children: a heading, the helper line under it and the buttons beside them both. Where the buttons would push
+/// the heading onto a second line, as a longer language's do, they go under the words instead.
+/// </summary>
+public sealed class HeadingRow : Panel
+{
+    private bool _below;
+
+    public double Spacing { get; set; }
+
+    public double LineSpacing { get; set; }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var (heading, helper, buttons) = (Children[0], Children[1], Children[2]);
+        var unbounded = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        buttons.Measure(unbounded);
+        heading.Measure(unbounded);
+        var beside = availableSize.Width - buttons.DesiredSize.Width - Spacing;
+        _below = heading.DesiredSize.Width > beside;
+        var room = new Size(_below ? availableSize.Width : beside, double.PositiveInfinity);
+        heading.Measure(room);
+        helper.Measure(room);
+
+        var words = heading.DesiredSize.Height + LineSpacing + helper.DesiredSize.Height;
+        var height = _below ? words + Spacing + buttons.DesiredSize.Height : Math.Max(words, buttons.DesiredSize.Height);
+        var widest = Math.Max(heading.DesiredSize.Width, helper.DesiredSize.Width);
+        var width = _below
+            ? Math.Max(widest, buttons.DesiredSize.Width)
+            : widest + Spacing + buttons.DesiredSize.Width;
+        return new Size(Math.Min(width, availableSize.Width), height);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var (heading, helper, buttons) = (Children[0], Children[1], Children[2]);
+        var words = heading.DesiredSize.Height + LineSpacing + helper.DesiredSize.Height;
+        var room = _below ? finalSize.Width : Math.Max(0, finalSize.Width - buttons.DesiredSize.Width - Spacing);
+        var top = _below ? 0 : Math.Max(0, (finalSize.Height - words) / 2);
+        heading.Arrange(new Rect(0, top, room, heading.DesiredSize.Height));
+        helper.Arrange(new Rect(0, top + heading.DesiredSize.Height + LineSpacing, room, helper.DesiredSize.Height));
+
+        var size = buttons.DesiredSize;
+        buttons.Arrange(_below
+            ? new Rect(0, words + Spacing, size.Width, size.Height)
+            : new Rect(Math.Max(0, finalSize.Width - size.Width), Math.Max(0, (finalSize.Height - size.Height) / 2), size.Width, size.Height));
+        return finalSize;
+    }
 }
 
 /// <summary>Buttons side by side at their own widths, onto further lines when one line cannot hold them.</summary>

@@ -358,7 +358,7 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
         {
             TurnTexts = outcome.Turns,
             // The file run's own sentence, with why it stopped asking when the service said so.
-            Note = outcome.StoppedBy is { } code && provider != "eg-one"
+            Note = outcome.StoppedBy is { } code && provider is not ("eg-one" or "s1-mini")
                 ? $"{outcome.FallbackReason} {PolishShortfall.Cause(provider, code).Reason}"
                 : outcome.FallbackReason,
         });

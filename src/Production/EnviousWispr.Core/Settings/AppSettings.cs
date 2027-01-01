@@ -45,9 +45,26 @@ public sealed record AppSettings(
     /// BESIDE THE PREFERENCES, NOT IN THEM. The ids belong to this PC and the names are personal ("Anna's AirPods"),
     /// so they never travel in a portable profile, and the settings-changed report reads only Preferences. Ref: #840.
     /// </remarks>
-    IReadOnlyDictionary<string, string>? FastBluetoothHeadsets = null)
+    IReadOnlyDictionary<string, string>? FastBluetoothHeadsets = null,
+
+    /// <summary>Whether a copy installed from our website installs updates by itself.</summary>
+    /// <remarks>
+    /// ON FOR A NEW INSTALL ONLY (<see cref="FreshInstall"/>). Everyone who had the app before keeps what they have, and
+    /// a file without this choice means off, so an upgrade never starts to install updates unasked.
+    /// BESIDE THE PREFERENCES, NOT IN THEM, because it is a choice about this PC's copy: a portable profile must never
+    /// turn it on, and <see cref="UserPreferences.InstallUpdatesAutomatically"/> stays the Store's choice.
+    /// </remarks>
+    bool InstallWebsiteUpdatesAutomatically = false,
+
+    /// <summary>The newest version this PC has already shown a notification for, so each is announced once.</summary>
+    /// <remarks>APP STATE, NOT A PREFERENCE: nobody chooses it, and it must not travel in a portable profile.</remarks>
+    string? NotifiedUpdateVersion = null,
+
+    /// <summary>The version this PC stopped trying to install by itself, so it is offered with the usual cues.</summary>
+    /// <remarks>APP STATE, NOT A PREFERENCE: it records what happened on this PC and must not travel in a portable profile.</remarks>
+    string? GivenUpUpdateVersion = null)
 {
-    public const int CurrentSchemaVersion = 48;
+    public const int CurrentSchemaVersion = 50;
 
     /// <summary>The most headsets Fast Bluetooth Mode remembers, and the longest name it keeps.</summary>
     public const int MaximumFastBluetoothHeadsets = 16;
@@ -62,15 +79,16 @@ public sealed record AppSettings(
         PreferredMicrophoneId: null,
         Observability: ObservabilityPreferences.Default);
 
-    /// <summary>What a person with no settings file at all starts on: the defaults plus the six example snippets.</summary>
+    /// <summary>What a person with no settings file at all starts on: the defaults, automatic updates and six example snippets.</summary>
     /// <remarks>
     /// ONLY FOR A PROFILE THAT HAS NEVER EXISTED. The store returns this for a missing file and nothing else; an
     /// unreadable, newer, migrated or reset file starts from <see cref="Default"/>, so an example is never added to
-    /// a list a person already had (<see cref="SnippetStarters"/>).
+    /// a list a person already had (<see cref="SnippetStarters"/>) and automatic updates never go on for them.
     /// </remarks>
     public static AppSettings FreshInstall { get; } = Default with
     {
         UserData = ReusableUserData.Empty.WithSnippets(SnippetStarters.All).WithHasSeededStarterSnippets(true),
+        InstallWebsiteUpdatesAutomatically = true,
     };
 
     public PortableProfile ToPortableProfile() => new(

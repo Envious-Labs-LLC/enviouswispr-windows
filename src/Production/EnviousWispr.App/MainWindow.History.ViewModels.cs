@@ -18,6 +18,7 @@ using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.App;
 
@@ -109,7 +110,8 @@ public sealed partial class MainWindow
             bool hasTimingSidecar = false,
             bool isExportingSubtitles = false,
             bool isWaveformExpanded = false,
-            MeetingTitleEdit? titleEdit = null)
+            MeetingTitleEdit? titleEdit = null,
+            MeetingLines? meetingShown = null)
         {
             _entry = entry;
             _diffResult = diffResult ?? HistoryDiffResult.Empty;
@@ -135,19 +137,21 @@ public sealed partial class MainWindow
             _titleEdit = titleEdit ?? new MeetingTitleEdit();
 
             Id = entry.Id;
-            Text = entry.Text;
-            OriginalText = entry.OriginalText ?? string.Empty;
+            MeetingShown = meetingShown;
+            // What the card shows and copies. A meeting's row is stored in English and read in the app's language.
+            Text = meetingShown?.Text ?? entry.Text;
+            OriginalText = meetingShown?.OriginalText ?? entry.OriginalText ?? string.Empty;
             _spokenText = entry.Speakers is { } said
                 ? SpeakerTranscriptPresentation.Document(said, entry.OriginalText ?? entry.Text)
-                : null;
+                : meetingShown?.Text;
             _spokenOriginalText = entry.Speakers is { } heard && entry.OriginalText is not null
                 ? SpeakerTranscriptPresentation.Document(heard, entry.OriginalText, asHeard: true)
-                : null;
+                : meetingShown?.OriginalText;
             CardText = HistoryDiaryPresentation.ShownText(_spokenText ?? Text);
             CardOriginalText = HistoryDiaryPresentation.ShownText(_spokenOriginalText ?? OriginalText);
             var localCreated = entry.CreatedAt.ToLocalTime();
-            CreatedDisplay = localCreated.ToString("f", CultureInfo.CurrentCulture);
-            TimeDisplay = localCreated.ToString("t", CultureInfo.CurrentCulture);
+            CreatedDisplay = localCreated.ToString("f", Core.Localization.Loc.Dates);
+            TimeDisplay = localCreated.ToString("t", Core.Localization.Loc.Dates);
             IsTemporary = entry.ExpiresAt is not null;
             HasPolishEdits = HistoryDiaryPresentation.HasPolishEdits(entry);
 
@@ -170,6 +174,8 @@ public sealed partial class MainWindow
         public DictationHistoryEntry Entry => _entry;
 
         public Guid Id { get; }
+
+        public MeetingLines? MeetingShown { get; }
 
         public string Text { get; }
 
@@ -209,7 +215,7 @@ public sealed partial class MainWindow
 
         public bool IsMeeting => _entry.MeetingId is not null;
 
-        public string DeleteMenuText => IsMeeting ? "Delete meeting" : "Delete dictation";
+        public string DeleteMenuText => IsMeeting ? Loc.T("Delete meeting") : Loc.T("Delete dictation");
 
         public Visibility MeetingChipVisibility =>
             _entry.MeetingId is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -239,13 +245,13 @@ public sealed partial class MainWindow
         public bool IsSelected => _isSelected;
 
         // What a screen reader calls this card's controls: a meeting is not a dictation.
-        private string SpokenKind => IsMeeting ? "meeting" : "dictation";
+        public string SelectionCheckBoxLabel => IsMeeting
+            ? Loc.Format("Select meeting from {0}", TimeDisplay)
+            : Loc.Format("Select dictation from {0}", TimeDisplay);
 
-        public string SelectionCheckBoxLabel => $"Select {SpokenKind} from {TimeDisplay}";
+        public string CopyButtonName => IsMeeting ? Loc.T("Copy saved meeting") : Loc.T("Copy saved dictation");
 
-        public string CopyButtonName => $"Copy saved {SpokenKind}";
-
-        public string MoreActionsName => $"More {SpokenKind} actions";
+        public string MoreActionsName => IsMeeting ? Loc.T("More meeting actions") : Loc.T("More dictation actions");
 
         public Visibility SelectedAccentVisibility =>
             _isSelectionMode && _isSelected ? Visibility.Visible : Visibility.Collapsed;
@@ -305,7 +311,7 @@ public sealed partial class MainWindow
 
         public string CopyButtonGlyph => _isCopiedPrimary ? "\uE73E" : "\uE8C8";
 
-        public string CopyButtonText => _isCopiedPrimary ? "Copied" : "Copy";
+        public string CopyButtonText => _isCopiedPrimary ? Loc.T("Copied") : Loc.T("Copy");
 
         public string DisplayedCopyText =>
             IsShowingOriginalView && !string.IsNullOrWhiteSpace(_entry.OriginalText)
@@ -319,7 +325,7 @@ public sealed partial class MainWindow
         public Visibility ShowMoreToggleVisibility =>
             _hasOverflow && !(_isShowingEdits && HasPolishEdits) ? Visibility.Visible : Visibility.Collapsed;
 
-        public string ShowMoreButtonText => _isTranscriptExpanded ? "Show less" : "Show more";
+        public string ShowMoreButtonText => _isTranscriptExpanded ? Loc.T("Show less") : Loc.T("Show more");
 
         public Visibility PlaybackRowVisibility => _hasAudioRecording ? Visibility.Visible : Visibility.Collapsed;
 
@@ -363,9 +369,9 @@ public sealed partial class MainWindow
         public string PlaybackButtonGlyph => _isPlaying ? "\uE769" : "\uE768";
 
         public string PlaybackButtonAutomationName =>
-            _isPlaying ? $"Pause recording from {TimeDisplay}" : $"Play recording from {TimeDisplay}";
+            _isPlaying ? Loc.Format("Pause recording from {0}", TimeDisplay) : Loc.Format("Play recording from {0}", TimeDisplay);
 
-        public string PlaybackScrubberLabel => $"Recording playback position, {PlaybackClockText}";
+        public string PlaybackScrubberLabel => Loc.Format("Recording playback position, {0}", PlaybackClockText);
 
         public IReadOnlyList<float> WaveformPeaks => _waveformPeaks;
 
@@ -405,7 +411,7 @@ public sealed partial class MainWindow
             _hasAudioRecording ? Visibility.Visible : Visibility.Collapsed;
 
         public string SaveAudioMenuText =>
-            _isExportingAudio ? "Saving audio..." : "Save audio...";
+            _isExportingAudio ? Loc.T("Saving audio...") : Loc.T("Save audio...");
 
         public bool CanSaveAudio =>
             _hasAudioRecording && !_isGlobalBusy && !_isExportingAudio;
@@ -774,7 +780,7 @@ public sealed partial class MainWindow
             var pattern = DateOnly.FromDateTime(localExpiry.DateTime) == DateOnly.FromDateTime(DateTime.Now)
                 ? "t"
                 : "g";
-            return $"Recovery · expires {localExpiry.ToString(pattern, CultureInfo.CurrentCulture)}";
+            return Loc.Format("Recovery · expires {0}", localExpiry.ToString(pattern, Loc.Dates));
         }
 
         private static string BuildProvenanceText(
@@ -797,16 +803,16 @@ public sealed partial class MainWindow
                     entry.PolishModelId,
                     HistoryDiaryPresentation.ParsePolishProviderId(entry.PolishProviderId))
                     ?? HistoryDiaryPresentation.FormatPolishProviderLabel(entry.PolishProviderId);
-                parts.Add(string.IsNullOrWhiteSpace(polishName) ? "AI Polish" : polishName);
+                parts.Add(string.IsNullOrWhiteSpace(polishName) ? Loc.T("AI Polish") : polishName);
             }
             else
             {
-                parts.Add("Text cleanup");
+                parts.Add(Loc.T("Text cleanup"));
             }
 
             if (!string.IsNullOrWhiteSpace(entry.LanguageCode))
             {
-                parts.Add(LanguageCatalog.DisplayNameFor(entry.LanguageCode));
+                parts.Add(LanguageScreenNames.ForChoice(entry.LanguageCode));
             }
 
             if (!hasAudioRecording)
@@ -816,12 +822,12 @@ public sealed partial class MainWindow
                     var fileName = !string.IsNullOrWhiteSpace(entry.SourceFilePath)
                         ? Path.GetFileName(entry.SourceFilePath)
                         : null;
-                    parts.Add(string.IsNullOrWhiteSpace(fileName) ? "Transcribed file" : fileName);
+                    parts.Add(string.IsNullOrWhiteSpace(fileName) ? Loc.T("Transcribed file") : fileName);
                 }
                 // A meeting's audio lives on its own page, so its row makes no claim about it.
                 else if (entry.MeetingId is null)
                 {
-                    parts.Add(string.IsNullOrWhiteSpace(entry.AudioFileName) ? "No recording" : "Recording unavailable");
+                    parts.Add(string.IsNullOrWhiteSpace(entry.AudioFileName) ? Loc.T("No recording") : Loc.T("Recording unavailable"));
                 }
             }
 
@@ -851,17 +857,14 @@ public sealed partial class MainWindow
         /// What a screen reader announces for this row.
         /// </summary>
         public override string ToString() =>
-            $"{(IsMeeting ? MeetingTitle : CardText)}, {(IsMeeting ? "meeting recorded" : "dictated")} {CreatedDisplay}";
+            IsMeeting
+                ? Loc.Format("{0}, meeting recorded {1}", MeetingTitle, CreatedDisplay)
+                : Loc.Format("{0}, dictated {1}", CardText, CreatedDisplay);
     }
 
     private void UpdateFilteredEmptyHistoryPresentation(string query, bool hasQuery)
     {
-        var (emptyTitle, emptyScope) = _historyKindFilter switch
-        {
-            HistoryKindFilter.TranscribeFile => ("No matching transcribed files", "transcribed files"),
-            HistoryKindFilter.Meeting => ("No matching meetings", "meetings"),
-            _ => ("No matching dictations", "saved dictations"),
-        };
+        var emptyTitle = HistoryEmptyStateCopy.NoMatchTitle(_historyKindFilter);
         SetLiveText(HistorySearchEmptyTitle, emptyTitle);
         if (HistorySearchEmptyState is not null)
         {
@@ -869,9 +872,8 @@ public sealed partial class MainWindow
         }
         if (HistorySearchEmptyDescription is not null)
         {
-            HistorySearchEmptyDescription.Text = hasQuery
-                ? $"No {emptyScope} match “{query}” under the active filters."
-                : $"No {emptyScope} match the active {(string.IsNullOrWhiteSpace(_historyAppFilter) ? "date filter" : "filters")}.";
+            HistorySearchEmptyDescription.Text = HistoryEmptyStateCopy.NoMatchDescription(
+                _historyKindFilter, hasQuery ? query : null, string.IsNullOrWhiteSpace(_historyAppFilter));
         }
 
         var hasDateFilter = _historyDateRangeFilter != HistoryDateRangeFilter.AnyTime;
@@ -885,10 +887,10 @@ public sealed partial class MainWindow
         if (HistoryEmptyClearFiltersButton is not null)
         {
             HistoryEmptyClearFiltersButton.Content = hasQuery && hasAnyFilter
-                ? "Clear search and filters"
+                ? Loc.T("Clear search and filters")
                 : hasQuery
-                    ? "Clear search"
-                    : "Clear filters";
+                    ? Loc.T("Clear search")
+                    : Loc.T("Clear filters");
             HistoryEmptyClearFiltersButton.Visibility = hasQuery || hasAnyFilter
                 ? Visibility.Visible
                 : Visibility.Collapsed;
@@ -897,24 +899,7 @@ public sealed partial class MainWindow
 
     private void UpdateTabEmptyHistoryPresentation()
     {
-        var (emptyTitle, emptyDesc, emptyAutomationName, showHotkey) = _historyKindFilter switch
-        {
-            HistoryKindFilter.TranscribeFile => (
-                "No transcribed files yet",
-                "Audio and video files you transcribe will appear here once saved.",
-                "No transcribed files yet",
-                false),
-            HistoryKindFilter.Meeting => (
-                "No meetings yet",
-                "Recorded meetings will appear here once saved.",
-                "No meetings yet",
-                false),
-            _ => (
-                "Ready to Transcribe",
-                "Press the record button or hold your shortcut to start dictating. Saved transcripts will appear here chronologically.",
-                "No dictation history yet",
-                true),
-        };
+        var (emptyTitle, emptyDesc, emptyAutomationName, showHotkey) = HistoryEmptyStateCopy.Tab(_historyKindFilter);
         SetLiveText(HistoryEmptyTitle, emptyTitle);
         if (HistoryEmptyState is not null)
         {

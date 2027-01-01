@@ -76,6 +76,7 @@
     <None Include="..\..\..\LICENSE" Link="licenses\LICENSE-GPLv3.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\..\THIRD-PARTY-NOTICES.md" Link="licenses\THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="licenses\*-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="licenses\S1-MINI-*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Remove="Assets\Brand\EnviousWispr.ico" />
     <None Remove="Assets\Brand\EnviousWisprAppIcon.png" />
     <None Remove="Assets\Brand\EnviousWisprMark.svg" />
@@ -228,6 +229,25 @@
     <ItemGroup>
       <ResolvedFileToPublish Include="@(_SmallModelFile)" RelativePath="small-models\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
+  </Target>
+
+  <!--
+    A CHANGED PACKAGE IS PRECOMPILED AGAIN. The SDK keeps each precompiled library in obj and skips it by file
+    date alone, and a package file keeps its author's date, so a new version looked older than the last compiled
+    copy and the app shipped the old library. A package path names its version: this list is rewritten only when
+    a path changes, and the SDK's step takes every file in MSBuildAllProjects as an input.
+  -->
+  <Target Name="PrecompileAgainWhenPackagesChange" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(PublishReadyToRun)' == 'true'">
+    <PropertyGroup>
+      <_PublishedLibraryList>$(IntermediateOutputPath)published-libraries.txt</_PublishedLibraryList>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PublishedLibrary Include="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.dll'" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_PublishedLibraryList)" Lines="@(_PublishedLibrary)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <PropertyGroup>
+      <MSBuildAllProjects>$(MSBuildAllProjects);$(_PublishedLibraryList)</MSBuildAllProjects>
+    </PropertyGroup>
   </Target>
 
   <Target Name="CopyUnpackagedWinUiResourcesForPublish" AfterTargets="Publish" Condition="'$(EnviousWisprPackaged)' != 'true'">

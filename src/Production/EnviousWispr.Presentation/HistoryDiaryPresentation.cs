@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -53,31 +54,31 @@ public static class HistoryDiaryPresentation
     public const int DefaultPageSize = 30;
 
     /// <summary>Date filter options ordered for dropdown menus.</summary>
-    public static IReadOnlyList<HistoryDateRangeOption> DateRangeOptions { get; } =
+    public static IReadOnlyList<HistoryDateRangeOption> DateRangeOptions =>
     [
-        new(HistoryDateRangeFilter.AnyTime, "Any time"),
-        new(HistoryDateRangeFilter.Today, "Today"),
-        new(HistoryDateRangeFilter.Yesterday, "Yesterday"),
-        new(HistoryDateRangeFilter.Last7Days, "Last 7 days"),
-        new(HistoryDateRangeFilter.Last30Days, "Last 30 days"),
+        new(HistoryDateRangeFilter.AnyTime, DateRangeLabel(HistoryDateRangeFilter.AnyTime)),
+        new(HistoryDateRangeFilter.Today, DateRangeLabel(HistoryDateRangeFilter.Today)),
+        new(HistoryDateRangeFilter.Yesterday, DateRangeLabel(HistoryDateRangeFilter.Yesterday)),
+        new(HistoryDateRangeFilter.Last7Days, DateRangeLabel(HistoryDateRangeFilter.Last7Days)),
+        new(HistoryDateRangeFilter.Last30Days, DateRangeLabel(HistoryDateRangeFilter.Last30Days)),
     ];
 
     /// <summary>Human-readable label for a <see cref="HistoryDateRangeFilter"/>.</summary>
     public static string DateRangeLabel(HistoryDateRangeFilter filter) => filter switch
     {
-        HistoryDateRangeFilter.Today => "Today",
-        HistoryDateRangeFilter.Yesterday => "Yesterday",
-        HistoryDateRangeFilter.Last7Days => "Last 7 days",
-        HistoryDateRangeFilter.Last30Days => "Last 30 days",
-        _ => "Any time",
+        HistoryDateRangeFilter.Today => Loc.T("Today"),
+        HistoryDateRangeFilter.Yesterday => Loc.T("Yesterday"),
+        HistoryDateRangeFilter.Last7Days => Loc.T("Last 7 days"),
+        HistoryDateRangeFilter.Last30Days => Loc.T("Last 30 days"),
+        _ => Loc.T("Any time"),
     };
 
     /// <summary>Search box placeholder copy scoped to the active History tab.</summary>
     public static string SearchPlaceholder(HistoryKindFilter filter) => filter switch
     {
-        HistoryKindFilter.TranscribeFile => "Search transcripts",
-        HistoryKindFilter.Meeting => "Search meetings",
-        _ => "Search history",
+        HistoryKindFilter.TranscribeFile => Loc.T("Search transcripts"),
+        HistoryKindFilter.Meeting => Loc.T("Search meetings"),
+        _ => Loc.T("Search history"),
     };
 
     /// <summary>Accessible name for the History search box scoped to the active History tab.</summary>
@@ -158,6 +159,11 @@ public static class HistoryDiaryPresentation
             }
         }
 
+        if (LanguageScreenNames.ShownNameContains(entry.LanguageCode, trimmedQuery))
+        {
+            return true;
+        }
+
         if (!string.IsNullOrWhiteSpace(entry.TargetAppName)
             && HistorySearch.Finds(entry.TargetAppName, trimmedQuery))
         {
@@ -230,6 +236,7 @@ public static class HistoryDiaryPresentation
             "gemini" => PolishProvider.Gemini,
             "ollama" => PolishProvider.Ollama,
             "eg_one" or "egone" or "eg-one" => PolishProvider.EgOne,
+            "s1-mini" or "s1mini" => PolishProvider.S1Mini,
             "none" => PolishProvider.None,
             _ => null,
         };
@@ -239,6 +246,7 @@ public static class HistoryDiaryPresentation
         providerId?.Trim().ToLowerInvariant() switch
         {
             "eg_one" or "egone" or "enviousegone" => "EG-1",
+            "s1-mini" or "s1mini" => "S1-mini",
             "ollama" => "Ollama",
             "openai" => "OpenAI",
             "anthropic" => "Anthropic",
@@ -339,17 +347,17 @@ public static class HistoryDiaryPresentation
         DateOnly today,
         CultureInfo? culture = null)
     {
-        var activeCulture = culture ?? CultureInfo.CurrentCulture;
-        // The PC language's own order of day and month: "Monday, November 24", "Montag, 24. November".
+        var activeCulture = culture ?? Loc.Dates;
+        // The PC's own order of day and month: "Monday, November 24", "Montag, 24. November".
         var format = day.Year == today.Year
             ? "dddd, " + activeCulture.DateTimeFormat.MonthDayPattern
             : activeCulture.DateTimeFormat.LongDatePattern;
         var dateLabel = day.ToDateTime(TimeOnly.MinValue).ToString(format, activeCulture);
 
         string? relativeLabel = day == today
-            ? "Today"
+            ? Loc.T("Today")
             : day == today.AddDays(-1)
-                ? "Yesterday"
+                ? Loc.T("Yesterday")
                 : null;
 
         var primaryTitle = relativeLabel ?? dateLabel;
@@ -425,11 +433,11 @@ public static class HistoryDiaryPresentation
 
     /// <summary>Formats an entry count badge for a day header or selection bar.</summary>
     public static string FormatItemCount(int count) =>
-        count == 1 ? "1 item" : $"{count} items";
+        Loc.Plural(count, "{0} item", "{0} items");
 
     /// <summary>Formats the selection count headline shown in the selection toolbar.</summary>
     public static string FormatSelectionCount(int count) =>
-        count == 1 ? "1 selected" : $"{count} selected";
+        count == 1 ? Loc.T("1 selected") : count == 0 ? Loc.T("0 selected") : Loc.Format("{0} selected", count);
 
     /// <summary>Returns at most <paramref name="maxCount"/> entries along with how many remain.</summary>
     public static HistoryPagedResult TakePage(IReadOnlyList<DictationHistoryEntry> entries, int maxCount)
@@ -474,29 +482,29 @@ public static class HistoryDiaryPresentation
     {
         var retentionBody = historyRetentionDays switch
         {
-            <= 0 => "History stays on this PC until you delete it. Escape Recovery copies expire after 24 hours unless you choose Keep. Change retention anytime in Settings > App Settings > Recordings.",
-            1 => "History stays on this PC for 1 day. Meetings stay until you delete them. Escape Recovery copies expire after 24 hours unless you choose Keep, which keeps them under your 1-day history retention. Change retention anytime in Settings > App Settings > Recordings.",
-            _ => $"History stays on this PC for {historyRetentionDays} days. Meetings stay until you delete them. Escape Recovery copies expire after 24 hours unless you choose Keep, which keeps them under that {historyRetentionDays}-day retention. Change retention anytime in Settings > App Settings > Recordings.",
+            <= 0 => Loc.T("History stays on this PC until you delete it. Escape Recovery copies expire after 24 hours unless you choose Keep. Change retention anytime in Settings > App Settings > Recordings."),
+            1 => Loc.T("History stays on this PC for 1 day. Meetings stay until you delete them. Escape Recovery copies expire after 24 hours unless you choose Keep, which keeps them under your 1-day history retention. Change retention anytime in Settings > App Settings > Recordings."),
+            _ => Loc.Format("History stays on this PC for {0} days. Meetings stay until you delete them. Escape Recovery copies expire after 24 hours unless you choose Keep, which keeps them under that {0}-day retention. Change retention anytime in Settings > App Settings > Recordings.", historyRetentionDays),
         };
 
         return
         [
             new(
                 "\uE721",
-                "Search and filters",
-                "Search polished text, unpolished words, speech engines, or AI models. Narrow results by tab or date range."),
+                Loc.T("Search and filters"),
+                Loc.T("Search polished text, unpolished words, speech engines, or AI models. Narrow results by tab or date range.")),
             new(
                 "\uE70F",
-                "Show edits and re-polish",
-                "Compare what AI Polish changed against your original unpolished words right on a card, or re-polish older dictations anytime."),
+                Loc.T("Show edits and re-polish"),
+                Loc.T("Compare what AI Polish changed against your original unpolished words right on a card, or re-polish older dictations anytime.")),
             new(
                 "\uE72E",
-                "Stored locally on this PC",
+                Loc.T("Stored locally on this PC"),
                 retentionBody),
             new(
                 "\uE73A",
-                "Delete several at once",
-                "Choose Select, tick the cards you want or use Select all matching, then delete them together."),
+                Loc.T("Delete several at once"),
+                Loc.T("Choose Select, tick the cards you want or use Select all matching, then delete them together.")),
         ];
     }
 

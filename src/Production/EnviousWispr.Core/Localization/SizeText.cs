@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace EnviousWispr.Core.Localization;
@@ -26,6 +27,12 @@ public static partial class SizeText
             return $"{size.Groups["number"].Value.Replace('.', ',')} {(language == "fr" ? $"{unit[0]}o" : unit)}";
         });
     }
+
+    /// <summary>A measured size. English keeps the number as Windows writes it.</summary>
+    public static string Measured(double value, string format, string unit, string language) =>
+        language is "de" or "es" or "fr"
+            ? Shown($"{value.ToString(format, CultureInfo.InvariantCulture)} {unit}", language)
+            : $"{value.ToString(format, CultureInfo.CurrentCulture)} {unit}";
 
     [GeneratedRegex(@"(?<number>\d+(?:\.\d+)?) (?<unit>[MG]B)\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Size();

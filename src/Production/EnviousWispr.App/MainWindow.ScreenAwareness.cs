@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -49,10 +50,10 @@ public sealed partial class MainWindow
             });
             var remove = new Button
             {
-                Content = "Remove",
+                Content = Loc.T("Remove"),
                 Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
             };
-            AutomationProperties.SetName(remove, $"Remove {app} from Apps to skip");
+            AutomationProperties.SetName(remove, Loc.Format("Remove {0} from Apps to skip", app));
             remove.Click += (_, _) => _ = SaveScreenSkippedAppAsync(app, skip: false);
             Grid.SetColumn(remove, 1);
             row.Children.Add(remove);

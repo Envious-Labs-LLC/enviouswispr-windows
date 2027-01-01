@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Meetings;
@@ -21,6 +22,7 @@ public partial class App
     private MeetingMuteFollowCoordinator? _meetingMuteFollowerCoordinator;
     private WindowsGoogleVoiceCallerReader? _googleVoiceCallerReader;
     private MeetingCallerCoordinator? _meetingCallerCoordinator;
+    private MeetingCallNamesCoordinator? _meetingCallNamesCoordinator;
     private string? _pendingCallAppName;
     private bool _wasMeetingRecording;
     private bool _nextMeetingStartOwnedByCallDetector;
@@ -80,6 +82,20 @@ public partial class App
                 _sessionCoordinator?.IsProcessing == true,
             applyReadingAsync: ApplyGoogleVoiceCallerReadingAsync,
             onSessionObserved: RecordGoogleVoiceCallerTelemetry);
+
+        // Who the call page shows talking, so a meeting can name its voices. Only while the call's sound is being
+        // recorded: a name can go on nothing else. No name reaches the log. Ref: #837.
+        _meetingCallNamesCoordinator = new MeetingCallNamesCoordinator(
+            reader: new WindowsMeetCallReader(),
+            moment: () => _meetingCoordinator is { ActiveCallSoundWanted: true } meetings ? meetings.ActiveMoment : null,
+            isDictationActive: () =>
+                _sessionController?.CurrentSession is not null ||
+                _sessionCoordinator?.IsProcessing == true,
+            save: (meetingId, log, cancellationToken) => _meetingStore!.SaveCallSpeakersAsync(meetingId, log, cancellationToken),
+            onChange: read => _logger.Write(new AppLogEntry(
+                DateTimeOffset.UtcNow,
+                read.Status == CallPageStatus.Failed ? AppEventCode.MeetingCallPageFailed : AppEventCode.MeetingCallPageObserved,
+                Changed: read.Status == CallPageStatus.Read)));
     }
 
     private bool ShouldInspectGoogleVoiceCallerForActiveMeeting() =>
@@ -222,6 +238,7 @@ public partial class App
 
             _meetingMuteFollowerCoordinator?.StartSession();
             _meetingCallerCoordinator?.StartSession();
+            _meetingCallNamesCoordinator?.StartSession();
             PostToLiveWindow(window => window.DismissMeetingCallCardIfVisible());
             return;
         }
@@ -233,6 +250,7 @@ public partial class App
             _activeMeetingIsGoogleVoiceCall = false;
             _hasUatLiveWordsSeed = false;
             _ = _meetingCallerCoordinator?.StopSessionAsync();
+            _ = _meetingCallNamesCoordinator?.StopSessionAsync();
             _ = _meetingMuteFollowerCoordinator?.StopSessionAsync(resetMuteGate: false);
             _callDetector?.NotifyRecordingStopped();
             _ = _meetingLiveWordsController?.StopSessionAsync();
@@ -497,8 +515,8 @@ public partial class App
                 if (!IsRecordingNoticePending)
                 {
                     NotifyMeetingActionNotice(
-                        "Meeting recording could not start",
-                        startResult.ErrorMessage ?? "Check that your microphone is connected and allowed in Windows Privacy settings.",
+                        Loc.T("Meeting recording could not start"),
+                        startResult.ErrorMessage ?? Loc.T("Check that your microphone is connected and allowed in Windows Privacy settings."),
                         isError: true);
                 }
                 else if (isAutoStart)
@@ -545,8 +563,8 @@ public partial class App
             if (!stopResult.Succeeded)
             {
                 NotifyMeetingActionNotice(
-                    "Meeting recording could not stop cleanly",
-                    stopResult.ErrorMessage ?? "Check your audio and storage settings.",
+                    Loc.T("Meeting recording could not stop cleanly"),
+                    stopResult.ErrorMessage ?? Loc.T("Check your audio and storage settings."),
                     isError: true);
                 return;
             }
@@ -554,8 +572,8 @@ public partial class App
             if (stopResult.UsedMicOnlyFallback)
             {
                 NotifyMeetingActionNotice(
-                    "Recorded microphone only",
-                    "Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed.",
+                    Loc.T("Recorded microphone only"),
+                    Loc.T("Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed."),
                     isError: false);
             }
 
@@ -586,6 +604,12 @@ public partial class App
         {
             _meetingCallerCoordinator = null;
             await callerCoordinator.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (_meetingCallNamesCoordinator is { } callNames)
+        {
+            _meetingCallNamesCoordinator = null;
+            await callNames.DisposeAsync().ConfigureAwait(false);
         }
 
         if (_meetingMuteFollowerCoordinator is { } muteFollower)

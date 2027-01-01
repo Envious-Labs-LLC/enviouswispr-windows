@@ -382,6 +382,7 @@ public sealed class OnboardingFlow
             PolishProvider.OpenAI => OnboardingPolishChoiceKind.OpenAI,
             PolishProvider.Anthropic => OnboardingPolishChoiceKind.Claude,
             PolishProvider.Gemini => OnboardingPolishChoiceKind.Gemini,
+            PolishProvider.S1Mini => OnboardingPolishChoiceKind.S1Mini,
             _ => OnboardingPolishChoiceKind.None,
         };
         return new OnboardingChoices(
@@ -392,7 +393,9 @@ public sealed class OnboardingFlow
             PolishChoice: kind,
             EgOneModelId: kind == OnboardingPolishChoiceKind.EgOne
                 ? EgOneModelCatalog.NormalizeOrDefault(
-                    EgOneModelCatalog.IsKnown(polish.EgOneModelId) ? polish.EgOneModelId : polish.ModelId)
+                    EgOneModelCatalog.IsSize(polish.EgOneModelId) ? polish.EgOneModelId
+                    : EgOneModelCatalog.IsSize(polish.ModelId) ? polish.ModelId
+                    : null)
                 : null,
             CloudModelId: polish.Provider is PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini
                 ? polish.ModelId
@@ -425,6 +428,7 @@ public sealed class OnboardingFlow
             OnboardingPolishChoiceKind.OpenAI => PolishProvider.OpenAI,
             OnboardingPolishChoiceKind.Claude => PolishProvider.Anthropic,
             OnboardingPolishChoiceKind.Gemini => PolishProvider.Gemini,
+            OnboardingPolishChoiceKind.S1Mini => PolishProvider.S1Mini,
             _ => PolishProvider.None,
         };
         var same = provider == polish.Provider;
@@ -438,6 +442,7 @@ public sealed class OnboardingFlow
         var modelId = provider switch
         {
             PolishProvider.EgOne => egOneId,
+            PolishProvider.S1Mini => EgOneModelCatalog.S1MiniId,
             PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini =>
                 !string.IsNullOrWhiteSpace(choices.CloudModelId) ? choices.CloudModelId.Trim()
                 : same && !string.IsNullOrWhiteSpace(polish.ModelId) ? polish.ModelId

@@ -1,4 +1,5 @@
 using EnviousWispr.App.Pages;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Pipeline.NoteApps;
 using EnviousWispr.Presentation;
@@ -52,7 +53,7 @@ public sealed partial class MainWindow
             : MeetingNoteAppsText.NotionDescription(on);
         view.NoteAppsNotionHelpText.Text = Words.Help;
         view.NoteAppsNotionHelpText.Visibility = on is null ? Visibility.Visible : Visibility.Collapsed;
-        view.NoteAppsNotionButton.Content = on is null ? "Set up" : "Change";
+        view.NoteAppsNotionButton.Content = on is null ? Loc.T("Set up") : Loc.T("Change");
         view.NoteAppsNotionButton.IsEnabled = Notion is not null && read.State != NoteAppsStoreState.NewerVersion;
         AutomationProperties.SetName(view.NoteAppsNotionButton, on is null ? Words.SetUpTitle : Words.ChangeTitle);
         _ = ShowNotionSignInAsync(view, on);

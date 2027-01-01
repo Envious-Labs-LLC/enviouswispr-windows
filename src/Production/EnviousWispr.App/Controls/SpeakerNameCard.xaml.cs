@@ -49,8 +49,7 @@ public sealed partial class SpeakerNameCard : UserControl
             _unsavedVoices.Clear();
             ShowNotSaved();
         }
-        else if (people.Select(person => (person.Voice, person.DefaultName, person.Typed))
-            .SequenceEqual(_people.Select(person => (person.Voice, person.DefaultName, person.Typed))))
+        else if (people.Select(Says).SequenceEqual(_people.Select(Says)))
         {
             return;
         }
@@ -59,6 +58,9 @@ public sealed partial class SpeakerNameCard : UserControl
         _people = people;
         ListPeople();
     }
+
+    private static (int, string, string, string) Says(SpeakerPersonRow person) =>
+        (person.Voice, person.DefaultName, person.Typed, string.Join('\n', person.Offered));
 
     /// <summary>Whether this voice's last name was not saved; it stops counting as that.</summary>
     internal bool TakeUnsaved(int voice)
@@ -111,16 +113,38 @@ public sealed partial class SpeakerNameCard : UserControl
         ListPeople();
     }
 
-    private static void PeopleList_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    private void PeopleList_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
     {
-        if (args.Element is Grid { Children: [Border dot, TextBlock, TextBox box] } &&
+        if (args.Element is Grid { Children: [Border dot, TextBlock, TextBox box, Button pick] } &&
             sender.ItemsSourceView.GetAt(args.Index) is SpeakerPersonRow person)
         {
             dot.Style = (Style)Application.Current.Resources[person.Colour is int colour ? $"BrandSpeakerBar{colour + 1}Style" : "BrandSpeakerBarYouStyle"];
             box.Tag = person;
             box.Text = person.Typed;
             AutomationProperties.SetName(box, $"{SpeakerTranscriptPresentation.NamePlaceholder}, {person.DefaultName}");
+            OfferNames(pick, box, person);
         }
+    }
+
+    // The names read from the call, to pick instead of typing. A row is reused, so everything is set each time.
+    private void OfferNames(Button pick, TextBox box, SpeakerPersonRow person)
+    {
+        var menu = new MenuFlyout();
+        foreach (var name in person.Offered)
+        {
+            var item = new MenuFlyoutItem { Text = name };
+            item.Click += (_, _) =>
+            {
+                box.Text = name;
+                Commit(box, person);
+            };
+            menu.Items.Add(item);
+        }
+
+        pick.Flyout = menu;
+        pick.Visibility = menu.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(pick, $"{SpeakerTranscriptPresentation.CallNamesLabel}, {person.DefaultName}");
+        ToolTipService.SetToolTip(pick, SpeakerTranscriptPresentation.CallNamesLabel);
     }
 
     // A PRESS ON BLANK SPACE MOVES NO FOCUS, so the box never hears that the person has left it. Every press in

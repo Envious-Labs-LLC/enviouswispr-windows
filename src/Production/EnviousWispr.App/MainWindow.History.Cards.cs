@@ -16,6 +16,7 @@ using EnviousWispr.Services.History;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.App;
 
@@ -287,7 +288,7 @@ public sealed partial class MainWindow
             this,
             HistoryExportNaming.SuggestBaseFileName(card.Entry),
             ".txt",
-            "Text");
+            Loc.T("Text"));
         if (file is null)
         {
             return;
@@ -296,11 +297,11 @@ public sealed partial class MainWindow
         try
         {
             await File.WriteAllTextAsync(file.Path, card.DisplayedCopyText).ConfigureAwait(true);
-            SetCardInlineNotice(card.Id, "Saved transcript to text file.");
+            SetCardInlineNotice(card.Id, Loc.T("Saved transcript to text file."));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            ShowMessage("Not saved", "The transcript could not be written there. Choose another place.", InfoBarSeverity.Error);
+            ShowMessage(Loc.T("Not saved"), Loc.T("The transcript could not be written there. Choose another place."), InfoBarSeverity.Error);
         }
     }
 
@@ -317,8 +318,8 @@ public sealed partial class MainWindow
         if (archive is null || archive.ResolveExistingPath(card.Entry.AudioFileName) is null)
         {
             card.MarkRecordingMissing();
-            SetCardInlineNotice(card.Id, "Recording is no longer available on this PC.");
-            ShowMessage("Recording unavailable", "This dictation\u2019s local audio recording is no longer available on this PC.", InfoBarSeverity.Warning);
+            SetCardInlineNotice(card.Id, Loc.T("Recording is no longer available on this PC."));
+            ShowMessage(Loc.T("Recording unavailable"), Loc.T("This dictation’s local audio recording is no longer available on this PC."), InfoBarSeverity.Warning);
             return;
         }
 
@@ -344,12 +345,12 @@ public sealed partial class MainWindow
 
             if (result.Outcome == HistoryAudioExportOutcome.Succeeded)
             {
-                SetCardInlineNotice(card.Id, "Saved audio recording.");
+                SetCardInlineNotice(card.Id, Loc.T("Saved audio recording."));
             }
             else if (result.Outcome != HistoryAudioExportOutcome.Cancelled)
             {
-                var title = result.ErrorTitle ?? "Audio could not be saved";
-                var message = result.ErrorMessage ?? "Windows could not save that audio recording. Choose another folder and try again.";
+                var title = result.ErrorTitle ?? Loc.T("Audio could not be saved");
+                var message = result.ErrorMessage ?? Loc.T("Windows could not save that audio recording. Choose another folder and try again.");
                 ShowMessage(title, message, InfoBarSeverity.Error);
                 SetCardInlineNotice(card.Id, message);
             }
@@ -371,8 +372,8 @@ public sealed partial class MainWindow
         var check = HistorySourceRevealHelper.VerifyOriginalFile(card.Entry.SourceFilePath);
         if (!check.Succeeded || check.ResolvedPath is null)
         {
-            var title = check.ErrorTitle ?? "Original file unavailable";
-            var message = check.ErrorMessage ?? "The original audio file could not be found on disk.";
+            var title = check.ErrorTitle ?? Loc.T("Original file unavailable");
+            var message = check.ErrorMessage ?? Loc.T("The original audio file could not be found on disk.");
             ShowMessage(title, message, InfoBarSeverity.Warning);
             SetCardInlineNotice(card.Id, message);
             return;
@@ -380,7 +381,7 @@ public sealed partial class MainWindow
 
         if (!WindowsHistoryExportService.TryRevealInExplorer(check.ResolvedPath))
         {
-            ShowMessage("Could not open Explorer", "Windows Explorer could not open that file location.", InfoBarSeverity.Warning);
+            ShowMessage(Loc.T("Could not open Explorer"), Loc.T("Windows Explorer could not open that file location."), InfoBarSeverity.Warning);
         }
     }
 
@@ -411,7 +412,7 @@ public sealed partial class MainWindow
         if (path is null)
         {
             card.MarkRecordingMissing();
-            SetCardInlineNotice(card.Id, "Recording is no longer available on this PC.");
+            SetCardInlineNotice(card.Id, Loc.T("Recording is no longer available on this PC."));
             return;
         }
 
@@ -458,7 +459,7 @@ public sealed partial class MainWindow
         if (path is null)
         {
             card.MarkRecordingMissing();
-            SetCardInlineNotice(card.Id, "Recording is no longer available on this PC.");
+            SetCardInlineNotice(card.Id, Loc.T("Recording is no longer available on this PC."));
             return;
         }
 
@@ -501,11 +502,11 @@ public sealed partial class MainWindow
         {
             XamlRoot = WindowRoot.XamlRoot,
             RequestedTheme = WindowRoot.ActualTheme,
-            Title = "Delete dictation?",
-            Content = "This permanently removes this dictation and its saved audio recording from local history.",
-            PrimaryButtonText = "Delete dictation",
+            Title = Loc.T("Delete dictation?"),
+            Content = Loc.T("This permanently removes this dictation and its saved audio recording from local history."),
+            PrimaryButtonText = Loc.T("Delete dictation"),
             PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (selected.IsMeeting)
@@ -535,7 +536,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            ShowMessage("History could not be changed", "The private history file was left untouched.", InfoBarSeverity.Error);
+            ShowMessage(Loc.T("History could not be changed"), Loc.T("The private history file was left untouched."), InfoBarSeverity.Error);
         }
     }
 
@@ -557,11 +558,11 @@ public sealed partial class MainWindow
         if (result.Succeeded)
         {
             await RefreshHistoryAsync(showLoadingState: false).ConfigureAwait(true);
-            ShowMessage("History entry kept", "Its 24-hour Escape Recovery expiry was removed.", InfoBarSeverity.Success);
+            ShowMessage(Loc.T("History entry kept"), Loc.T("Its 24-hour Escape Recovery expiry was removed."), InfoBarSeverity.Success);
         }
         else
         {
-            ShowMessage("History could not be changed", "The private history file was left untouched.", InfoBarSeverity.Error);
+            ShowMessage(Loc.T("History could not be changed"), Loc.T("The private history file was left untouched."), InfoBarSeverity.Error);
         }
     }
 
@@ -611,7 +612,7 @@ public sealed partial class MainWindow
             // The same rule the click uses: every entry the search and filters match is ticked.
             var allSelected = _historyMatchingCount > 0 && _selectedHistoryIds.Count == _historyMatchingCount;
             HistorySelectAllButton.IsEnabled = _historyMatchingCount > 0 && !busy;
-            HistorySelectAllButton.Content = allSelected ? "Deselect all matching" : "Select all matching";
+            HistorySelectAllButton.Content = allSelected ? Loc.T("Deselect all matching") : Loc.T("Select all matching");
         }
         if (HistorySelectionCountText is not null)
         {
@@ -621,7 +622,7 @@ public sealed partial class MainWindow
         {
             HistorySelectionDetailText.Text = !string.IsNullOrWhiteSpace(_lastBulkDeletionSummary)
                 ? _lastBulkDeletionSummary
-                : "Tick cards below, or use Select all matching.";
+                : Loc.T("Tick cards below, or use Select all matching.");
         }
     }
 
@@ -639,13 +640,15 @@ public sealed partial class MainWindow
         }
 
         var provider = PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices));
-        var modelId = provider == PolishProvider.EgOne
+        var modelId = provider == PolishProvider.S1Mini
+            ? EnviousWispr.Core.Polish.EgOneModelCatalog.S1MiniId
+            : provider == PolishProvider.EgOne
             ? ResolveSelectedEgOneModelId()
             : (!string.IsNullOrWhiteSpace(_selectedPolishModelId)
                 ? _selectedPolishModelId
                 : _settings.Preferences.Polish.ModelId);
-        var normalizedEgId = EnginePolishPresentation.NormalizeEgOneModelId(modelId);
-        var isEgOneReady = provider == PolishProvider.EgOne
+        var normalizedEgId = EnviousWispr.Core.Polish.EgOneModelCatalog.NormalizeOrDefault(modelId);
+        var isEgOneReady = provider.IsBuiltInLocal()
             && _egOneServerExecutableExists
             && _egOneModelStates.TryGetValue(normalizedEgId, out var egState)
             && egState.IsInstalled;
@@ -722,8 +725,8 @@ public sealed partial class MainWindow
         if (!hasItems && historyUnavailable)
         {
             HistoryUnavailableDescription.Text = _historyLoadStatus == HistoryLoadStatus.Invalid
-                ? "The local history file is invalid. It was left untouched for recovery."
-                : "Windows could not open the private history file. It was left untouched.";
+                ? Loc.T("The local history file is invalid. It was left untouched for recovery.")
+                : Loc.T("Windows could not open the private history file. It was left untouched.");
         }
 
         var normalisedQuery = query.Trim().ToLowerInvariant();
@@ -819,7 +822,7 @@ public sealed partial class MainWindow
     {
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
             HistoryList,
-            $"Transcript history, {itemCount} dictation{(itemCount == 1 ? string.Empty : "s")}.");
+            Loc.Plural(itemCount, "Transcript history, {0} dictation.", "Transcript history, {0} dictations."));
         return AnnounceLiveRegion(HistoryList);
     }
 

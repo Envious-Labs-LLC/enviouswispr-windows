@@ -1,6 +1,7 @@
 using EnviousWispr.ASR;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.ModelDelivery;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Runtime;
@@ -477,7 +478,7 @@ public partial class App
             if (began && alreadyServing)
             {
                 SetStartupTranscriptionStatus(
-                    DictationStatus.Quiet("Local transcription ready").AboutTheTranscriptionEngine());
+                    DictationStatus.Quiet(Loc.T("Local transcription ready")).AboutTheTranscriptionEngine());
             }
 
             AskForGraphicsCheckWhenFree(afterInterruption: true);
@@ -494,7 +495,7 @@ public partial class App
             if (alreadyServing)
             {
                 SetStartupTranscriptionStatus(
-                    DictationStatus.Quiet("Local transcription ready").AboutTheTranscriptionEngine());
+                    DictationStatus.Quiet(Loc.T("Local transcription ready")).AboutTheTranscriptionEngine());
             }
 
             WaitForRoomToCheckTheCard(engine);
@@ -562,7 +563,7 @@ public partial class App
         else
         {
             SetStartupTranscriptionStatus(
-                DictationStatus.ColdStart("Getting dictation ready...", $"{SpeechModels.For(engine).Name} is warming up")
+                DictationStatus.ColdStart(Loc.T("Getting dictation ready..."), Loc.Format("{0} is warming up", SpeechModels.For(engine).Name))
                     .AboutTheTranscriptionEngine());
         }
     }

@@ -1,4 +1,5 @@
 using EnviousWispr.App.Services;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Pipeline.NoteApps;
 using EnviousWispr.Presentation;
@@ -287,16 +288,16 @@ public sealed partial class MainWindow
         }
 
         var list = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(list, "Folder");
+        AutomationProperties.SetName(list, Loc.T("Folder"));
         var problem = NoteProblemText();
-        var content = NotePanel(NoteText("Folder", "BrandRowLabelStyle"), list, problem);
+        var content = NotePanel(NoteText(Loc.T("Folder"), "BrandRowLabelStyle"), list, problem);
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
-            Title = "Send to Obsidian",
+            Title = Loc.T("Send to Obsidian"),
             Content = content,
-            PrimaryButtonText = "Send",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = Loc.T("Send"),
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = false,
         };
@@ -390,9 +391,9 @@ public sealed partial class MainWindow
             ? MeetingNoteAppsText.VaultNotChosenHint
             : MeetingNoteAppsText.SetupDescription(on);
         view.NoteAppsObsidianHelpText.Visibility = on is null ? Visibility.Visible : Visibility.Collapsed;
-        view.NoteAppsObsidianButton.Content = on is null ? "Set up" : "Change";
+        view.NoteAppsObsidianButton.Content = on is null ? Loc.T("Set up") : Loc.T("Change");
         view.NoteAppsObsidianButton.IsEnabled = read.State != NoteAppsStoreState.NewerVersion;
-        AutomationProperties.SetName(view.NoteAppsObsidianButton, on is null ? "Set up Obsidian" : "Change Obsidian");
+        AutomationProperties.SetName(view.NoteAppsObsidianButton, on is null ? Loc.T("Set up Obsidian") : Loc.T("Change Obsidian"));
         var notion = RefreshNotionCard(view);
         var problem = _noteChoiceNotSaved
             ? MeetingNoteAppsText.ChoiceNotSaved
@@ -432,13 +433,13 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
-            Title = wasOn ? "Change Obsidian" : "Set up Obsidian",
+            Title = wasOn ? Loc.T("Change Obsidian") : Loc.T("Set up Obsidian"),
             Content = NotePanel(
-                NoteText("Your vault", "BrandRowTitleStyle"), hint, name, choose, notAVault,
+                NoteText(Loc.T("Your vault"), "BrandRowTitleStyle"), hint, name, choose, notAVault,
                 NoteText(MeetingNoteAppsText.WhatToSend, "BrandRowTitleStyle"), summary, ownNotes, transcript, noPart),
-            PrimaryButtonText = wasOn ? "Save" : "Turn on Obsidian",
-            SecondaryButtonText = wasOn ? "Turn off" : string.Empty,
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = wasOn ? Loc.T("Save") : Loc.T("Turn on Obsidian"),
+            SecondaryButtonText = wasOn ? Loc.T("Turn off") : string.Empty,
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
         };
 
@@ -450,13 +451,13 @@ public sealed partial class MainWindow
                 ? MeetingNoteAppsText.NoVaultChosen
                 : Path.GetFileName(Path.TrimEndingDirectorySeparator(vault));
             hint.Text = vault is not null && found?.Contains(vault, StringComparer.OrdinalIgnoreCase) == true
-                ? "We found this vault on your PC."
+                ? Loc.T("We found this vault on your PC.")
                 : vault is null && found is { Count: 0 }
-                    ? "We did not find a vault. Choose the folder of your Obsidian vault."
+                    ? Loc.T("We did not find a vault. Choose the folder of your Obsidian vault.")
                     : string.Empty;
             hint.Visibility = hint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            choose.Content = vault is null ? "Choose folder…" : "Change…";
-            AutomationProperties.SetName(choose, vault is null ? "Choose vault folder" : "Change vault");
+            choose.Content = vault is null ? Loc.T("Choose folder…") : Loc.T("Change…");
+            AutomationProperties.SetName(choose, vault is null ? Loc.T("Choose vault folder") : Loc.T("Change vault"));
 
             // With other vaults to offer, the button opens a list; with none, the folder picker.
             var others = (found ?? []).Where(path => !string.Equals(path, vault, StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -479,7 +480,7 @@ public sealed partial class MainWindow
                 }
 
                 menu.Items.Add(NoteItem(
-                    "Choose another folder…",
+                    Loc.T("Choose another folder…"),
                     () => _ = RunNoteClickAsync(PickAsync, MeetingNoteAppsText.ChoiceNotSaved)));
             }
 
@@ -689,9 +690,9 @@ public sealed partial class MainWindow
 
     // What a note carries, as each app's setup offers it.
     private static (CheckBox Summary, CheckBox OwnNotes, CheckBox Transcript) NotePartBoxes(NoteParts parts) => (
-        NotePartBox("AI summary", "With decisions and tasks.", parts.Summary),
-        NotePartBox("Your notes", "What you typed during the meeting.", parts.OwnNotes),
-        NotePartBox("Full transcript", "Every word, with who was speaking.", parts.Transcript));
+        NotePartBox(Loc.T("AI summary"), Loc.T("With decisions and tasks."), parts.Summary),
+        NotePartBox(Loc.T("Your notes"), Loc.T("What you typed during the meeting."), parts.OwnNotes),
+        NotePartBox(Loc.T("Full transcript"), Loc.T("Every word, with who was speaking."), parts.Transcript));
 
     private static CheckBox NotePartBox(string label, string meaning, bool ticked)
     {

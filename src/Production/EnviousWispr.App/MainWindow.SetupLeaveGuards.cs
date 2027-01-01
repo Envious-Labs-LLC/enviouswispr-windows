@@ -194,31 +194,20 @@ public sealed partial class MainWindow
         var ollamaView = provider == PolishProvider.Ollama ? OllamaModels?.View : null;
         var ollamaDownloading = ollamaView?.Rows.Any(row => row.Downloading) == true;
         var ollamaSnapshotKnown = ollamaView is not null
-            && ollamaView.Setup.StatusBadge is not ("Checking" or "Starting");
+            && ollamaView.Setup.Server is not (null or OllamaServerState.Starting);
         OllamaServerState? ollamaServer = null;
         var ollamaFound = false;
         var ollamaSelectedInstalled = false;
         if (ollamaView is not null)
         {
             ollamaFound = ollamaView.Setup.Action != OllamaSetupAction.DownloadOllama;
-            ollamaServer = ollamaView.Setup.StatusBadge switch
-            {
-                "Invalid endpoint" => OllamaServerState.EndpointInvalid,
-                "Not responding" => OllamaServerState.NotResponding,
-                "Not running" or "Not installed" => OllamaServerState.NotListening,
-                "Running" when ollamaView.Setup.Action == OllamaSetupAction.DownloadRecommended => OllamaServerState.NoModels,
-                "Running" => OllamaServerState.Ready,
-                "Starting" => OllamaServerState.Starting,
-                _ => null,
-            };
+            ollamaServer = ollamaView.Setup.Server;
             ollamaSelectedInstalled = !string.IsNullOrWhiteSpace(_selectedPolishModelId)
                 && ollamaView.Rows.Any(row =>
                     row.Installed && OllamaModelCatalog.SameModel(row.Id, _selectedPolishModelId));
         }
 
-        var egOneState = provider == PolishProvider.EgOne
-            ? ResolveEgOneDisplayState(ResolveSelectedEgOneModelId())
-            : null;
+        var egOneState = ResolveBuiltInPolishState(provider);
 
         var isCloudUnavailable = isCloud
             && _cloudUnavailableModel is { } unavailable
@@ -272,15 +261,14 @@ public sealed partial class MainWindow
                 && !(_cloudUnavailableModel is { } unavailable && unavailable.Provider == provider);
         }
 
-        if (provider == PolishProvider.EgOne)
+        if (ResolveBuiltInPolishState(provider) is { } state)
         {
-            var state = ResolveEgOneDisplayState(ResolveSelectedEgOneModelId());
             return state.IsInstalled && _egOneServerExecutableExists;
         }
 
         if (provider == PolishProvider.Ollama && OllamaModels?.View is { } view)
         {
-            return string.Equals(view.Setup.StatusBadge, "Running", StringComparison.Ordinal)
+            return view.Setup.Server is OllamaServerState.Ready or OllamaServerState.NoModels
                 && view.Rows.Any(row => row.Installed);
         }
 

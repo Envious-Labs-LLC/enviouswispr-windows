@@ -5,6 +5,7 @@ using EnviousWispr.Presentation;
 using EnviousWispr.Services.Lifecycle;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -50,6 +51,50 @@ public sealed partial class MainWindow
         {
             Reveal();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// The launch's first show after an update that installed itself. The window is drawn once, cloaked and
+    /// without taking the keyboard, and then hidden, so nobody sees it and it opens as after being closed.
+    /// </summary>
+    public void StartHidden()
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (hwnd == 0 || !WindowCloak.TrySet(hwnd, cloaked: true))
+        {
+            // Without the cloak it would flash on the screen, so it is drawn when somebody opens it.
+            return;
+        }
+
+        _firstShow = () => _ = WindowCloak.TrySet(hwnd, cloaked: false);
+        try
+        {
+            var drawn = WindowCloak.FrameCommittedAsync(FirstFrameWaitLimit);
+            AppWindow.Show(activateWindow: false);
+            _ = HideAfterAsync(drawn);
+        }
+        catch
+        {
+            Reveal();
+            throw;
+        }
+    }
+
+    private async Task HideAfterAsync(Task drawn)
+    {
+        try
+        {
+            await drawn.ConfigureAwait(true);
+        }
+        finally
+        {
+            // Nothing is pending when somebody opened the window meanwhile, and then it stays on the screen.
+            if (_firstShow is not null)
+            {
+                AppWindow.Hide();
+                Reveal();
+            }
         }
     }
 
@@ -540,7 +585,11 @@ public sealed partial class MainWindow
             return;
         }
 
-        var threshold = HistoryRecordMeetingButton?.Visibility == Visibility.Visible ? 590 : 420;
+        // Longer words than the English ones need more than the usual room to stand beside the count. The tabs' own
+        // widths are summed, because the strip around them is already cut to the room it was given.
+        var threshold = Math.Max(
+            HistoryRecordMeetingButton?.Visibility == Visibility.Visible ? 590 : 420,
+            RowWidth(HistoryFilterButtonsPanel) + RowWidth(HistoryStatusChipsPanel) + HistoryHeaderBarGrid.ColumnSpacing);
         ApplyResponsiveTwoClusterRowLayout(
             HistoryHeaderBarGrid,
             HistoryFilterTabsContainer,
@@ -549,13 +598,32 @@ public sealed partial class MainWindow
             stackThreshold: threshold);
     }
 
+    // A gap after each child, which also covers the strip's own padding and a chosen tab's heavier words.
+    private static double RowWidth(Panel? row) =>
+        row is null
+            ? 0
+            : row.Children
+                .Where(child => child.Visibility == Visibility.Visible)
+                .Sum(child => child.DesiredSize.Width + LayoutDouble("BrandSpacingS"));
+
     internal void WordListHeaderGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
         ApplyResponsiveTwoClusterRowLayout(
             WordListHeaderGrid,
             WordCountText,
             WordListActionButtonsPanel,
             e.NewSize.Width,
-            stackThreshold: 500);
+            // Words longer than the English ones need more than the usual room to sit beside the count.
+            stackThreshold: Math.Max(500, OneLineWidth(WordCountText, WordListActionButtonsPanel)));
+
+    // What a label and its actions take on one line, from their own widths. The extra pixel stacks a row that
+    // already overflows, whose reported width is then exactly its content's.
+    private static double OneLineWidth(FrameworkElement? label, Panel? actions) =>
+        label is null || actions is null
+            ? 0
+            : label.DesiredSize.Width
+                + actions.Children.Sum(child => child.DesiredSize.Width)
+                + (actions.Children.Count * LayoutDouble("BrandSpacingS"))
+                + 1;
 
     internal void SnippetsToolbarGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
         UpdateSnippetsToolbarLayout(e.NewSize.Width);
@@ -828,6 +896,15 @@ public sealed partial class MainWindow
                 provider != Core.Settings.PolishProvider.None &&
                 !readiness.IsReady;
             setupBorder.Visibility = showSetup ? Visibility.Visible : Visibility.Collapsed;
+            // Only the English word fits beside the row's name. In a longer language the chip is a mark that says
+            // the word when pointed at or read aloud, so the name is not cut off.
+            if (Loc.Language != "en")
+            {
+                setupText.Text = "!";
+                AutomationProperties.SetName(setupText, Loc.T("Set up"));
+                ToolTipService.SetToolTip(setupBorder, Loc.T("Set up"));
+            }
+
             var polishSelected = ReferenceEquals(selectedItem, AiPolishNavItem);
             setupBorder.Background = polishSelected
                 ? subtleOnAccent

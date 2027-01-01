@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
@@ -152,34 +153,34 @@ public static class SpeechSetupLeaveGuard
         ArgumentNullException.ThrowIfNull(request);
         var name = FormatEngineName(request.Engine);
         var untilThen = request.StandInEngine is { } standIn
-            ? $"Until then, {FormatEngineName(standIn)} takes your dictation."
-            : "Until then, dictation won't work.";
+            ? Loc.Format("Until then, {0} takes your dictation.", FormatEngineName(standIn))
+            : Loc.T("Until then, dictation won't work.");
 
         if (request.Downloading)
         {
             return new SetupLeaveDialogContent(
-                Title: "Speech engine still downloading",
-                Message: $"{name} is still downloading. {untilThen}",
+                Title: Loc.T("Speech engine still downloading"),
+                Message: Loc.Format("{0} is still downloading. {1}", name, untilThen),
                 Buttons:
                 [
-                    new SetupLeaveDialogButton("OK", IsPrimary: true, SetupLeaveDialogAction.Ok),
+                    new SetupLeaveDialogButton(Loc.T("OK"), IsPrimary: true, SetupLeaveDialogAction.Ok),
                 ],
                 IsInformationalNotice: true);
         }
 
         var buttons = new List<SetupLeaveDialogButton>
         {
-            new("Set up model", IsPrimary: true, SetupLeaveDialogAction.SetUpEngine),
+            new(Loc.T("Set up model"), IsPrimary: true, SetupLeaveDialogAction.SetUpEngine),
         };
         if (request.GoBackEngine is { } goBack)
         {
-            buttons.Add(new($"Go back to {FormatEngineName(goBack)}", IsPrimary: false, SetupLeaveDialogAction.GoBackToEngine));
+            buttons.Add(new(Loc.Format("Go back to {0}", FormatEngineName(goBack)), IsPrimary: false, SetupLeaveDialogAction.GoBackToEngine));
         }
 
-        buttons.Add(new("Leave anyway", IsPrimary: false, SetupLeaveDialogAction.LeaveAnyway));
+        buttons.Add(new(Loc.T("Leave anyway"), IsPrimary: false, SetupLeaveDialogAction.LeaveAnyway));
         return new SetupLeaveDialogContent(
-            Title: "Finish speech engine setup",
-            Message: $"{name} is not downloaded yet. {untilThen}",
+            Title: Loc.T("Finish speech engine setup"),
+            Message: Loc.Format("{0} is not downloaded yet. {1}", name, untilThen),
             Buttons: buttons,
             IsInformationalNotice: false);
     }
@@ -397,7 +398,9 @@ public static class PolishSetupLeaveGuard
                     ? PolishSetupProblemKind.None
                     : PolishSetupProblemKind.OllamaModelNotInstalled;
 
+            // S1-mini is a model the app downloads and runs too, so it is not ready in the same ways.
             case PolishProvider.EgOne:
+            case PolishProvider.S1Mini:
                 var state = facts.SelectedEgOneState;
                 if (state?.DeliveryStage == SpeechModelDelivery.Downloading)
                 {
@@ -471,6 +474,8 @@ public static class PolishSetupLeaveGuard
             && facts.CloudHasUnsavedKeyDraft;
         var egOneModelId = facts.Provider == PolishProvider.EgOne
             ? EnginePolishPresentation.NormalizeEgOneModelId(facts.SelectedEgOneState?.ModelId ?? facts.SelectedModelId)
+            : facts.Provider == PolishProvider.S1Mini
+            ? EnviousWispr.Core.Polish.EgOneModelCatalog.S1MiniId
             : null;
 
         return new PolishSetupLeaveRequest(
@@ -486,7 +491,7 @@ public static class PolishSetupLeaveGuard
     public static SetupLeaveDialogContent BuildContent(PolishSetupLeaveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        const string untilThen = "Until then, text is pasted without AI polish.";
+        var untilThen = Loc.T("Until then, text is pasted without AI polish.");
         var providerName = FormatProviderName(request.Provider);
         var modelName = request.Provider == PolishProvider.EgOne
             ? EnginePolishPresentation.DescribeEgOneTier(request.EgOneModelId).Title
@@ -496,23 +501,23 @@ public static class PolishSetupLeaveGuard
         {
             var title = request.Problem switch
             {
-                PolishSetupProblemKind.EgOneActivating => $"Checking the downloaded {modelName}",
-                PolishSetupProblemKind.EgOneDownloading => $"{modelName} is still downloading",
-                PolishSetupProblemKind.ChatGptPlanSignInInProgress => "ChatGPT sign-in is still in progress",
-                _ => "Ollama model is still downloading",
+                PolishSetupProblemKind.EgOneActivating => Loc.Format("Checking the downloaded {0}", modelName),
+                PolishSetupProblemKind.EgOneDownloading => Loc.Format("{0} is still downloading", modelName),
+                PolishSetupProblemKind.ChatGptPlanSignInInProgress => Loc.T("ChatGPT sign-in is still in progress"),
+                _ => Loc.T("Ollama model is still downloading"),
             };
             var message = request.Problem switch
             {
-                PolishSetupProblemKind.EgOneActivating => "Until this check finishes, text is pasted without AI polish.",
-                PolishSetupProblemKind.ChatGptPlanSignInInProgress => "Finish signing in with ChatGPT in your browser. Until then, text is pasted without AI polish.",
-                _ => "The download is still in progress. Until setup finishes, text is pasted without AI polish.",
+                PolishSetupProblemKind.EgOneActivating => Loc.T("Until this check finishes, text is pasted without AI polish."),
+                PolishSetupProblemKind.ChatGptPlanSignInInProgress => Loc.T("Finish signing in with ChatGPT in your browser. Until then, text is pasted without AI polish."),
+                _ => Loc.T("The download is still in progress. Until setup finishes, text is pasted without AI polish."),
             };
             return new SetupLeaveDialogContent(
                 Title: title,
                 Message: message,
                 Buttons:
                 [
-                    new SetupLeaveDialogButton("OK", IsPrimary: true, SetupLeaveDialogAction.Ok),
+                    new SetupLeaveDialogButton(Loc.T("OK"), IsPrimary: true, SetupLeaveDialogAction.Ok),
                 ],
                 IsInformationalNotice: true);
         }
@@ -520,53 +525,53 @@ public static class PolishSetupLeaveGuard
         var reason = request.Problem switch
         {
             PolishSetupProblemKind.CloudKeyMissing when request.KeyNotSaved =>
-                $"Your {providerName} key is not saved yet.",
+                Loc.Format("Your {0} key is not saved yet.", providerName),
             PolishSetupProblemKind.CloudKeyUnsavedDraft =>
-                $"Your new {providerName} key is not saved yet.",
+                Loc.Format("Your new {0} key is not saved yet.", providerName),
             PolishSetupProblemKind.CloudKeyMissing =>
-                $"Add your {providerName} API key to use AI polish.",
+                Loc.Format("Add your {0} API key to use AI polish.", providerName),
             PolishSetupProblemKind.CloudKeyRejected =>
-                $"{providerName} did not accept your API key.",
+                Loc.Format("{0} did not accept your API key.", providerName),
             PolishSetupProblemKind.CloudModelUnavailable =>
                 FormatUnavailableCloudModelMessage(providerName, request.Provider, request.SelectedModelId),
             PolishSetupProblemKind.CloudNoModel =>
-                $"Choose a {providerName} model to use AI polish.",
+                Loc.Format("Choose a {0} model to use AI polish.", providerName),
             PolishSetupProblemKind.ChatGptPlanSignInRequired =>
-                "Sign in with ChatGPT to use AI polish.",
+                Loc.T("Sign in with ChatGPT to use AI polish."),
             PolishSetupProblemKind.ChatGptPlanBlocked =>
-                "Your ChatGPT plan needs attention before it can polish dictations.",
+                Loc.T("Your ChatGPT plan needs attention before it can polish dictations."),
             PolishSetupProblemKind.OllamaNotInstalled =>
-                "Install Ollama to use AI polish.",
+                Loc.T("Install Ollama to use AI polish."),
             PolishSetupProblemKind.OllamaNotRunning =>
-                "Start Ollama to use AI polish.",
+                Loc.T("Start Ollama to use AI polish."),
             PolishSetupProblemKind.OllamaNoModel =>
-                "Choose an Ollama model to use AI polish.",
+                Loc.T("Choose an Ollama model to use AI polish."),
             PolishSetupProblemKind.OllamaModelNotInstalled =>
-                "Download the selected Ollama model, or choose another.",
+                Loc.T("Download the selected Ollama model, or choose another."),
             PolishSetupProblemKind.EgOneDownloadPaused =>
-                $"The {modelName} download is paused.",
+                Loc.Format("The {0} download is paused.", modelName),
             PolishSetupProblemKind.EgOneDownloadFailed =>
-                $"The {modelName} download did not finish.",
+                Loc.Format("The {0} download did not finish.", modelName),
             PolishSetupProblemKind.EgOneUnavailable =>
-                $"{modelName} is not available to run on this PC yet.",
-            _ => $"{modelName} is not downloaded yet.",
+                Loc.Format("{0} is not available to run on this PC yet.", modelName),
+            _ => Loc.Format("{0} is not downloaded yet.", modelName),
         };
 
         var buttons = new List<SetupLeaveDialogButton>
         {
-            new("Finish setup", IsPrimary: true, SetupLeaveDialogAction.Stay),
+            new(Loc.T("Finish setup"), IsPrimary: true, SetupLeaveDialogAction.Stay),
         };
         if (request.GoBackProvider is { } goBack)
         {
-            buttons.Add(new($"Go back to {FormatProviderName(goBack)}", IsPrimary: false, SetupLeaveDialogAction.GoBackToProvider));
+            buttons.Add(new(Loc.Format("Go back to {0}", FormatProviderName(goBack)), IsPrimary: false, SetupLeaveDialogAction.GoBackToProvider));
         }
 
-        buttons.Add(new("Leave anyway", IsPrimary: false, SetupLeaveDialogAction.LeaveAnyway));
+        buttons.Add(new(Loc.T("Leave anyway"), IsPrimary: false, SetupLeaveDialogAction.LeaveAnyway));
         var dialogMessage = request.Problem == PolishSetupProblemKind.CloudKeyUnsavedDraft
-            ? $"{reason} Leaving now keeps your previously saved key and discards what you typed."
+            ? Loc.Format("{0} Leaving now keeps your previously saved key and discards what you typed.", reason)
             : $"{reason} {untilThen}";
         return new SetupLeaveDialogContent(
-            Title: "Finish AI polish setup",
+            Title: Loc.T("Finish AI polish setup"),
             Message: dialogMessage,
             Buttons: buttons,
             IsInformationalNotice: false);
@@ -579,8 +584,8 @@ public static class PolishSetupLeaveGuard
     {
         var label = EnviousWispr.Core.Polish.CloudModelDisplayNames.Format(modelId, provider);
         return string.IsNullOrWhiteSpace(label)
-            ? $"Your selected {providerName} model is no longer available on this account."
-            : $"{providerName} no longer lists {label} on this account.";
+            ? Loc.Format("Your selected {0} model is no longer available on this account.", providerName)
+            : Loc.Format("{0} no longer lists {1} on this account.", providerName, label);
     }
 
     public static PolishSetupLeaveOutcome Resolve(
@@ -634,6 +639,7 @@ public static class PolishSetupLeaveGuard
     public static string FormatProviderName(PolishProvider provider) => provider switch
     {
         PolishProvider.EgOne => "EG-1",
+        PolishProvider.S1Mini => "S1-mini",
         PolishProvider.Ollama => "Ollama",
         PolishProvider.OpenAI => "OpenAI",
         PolishProvider.Anthropic => "Claude",

@@ -146,17 +146,44 @@ public static class MeetingTextUtilities
     }
 
     /// <param name="names">The names typed for this meeting's voices; see <see cref="MeetingSpeakerLabel"/>.</param>
+    /// <param name="shown">Headed in the app's language, for a person to read; what is stored stays English.</param>
     public static string ComposePlainTranscript(
         IReadOnlyList<MeetingTranscriptTurn> turns,
-        IReadOnlyDictionary<int, string>? names = null) =>
+        IReadOnlyDictionary<int, string>? names = null,
+        bool shown = false) =>
         string.Join(
             Environment.NewLine,
-            ComposeTranscriptBlocks(turns, names).Select(block => $"[{block.Clock}] {block.Speaker}: {block.Text}"));
+            ComposeTranscriptBlocks(turns, names, shown).Select(block => $"[{block.Clock}] {block.Speaker}: {block.Text}"));
+
+    /// <summary>
+    /// A meeting's stored words as a person reads them: the same lines, each headed in the app's language from its own
+    /// turn. Words that are not this meeting's composed lines, such as a History row polished again, stay as they are.
+    /// </summary>
+    /// <param name="asHeard">The stored words are the ones from before custom words.</param>
+    public static string ShownTranscript(MeetingRecord record, string stored, bool asHeard = false)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(stored);
+        var turns = asHeard ? AsHeard(record.Turns) : record.Turns;
+        if (turns.Count == 0)
+        {
+            return MeetingShownText.Sentence(stored);
+        }
+
+        // A History row too long to keep ends in "...".
+        var written = ComposePlainTranscript(turns, record.SpeakerNames);
+        return stored == written ||
+            (stored.Length < written.Length && stored.EndsWith("...", StringComparison.Ordinal) &&
+                written.AsSpan().StartsWith(stored.AsSpan(0, stored.Length - 3), StringComparison.Ordinal))
+            ? ComposePlainTranscript(turns, record.SpeakerNames, shown: true)
+            : MeetingShownText.Sentence(stored);
+    }
 
     /// <summary>The transcript as it is read, one block at a time: the export and a sent note both print these.</summary>
     public static IReadOnlyList<MeetingTranscriptBlock> ComposeTranscriptBlocks(
         IReadOnlyList<MeetingTranscriptTurn> turns,
-        IReadOnlyDictionary<int, string>? names = null)
+        IReadOnlyDictionary<int, string>? names = null,
+        bool shown = false)
     {
         ArgumentNullException.ThrowIfNull(turns);
         var blocks = new List<MeetingTranscriptBlock>();
@@ -196,7 +223,10 @@ public static class MeetingTextUtilities
         {
             if (block is not null)
             {
-                blocks.Add(new(FormatClock(block.StartMs), MeetingSpeakerLabel.Of(block.Track, block.Voice, names), words.ToString()));
+                var speaker = shown
+                    ? MeetingShownText.Speaker(block.Track, block.Voice, names)
+                    : MeetingSpeakerLabel.Of(block.Track, block.Voice, names);
+                blocks.Add(new(FormatClock(block.StartMs), speaker, words.ToString()));
             }
         }
     }
@@ -233,7 +263,8 @@ public static class MeetingTextUtilities
     public static (string BodyText, IReadOnlyList<SubtitleSpeakerSegment> Speakers, TranscriptTimingSidecar? Sidecar) BuildSubtitleInputs(
         IReadOnlyList<MeetingTranscriptTurn> turns,
         long mediaDurationMs,
-        IReadOnlyDictionary<int, string>? names = null)
+        IReadOnlyDictionary<int, string>? names = null,
+        bool shown = false)
     {
         ArgumentNullException.ThrowIfNull(turns);
         if (turns.Count == 0)
@@ -270,7 +301,9 @@ public static class MeetingTextUtilities
                 turn.Voice is { } voice
                     ? string.Create(CultureInfo.InvariantCulture, $"{turn.Track.SpeakerPrefix()}{voice}")
                     : turn.Track.SpeakerPrefix(),
-                MeetingSpeakerLabel.Of(turn.Track, turn.Voice, names),
+                shown
+                    ? MeetingShownText.Speaker(turn.Track, turn.Voice, names)
+                    : MeetingSpeakerLabel.Of(turn.Track, turn.Voice, names),
                 startMs,
                 endMs));
             pieces.Add(new TimedTranscriptPiece(text, startMs, endMs, StoredTimings(turn)));

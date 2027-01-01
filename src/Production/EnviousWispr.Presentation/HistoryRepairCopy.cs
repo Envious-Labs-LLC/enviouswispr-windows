@@ -1,4 +1,5 @@
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Presentation;
 
@@ -10,11 +11,11 @@ public static class HistoryRepairCopy
     public static HistoryRepairMessage? For(HistoryRepairNotice notice) => notice switch
     {
         HistoryRepairNotice.Repaired => new(
-            "History was repaired",
-            "The history file was damaged. EnviousWispr brought back what it could. The old file stays on this PC for up to 30 days."),
+            Loc.T("History was repaired"),
+            Loc.T("The history file was damaged. EnviousWispr brought back what it could. The old file stays on this PC for up to 30 days.")),
         HistoryRepairNotice.StartedAgain => new(
-            "History was started again",
-            "The history file was damaged and could not be read. The old file stays on this PC for up to 30 days."),
+            Loc.T("History was started again"),
+            Loc.T("The history file was damaged and could not be read. The old file stays on this PC for up to 30 days.")),
         _ => null,
     };
 }

@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.LLM;
@@ -22,15 +23,15 @@ public sealed record CloudPolishConsent(
             PolishProvider.Gemini => ("Google Gemini", "generativelanguage.googleapis.com"),
             _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "Not a cloud provider."),
         };
-        var credentialPhrase = provider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan
-            ? "your ChatGPT plan"
-            : "your API key";
+        // Two whole sentences: a translation cannot be built from pieces.
+        var notice = provider == PolishProvider.OpenAI && openAiAuthMode == OpenAiAuthMode.ChatGptPlan
+            ? Loc.Format("{0} polish sends your transcribed text directly to {0} using your ChatGPT plan. Audio never leaves this PC, and Envious Labs never receives the request.", name)
+            : Loc.Format("{0} polish sends your transcribed text directly to {0} using your API key. Audio never leaves this PC, and Envious Labs never receives the request.", name);
         return new CloudPolishConsent(
             provider,
             name,
             host,
-            $"{name} polish sends your transcribed text directly to {name} using {credentialPhrase}. " +
-            "Audio never leaves this PC, and Envious Labs never receives the request.");
+            notice);
     }
 
     public static CloudPolishConsent ForOllamaHosted(string? modelId = null) =>
@@ -39,6 +40,6 @@ public sealed record CloudPolishConsent(
             "Ollama Cloud",
             "ollama.com",
             string.IsNullOrWhiteSpace(modelId)
-                ? "Hosted Ollama polish sends your transcribed text to Ollama's servers. Audio never leaves this PC, and Envious Labs never receives the request."
-                : $"Hosted Ollama polish ({modelId.Trim()}) sends your transcribed text to Ollama's servers. Audio never leaves this PC, and Envious Labs never receives the request.");
+                ? Loc.T("Hosted Ollama polish sends your transcribed text to Ollama's servers. Audio never leaves this PC, and Envious Labs never receives the request.")
+                : Loc.Format("Hosted Ollama polish ({0}) sends your transcribed text to Ollama's servers. Audio never leaves this PC, and Envious Labs never receives the request.", modelId.Trim()));
 }

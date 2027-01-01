@@ -180,7 +180,8 @@ public sealed partial class MainWindow
             UpdateStatusText,
             effectiveResult.Status == UpdateOperationStatus.NotPackaged
                 ? UpdateSourcePresentation.InstalledSentence(_installOrigin, _installedVersionDisplay)
-                : UpdateSourcePresentation.StatusText(_installOrigin, effectiveResult, CurrentVersionForUpdatePolicy(), ReadUatBehindOverride()));
+                : QuietUpdateSentence(effectiveResult) ??
+                    UpdateSourcePresentation.StatusText(_installOrigin, effectiveResult, CurrentVersionForUpdatePolicy(), ReadUatBehindOverride()));
     }
 
     private void ApplyUatUpdateBehindOverrideIfConfigured()
@@ -206,12 +207,13 @@ public sealed partial class MainWindow
     {
         var assessment = UpdateUrgencyPolicy.Evaluate(_updateOffered, CurrentVersionForUpdatePolicy(), _latestOfferedUpdateVersion, _dismissedUpdateBannerVersionKey, status, _updateInstallInProgress, ReadUatBehindOverride());
         _currentUpdateBannerUrgency = assessment.Urgency;
-        if ((!assessment.ShouldShowBanner && _updateBannerCard is null) || !EnsureUpdateUrgencyBannerBuilt())
+        var showBanner = assessment.ShouldShowBanner && !_updateCuesHeld;
+        if ((!showBanner && _updateBannerCard is null) || !EnsureUpdateUrgencyBannerBuilt())
         {
             return;
         }
 
-        if (!assessment.ShouldShowBanner)
+        if (!showBanner)
         {
             SetLiveRegion(_updateBannerBodyText!, string.Empty, Visibility.Collapsed);
             _updateBannerCard!.Visibility = Visibility.Collapsed;
@@ -911,8 +913,8 @@ public sealed partial class MainWindow
 
     private static string ImportFailureMessage(PortableProfileImportStatus status) => status switch
     {
-        PortableProfileImportStatus.NewerVersion => "This profile was created by a newer EnviousWispr version. The file was left untouched.",
-        PortableProfileImportStatus.Invalid => "This is not a valid EnviousWispr portable profile. The file and current settings were left untouched.",
-        _ => "Windows could not read this profile. The file and current settings were left untouched.",
+        PortableProfileImportStatus.NewerVersion => Loc.T("This profile was created by a newer EnviousWispr version. The file was left untouched."),
+        PortableProfileImportStatus.Invalid => Loc.T("This is not a valid EnviousWispr portable profile. The file and current settings were left untouched."),
+        _ => Loc.T("Windows could not read this profile. The file and current settings were left untouched."),
     };
 }
