@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Presentation;
 using EnviousWispr.Services.Input;
 using Microsoft.UI.Xaml;
@@ -18,6 +20,7 @@ public sealed partial class MeetingDetailView : UserControl
     private int _summaryCopyVersion;
 
     private NoteLine? _noteLine;
+    private NoteLine? _notionLine;
 
     /// <summary>What the busy message covered on the status line, such as a failed new summary.</summary>
     private (string Text, Visibility Visibility)? _coveredSummaryStatus;
@@ -123,7 +126,7 @@ public sealed partial class MeetingDetailView : UserControl
     private void ShowSummaryCopied(bool copied)
     {
         MeetingSummaryCopyGlyph.Glyph = copied ? "\uE73E" : "\uE8C8";
-        MeetingSummaryCopyText.Text = copied ? "Copied" : "Copy";
+        MeetingSummaryCopyText.Text = copied ? Loc.T("Copied") : Loc.T("Copy");
     }
 
     private void MeetingDetailBackButton_Click(object sender, RoutedEventArgs e) =>
@@ -159,35 +162,52 @@ public sealed partial class MeetingDetailView : UserControl
     private void MeetingSendNotesFlyout_Opening(object sender, object e) =>
         Host.MeetingSendNotesFlyout_Opening(sender, e);
 
-    /// <summary>Draws the line about the meeting's note; null hides it. True when its words changed.</summary>
-    internal bool ShowNoteLine(NoteLine? line)
+    /// <summary>Draws the line about the meeting's note in one app; null hides it. True when its words changed.</summary>
+    internal bool ShowNoteLine(NoteApp app, NoteLine? line) => app == NoteApp.Notion
+        ? Draw(app, ref _notionLine, line, MeetingNotionLine, MeetingNotionLineRing, MeetingNotionLineSavedGlyph,
+            MeetingNotionLineWarningGlyph, MeetingNotionLineText, MeetingNotionLineButtons)
+        : Draw(app, ref _noteLine, line, MeetingNoteLine, MeetingNoteLineRing, MeetingNoteLineSavedGlyph,
+            MeetingNoteLineWarningGlyph, MeetingNoteLineText, MeetingNoteLineButtons);
+
+    internal TextBlock NoteLineText(NoteApp app) => app == NoteApp.Notion ? MeetingNotionLineText : MeetingNoteLineText;
+
+    private bool Draw(
+        NoteApp app,
+        ref NoteLine? drawn,
+        NoteLine? line,
+        Grid row,
+        ProgressRing ring,
+        FontIcon savedGlyph,
+        FontIcon warningGlyph,
+        TextBlock text,
+        WrapRow buttons)
     {
-        if (line is null ? _noteLine is null : _noteLine is { } shown && shown.Kind == line.Kind
+        if (line is null ? drawn is null : drawn is { } shown && shown.Kind == line.Kind
             && shown.Text == line.Text && shown.Buttons.SequenceEqual(line.Buttons))
         {
             // Redrawing the same buttons would take the keyboard's place from them.
             return false;
         }
 
-        var wordsChanged = line?.Text != _noteLine?.Text;
-        _noteLine = line;
-        MeetingNoteLine.Visibility = line is null ? Visibility.Collapsed : Visibility.Visible;
-        MeetingNoteLineRing.IsActive = line?.Kind == NoteLineKind.Sending;
-        MeetingNoteLineRing.Visibility = MeetingNoteLineRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
-        MeetingNoteLineSavedGlyph.Visibility = line?.Kind == NoteLineKind.Saved ? Visibility.Visible : Visibility.Collapsed;
-        MeetingNoteLineWarningGlyph.Visibility = line?.Kind == NoteLineKind.Warning ? Visibility.Visible : Visibility.Collapsed;
-        MeetingNoteLineText.Text = line?.Text ?? string.Empty;
-        MeetingNoteLineButtons.Children.Clear();
+        var wordsChanged = line?.Text != drawn?.Text;
+        drawn = line;
+        row.Visibility = line is null ? Visibility.Collapsed : Visibility.Visible;
+        ring.IsActive = line?.Kind == NoteLineKind.Sending;
+        ring.Visibility = ring.IsActive ? Visibility.Visible : Visibility.Collapsed;
+        savedGlyph.Visibility = line?.Kind == NoteLineKind.Saved ? Visibility.Visible : Visibility.Collapsed;
+        warningGlyph.Visibility = line?.Kind == NoteLineKind.Warning ? Visibility.Visible : Visibility.Collapsed;
+        text.Text = line?.Text ?? string.Empty;
+        buttons.Children.Clear();
         foreach (var choice in line?.Buttons ?? [])
         {
             var button = new Button
             {
                 Content = choice.Label,
-                Tag = choice.Action,
+                Tag = (app, choice.Action),
                 Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
             };
             button.Click += MeetingNoteLineButton_Click;
-            MeetingNoteLineButtons.Children.Add(button);
+            buttons.Children.Add(button);
         }
 
         return wordsChanged;
@@ -195,9 +215,9 @@ public sealed partial class MeetingDetailView : UserControl
 
     private void MeetingNoteLineButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: NoteLineAction action })
+        if (sender is Button { Tag: ValueTuple<NoteApp, NoteLineAction> (var app, var action) })
         {
-            Host.MeetingNoteLineButton_Click(action);
+            Host.MeetingNoteLineButton_Click(app, action);
         }
     }
 
@@ -230,6 +250,56 @@ public sealed partial class MeetingDetailView : UserControl
 
     private void MeetingDetailNotesBox_LostFocus(object sender, RoutedEventArgs e) =>
         Host.MeetingDetailNotesBox_LostFocus(sender, e);
+}
+
+/// <summary>
+/// Three children: a heading, the helper line under it and the buttons beside them both. Where the buttons would push
+/// the heading onto a second line, as a longer language's do, they go under the words instead.
+/// </summary>
+public sealed class HeadingRow : Panel
+{
+    private bool _below;
+
+    public double Spacing { get; set; }
+
+    public double LineSpacing { get; set; }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var (heading, helper, buttons) = (Children[0], Children[1], Children[2]);
+        var unbounded = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        buttons.Measure(unbounded);
+        heading.Measure(unbounded);
+        var beside = availableSize.Width - buttons.DesiredSize.Width - Spacing;
+        _below = heading.DesiredSize.Width > beside;
+        var room = new Size(_below ? availableSize.Width : beside, double.PositiveInfinity);
+        heading.Measure(room);
+        helper.Measure(room);
+
+        var words = heading.DesiredSize.Height + LineSpacing + helper.DesiredSize.Height;
+        var height = _below ? words + Spacing + buttons.DesiredSize.Height : Math.Max(words, buttons.DesiredSize.Height);
+        var widest = Math.Max(heading.DesiredSize.Width, helper.DesiredSize.Width);
+        var width = _below
+            ? Math.Max(widest, buttons.DesiredSize.Width)
+            : widest + Spacing + buttons.DesiredSize.Width;
+        return new Size(Math.Min(width, availableSize.Width), height);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var (heading, helper, buttons) = (Children[0], Children[1], Children[2]);
+        var words = heading.DesiredSize.Height + LineSpacing + helper.DesiredSize.Height;
+        var room = _below ? finalSize.Width : Math.Max(0, finalSize.Width - buttons.DesiredSize.Width - Spacing);
+        var top = _below ? 0 : Math.Max(0, (finalSize.Height - words) / 2);
+        heading.Arrange(new Rect(0, top, room, heading.DesiredSize.Height));
+        helper.Arrange(new Rect(0, top + heading.DesiredSize.Height + LineSpacing, room, helper.DesiredSize.Height));
+
+        var size = buttons.DesiredSize;
+        buttons.Arrange(_below
+            ? new Rect(0, words + Spacing, size.Width, size.Height)
+            : new Rect(Math.Max(0, finalSize.Width - size.Width), Math.Max(0, (finalSize.Height - size.Height) / 2), size.Width, size.Height));
+        return finalSize;
+    }
 }
 
 /// <summary>Buttons side by side at their own widths, onto further lines when one line cannot hold them.</summary>

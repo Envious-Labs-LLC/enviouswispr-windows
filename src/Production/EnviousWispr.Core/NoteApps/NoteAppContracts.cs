@@ -1,5 +1,12 @@
 namespace EnviousWispr.Core.NoteApps;
 
+/// <summary>A notes app a meeting note can be sent to.</summary>
+public enum NoteApp
+{
+    Obsidian,
+    Notion,
+}
+
 /// <summary>Which parts of a meeting go into its note.</summary>
 public sealed record NoteParts(bool Summary, bool OwnNotes, bool Transcript)
 {
@@ -38,6 +45,62 @@ public enum NoteAppsStoreState
 
 public sealed record NoteAppsSetupRead(NoteAppsSetup Setup, NoteAppsStoreState State);
 
+/// <param name="WorkspaceId">The workspace the page is in. Nothing is sent while signed in to another one.</param>
+/// <param name="PageId">The page meeting notes go under.</param>
+public sealed record NotionSetup(
+    bool IsOn,
+    NoteParts Parts,
+    string WorkspaceId,
+    string WorkspaceName,
+    string PageId,
+    string PageName);
+
+/// <param name="Setup">Null: Notion was never set up, or the file cannot be read.</param>
+public sealed record NotionSetupRead(NotionSetup? Setup, NoteAppsStoreState State);
+
+/// <param name="SignInEndsAt">When Notion asks for a new sign-in. Null: not signed in.</param>
+/// <param name="WorkspaceId">The signed-in workspace, to compare with the saved one. Null: not signed in.</param>
+/// <param name="Unreadable">
+/// A sign-in is stored but cannot be read now. It is kept, so this is not the same as signed out.
+/// </param>
+public sealed record NotionAccount(
+    bool SignedIn,
+    string? WorkspaceName,
+    DateTimeOffset? SignInEndsAt,
+    string? WorkspaceId = null,
+    bool Unreadable = false)
+{
+    /// <summary>The page asks for a new sign-in this long before <see cref="SignInEndsAt"/>.</summary>
+    public static TimeSpan AskAgainBefore { get; } = TimeSpan.FromDays(14);
+}
+
+/// <param name="Under">The name of the page it is under; null when it has none or that is not known.</param>
+public sealed record NotionPage(string Id, string Title, string? Under);
+
+/// <param name="Pages">Null: they could not be read. Empty: none was found.</param>
+public sealed record NotionPages(IReadOnlyList<NotionPage>? Pages);
+
+/// <summary>The page that notes go under, or why it could not be confirmed. One of the two is null.</summary>
+public sealed record NotionPageMade(NotionPage? Page, NoteSendReason? Reason);
+
+/// <summary>How a sign-in in the browser ended.</summary>
+public enum NotionSignInOutcome
+{
+    Done,
+
+    /// <summary>The person did not allow the app.</summary>
+    Denied,
+
+    /// <summary>No answer came back, it was given up, or Notion refused it.</summary>
+    NotFinished,
+
+    /// <summary>Signed in, but Windows did not keep the sign-in.</summary>
+    StoreFailed,
+
+    /// <summary>The workspace's admin does not allow the app.</summary>
+    NotAllowed,
+}
+
 /// <summary>Why a note did not get where it should. A closed list: it is also what the usage count carries.</summary>
 public enum NoteSendReason
 {
@@ -59,6 +122,24 @@ public enum NoteSendReason
 
     /// <summary>A newer version wrote this meeting's record, or it cannot be read.</summary>
     NewerVersion,
+
+    /// <summary>There is no Notion sign-in, or Notion ended it.</summary>
+    SignedOut,
+
+    /// <summary>The workspace's admin does not allow the app.</summary>
+    NotAllowed,
+
+    /// <summary>The note, or the chosen page, is in a workspace other than the one signed in to.</summary>
+    OtherWorkspace,
+
+    /// <summary>The note's page holds other pages or databases, which replacing its text would remove.</summary>
+    HasOtherPages,
+
+    /// <summary>The note is longer than the app takes in one piece.</summary>
+    TooLong,
+
+    /// <summary>The saved Notion sign-in cannot be read or kept now. It is not deleted for that.</summary>
+    SignInUnreadable,
 }
 
 public enum NoteSendOutcome
@@ -71,7 +152,11 @@ public enum NoteSendOutcome
     Conflict,
 }
 
-/// <param name="Folder">Where the note is, or was meant to go.</param>
+/// <param name="FilePath">The note's address in the app: a file's full path, or a Notion page's id.</param>
+/// <param name="Folder">
+/// Where the note is, or was meant to go: a folder or a page's name. For
+/// <see cref="NoteSendReason.OtherWorkspace"/> it is the workspace's name.
+/// </param>
 public sealed record NoteSendResult(
     NoteSendOutcome Outcome,
     NoteSendReason? Reason = null,
@@ -84,11 +169,13 @@ public sealed record NoteSendResult(
 /// <param name="Folder">The folder the person chose just now; null keeps the saved one. A chosen folder is saved for next time.</param>
 /// <param name="CreateFolder">Make a chosen folder that is gone. The default folder is always made.</param>
 /// <param name="Again">Send a new note although one was sent or may have been: the person asked for it.</param>
+/// <param name="WithoutTranscript">Leave the transcript out this once: the person asked after it was too long.</param>
 public sealed record NoteSendRequest(
     Guid MeetingId,
     string? Folder = null,
     bool CreateFolder = false,
-    bool Again = false);
+    bool Again = false,
+    bool WithoutTranscript = false);
 
 public enum NotePageStatus
 {
@@ -120,7 +207,11 @@ public sealed record NotePageState(
     bool FailedSecondCopy = false);
 
 /// <summary>What a usage count may say about a send. Never a path, a folder, a title or any text.</summary>
-public sealed record NoteSendEvent(bool IsUpdate, NoteSendOutcome Outcome, NoteSendReason? Reason);
+public sealed record NoteSendEvent(
+    bool IsUpdate,
+    NoteSendOutcome Outcome,
+    NoteSendReason? Reason,
+    NoteApp App = NoteApp.Obsidian);
 
 /// <param name="Offer">The vault to put forward: the saved one while it is still a vault, else the first.</param>
 public sealed record VaultChoices(IReadOnlyList<string> Vaults, string? Offer);

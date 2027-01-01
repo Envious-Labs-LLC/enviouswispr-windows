@@ -156,7 +156,7 @@ public sealed class MeetingSummaryMarkupTests
 
         Assert.All(SummaryViews, name => Assert.Equal("MeetingSummaryView", named[name].Name.LocalName));
         var copy = named["MeetingSummaryCopyButton"];
-        Assert.Equal("Copy summary", (string?)copy.Attribute("AutomationProperties.Name"));
+        Assert.Equal("{l:T Text='Copy summary'}", (string?)copy.Attribute("AutomationProperties.Name"));
         Assert.Equal("{StaticResource BrandQuietButtonStyle}", (string?)copy.Attribute("Style"));
         Assert.Equal("Collapsed", (string?)copy.Attribute("Visibility"));
         Assert.Contains(named["MeetingGenerateSummaryButton"], copy.ElementsAfterSelf());

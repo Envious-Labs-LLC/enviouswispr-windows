@@ -75,9 +75,9 @@ public sealed class ChatGptIdTokenVerifier : IChatGptIdTokenVerifier, IDisposabl
         byte[] signatureBytes;
         try
         {
-            headerBytes = ChatGptOAuthClient.Base64UrlDecode(segments[0]);
-            payloadBytes = ChatGptOAuthClient.Base64UrlDecode(segments[1]);
-            signatureBytes = ChatGptOAuthClient.Base64UrlDecode(segments[2]);
+            headerBytes = Pkce.Base64UrlDecode(segments[0]);
+            payloadBytes = Pkce.Base64UrlDecode(segments[1]);
+            signatureBytes = Pkce.Base64UrlDecode(segments[2]);
         }
         catch (FormatException exception)
         {
@@ -354,8 +354,8 @@ public sealed class ChatGptIdTokenVerifier : IChatGptIdTokenVerifier, IDisposabl
 
                 try
                 {
-                    var modulus = ChatGptOAuthClient.Base64UrlDecode(n);
-                    var exponent = ChatGptOAuthClient.Base64UrlDecode(e);
+                    var modulus = Pkce.Base64UrlDecode(n);
+                    var exponent = Pkce.Base64UrlDecode(e);
                     if (modulus.Length < MinimumModulusBytes || exponent.Length == 0)
                     {
                         continue;

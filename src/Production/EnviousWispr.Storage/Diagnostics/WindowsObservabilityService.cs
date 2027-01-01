@@ -469,7 +469,7 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(sent);
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            ["note_app"] = "obsidian",
+            ["note_app"] = sent.App == NoteApp.Notion ? "notion" : "obsidian",
             ["action"] = sent.IsUpdate ? "updated" : "sent",
             ["result"] = sent.Outcome == NoteSendOutcome.Done ? "done" : sent.Reason switch
             {
@@ -485,6 +485,12 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
                 NoteSendReason.Unsure => "unsure",
                 NoteSendReason.RecordNotSaved => "record_not_saved",
                 NoteSendReason.NewerVersion => "newer_version",
+                NoteSendReason.SignedOut => "signed_out",
+                NoteSendReason.NotAllowed => "not_allowed",
+                NoteSendReason.OtherWorkspace => "other_workspace",
+                NoteSendReason.HasOtherPages => "has_other_pages",
+                NoteSendReason.TooLong => "too_long",
+                NoteSendReason.SignInUnreadable => "sign_in_unreadable",
                 _ => sent.Outcome switch
                 {
                     NoteSendOutcome.Conflict => "conflict",

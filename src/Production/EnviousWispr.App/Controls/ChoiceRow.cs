@@ -70,8 +70,15 @@ public sealed class ChoiceRow : Panel
         double x = 0, y = 0, line = 0, widest = 0;
         for (var i = 0; i < _shown.Length; i++)
         {
-            var width = Math.Min(_widths[i], room);
-            _shown[i].Measure(new Size(width, double.PositiveInfinity));
+            var width = _widths[i];
+            // Only a button wider than the line is measured again: at its own rounded width a label that has the
+            // room can still wrap.
+            if (width > room)
+            {
+                width = room;
+                _shown[i].Measure(new Size(width, double.PositiveInfinity));
+            }
+
             if (x > 0 && x + width > room)
             {
                 y += line + Spacing;

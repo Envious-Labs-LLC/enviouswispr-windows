@@ -49,7 +49,7 @@ internal static class ObsidianVaults
                 .ThenBy(vault => vault.Path, StringComparer.Ordinal)
                 .Select(vault => vault.Path).Distinct(StringComparer.OrdinalIgnoreCase)];
         }
-        catch (Exception exception) when (exception is JsonException || ObsidianNoteFiles.IsDiskError(exception))
+        catch (Exception exception) when (exception is JsonException || NoteResults.IsDiskError(exception))
         {
             return [];
         }
@@ -84,7 +84,7 @@ internal static class ObsidianVaults
                     {
                         Walk(Path.Combine(directory, child), name, depth + 1);
                     }
-                    catch (Exception exception) when (ObsidianNoteFiles.IsDiskError(exception))
+                    catch (Exception exception) when (NoteResults.IsDiskError(exception))
                     {
                         // A folder that cannot be listed is still a folder; what is in it is left out.
                     }
@@ -97,7 +97,7 @@ internal static class ObsidianVaults
             Walk(vaultPath, string.Empty, 1);
             return folders;
         }
-        catch (Exception exception) when (ObsidianNoteFiles.IsDiskError(exception))
+        catch (Exception exception) when (NoteResults.IsDiskError(exception))
         {
             return null;
         }

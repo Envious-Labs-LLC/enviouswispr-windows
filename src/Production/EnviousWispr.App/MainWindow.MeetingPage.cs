@@ -1,5 +1,7 @@
 using EnviousWispr.App.Pages;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
@@ -13,7 +15,7 @@ namespace EnviousWispr.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private const string NotesRefused = "Your notes couldn't be saved. They stay here until a save works.";
+    private static string NotesRefused => Loc.T("Your notes couldn't be saved. They stay here until a save works.");
     private MeetingPageEdits? _meetingEdits;
     private bool _isMeetingMixPending;
     private string? _meetingNotesHint;
@@ -54,7 +56,8 @@ public sealed partial class MainWindow
         view.MeetingDetailNotesBox.IsEnabled = view.MeetingDetailExportButton.IsEnabled = false;
         view.MeetingDetailTranscribeAgainButton.IsEnabled = view.MeetingDetailDeleteAudioButton.IsEnabled = false;
         view.MeetingDetailDeleteMeetingButton.IsEnabled = view.MeetingDetailSendNotesButton.IsEnabled = false;
-        view.ShowNoteLine(null);
+        view.ShowNoteLine(NoteApp.Obsidian, null);
+        view.ShowNoteLine(NoteApp.Notion, null);
         view.MeetingDetailTitleBox.Text = view.MeetingDetailNotesBox.Text = string.Empty;
         view.MeetingDetailMetadataText.Text = view.MeetingDetailTranscriptText.Text = string.Empty;
         view.MeetingNotesSavedText.Text = string.Empty;
@@ -111,7 +114,7 @@ public sealed partial class MainWindow
         view.MeetingDetailNotesBox.PlaceholderText = edits.NotesReadable ? _meetingNotesHint : string.Empty;
         if (!edits.NotesReadable)
         {
-            view.MeetingNotesSavedText.Text = "Your saved notes could not be read.";
+            view.MeetingNotesSavedText.Text = Loc.T("Your saved notes could not be read.");
         }
 
         if (anotherMeeting)
@@ -140,8 +143,10 @@ public sealed partial class MainWindow
                 _meetingSpeakerNamesOnTheWay.TryGetValue((record.Id, assignment, voice), out var entered)
                     ? entered
                     : record.SpeakerNames?.GetValueOrDefault(voice) ?? string.Empty,
-                // The card names a voice as the meeting's words do, which stay English until meetings are translated.
-                voice == MeetingSpeakerLabel.You ? MeetingTrackKind.Microphone.SpeakerLabel() : MeetingSpeakerLabel.Of(MeetingTrackKind.System, voice, names: null))
+                // The card names a voice as the meeting's lines under it do.
+                voice == MeetingSpeakerLabel.You
+                    ? MeetingShownText.Speaker(MeetingTrackKind.Microphone, voice: null, names: null)
+                    : MeetingShownText.Speaker(MeetingTrackKind.System, voice, names: null))
             {
                 // The call's names are for the call's voices, not for yours.
                 Offered = voice == MeetingSpeakerLabel.You ? [] : MeetingSpeakers.Offered(detail.CallNames, record.SpeakerNames, voice),
@@ -162,7 +167,7 @@ public sealed partial class MainWindow
         var staleNames = !string.IsNullOrWhiteSpace(detail.Summary) && record.SpeakerRevision > record.SummarySpeakerRevision;
         SetLiveRegion(
             MeetingSummaryStaleNamesText,
-            staleNames ? "Speaker names changed after this summary was written. Write the summary again to use the new names." : string.Empty,
+            staleNames ? Loc.T("Speaker names changed after this summary was written. Write the summary again to use the new names.") : string.Empty,
             staleNames ? Visibility.Visible : Visibility.Collapsed);
     }
 
@@ -261,7 +266,7 @@ public sealed partial class MainWindow
         if (result == MeetingPageSave.Refused && !_shuttingDownProductWindows)
         {
             // Queued: the page change that took the box away also closes the message bar.
-            DispatcherQueue.TryEnqueue(() => ShowMessage("The new name couldn't be saved.", string.Empty, InfoBarSeverity.Warning));
+            DispatcherQueue.TryEnqueue(() => ShowMessage(Loc.T("The new name couldn't be saved."), string.Empty, InfoBarSeverity.Warning));
         }
     }
 
@@ -273,7 +278,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        view.MeetingNotesSavedText.Text = "Editing...";
+        view.MeetingNotesSavedText.Text = Loc.T("Editing...");
         _meetingNotesSaveTimer ??= CreateNotesSaveTimer();
         _meetingNotesSaveTimer.Stop();
         _meetingNotesSaveTimer.Start();
@@ -315,9 +320,9 @@ public sealed partial class MainWindow
 
         if (result != MeetingPageSave.Nothing && edits.NotesReadable)
         {
-            view.MeetingNotesSavedText.Text = result == MeetingPageSave.Saved ? "Saved" : NotesRefused;
+            view.MeetingNotesSavedText.Text = result == MeetingPageSave.Saved ? Loc.T("Saved") : NotesRefused;
         }
-        else if (view.MeetingNotesSavedText.Text == "Editing...")
+        else if (view.MeetingNotesSavedText.Text == Loc.T("Editing..."))
         {
             view.MeetingNotesSavedText.Text = string.Empty;
         }

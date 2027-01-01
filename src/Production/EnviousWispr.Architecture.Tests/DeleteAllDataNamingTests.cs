@@ -39,11 +39,12 @@ public sealed class DeleteAllDataNamingTests
         ["EgOneRuntimeLocator.ResolveModelFile"] = "speech and polish models",
         ["EgOneRuntimeLocator.ResolveServerExecutable"] = "speech and polish models",
         ["Path.Combine \"diagnostics\" \"app.jsonl\""] = "Diagnostic logs",
-        ["new NoteSendOptions"] = "note app settings",
+        ["new ObsidianDestination"] = "note app settings",
+        ["new NotionDestination"] = "note app settings",
         ["new FeedbackDraftStore"] = "feedback you have not sent",
         ["new FeedbackOutbox"] = "feedback you have not sent",
-        ["Path.Combine ChatGptSessionFileName"] = "ChatGPT sign-in",
-        ["Path.Combine ChatGptHostIdFileName"] = "ChatGPT sign-in",
+        ["Path.Combine ChatGptSessionFileName"] = "ChatGPT and Notion sign-ins",
+        ["Path.Combine ChatGptHostIdFileName"] = "ChatGPT and Notion sign-ins",
     };
 
     // Uses with nothing to name: the app's own bookkeeping, checks, and passing the folder on.

@@ -24,7 +24,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.History.Recovery.cs", "MainWindow.History.Repolish.cs", "MainWindow.History.Retranscribe.cs",
         "MainWindow.History.ViewModels.cs",
         "MainWindow.History.cs",
-        "MainWindow.History.MeetingTitle.cs",
+        "MainWindow.History.MeetingTitle.cs", "MainWindow.History.MeetingLines.cs",
     ];
 
     private static readonly string[] ExpectedModelDeliveryPartials =
@@ -56,7 +56,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.History.Recovery.cs", "MainWindow.History.Repolish.cs", "MainWindow.History.Retranscribe.cs",
         "MainWindow.History.ViewModels.cs",
         "MainWindow.History.cs",
-        "MainWindow.History.MeetingTitle.cs",
+        "MainWindow.History.MeetingTitle.cs", "MainWindow.History.MeetingLines.cs",
         "MainWindow.Keybinds.cs",
         "MainWindow.MeetingCalls.cs",
         "MainWindow.MeetingEngine.cs",
@@ -64,6 +64,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.MeetingPage.cs",
         "MainWindow.Meetings.cs",
         "MainWindow.NoteApps.cs",
+        "MainWindow.NotionSetup.cs",
         "MainWindow.Navigation.cs",
         "MainWindow.OllamaModels.cs",
         "MainWindow.Onboarding.CloudKey.cs",
