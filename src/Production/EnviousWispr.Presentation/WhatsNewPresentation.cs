@@ -82,7 +82,7 @@ public static class WhatsNewPresentation
                     "new-contact-names",
                     "\uE77B",
                     Loc.T("Names from your contacts"),
-                    Loc.T("Import a vCard or CSV file, and EnviousWispr spells the names of the people you know correctly.")),
+                    Loc.T("Import a vCard or CSV file, and EnviousWispr spells your contacts' names correctly.")),
                 new(
                     "new-quiet-updates",
                     "\uE895",

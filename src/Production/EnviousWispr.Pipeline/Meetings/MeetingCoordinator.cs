@@ -716,14 +716,14 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 .ConfigureAwait(false);
             if (retitled is not null)
             {
-                await UpsertHistoryEntryAsync(retitled, cancellationToken).ConfigureAwait(false);
+                await RelabelHistoryEntryAsync(retitled, cancellationToken).ConfigureAwait(false);
             }
             // The line alone, which a search finds, never adds a row History no longer lists.
             else if (lineChanged &&
                 await _env.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false) is { } record &&
                 await HistoryListsAsync(record.HistoryEntryId).ConfigureAwait(false))
             {
-                await UpsertHistoryEntryAsync(record, cancellationToken).ConfigureAwait(false);
+                await RelabelHistoryEntryAsync(record, cancellationToken).ConfigureAwait(false);
             }
         }
         finally
@@ -766,7 +766,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 return false;
             }
 
-            await UpsertHistoryEntryAsync(updated, cancellationToken).ConfigureAwait(false);
+            await RelabelHistoryEntryAsync(updated, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -1967,6 +1967,37 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 _env.Store.SetHistoryMark(record.Id, MeetingHistoryMark.Settled);
             }
         }
+    }
+
+    /// <summary>
+    /// A new name or summary line on the meeting's row. Text that AI polish wrote again and the person kept lives only
+    /// in the row, so only its labels change; any other row is written from the meeting.
+    /// </summary>
+    private async Task RelabelHistoryEntryAsync(MeetingRecord record, CancellationToken cancellationToken)
+    {
+        // Twice, for a row that changed in between.
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            if (await _env.HistoryStore.GetAsync(record.HistoryEntryId, cancellationToken).ConfigureAwait(false)
+                is not { WasPolished: true } kept)
+            {
+                break;
+            }
+
+            var labels = BuildHistoryEntry(
+                record,
+                await _env.Store.LoadSummaryLineAsync(record.Id, cancellationToken).ConfigureAwait(false));
+            var saved = await _env.HistoryStore.ReplaceAsync(
+                kept,
+                kept with { TargetAppName = labels.TargetAppName, SearchKeywords = labels.SearchKeywords },
+                cancellationToken).ConfigureAwait(false);
+            if (saved.Status != HistoryRepolishUpdateStatus.Stale)
+            {
+                return;
+            }
+        }
+
+        await UpsertHistoryEntryAsync(record, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task UpsertHistoryEntryAsync(

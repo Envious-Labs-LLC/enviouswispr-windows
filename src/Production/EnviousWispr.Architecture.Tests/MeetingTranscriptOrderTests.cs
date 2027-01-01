@@ -212,6 +212,37 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
         Assert.Equal(line, Assert.Single(rebuilt).SearchKeywords);
     }
 
+    // When this fails, the words a person had AI polish write again and kept in History are gone without a word.
+    [Theory]
+    [InlineData(null, "Pricing call", "The price stays.")]
+    [InlineData("My own name", "My own name", null)]
+    public async Task ASummaryOrANewNameKeepsTheTextKeptInHistory(string? renamed, string name, string? line)
+    {
+        var record = MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, FinalAsrEngine.Parakeet)
+            with { State = MeetingLifecycleState.Ready, TranscriptText = "[00:00] You: um the price.", Title = "Zoom call" };
+        await _store.SaveRecordAsync(record);
+        await _history.AddAsync(MeetingCoordinator.BuildHistoryEntry(record), 30, DateTimeOffset.UtcNow);
+        Assert.True((await _history.UpdateRepolishedAsync(
+            record.HistoryEntryId, record.TranscriptText!, "[00:00] You: The price.", true, "openai", "gpt-4o")).Succeeded);
+
+        if (renamed is not null)
+        {
+            Assert.True(await _coordinator.RenameMeetingAsync(record.Id, renamed));
+        }
+        else
+        {
+            var service = new MeetingSummaryService(_store, () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o"),
+                _ => new AnswerProvider("Title: Pricing call\nSubtitle: The price stays.\n## Overview\nOld."),
+                _coordinator.ApplySummaryHeaderAsync);
+            Assert.True((await service.GenerateSummaryAsync(record.Id)).Succeeded);
+        }
+
+        var listed = (await _history.GetAsync(record.HistoryEntryId))!;
+        Assert.Equal(
+            ("[00:00] You: The price.", true, "openai", name, line),
+            (listed.Text, listed.WasPolished, listed.PolishProviderId, listed.TargetAppName, listed.SearchKeywords));
+    }
+
     [Fact]
     public async Task ALineAloneDoesNotBringBackARowRemovedFromHistory()
     {
