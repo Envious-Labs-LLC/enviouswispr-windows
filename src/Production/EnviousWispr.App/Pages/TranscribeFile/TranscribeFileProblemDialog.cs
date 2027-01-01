@@ -16,7 +16,7 @@ internal static class TranscribeFileProblemDialog
     /// <param name="player">Given when listening to the file helps, as when no speech was found.</param>
     /// <param name="show">Shows the dialog; the window allows one at a time.</param>
     /// <returns>What the person picked, or null when they closed it.</returns>
-    public static async Task<TranscribeFileProblemAction?> ShowAsync(
+    public static async Task<TranscribeFileProblemAction?> AskAsync(
         XamlRoot root,
         ElementTheme theme,
         TranscribeFileProblem problem,
@@ -92,7 +92,7 @@ internal static class TranscribeFileProblemDialog
             CloseButtonText = Loc.T("Close"),
             DefaultButton = ContentDialogButton.Primary,
         };
-        dialog.Resources["ContentDialogMaxWidth"] = (double)Application.Current.Resources["BrandDialogCompactWidth"];
+        BrandDialog.UseCompactWidth(dialog);
         BrandDialog.Apply(dialog, theme);
 
         // The second button here is another way forward, not a delete, so it is outlined.

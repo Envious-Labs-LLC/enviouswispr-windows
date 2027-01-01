@@ -182,7 +182,7 @@ public sealed partial class TranscribeFileChoicePages : UserControl
     private void ShowLanguages()
     {
         var sought = SearchBox.Text.Trim();
-        var items = _languages
+        ListViewItem[] items = _languages
             .Where(row => sought.Length == 0
                 || row.Name.Contains(sought, StringComparison.CurrentCultureIgnoreCase)
                 || row.Code.Equals(sought, StringComparison.OrdinalIgnoreCase))

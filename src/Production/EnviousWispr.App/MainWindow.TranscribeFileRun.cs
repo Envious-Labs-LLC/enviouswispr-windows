@@ -11,6 +11,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
 using EnviousWispr.Presentation.TranscribeFile;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace EnviousWispr.App;
@@ -310,6 +311,7 @@ public sealed partial class MainWindow
         var name = _fileMedia?.Name ?? string.Empty;
         ShowMessage(title, name, needsAttention ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
         var open = new Button { Content = Loc.T("Open") };
+        AutomationProperties.SetName(open, Loc.Format("Open {0}", name));
         open.Click += (_, _) => OpenPage("settings-transcribe-file");
         OperationInfoBar.ActionButton = open;
         if ((!AppWindow.IsVisible || !_windowInFront) && !_overlayWindow.IsActiveNonPreview)
@@ -338,7 +340,7 @@ public sealed partial class MainWindow
         }
 
         var media = _fileMedia;
-        var answer = await TranscribeFileProblemDialog.ShowAsync(
+        var answer = await TranscribeFileProblemDialog.AskAsync(
             root,
             WindowRoot.ActualTheme,
             problem,

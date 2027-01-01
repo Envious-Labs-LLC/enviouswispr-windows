@@ -22,7 +22,7 @@ internal sealed class FilePageMemory
     /// <summary>Reads what was saved. A file that is missing or damaged is the same as nothing remembered.</summary>
     public FilePageMemory(string dataDirectory)
     {
-        _path = Path.Combine(dataDirectory, FileName);
+        _path = Path.Combine(dataDirectory, FilePageMemory.FileName);
         try
         {
             if (JsonSerializer.Deserialize<Saved>(File.ReadAllText(_path), Options) is not { } saved)
