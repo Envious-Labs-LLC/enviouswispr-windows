@@ -113,7 +113,7 @@ public sealed partial class MainWindow
     private static string FormatDownloadStageBadge(OnboardingDownloadStage stage, double percent) => stage switch
     {
         OnboardingDownloadStage.Installed => Loc.T("Ready"),
-        OnboardingDownloadStage.Downloading => $"{Math.Round(percent):0}%",
+        OnboardingDownloadStage.Downloading => Loc.Format("{0}%", Math.Round(percent)),
         OnboardingDownloadStage.Activating => Loc.T("Starting"),
         OnboardingDownloadStage.Cancelled => Loc.T("Paused"),
         OnboardingDownloadStage.Failed => Loc.T("Failed"),

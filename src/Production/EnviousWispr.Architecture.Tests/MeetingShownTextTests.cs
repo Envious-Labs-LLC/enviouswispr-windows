@@ -5,6 +5,7 @@ using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Pipeline.NoteApps;
 using EnviousWispr.Presentation;
+using EnviousWispr.Services.Meetings;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -112,6 +113,62 @@ public sealed class MeetingShownTextTests
             MeetingShownText.FallbackNote(missing),
             MeetingFormatters.FormatTrackWarning(Meeting() with { SystemStatus = MeetingTrackStatus.Off, EngineFallbackNote = missing }));
     });
+
+    [Theory]
+    // Names the app gave: the call's app, and the person on the call.
+    [InlineData("Zoom call", false, null, "Anruf \u00FCber Zoom")]
+    [InlineData("Google Voice call", false, null, "Anruf \u00FCber Google Voice")]
+    [InlineData("Call with Ana", false, "Ana", "Telefonat mit Ana")]
+    // The same words typed by a person stay theirs, and so does anything the app did not make.
+    [InlineData("Zoom call", true, null, "Zoom call")]
+    [InlineData("Call with Ana", true, "Ana", "Call with Ana")]
+    [InlineData("Call with the bank", false, "Ana", "Call with the bank")]
+    [InlineData("Quarterly call", false, null, "Quarterly call")]
+    public void ANameTheAppGaveACallReadsInTheAppsLanguage(string title, bool typed, string? party, string shown) => InGerman(() =>
+    {
+        var meeting = Meeting() with
+        {
+            Title = title,
+            HasCustomTitle = typed,
+            CallParties = party is null ? null : [new MeetingCallParty(party, Number: null)],
+        };
+
+        Assert.Equal(shown, MeetingShownText.Title(meeting));
+    });
+
+    [Fact]
+    public async Task ANameFromBeforeTheFlagStaysAsItIs()
+    {
+        var folder = Directory.CreateTempSubdirectory("ew-834-").FullName;
+        try
+        {
+            var meeting = Meeting() with { Title = "Zoom call", HasCustomTitle = false };
+            using var store = new MeetingStore(folder);
+            await store.SaveRecordAsync(meeting);
+            var file = Directory.GetFiles(folder, "*.json", SearchOption.AllDirectories).Single(path => File.ReadAllText(path).Contains("hasCustomTitle", StringComparison.Ordinal));
+            var flag = "\"hasCustomTitle\": false";
+            Assert.Contains(flag, File.ReadAllText(file), StringComparison.Ordinal);
+            Assert.False((await store.TryGetAsync(meeting.Id))!.HasCustomTitle);
+
+            // A record written before the flag existed has no such line: its name counts as the person's.
+            File.WriteAllLines(file, File.ReadAllLines(file).Where(line => !line.Contains("hasCustomTitle", StringComparison.Ordinal)));
+            var old = (await store.TryGetAsync(meeting.Id))!;
+
+            Assert.True(old.HasCustomTitle);
+            InGerman(() => Assert.Equal("Zoom call", MeetingShownText.Title(old)));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AScoreIsWrittenAsTheLanguageWritesAPercent()
+    {
+        Assert.Equal("97%", EnginePolishPresentation.DescribeEgOneTier("eg-1").EnglishScoreText);
+        InGerman(() => Assert.Equal("97\u00A0%", EnginePolishPresentation.DescribeEgOneTier("eg-1").EnglishScoreText));
+    }
 
     [Fact]
     public void TheExportIsWrittenInTheAppsLanguage() => InGerman(() =>

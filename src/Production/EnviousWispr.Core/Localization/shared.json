@@ -30,5 +30,7 @@
   {"en": "Unavailable", "de": "Nicht verfügbar", "es": "No disponible", "fr": "Indisponible"},
   {"en": "Installed", "de": "Installiert", "es": "Instalado", "fr": "Installé"},
   {"en": "Resume download", "de": "Download fortsetzen", "es": "Reanudar descarga", "fr": "Reprendre le téléchargement"},
-  {"en": "Windows microphone access could not be verified.", "de": "Der Zugriff auf das Mikrofon unter Windows konnte nicht geprüft werden.", "es": "No se pudo verificar el acceso al micrófono en Windows.", "fr": "L’accès au micro sous Windows n’a pas pu être vérifié."}
+  {"en": "Windows microphone access could not be verified.", "de": "Der Zugriff auf das Mikrofon unter Windows konnte nicht geprüft werden.", "es": "No se pudo verificar el acceso al micrófono en Windows.", "fr": "L’accès au micro sous Windows n’a pas pu être vérifié."},
+  {"en": "{0}%", "de": "{0} %", "es": "{0} %", "fr": "{0} %"},
+  {"en": "Dictation", "de": "Diktat", "es": "Dictado", "fr": "Dictée"}
 ]

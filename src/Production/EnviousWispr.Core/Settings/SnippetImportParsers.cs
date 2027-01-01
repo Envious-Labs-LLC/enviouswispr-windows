@@ -612,7 +612,7 @@ public static class SnippetFileImport
         var ext = extension.ToLowerInvariant();
         if (!Extensions.Contains(ext))
         {
-            throw new SnippetImportException(SnippetImportFailure.UnsupportedType, SnippetImportMessages.UnsupportedType(ext.Length == 0 ? "those" : ext));
+            throw new SnippetImportException(SnippetImportFailure.UnsupportedType, SnippetImportMessages.UnsupportedType(ext));
         }
 
         if (bytes.Length > MaximumBytes(ext))

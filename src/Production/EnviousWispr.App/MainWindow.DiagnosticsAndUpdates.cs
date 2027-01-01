@@ -521,7 +521,7 @@ public sealed partial class MainWindow
     {
         _speedCheckRunning = true;
         RunSpeedCheckButton.IsEnabled = false;
-        SetLiveRegion(SpeedCheckResultText, "Running...", Visibility.Visible);
+        SetLiveRegion(SpeedCheckResultText, Loc.T("Running..."), Visibility.Visible);
         SpeedCheckRequested?.Invoke();
     }
 
@@ -574,7 +574,7 @@ public sealed partial class MainWindow
         SetSpeedCheckAvailability(_currentOverlayState != DictationOverlayState.Recording);
         SetLiveRegion(
             SpeedCheckResultText,
-            "The speed check did not finish. Nothing was changed, and you can try it again.",
+            Loc.T("The speed check did not finish. Nothing was changed, and you can try it again."),
             Visibility.Visible);
     }
 
@@ -600,14 +600,16 @@ public sealed partial class MainWindow
         SetLiveRegion(
             SpeedCheckResultText,
     summary is null || summary.Count == 0
-                ? "The speed check did not run. It is skipped while a dictation is in progress."
-                : $"{summary.Count} runs. Typical {summary.MedianMilliseconds:0.0}ms, "
-                    + $"fastest {summary.MinMilliseconds:0.0}ms, slowest {summary.MaxMilliseconds:0.0}ms. "
+                ? Loc.T("The speed check did not run. It is skipped while a dictation is in progress.")
+                : Loc.Format("{0} runs. Typical {1}ms, fastest {2}ms, slowest {3}ms.", summary.Count, Tenths(summary.MedianMilliseconds), Tenths(summary.MinMilliseconds), Tenths(summary.MaxMilliseconds))
+                    + " "
                     + (summary.Percentile95IsJustTheMaximum
-                        ? "Too few runs to report a slow tail separately."
-                        : $"The slowest 5% took {summary.Percentile95Milliseconds:0.0}ms or more."),
+                        ? Loc.T("Too few runs to report a slow tail separately.")
+                        : Loc.Format("The slowest 5% took {0}ms or more.", Tenths(summary.Percentile95Milliseconds))),
             Visibility.Visible);
     }
+
+    private static string Tenths(double milliseconds) => milliseconds.ToString("0.0", CultureInfo.CurrentCulture);
 
     internal async void ExportDiagnosticsButton_Click(object sender, RoutedEventArgs e)
     {
@@ -616,7 +618,7 @@ public sealed partial class MainWindow
             SuggestedFileName = "EnviousWispr-diagnostics",
             DefaultFileExtension = ".jsonl",
         };
-        picker.FileTypeChoices.Add("Privacy-safe diagnostics", [".jsonl"]);
+        picker.FileTypeChoices.Add(Loc.T("Privacy-safe diagnostics"), [".jsonl"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         var file = await picker.PickSaveFileAsync();
         if (file is null)
@@ -632,10 +634,10 @@ public sealed partial class MainWindow
             DateTimeOffset.UtcNow).ConfigureAwait(true);
         DiagnosticsExportCompleted?.Invoke(result.Succeeded, result.ExportedRecordCount);
         ShowMessage(
-            result.Succeeded ? "Diagnostics exported" : "Diagnostics export failed safely",
+            result.Succeeded ? Loc.T("Diagnostics exported") : Loc.T("Diagnostics export failed safely"),
             result.Succeeded
-                ? $"{result.ExportedRecordCount.ToString(CultureInfo.CurrentCulture)} content-free operational record{(result.ExportedRecordCount == 1 ? string.Empty : "s")} exported. No dictated text, audio, keys, clipboard, surrounding context, or stable device identifier is included."
-                : "The destination was left untouched or replaced only with a valid content-free export.",
+                ? Loc.Plural(result.ExportedRecordCount, "{0} content-free operational record exported. No dictated text, audio, keys, clipboard, surrounding context, or stable device identifier is included.", "{0} content-free operational records exported. No dictated text, audio, keys, clipboard, surrounding context, or stable device identifier is included.")
+                : Loc.T("The destination was left untouched or replaced only with a valid content-free export."),
             result.Succeeded ? InfoBarSeverity.Success : InfoBarSeverity.Error);
     }
 
@@ -768,11 +770,12 @@ public sealed partial class MainWindow
         PillReviewModeToggle.IsOn = false;
         PillPreviewHoldOpenToggle.IsOn = false;
         PillReviewControlsPanel.Visibility = Visibility.Collapsed;
-        SetLiveText(PillPreviewStatusText, "Toggle Pill review mode on to inspect overlay pills.");
+        SetLiveText(PillPreviewStatusText, Loc.T("Toggle Pill review mode on to inspect overlay pills."));
         SetLiveRegion(PillPreviewActionEventText, string.Empty, Visibility.Collapsed);
-        PillPreviewExclusionsText.Text =
-            "Windows exclusions: " +
-            string.Join("; ", PillPreviewCatalog.ExcludedFromWindows.Select(item => $"{item.Title} ({item.Reason})"));
+        // The gallery itself is a developer tool and stays English.
+        PillPreviewExclusionsText.Text = Loc.Format(
+            "Windows exclusions: {0}",
+            string.Join("; ", PillPreviewCatalog.ExcludedFromWindows.Select(item => $"{item.Title} ({item.Reason})")));
 
         _overlayWindow.PreviewActionPressed += OnOverlayPreviewActionPressed;
     }
@@ -789,7 +792,7 @@ public sealed partial class MainWindow
             _overlayWindow.DismissPreview();
             PillReviewControlsPanel.Visibility = Visibility.Collapsed;
             SetLiveRegion(PillPreviewActionEventText, string.Empty, Visibility.Collapsed);
-            SetLiveText(PillPreviewStatusText, "Pill review mode is off.");
+            SetLiveText(PillPreviewStatusText, Loc.T("Pill review mode is off."));
             return;
         }
 
@@ -828,15 +831,15 @@ public sealed partial class MainWindow
     {
         if (_overlayWindow.IsActiveNonPreview)
         {
-            SetLiveText(PillPreviewStatusText, "A live pill is active and was left untouched. Only preview pills can be dismissed here.");
+            SetLiveText(PillPreviewStatusText, Loc.T("A live pill is active and was left untouched. Only preview pills can be dismissed here."));
             return;
         }
 
         SetLiveText(
             PillPreviewStatusText,
             _overlayWindow.DismissPreview()
-                ? "Preview pill dismissed."
-                : "No preview pill is currently open.");
+                ? Loc.T("Preview pill dismissed.")
+                : Loc.T("No preview pill is currently open."));
     }
 
     internal void PillPreviewHoldOpenToggle_Toggled(object sender, RoutedEventArgs e)
@@ -846,22 +849,22 @@ public sealed partial class MainWindow
         SetLiveText(
             PillPreviewStatusText,
             holdOpen
-                ? "Hold open enabled. Preview pills stay visible until dismissed."
-                : "Hold open disabled. Preview pills use their normal auto-dismiss dwell.");
+                ? Loc.T("Hold open enabled. Preview pills stay visible until dismissed.")
+                : Loc.T("Hold open disabled. Preview pills use their normal auto-dismiss dwell."));
     }
 
     private bool TryCanUsePillPreview()
     {
         if (PillReviewModeToggle?.IsOn != true)
         {
-            SetLiveText(PillPreviewStatusText, "Turn Pill review mode on first.");
+            SetLiveText(PillPreviewStatusText, Loc.T("Turn Pill review mode on first."));
             return false;
         }
 
         if (_currentOverlayState is DictationOverlayState.Recording or DictationOverlayState.Processing ||
             _overlayWindow.IsActiveNonPreview)
         {
-            SetLiveText(PillPreviewStatusText, "Preview paused while a live dictation or active pill is on screen.");
+            SetLiveText(PillPreviewStatusText, Loc.T("Preview paused while a live dictation or active pill is on screen."));
             return false;
         }
 
@@ -884,7 +887,7 @@ public sealed partial class MainWindow
         _overlayWindow.ShowPreviewEntry(entry, PillPreviewHoldOpenToggle.IsOn);
         SetLiveText(
             PillPreviewStatusText,
-            $"Showing {entry.DisplayLabel} ({entry.DwellDescription}). {entry.Summary}");
+            Loc.Format("Showing {0} ({1}). {2}", entry.DisplayLabel, entry.DwellDescription, entry.Summary));
     }
 
     private void UpdateSelectedPreviewDescription()
@@ -896,7 +899,7 @@ public sealed partial class MainWindow
 
         SetLiveText(
             PillPreviewStatusText,
-            $"Ready: {entry.DisplayLabel} ({entry.DwellDescription}). {entry.Summary}");
+            Loc.Format("Ready: {0} ({1}). {2}", entry.DisplayLabel, entry.DwellDescription, entry.Summary));
     }
 
     private void OnOverlayPreviewActionPressed(string readout)

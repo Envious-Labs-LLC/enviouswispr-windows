@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 using EnviousWispr.Core.Localization;
+using EnviousWispr.Core.Meetings;
 
 namespace EnviousWispr.App;
 
@@ -23,7 +24,8 @@ public sealed partial class MainWindow
         }
 
         var meetingId = card.MeetingId;
-        var stored = card.StoredMeetingTitle;
+        // The field opens with the words the card shows; left as they are, nothing is written.
+        var stored = card.NameToRename;
         // The History row holds a cut copy of a very long name. The field takes the whole one, or saving it would
         // throw the rest away.
         if (stored?.EndsWith("...", StringComparison.Ordinal) == true && _meetingHost is { } host)
@@ -32,7 +34,7 @@ public sealed partial class MainWindow
             stored = null;
             try
             {
-                stored = (await host.LoadDetailAsync(meetingId).ConfigureAwait(true))?.Record.Title;
+                stored = (await host.LoadDetailAsync(meetingId).ConfigureAwait(true)) is { Record: var record } ? MeetingShownText.Title(record) : null;
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -270,7 +272,11 @@ public sealed partial class MainWindow
 
         public string? StoredMeetingTitle => HistoryMeetingTitle.Stored(_entry.TargetAppName);
 
-        public string MeetingTitle => IsMeeting ? HistoryMeetingTitle.Shown(_entry.TargetAppName, _entry.CreatedAt) : string.Empty;
+        public string MeetingTitle => IsMeeting ? HistoryMeetingTitle.Shown(NameToRename, _entry.CreatedAt) : string.Empty;
+
+        /// <summary>The name in the app's language where the app gave it, else the stored one.</summary>
+        public string? NameToRename =>
+            MeetingShown is { Title: { } shown } read && read.StoredTitle == StoredMeetingTitle ? shown : StoredMeetingTitle;
 
         public bool IsRenaming => IsMeeting && _titleEdit.IsOpenFor(MeetingId);
 

@@ -977,7 +977,7 @@ public partial class App
             CancellationToken cancellationToken = default) =>
             _app._meetingExportService is { } svc
                 ? svc.ExportAsync(meetingId, format, destinationPath, cancellationToken)
-                : Task.FromResult(new MeetingExportResult(false, ErrorMessage: "Export unavailable."));
+                : Task.FromResult(new MeetingExportResult(false, ErrorMessage: Loc.T("Export unavailable.")));
 
         public async Task<string?> EnsureMixedPlaybackWavAsync(
             Guid meetingId,

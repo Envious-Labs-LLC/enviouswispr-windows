@@ -172,7 +172,8 @@ public sealed class MeetingExportService
         string summary)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var title = string.IsNullOrWhiteSpace(record.Title) ? Loc.T("Untitled meeting") : record.Title.Trim();
+        var shownTitle = MeetingShownText.Title(record);
+        var title = string.IsNullOrWhiteSpace(shownTitle) ? Loc.T("Untitled meeting") : shownTitle.Trim();
         var sb = new StringBuilder();
         sb.Append("# ").AppendLine(title);
         sb.AppendLine();
@@ -222,9 +223,10 @@ public sealed class MeetingExportService
     public static string SuggestFileStem(MeetingRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var baseName = string.IsNullOrWhiteSpace(record.Title)
+        var shownTitle = MeetingShownText.Title(record);
+        var baseName = string.IsNullOrWhiteSpace(shownTitle)
             ? $"meeting-{record.CreatedAtUtc.ToLocalTime():yyyy-MM-dd-HHmm}"
-            : record.Title.Trim();
+            : shownTitle.Trim();
         var invalid = Path.GetInvalidFileNameChars();
         var sanitized = new StringBuilder(baseName.Length);
         foreach (var ch in baseName)

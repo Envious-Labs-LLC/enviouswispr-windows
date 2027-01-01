@@ -704,7 +704,7 @@ public sealed partial class MainWindow
             _onboardingAllLanguageRows = LanguageCatalog.PickerEntries
                 .Select(entry => new OnboardingLanguageRow(
                     entry.Code,
-                    entry.DisplayName,
+                    LanguageScreenNames.InList(entry),
                     entry.PickerSubtitle,
                     OnboardingLanguageModels(entry.Code)))
                 .ToArray();

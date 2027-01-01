@@ -17,7 +17,7 @@ public static class HistoryMeetingTitle
             ?? Loc.Format("Meeting, {0} at {1}", local.ToString(DatePattern, Loc.Dates), local.ToString("t", Loc.Dates));
     }
 
-    // English keeps its date. Another language takes Windows' own short date, whose order is the person's.
+    // English keeps its date. Another language writes its own short date (ScreenDates).
     private static string DatePattern => Loc.Language == LocCatalog.English.Language ? "MMM d, yyyy" : "d";
 }
 

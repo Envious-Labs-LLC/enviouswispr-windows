@@ -43,6 +43,8 @@ internal sealed record MeetingNoteSource(
     // is not a change of the meeting.
     private IReadOnlyList<string>? ShownTranscript { get; init; }
 
+    private string? ShownTitle { get; init; }
+
     private bool IsUntitled { get; init; }
 
     private const string Decisions = "decisions";
@@ -79,6 +81,7 @@ internal sealed record MeetingNoteSource(
             transcript)
         {
             ShownTranscript = shownTranscript,
+            ShownTitle = MeetingShownText.Title(record)?.Trim(),
             IsUntitled = string.IsNullOrWhiteSpace(record.Title),
         };
     }
@@ -119,7 +122,7 @@ internal sealed record MeetingNoteSource(
             blocks.AddRange((ShownTranscript ?? Transcript.Select(MeetingShownText.Sentence).ToArray()).Select(line => new NoteBlock(NoteBlockKind.Paragraph, line, IsPlain: true)));
         }
 
-        return new(IsUntitled ? Loc.T("Untitled meeting") : Title, CreatedAtUtc.ToLocalTime(), People, blocks);
+        return new(IsUntitled ? Loc.T("Untitled meeting") : ShownTitle ?? Title, CreatedAtUtc.ToLocalTime(), People, blocks);
     }
 
     // Only a summary with exactly one heading of each is reordered; anything else stays as it was written.

@@ -317,7 +317,7 @@ public static class MeetingCallerFormatter
             return false;
         }
 
-        return IsDefaultCallDetectorTitle(record.Title) || IsAutoPartyTitleForRecord(record);
+        return IsDefaultCallDetectorTitle(record.Title) || IsAutoPartyTitle(record);
     }
 
     public static string? ResolveAutoTitleForCallerUpdate(
@@ -336,7 +336,7 @@ public static class MeetingCallerFormatter
 
         if (isMergedCall || mergedParties.Count > 1)
         {
-            return IsAutoPartyTitleForRecord(record)
+            return IsAutoPartyTitle(record)
                 ? fallbackMultiPartyTitle
                 : record.Title;
         }
@@ -349,8 +349,10 @@ public static class MeetingCallerFormatter
         return record.Title;
     }
 
-    private static bool IsAutoPartyTitleForRecord(MeetingRecord record)
+    /// <summary>True when the title is the one the app made from the people on the call.</summary>
+    public static bool IsAutoPartyTitle(MeetingRecord record)
     {
+        ArgumentNullException.ThrowIfNull(record);
         if (record.HasCustomTitle || string.IsNullOrWhiteSpace(record.Title))
         {
             return false;

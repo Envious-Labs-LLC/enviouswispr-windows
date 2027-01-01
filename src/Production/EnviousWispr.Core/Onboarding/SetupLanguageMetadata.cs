@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Onboarding;
@@ -432,6 +433,12 @@ public static class SetupLanguageMetadata
         }
 
         var trimmed = query.Trim();
+        // Outside English the rows show translated names, so those are searched too.
+        if (Loc.Language != LocCatalog.English.Language && LanguageScreenNames.Matches(entry, trimmed, Loc.Current))
+        {
+            return true;
+        }
+
         const CompareOptions options = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
         if (InvariantCompare.IndexOf(entry.EnglishName, trimmed, options) >= 0 ||
             InvariantCompare.IndexOf(entry.NativeName, trimmed, options) >= 0 ||

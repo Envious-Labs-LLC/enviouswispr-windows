@@ -4,9 +4,8 @@ namespace EnviousWispr.Core.Localization;
 
 /// <summary>Which language the app itself speaks, and how the person's choice of it is kept (#834).</summary>
 /// <remarks>
-/// NOT OFFERED YET. Until every page is translated, <see cref="Offered"/> is false: there is no picker, the choice is
-/// not read and Windows is not followed, so a person sees English as before. A test copy asks for the released
-/// behaviour by name.
+/// FOLLOWS WINDOWS UNTIL THE PERSON PICKS. With no saved choice the app speaks the first of Windows' display
+/// languages that ships, and English when none does.
 /// <para/>
 /// THE CHOICE IS ITS OWN ONE-WORD FILE IN THE DATA FOLDER, read before anything is drawn and before the settings are
 /// loaded. An older version ignores it, and a settings backup does not carry it from one PC to another.
@@ -21,9 +20,6 @@ public static class InterfaceLanguages
 
     // The longest a file that holds one of the known words can be, with a byte order mark and a line end.
     private const int LongestFile = 16;
-
-    /// <summary>Turned on by the step that offers the languages to people.</summary>
-    public static bool Offered => false;
 
     /// <summary>The languages the app speaks, English first, as the picker lists them.</summary>
     public static IReadOnlyList<string> Shipped { get; } = ["en", "de", "fr", "es"];

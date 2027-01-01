@@ -1,13 +1,14 @@
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Localization;
+using EnviousWispr.Core.Meetings;
 using EnviousWispr.Pipeline.Meetings;
 
 namespace EnviousWispr.App;
 
 public sealed partial class MainWindow
 {
-    /// <summary>A meeting row's words headed in the app's language; History stores them in English.</summary>
-    public sealed record MeetingLines(string Text, string? OriginalText);
+    /// <summary>A meeting row's words and name in the app's language; History stores them in English.</summary>
+    public sealed record MeetingLines(string Text, string? OriginalText, string? StoredTitle, string? Title);
 
     // Only the page on the screen, so words deleted or paged away are not kept.
     private Dictionary<Guid, (DictationHistoryEntry Entry, MeetingLines Lines)> _meetingLines = [];
@@ -45,7 +46,9 @@ public sealed partial class MainWindow
                                 MeetingTextUtilities.ShownTranscript(record, entry.Text),
                                 entry.OriginalText is { } original
                                     ? MeetingTextUtilities.ShownTranscript(record, original, asHeard: true)
-                                    : null));
+                                    : null,
+                                record.Title,
+                                MeetingShownText.Title(record)));
                         }
                     }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)

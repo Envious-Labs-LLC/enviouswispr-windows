@@ -48,7 +48,17 @@ public sealed class DictionaryWordRow
     public Visibility AutoLearnedVisibility =>
         Entry.IsAutoLearned ? Visibility.Visible : Visibility.Collapsed;
 
-    public override string ToString() => Entry.ToString();
+    /// <summary>What a screen reader announces for this row, in the app's language.</summary>
+    public override string ToString()
+    {
+        var spoken = Entry.Aliases.Count > 0 ? string.Join(", ", Entry.Aliases) : Entry.Replacement;
+        return Entry.Strictness switch
+        {
+            MatchStrictness.Loose => Loc.Format("{0} becomes {1}, matched loosely", spoken, Entry.Replacement),
+            MatchStrictness.Strict => Loc.Format("{0} becomes {1}, matched strictly", spoken, Entry.Replacement),
+            _ => Loc.Format("{0} becomes {1}", spoken, Entry.Replacement),
+        };
+    }
 }
 
 /// <summary>In-place add/edit dialogs for Your Words, pack inspection, and Quick Add shortcut guidance.</summary>
@@ -742,7 +752,7 @@ public sealed partial class MainWindow
             Header = Loc.T("Trigger"),
             HeaderTemplate = headerTemplate,
             MaxLength = 128,
-            PlaceholderText = "my email",
+            PlaceholderText = Loc.T("my email"),
             Text = existing?.Name ?? string.Empty,
         };
 
@@ -762,7 +772,7 @@ public sealed partial class MainWindow
         void UpdateSayPreview()
         {
             var typedTrigger = triggerBox.Text.Trim();
-            var shownTrigger = string.IsNullOrEmpty(typedTrigger) ? "my email" : typedTrigger;
+            var shownTrigger = string.IsNullOrEmpty(typedTrigger) ? Loc.T("my email") : typedTrigger;
             liveSayPreviewText.Text = Loc.Format("You\u2019ll say: \u201C{0} {1}\u201D", keyword, shownTrigger);
         }
 

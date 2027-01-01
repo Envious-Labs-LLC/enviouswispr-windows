@@ -824,7 +824,7 @@ public sealed partial class MainWindow
     internal async void TranscribeFileSaveButton_Click(object sender, RoutedEventArgs e)
     {
         var resultJourney = _displayedResultJourney;
-        var suggestedStem = SubtitleExporter.SuggestDefaultStem(Path.GetFileName(_lastTranscribedFilePath), "Transcript");
+        var suggestedStem = SubtitleExporter.SuggestDefaultStem(Path.GetFileName(_lastTranscribedFilePath), Loc.T("Transcript"));
         var picker = new FileSavePicker { SuggestedFileName = suggestedStem, DefaultFileExtension = ".txt" };
         picker.FileTypeChoices.Add(Loc.T("Text"), [".txt"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
@@ -866,7 +866,7 @@ public sealed partial class MainWindow
         {
             var suggestedName = !string.IsNullOrWhiteSpace(_lastTranscribedFilePath)
                 ? Path.GetFileName(_lastTranscribedFilePath)
-                : "Transcript";
+                : Loc.T("Transcript");
             var (rawText, cleanedText, mode) = GetCurrentSubtitleTarget(snapshot);
             var saveResult = await WindowsHistoryExportService.ExportSubtitlesWithPickerAsync(
                 this,

@@ -7,9 +7,8 @@ namespace EnviousWispr.App.Localization;
 
 /// <summary>Sets the app's language before anything is drawn (#834).</summary>
 /// <remarks>
-/// NOT FOR PEOPLE YET (<see cref="InterfaceLanguages.Offered"/>). Without the test variable nothing here runs, so
-/// the app behaves as it did before, menus that Windows draws included. <c>ENVIOUSWISPR_UAT_LANGUAGE</c> set to a
-/// language forces it; set to <c>released</c> it follows the saved choice and Windows, with the picker shown.
+/// The app follows the saved choice and Windows. <c>ENVIOUSWISPR_UAT_LANGUAGE</c> set to a language forces it for a
+/// test run, with no picker and nothing saved.
 /// <para/>
 /// THREE OWNERS OF TEXT, THREE SETTINGS: our sentences (<see cref="Loc"/>), the framework's own controls
 /// (the language override) and the menus Windows draws, such as Cut and Paste (the process's preferred UI
@@ -21,9 +20,6 @@ namespace EnviousWispr.App.Localization;
 internal static class InterfaceLanguageStartup
 {
     public const string TestVariable = "ENVIOUSWISPR_UAT_LANGUAGE";
-
-    /// <summary>The test value that means "behave as the app will once the languages are offered".</summary>
-    public const string AsReleased = "released";
 
     private const uint LanguageNames = 0x8;
 
@@ -69,11 +65,7 @@ internal static class InterfaceLanguageStartup
     public static void Apply(string? requested, Func<string> dataDirectory)
     {
         var forced = requested is "de" or "es" or "fr";
-        Offered = !forced && (InterfaceLanguages.Offered || requested == AsReleased);
-        if (!forced && !Offered)
-        {
-            return;
-        }
+        Offered = !forced;
 
         // Read once before anything is overridden: .NET keeps the first answer, and setup and AI polish take it as
         // the language of the person's Windows.
@@ -102,8 +94,8 @@ internal static class InterfaceLanguageStartup
     private static void TellTheControls(string tag)
     {
 #if !ENVIOUSWISPR_UNPACKAGED
-        // Windows REMEMBERS the override for an installed package, so a test run of the Store build sets none.
-        if (!InterfaceLanguages.Offered)
+        // Windows REMEMBERS the override for an installed package, so a forced test run of the Store build sets none.
+        if (!Offered)
         {
             return;
         }
