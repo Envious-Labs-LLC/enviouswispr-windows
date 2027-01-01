@@ -16,7 +16,7 @@
                 </StackPanel>
                 <Border Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
-                        <TextBlock Text="{l:T Text='Audio, local models, dictionaries, snippets, and history stay on this PC. Optional cloud polish sends text directly to the selected provider.'}" TextWrapping="Wrap" />
+                        <TextBlock Text="{l:T Text='Audio, local models, dictionaries, snippets, and history stay on this PC. Text goes to a cloud provider when you choose one for polish or summaries, and a meeting note goes to another app when you send it.'}" TextWrapping="Wrap" />
                         <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
                         <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
                             <Grid.ColumnDefinitions>

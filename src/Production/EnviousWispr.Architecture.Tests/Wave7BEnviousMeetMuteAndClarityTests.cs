@@ -574,7 +574,7 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Equal("False", (string?)muteRow.Attribute("IsDoubleTapEnabled"));
 
         Assert.True(named.TryGetValue("FollowCallMuteLabel", out var muteLabel));
-        Assert.Equal("Follow call mute", (string?)muteLabel.Attribute("Text"));
+        Assert.Equal("{l:T Text='Follow call mute'}", (string?)muteLabel.Attribute("Text"));
         Assert.Equal("Raw", (string?)muteLabel.Attribute("AutomationProperties.AccessibilityView"));
 
         Assert.True(named.TryGetValue("FollowCallMuteSwitch", out var muteSwitch));

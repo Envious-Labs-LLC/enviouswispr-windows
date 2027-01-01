@@ -4,6 +4,7 @@ using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -215,7 +216,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             enteredGate = true;
             if (_activeSession is not null)
             {
-                return new MeetingStartResult(false, _activeRecord, "A meeting is already recording.");
+                return new MeetingStartResult(false, _activeRecord, Loc.T("A meeting is already recording."));
             }
 
             if (_env.GetExternalStartBlocker?.Invoke() is { } externalBlocker)
@@ -242,7 +243,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
             {
-                return new MeetingStartResult(false, ErrorMessage: "Could not create local storage for this meeting.");
+                return new MeetingStartResult(false, ErrorMessage: Loc.T("Could not create local storage for this meeting."));
             }
 
             IMeetingRecordingSession session;
@@ -268,7 +269,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 {
                 }
 
-                return new MeetingStartResult(false, ErrorMessage: "Could not start microphone capture for the meeting.");
+                return new MeetingStartResult(false, ErrorMessage: Loc.T("Could not start microphone capture for the meeting."));
             }
 
             record = record with
@@ -306,7 +307,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 {
                 }
 
-                return new MeetingStartResult(false, ErrorMessage: "Could not save local meeting state.");
+                return new MeetingStartResult(false, ErrorMessage: Loc.T("Could not save local meeting state."));
             }
 
             _activeSession = session;
@@ -352,7 +353,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             var record = _activeRecord;
             if (session is null || record is null)
             {
-                return new MeetingStopResult(false, ErrorMessage: "No meeting recording is currently active.");
+                return new MeetingStopResult(false, ErrorMessage: Loc.T("No meeting recording is currently active."));
             }
 
             _activeSession = null;
@@ -427,7 +428,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                     false,
                     finalRecord,
                     usedMicOnlyFallback,
-                    "Could not save meeting metadata to disk. Captured audio segments were preserved for recovery.");
+                    Loc.T("Could not save meeting metadata to disk. Captured audio segments were preserved for recovery."));
             }
 
             if (hasAudio)

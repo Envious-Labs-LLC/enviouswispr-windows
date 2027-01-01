@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.App.Pages;
 using EnviousWispr.App.Services;
 using EnviousWispr.Core.Meetings;
@@ -211,7 +212,7 @@ public sealed partial class MainWindow
             }
             catch
             {
-                stopResult = new MeetingStopResult(false, ErrorMessage: "Check your audio and storage settings.");
+                stopResult = new MeetingStopResult(false, ErrorMessage: Loc.T("Check your audio and storage settings."));
             }
 
             if (_shuttingDownProductWindows)
@@ -224,8 +225,8 @@ public sealed partial class MainWindow
             if (!stopResult.Succeeded)
             {
                 ShowMessage(
-                    "Meeting recording could not stop cleanly",
-                    stopResult.ErrorMessage ?? "Check your audio device settings.",
+                    Loc.T("Meeting recording could not stop cleanly"),
+                    stopResult.ErrorMessage ?? Loc.T("Check your audio device settings."),
                     InfoBarSeverity.Warning);
                 return;
             }
@@ -233,8 +234,8 @@ public sealed partial class MainWindow
             if (stopResult.UsedMicOnlyFallback)
             {
                 ShowMessage(
-                    "Recorded microphone only",
-                    "Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed.",
+                    Loc.T("Recorded microphone only"),
+                    Loc.T("Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed."),
                     InfoBarSeverity.Warning);
             }
 
@@ -262,7 +263,7 @@ public sealed partial class MainWindow
         {
             startResult = new MeetingStartResult(
                 false,
-                ErrorMessage: "Check that your microphone is connected and allowed in Windows Privacy settings.");
+                ErrorMessage: Loc.T("Check that your microphone is connected and allowed in Windows Privacy settings."));
         }
 
         if (_shuttingDownProductWindows)
@@ -279,8 +280,8 @@ public sealed partial class MainWindow
         else if (!startResult.Succeeded)
         {
             ShowMessage(
-                "Meeting recording could not start",
-                startResult.ErrorMessage ?? "Check that your microphone is connected and allowed in Windows Privacy settings.",
+                Loc.T("Meeting recording could not start"),
+                startResult.ErrorMessage ?? Loc.T("Check that your microphone is connected and allowed in Windows Privacy settings."),
                 InfoBarSeverity.Error);
         }
     }
@@ -395,12 +396,10 @@ public sealed partial class MainWindow
 
         view.MeetingsElapsedChip.Visibility = snapshot.IsRecording ? Visibility.Visible : Visibility.Collapsed;
         view.MeetingsElapsedText.Text = MeetingFormatters.FormatElapsed(snapshot.Elapsed);
-        view.MeetingsStatusTitleText.Text = snapshot.IsRecording
-            ? "Recording meeting..."
-            : "Ready to record a meeting";
+        view.MeetingsStatusTitleText.Text = snapshot.IsRecording ? Loc.T("Recording meeting...") : Loc.T("Ready to record a meeting");
         view.MeetingsStatusSubtitleText.Text = snapshot.IsRecording
-            ? "Capturing microphone and system playback tracks locally. Stop anytime from History or the tray icon."
-            : "Start recording anytime from History or the system tray icon.";
+            ? Loc.T("Capturing microphone and system playback tracks locally. Stop anytime from History or the tray icon.")
+            : Loc.T("Start recording anytime from History or the system tray icon.");
         ApplyMeetingCaptureWarning(view, snapshot);
         UpdateMeetingsActiveBannerVisibility(view, snapshot.IsRecording);
     }

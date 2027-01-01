@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.NoteApps;
 
 namespace EnviousWispr.Presentation;
@@ -84,19 +85,19 @@ public enum NoteMenu
 /// <summary>Every sentence about sending a meeting note, and which one a meeting is due. Ref: #842.</summary>
 public static class MeetingNoteAppsText
 {
-    public const string SetUpItem = "Send to a notes app…";
-    public const string SendItem = "Send to Obsidian…";
-    public const string SendingItem = "Sending to Obsidian…";
-    public const string InObsidianItem = "In Obsidian";
-    public const string OpenItem = "Open";
-    public const string UpdateItem = "Update";
-    public const string NewerVersionItem = "Update EnviousWispr";
-    public const string NotesNotSaved = "Your latest notes could not be saved, so we did not send this.";
-    public const string NoteNotFound = "We cannot find this note in Obsidian.";
-    public const string FoldersUnreadable = "We could not read your folders.";
-    public const string VaultNotChosenHint = "Choose the vault for your notes.";
-    public const string NoVaultChosen = "No vault chosen";
-    public const string ChoiceNotSaved = "Your choice could not be saved. Try again.";
+    public static string SetUpItem => Loc.T("Send to a notes app…");
+    public static string SendItem => Loc.T("Send to Obsidian…");
+    public static string SendingItem => Loc.T("Sending to Obsidian…");
+    public static string InObsidianItem => Loc.T("In Obsidian");
+    public static string OpenItem => Loc.T("Open");
+    public static string UpdateItem => Loc.T("Update");
+    public static string NewerVersionItem => Loc.T("Update EnviousWispr");
+    public static string NotesNotSaved => Loc.T("Your latest notes could not be saved, so we did not send this.");
+    public static string NoteNotFound => Loc.T("We cannot find this note in Obsidian.");
+    public static string FoldersUnreadable => Loc.T("We could not read your folders.");
+    public static string VaultNotChosenHint => Loc.T("Choose the vault for your notes.");
+    public static string NoVaultChosen => Loc.T("No vault chosen");
+    public static string ChoiceNotSaved => Loc.T("Your choice could not be saved. Try again.");
 
     public static NoteMenu Menu(NotePageState state, bool sending)
     {
@@ -141,8 +142,8 @@ public static class MeetingNoteAppsText
         {
             return new NoteLine(
                 NoteLineKind.Warning,
-                "The note in Obsidian has changes too. If you replace it, the old note goes to the Recycle Bin.",
-                [new("Keep it", NoteLineAction.Keep), new("Replace it", NoteLineAction.Replace)]);
+                Loc.T("The note in Obsidian has changes too. If you replace it, the old note goes to the Recycle Bin."),
+                [new(Loc.T("Keep it"), NoteLineAction.Keep), new(Loc.T("Replace it"), NoteLineAction.Replace)]);
         }
 
         if (last is { Outcome: NoteSendOutcome.Failed or NoteSendOutcome.Unsure, Reason: not NoteSendReason.NotSetUp })
@@ -155,25 +156,25 @@ public static class MeetingNoteAppsText
         {
             NotePageStatus.Sent => new NoteLine(
                 NoteLineKind.Saved,
-                string.IsNullOrEmpty(state.Folder) ? "Saved to Obsidian" : $"Saved to {state.Folder} in Obsidian",
+                string.IsNullOrEmpty(state.Folder) ? Loc.T("Saved to Obsidian") : Loc.Format("Saved to {0} in Obsidian", state.Folder),
                 state.FilePath is null ? [] : [new(OpenItem, NoteLineAction.Open)]),
             NotePageStatus.ChangedSinceSent => new NoteLine(
                 NoteLineKind.Warning,
-                "You changed this meeting after it was sent.",
-                [new("Update in Obsidian", NoteLineAction.UpdateNote)]),
+                Loc.T("You changed this meeting after it was sent."),
+                [new(Loc.T("Update in Obsidian"), NoteLineAction.UpdateNote)]),
             NotePageStatus.Failed => Failed(state.Reason, state.HasNote && !state.FailedSecondCopy, state.Folder, vaultName),
-            NotePageStatus.NewerVersion => new NoteLine(NoteLineKind.Warning, "Update EnviousWispr to send to Obsidian.", []),
+            NotePageStatus.NewerVersion => new NoteLine(NoteLineKind.Warning, Loc.T("Update EnviousWispr to send to Obsidian."), []),
             _ => null,
         };
     }
 
     private static NoteLine Failed(NoteSendReason? reason, bool isUpdate, string? folder, string? vaultName)
     {
-        const string Unconfirmed =
-            "We could not confirm that this note was saved. Look in Obsidian before you send it again. Sending again may make a second copy.";
-        NoteLineButton tryAgain = new("Try again", NoteLineAction.TryAgain);
-        NoteLineButton chooseFolder = new("Choose folder…", NoteLineAction.ChooseFolder);
-        NoteLineButton sendAgain = new("Send again", NoteLineAction.SendAgain);
+        var Unconfirmed = Loc.T(
+            "We could not confirm that this note was saved. Look in Obsidian before you send it again. Sending again may make a second copy.");
+        NoteLineButton tryAgain = new(Loc.T("Try again"), NoteLineAction.TryAgain);
+        NoteLineButton chooseFolder = new(Loc.T("Choose folder…"), NoteLineAction.ChooseFolder);
+        NoteLineButton sendAgain = new(Loc.T("Send again"), NoteLineAction.SendAgain);
 
         // The note may have been written, so no first line saying it was not.
         if (reason is NoteSendReason.Unsure or NoteSendReason.RecordNotSaved)
@@ -184,20 +185,20 @@ public static class MeetingNoteAppsText
         (string Sentence, NoteLineButton[] Buttons) why = reason switch
         {
             NoteSendReason.VaultMissing => (
-                string.IsNullOrEmpty(vaultName) ? "We cannot find your vault." : $"We cannot find your {vaultName} vault.",
-                [new("Choose vault…", NoteLineAction.ChooseVault), tryAgain]),
+                string.IsNullOrEmpty(vaultName) ? Loc.T("We cannot find your vault.") : Loc.Format("We cannot find your {0} vault.", vaultName),
+                [new(Loc.T("Choose vault…"), NoteLineAction.ChooseVault), tryAgain]),
             NoteSendReason.FolderMissing => (
-                string.IsNullOrEmpty(folder) ? "The folder is gone." : $"The folder {folder} is gone.",
-                [new("Create it", NoteLineAction.CreateFolder), chooseFolder]),
-            NoteSendReason.PlaceReadOnly => ("You cannot add notes to this folder.", [chooseFolder, tryAgain]),
-            NoteSendReason.NoteLocked => ("This note is locked.", [tryAgain]),
-            NoteSendReason.WriteFailed => ("We could not write the note.", [tryAgain]),
+                string.IsNullOrEmpty(folder) ? Loc.T("The folder is gone.") : Loc.Format("The folder {0} is gone.", folder),
+                [new(Loc.T("Create it"), NoteLineAction.CreateFolder), chooseFolder]),
+            NoteSendReason.PlaceReadOnly => (Loc.T("You cannot add notes to this folder."), [chooseFolder, tryAgain]),
+            NoteSendReason.NoteLocked => (Loc.T("This note is locked."), [tryAgain]),
+            NoteSendReason.WriteFailed => (Loc.T("We could not write the note."), [tryAgain]),
             NoteSendReason.NoteMissing => (NoteNotFound, [sendAgain]),
-            NoteSendReason.TimedOut => ("Obsidian could not be reached.", [tryAgain]),
-            NoteSendReason.NewerVersion => ("Update EnviousWispr to send to Obsidian.", []),
+            NoteSendReason.TimedOut => (Loc.T("Obsidian could not be reached."), [tryAgain]),
+            NoteSendReason.NewerVersion => (Loc.T("Update EnviousWispr to send to Obsidian."), []),
             _ => (string.Empty, []),
         };
-        var first = isUpdate ? "Not updated in Obsidian." : "Not sent to Obsidian.";
+        var first = isUpdate ? Loc.T("Not updated in Obsidian.") : Loc.T("Not sent to Obsidian.");
         return new NoteLine(NoteLineKind.Warning, $"{first} {why.Sentence}".TrimEnd(), why.Buttons);
     }
 
@@ -212,28 +213,28 @@ public static class MeetingNoteAppsText
     public static string SetupDescription(ObsidianSetup setup)
     {
         ArgumentNullException.ThrowIfNull(setup);
-        var folder = setup.Folder.Length == 0 ? string.Empty : $" {setup.Folder} folder.";
-        return $"{setup.VaultName} vault.{folder} {Sends(setup.Parts)}";
+        var folder = setup.Folder.Length == 0 ? string.Empty : $" {Loc.Format("{0} folder.", setup.Folder)}";
+        return $"{Loc.Format("{0} vault.", setup.VaultName)}{folder} {Sends(setup.Parts)}";
     }
 
     private static string Sends(NoteParts parts) => (parts.Summary, parts.OwnNotes, parts.Transcript) switch
     {
-        (true, true, true) => "Sends the summary, your notes and the full transcript.",
-        (true, true, false) => "Sends the summary and your notes.",
-        (true, false, true) => "Sends the summary and the full transcript.",
-        (false, true, true) => "Sends your notes and the full transcript.",
-        (true, false, false) => "Sends the summary.",
-        (false, true, false) => "Sends your notes.",
-        _ => "Sends the full transcript.",
+        (true, true, true) => Loc.T("Sends the summary, your notes and the full transcript."),
+        (true, true, false) => Loc.T("Sends the summary and your notes."),
+        (true, false, true) => Loc.T("Sends the summary and the full transcript."),
+        (false, true, true) => Loc.T("Sends your notes and the full transcript."),
+        (true, false, false) => Loc.T("Sends the summary."),
+        (false, true, false) => Loc.T("Sends your notes."),
+        _ => Loc.T("Sends the full transcript."),
     };
 
     public static string? StoreProblem(NoteAppsStoreState state) => state switch
     {
-        NoteAppsStoreState.Unreadable => "Your note app settings could not be read. Set up your apps again.",
+        NoteAppsStoreState.Unreadable => Loc.T("Your note app settings could not be read. Set up your apps again."),
         NoteAppsStoreState.NewerVersion =>
-            "A newer version of EnviousWispr saved these settings, so you cannot change them here.",
+            Loc.T("A newer version of EnviousWispr saved these settings, so you cannot change them here."),
         _ => null,
     };
 
-    public static string NotAVault(string folderName) => $"“{folderName}” is not an Obsidian vault.";
+    public static string NotAVault(string folderName) => Loc.Format("“{0}” is not an Obsidian vault.", folderName);
 }

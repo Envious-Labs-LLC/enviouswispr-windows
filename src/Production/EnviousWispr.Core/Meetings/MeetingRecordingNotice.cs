@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Core.Meetings;
@@ -9,17 +10,17 @@ namespace EnviousWispr.Core.Meetings;
 public static class MeetingRecordingNotice
 {
     /// <summary>The standing window banner, while call detection is on and the box is not ticked.</summary>
-    public const string BannerTitle = "Read the recording notice before your next call";
+    public static string BannerTitle => Loc.T("Read the recording notice before your next call");
 
-    public const string BannerBody = "Call detection is on, but nothing records until you tick the box on EnviousMeet.";
+    public static string BannerBody => Loc.T("Call detection is on, but nothing records until you tick the box on EnviousMeet.");
 
-    public const string RefusedTitle = "Read the recording notice first";
+    public static string RefusedTitle => Loc.T("Read the recording notice first");
 
     /// <summary>Shown beside the box, when a start by hand brought the person to it.</summary>
-    public const string HandStartBody = "Tick the box below, then start recording.";
+    public static string HandStartBody => Loc.T("Tick the box below, then start recording.");
 
     /// <summary>Shown when nobody clicked, so the page is not open.</summary>
-    public const string AutoStartBody = "Open EnviousMeet, tick the box under the recording notice, then start the meeting again.";
+    public static string AutoStartBody => Loc.T("Open EnviousMeet, tick the box under the recording notice, then start the meeting again.");
 
     /// <summary>Why a start is refused, or null when the notice has been accepted.</summary>
     public static string? StartBlocker(MeetingPreferences preferences) =>

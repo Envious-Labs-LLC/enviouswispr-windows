@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Meetings;
@@ -514,8 +515,8 @@ public partial class App
                 if (!IsRecordingNoticePending)
                 {
                     NotifyMeetingActionNotice(
-                        "Meeting recording could not start",
-                        startResult.ErrorMessage ?? "Check that your microphone is connected and allowed in Windows Privacy settings.",
+                        Loc.T("Meeting recording could not start"),
+                        startResult.ErrorMessage ?? Loc.T("Check that your microphone is connected and allowed in Windows Privacy settings."),
                         isError: true);
                 }
                 else if (isAutoStart)
@@ -562,8 +563,8 @@ public partial class App
             if (!stopResult.Succeeded)
             {
                 NotifyMeetingActionNotice(
-                    "Meeting recording could not stop cleanly",
-                    stopResult.ErrorMessage ?? "Check your audio and storage settings.",
+                    Loc.T("Meeting recording could not stop cleanly"),
+                    stopResult.ErrorMessage ?? Loc.T("Check your audio and storage settings."),
                     isError: true);
                 return;
             }
@@ -571,8 +572,8 @@ public partial class App
             if (stopResult.UsedMicOnlyFallback)
             {
                 NotifyMeetingActionNotice(
-                    "Recorded microphone only",
-                    "Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed.",
+                    Loc.T("Recorded microphone only"),
+                    Loc.T("Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed."),
                     isError: false);
             }
 

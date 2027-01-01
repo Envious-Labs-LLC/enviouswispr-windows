@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.App.Pages;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Meetings;
@@ -350,7 +351,7 @@ public sealed partial class MainWindow
         if (!updated)
         {
             ShowMessage(
-                "Meeting transcription in progress",
+                Loc.T("Meeting transcription in progress"),
                 MeetingTranscriptEngineOptions.MidMeetingLockHelperText,
                 InfoBarSeverity.Informational);
         }
