@@ -1,0 +1,171 @@
+using EnviousWispr.Core.Meetings;
+using EnviousWispr.Services.Meetings;
+
+namespace EnviousWispr.Architecture.Tests;
+
+// Part of the mute-following class so these run one at a time with the tests that set the override variable.
+/// <summary>
+/// The Zoom app's mute state read through the older accessibility interface (#901). The trees have the shape
+/// read from Zoom Workplace 7.2.5, with a made-up name. A wrong "muted" stops a person's voice being recorded.
+/// </summary>
+public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
+{
+    private const int Button = 43;
+    private const int Invisible = 0x8000;
+    private const string Muted = "Unmute, currently muted, Alt+A, Unmute my audio (Alt+A).";
+    private const string Unmuted = "Mute, currently unmuted, Alt+A, Noise removal is on. Mute my audio (Alt+A)";
+    private const string TileMuted = "Video content Sample Person(Host, me), Computer audio muted,Video off";
+    private const string TileUnmuted = "Video content Sample Person(Host, me), Computer audio unmuted,Video off";
+
+    [Fact]
+    public void TheWordsOfEveryShippedLanguageTellMutedFromUnmuted()
+    {
+        Assert.Equal(17, ZoomAppMuteButton.Languages.Count);
+        foreach (var words in ZoomAppMuteButton.Languages)
+        {
+            var me = $"Sample Person ({words.Me}), ";
+            Assert.Equal(CallSelfMuteState.Muted, ReadOnce(Toolbar(words.ButtonMuted + ", Alt+A"), Tile(me + words.TileMuted)));
+            Assert.Equal(CallSelfMuteState.Unmuted, ReadOnce(Toolbar(words.ButtonUnmuted + ", Alt+A"), Tile(me + words.TileUnmuted)));
+        }
+    }
+
+    [Theory]
+    [InlineData(Muted, TileUnmuted)]
+    [InlineData(Unmuted, TileMuted)]
+    public void AButtonAndATileThatDisagreeGiveNoAnswer(string button, string tile) =>
+        Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Toolbar(button), Tile(tile)));
+
+    [Fact]
+    public void TwoToolbarsThatDisagreeGiveNoAnswer() =>
+        Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Toolbar(Muted), Toolbar(Unmuted)));
+
+    [Fact]
+    public void OnlyAnElementOnScreenMaySayMuted()
+    {
+        Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Toolbar(Muted, Invisible)));
+        Assert.Equal(CallSelfMuteState.Muted, ReadOnce(Toolbar(Muted, Invisible), Tile(TileMuted)));
+        Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Toolbar(Muted, 0x10000)));
+        Assert.Equal(CallSelfMuteState.Unmuted, ReadOnce(Toolbar(Unmuted, Invisible)));
+    }
+
+    [Fact]
+    public void AWindowWithoutZoomsWordsNeitherAnswersNorCancels()
+    {
+        ZoomWindow Home() => new(new Node("Zoom Workplace", 9, 0,
+            new Node("Mute", Button), new Node("Unmute", Button), new Node("Mute all (Alt+M)", Button),
+            new Node("Another Person, Computer audio unmuted,Video off", 34),
+            new Node("Another Person (Guest), Computer audio unmuted", 34)), Likely: false);
+
+        Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Home()));
+        Assert.Equal(CallSelfMuteState.Muted, ReadOnce(Home(), Toolbar(Muted), Home()));
+    }
+
+    [Fact]
+    public void APlaceThatNowHoldsSomethingElseSaysNothingThatTime()
+    {
+        foreach (var replaced in new[] { 0, 1 })
+        {
+            var toolbar = Toolbar(Muted);
+            var tile = Tile(TileMuted);
+            var zoom = new FakeZoom(toolbar, tile);
+            var reader = new ZoomAppMuteButton(zoom, new StoppedClock());
+            Assert.Equal(CallSelfMuteState.Muted, reader.Read(CancellationToken.None));
+
+            var changed = replaced == 0 ? toolbar.Root.Items[0].Items[0] : tile.Root;
+            changed.Name = "Start my video, Alt+V";
+
+            Assert.Equal(CallSelfMuteState.Unknown, reader.Read(CancellationToken.None));
+            // The other element still says so, and the next read may believe it.
+            Assert.Equal(CallSelfMuteState.Muted, reader.Read(CancellationToken.None));
+        }
+    }
+
+    [Fact]
+    public void AWindowThatIsNoLongerShownIsNotBelieved()
+    {
+        var toolbar = Toolbar(Muted);
+        var reader = new ZoomAppMuteButton(new FakeZoom(toolbar), new StoppedClock());
+        Assert.Equal(CallSelfMuteState.Muted, reader.Read(CancellationToken.None));
+
+        toolbar.IsShown = false;
+
+        Assert.Equal(CallSelfMuteState.Unknown, reader.Read(CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("zoom", "Zoom", false, CallSelfMuteState.Muted)]
+    [InlineData("ms-teams", "Microsoft Teams", false, CallSelfMuteState.Unknown)]
+    [InlineData("chrome", "Zoom", true, CallSelfMuteState.Unknown)]
+    public async Task OnlyTheZoomAppIsAskedThisWay(string process, string app, bool browser, CallSelfMuteState expected)
+    {
+        var reader = Reader(process, [CallSelfMuteState.Unknown]);
+        var reading = await reader.ReadSelfMuteAsync(new DetectedCallSignal(app, process, browser, 11));
+        Assert.Equal(expected, reading.State);
+    }
+
+    [Fact]
+    public async Task ZoomButtonsThatUiAutomationShowsAndThatDisagreeStayUnknown()
+    {
+        var reader = Reader("zoom", [CallSelfMuteState.Muted, CallSelfMuteState.Unmuted]);
+        var reading = await reader.ReadSelfMuteAsync(new DetectedCallSignal("Zoom", "zoom", false, 11));
+        Assert.Equal(CallSelfMuteState.Unknown, reading.State);
+    }
+
+    // UI Automation is played by what it says of each window; the older interface always shows a muted toolbar.
+    private static WindowsCallMuteReader Reader(string process, CallSelfMuteState[] uiAutomation) =>
+        new(
+            new Microphone([new ActiveCaptureProcess(11, process)]),
+            captureMuteProbe: null,
+            timeProvider: null,
+            visibleWindows: () => [.. uiAutomation.Select((_, index) =>
+                new WindowsVisibleWindowSource.EnumeratedWindowInfo(index + 1, 11, process, "Zoom Meeting"))],
+            inspectWindow: (window, _) => uiAutomation[checked((int)window) - 1],
+            zoomWindows: new FakeZoom(Toolbar(Muted)));
+
+    private static CallSelfMuteState ReadOnce(params ZoomWindow[] windows) =>
+        new ZoomAppMuteButton(new FakeZoom(windows), new StoppedClock()).Read(CancellationToken.None);
+
+    private static ZoomWindow Toolbar(string button, int state = 0) => new(
+        new Node("Meeting tools", 9, 0, new Node(string.Empty, 16, 0, new Node(button, Button, state))),
+        Likely: true);
+
+    private static ZoomWindow Tile(string name) => new(new Node(name, 16, 0), Likely: true);
+
+    private sealed class Node(string name, int role, int state = 0, params Node[] children) : IZoomElement
+    {
+        public string Name { get; set; } = name;
+
+        public int Role => role;
+
+        public int State => state;
+
+        public Node[] Items => children;
+
+        public IReadOnlyList<IZoomElement> Children() => children;
+    }
+
+    private sealed record ZoomWindow(Node Root, bool Likely)
+    {
+        public bool IsShown { get; set; } = true;
+    }
+
+    private sealed class FakeZoom(params ZoomWindow[] windows) : IZoomWindows
+    {
+        public IReadOnlyList<(IntPtr Handle, bool Likely)> Shown() =>
+            [.. windows.Select((window, index) => (window, Handle: (IntPtr)(index + 1)))
+                .Where(entry => entry.window.IsShown)
+                .Select(entry => (entry.Handle, entry.window.Likely))];
+
+        public bool IsShown(IntPtr window) => At(window).IsShown;
+
+        public IZoomElement? Root(IntPtr window) => At(window).Root;
+
+        private ZoomWindow At(IntPtr handle) => windows[checked((int)handle) - 1];
+    }
+
+    // Time stands still, so a second read goes back to the places the first one kept.
+    private sealed class StoppedClock : TimeProvider
+    {
+        public override long GetTimestamp() => 1;
+    }
+}
