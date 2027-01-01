@@ -9,6 +9,7 @@
   {"en": "Speaker labels need the Parakeet or Whisper model.", "de": "Sprecherkennzeichnungen benötigen das Parakeet- oder Whisper-Modell.", "es": "Las etiquetas de participantes necesitan el modelo Parakeet o Whisper.", "fr": "Les libellés des intervenants nécessitent le modèle Parakeet ou Whisper."},
   {"en": "Speaker name", "de": "Sprechername", "es": "Nombre del participante", "fr": "Nom de l’intervenant"},
   {"en": "Rename speaker", "de": "Sprecher umbenennen", "es": "Renombrar al participante", "fr": "Renommer l’intervenant"},
+  {"en": "Names from the call", "de": "Namen aus dem Anruf", "es": "Nombres de la llamada", "fr": "Noms issus de l’appel"},
   {"en": "Couldn't save the name.", "de": "Der Name konnte nicht gespeichert werden.", "es": "No se pudo guardar el nombre.", "fr": "Impossible d’enregistrer le nom."},
   {"en": "Show {0} more", "de": "{0} mehr anzeigen", "es": "Mostrar {0} más", "fr": "En afficher {0} de plus"},
   {"en": "Show less", "de": "Weniger anzeigen", "es": "Mostrar menos", "fr": "Afficher moins"},

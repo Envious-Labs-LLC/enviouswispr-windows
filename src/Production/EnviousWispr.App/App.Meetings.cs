@@ -906,7 +906,8 @@ public partial class App
 
             var summary = await store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
             var candidate = await store.LoadSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
-            return new MeetingDetailSnapshot(record, notes, summary, candidate);
+            var callLog = await store.LoadCallSpeakersAsync(meetingId, cancellationToken).ConfigureAwait(false);
+            return new MeetingDetailSnapshot(record, notes, summary, candidate, callLog?.Names);
         }
 
         public Task<int> SaveNotesAsync(Guid meetingId, string notes, CancellationToken cancellationToken = default) =>

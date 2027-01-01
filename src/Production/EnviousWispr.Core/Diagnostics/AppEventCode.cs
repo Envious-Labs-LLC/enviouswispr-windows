@@ -443,6 +443,12 @@ public enum AppEventCode
     /// <summary>Google Voice caller inspection completed for an active call recording (boolean read outcome only, never caller names or phone numbers).</summary>
     MeetingCallerObserved,
 
+    /// <summary>What the reader of a call page found during a meeting changed: whether it can read the people on it. Never a name.</summary>
+    MeetingCallPageObserved,
+
+    /// <summary>A call page could not be read; after three in a row the rest of the meeting goes unread.</summary>
+    MeetingCallPageFailed,
+
     /// <summary>In-session ASR salvage froze captured audio and began worker recovery or fallback redecode.</summary>
     AsrSalvageStarted,
 
