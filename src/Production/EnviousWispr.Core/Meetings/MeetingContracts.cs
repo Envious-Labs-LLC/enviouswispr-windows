@@ -280,7 +280,9 @@ public sealed record MeetingRecord(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SummarySpeakerRevision = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MeetingSpeakerState? SpeakerState = null,
     // Typed names that fitted no voice when the meeting was transcribed again. Kept, not shown.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? UnplacedSpeakerNames = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? UnplacedSpeakerNames = null,
+    // Names a person emptied from a box. A name read from the call page is not put back for them.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DismissedCallNames = null)
 {
     public const int CurrentFormatVersion = 1;
 
@@ -552,6 +554,13 @@ public interface IMeetingStore
         Task.CompletedTask;
 
     Task ClearProgressAsync(Guid meetingId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    /// <summary>Who the meeting's call page showed, or null. It goes when the audio does.</summary>
+    Task<CallSpeakerLog?> LoadCallSpeakersAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CallSpeakerLog?>(null);
+
+    Task SaveCallSpeakersAsync(Guid meetingId, CallSpeakerLog log, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 
     Task DeleteAudioAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
