@@ -917,10 +917,7 @@ public sealed partial class MainWindow
         }
 
         ReconcileHistoryRows(nextRows);
-        if (_titleEdit.MeetingId is { } renaming && !renderedCards.Any(card => card.MeetingId == renaming))
-        {
-            DropMeetingTitleEdit(); // filtered or searched away
-        }
+        DropMeetingTitleEditIfCardGone(renderedCards);
 
         if (HistoryCountText is not null)
         {
