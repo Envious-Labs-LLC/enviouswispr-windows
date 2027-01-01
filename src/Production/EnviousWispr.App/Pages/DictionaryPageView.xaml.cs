@@ -55,6 +55,11 @@ public sealed partial class DictionaryPageView : UserControl
         };
         InitializeComponent();
         DictionaryList.ItemsSource = _dictionaryRows;
+        // Mass edit's check boxes push the rows to the right, so the headings move with them.
+        _ = DictionaryList.RegisterPropertyChangedCallback(
+            ListViewBase.SelectionModeProperty,
+            (_, _) => WordTableHeading.Margin = new Thickness(
+                DictionaryList.SelectionMode == ListViewSelectionMode.Multiple ? WordTableColumns.CheckBoxShift : 0, 0, 0, 0));
         PackWordsList.ItemsSource = _packWordRows;
         _dictionaryViewDirty = true;
         Visibility = DictionaryPage.Visibility;

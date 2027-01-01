@@ -165,7 +165,7 @@
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
                                     <Border x:Name="WordTableHeader" Style="{StaticResource BrandWordTableHeaderStyle}" Visibility="Collapsed">
-                                        <controls:WordTableLine>
+                                        <controls:WordTableLine x:Name="WordTableHeading">
                                             <TextBlock Style="{StaticResource BrandWordTableHeadingStyle}" Text="{l:T Text='Word'}" />
                                             <TextBlock Style="{StaticResource BrandWordTableHeadingStyle}" Text="{l:T Text='Category'}" />
                                             <TextBlock Style="{StaticResource BrandWordTableHeadingStyle}" Text="{l:T Text='Fixes when you say'}" />
@@ -174,13 +174,15 @@
                                         </controls:WordTableLine>
                                     </Border>
                                     <ListView x:Name="DictionaryList" x:FieldModifier="internal" Grid.Row="1" SelectionChanged="ListSelectionChanged" AutomationProperties.Name="{l:T Text='Custom dictionary entries'}" ItemContainerStyle="{StaticResource BrandWordTableItemStyle}" SelectionMode="None">
+                                        <!-- WinUI rounds a row's corners by this resource, which would clip the ends of the divider. -->
+                                        <ListView.Resources><CornerRadius x:Key="ListViewItemCornerRadius">0</CornerRadius></ListView.Resources>
                                         <ListView.ItemsPanel><ItemsPanelTemplate><ItemsStackPanel CacheLength="2.0" /></ItemsPanelTemplate></ListView.ItemsPanel>
                                         <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
                                         <ListView.ItemTemplate>
                                             <DataTemplate>
                                                 <Border Style="{StaticResource BrandWordTableRowStyle}">
                                                     <controls:WordTableLine>
-                                                        <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                                        <controls:WrapPanel CentersItems="True" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
                                                             <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{Binding Replacement}" TextAlignment="DetectFromContent" TextWrapping="Wrap" VerticalAlignment="Center" />
                                                             <Border Style="{StaticResource BrandAccentChipStyle}" Visibility="{Binding AutoLearnedVisibility}" VerticalAlignment="Center">
                                                                 <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Text="{l:T Text='Learned'}" />

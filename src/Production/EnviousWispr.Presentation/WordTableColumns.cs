@@ -11,6 +11,9 @@ public static class WordTableColumns
     /// <summary>The line width below which "Fixes when you say" hides and Word and Category share the room.</summary>
     public const double AliasColumnMinWidth = 612;
 
+    /// <summary>How far WinUI moves a list row to the right to make room for its check box.</summary>
+    public const double CheckBoxShift = 28;
+
     private static readonly double[] Shares = [1.4, 1, 1.6];
 
     /// <summary>The three text columns' widths beside an Edit column <paramref name="actionWidth"/> wide; a hidden one is 0.</summary>
