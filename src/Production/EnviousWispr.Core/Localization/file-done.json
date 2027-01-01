@@ -1,0 +1,21 @@
+[
+  {"en": "Which words to show", "de": "Welcher Text angezeigt wird", "es": "Qué texto mostrar", "fr": "Texte à afficher"},
+  {"en": "Timestamps", "de": "Zeitangaben", "es": "Marcas de tiempo", "fr": "Horodatage"},
+  {"en": "Return to playback", "de": "Zurück zur Wiedergabe", "es": "Volver a la reproducción", "fr": "Revenir à la lecture"},
+  {"en": "Play from here", "de": "Ab hier abspielen", "es": "Reproducir desde aquí", "fr": "Lire à partir d’ici"},
+  {"en": "Play from {0}", "de": "Ab {0} abspielen", "es": "Reproducir desde {0}", "fr": "Lire à partir de {0}"},
+  {"en": "Play only {0}", "de": "Nur {0} abspielen", "es": "Reproducir solo a {0}", "fr": "Lire uniquement {0}"},
+  {"en": "Removed: {0}.", "de": "Entfernt: {0}.", "es": "Eliminado: {0}.", "fr": "Supprimé : {0}."},
+  {"en": "Added: {0}.", "de": "Hinzugefügt: {0}.", "es": "Añadido: {0}.", "fr": "Ajouté : {0}."},
+  {"en": "These words are only on this screen. Copy or save them before you leave.", "de": "Dieser Text ist nur auf diesem Bildschirm. Kopiere oder speichere ihn, bevor du die Seite verlässt.", "es": "Este texto solo está en esta pantalla. Cópialo o guárdalo antes de salir.", "fr": "Ce texte n’existe que sur cet écran. Copiez-le ou enregistrez-le avant de quitter la page."},
+  {"en": "Take it with you", "de": "Zum Mitnehmen", "es": "Llévatelo", "fr": "À emporter"},
+  {"en": "Copy everything", "de": "Alles kopieren", "es": "Copiar todo", "fr": "Tout copier"},
+  {"en": "For video editors and YouTube", "de": "Für Videoschnitt und YouTube", "es": "Para editores de vídeo y YouTube", "fr": "Pour le montage vidéo et YouTube"},
+  {"en": "Web subtitles (.vtt)", "de": "Web-Untertitel (.vtt)", "es": "Subtítulos web (.vtt)", "fr": "Sous-titres web (.vtt)"},
+  {"en": "For video on a website", "de": "Für Videos auf einer Website", "es": "Para vídeos en un sitio web", "fr": "Pour une vidéo sur un site web"},
+  {"en": "Plain text (.txt)", "de": "Nur Text (.txt)", "es": "Texto sin formato (.txt)", "fr": "Texte brut (.txt)"},
+  {"en": "For notes and documents", "de": "Für Notizen und Dokumente", "es": "Para notas y documentos", "fr": "Pour les notes et les documents"},
+  {"en": "Share", "de": "Teilen", "es": "Compartir", "fr": "Partager"},
+  {"en": "Mail, apps and nearby devices", "de": "E-Mail, Apps und Geräte in der Nähe", "es": "Correo, aplicaciones y dispositivos cercanos", "fr": "E-mail, applications et appareils à proximité"},
+  {"en": "Save as", "de": "Speichern unter", "es": "Guardar como", "fr": "Enregistrer sous"}
+]
