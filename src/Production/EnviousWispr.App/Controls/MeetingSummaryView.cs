@@ -147,7 +147,7 @@ public sealed class MeetingSummaryView : StackPanel
         box.Unchecked += Changed;
         _boxes[item.Line] = box;
 
-        var words = Body([line with { IsBullet = false, AfterGap = false, Item = null }], 0, rightToLeft);
+        var words = Body(new[] { line with { IsBullet = false, AfterGap = false, Item = null } }, 0, rightToLeft);
         // The first line of the words sits level with the box, at whatever text size Windows is set to.
         words.Margin = new Thickness(0, Math.Max(0, (BoxSize - MeasureBodyHeight()) / 2), 0, 0);
         Grid.SetColumn(words, 1);
