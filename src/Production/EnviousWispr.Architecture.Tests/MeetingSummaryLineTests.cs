@@ -22,6 +22,9 @@ public sealed class MeetingSummaryLineTests
     [InlineData("## Overview\nSubtitle: later lines stay.", null, null, "## Overview\nSubtitle: later lines stay.")]
     // A second line of the same kind is the summary's own.
     [InlineData("Title: One\nTitle: Two\nBody", "One", null, "Title: Two\nBody")]
+    // Bold marks around a label or its words are the model's, not the meeting's.
+    [InlineData("**Title:** **Launch**\nSubtitle: **The launch moves.**\nBody", "Launch", "The launch moves.", "Body")]
+    [InlineData("Subtitle: **Friday** is **out**\nBody", null, "**Friday** is **out**", "Body")]
     public void AnAnswersNameAndLineAreTakenOffTheSummary(string answer, string? title, string? line, string summary) =>
         Assert.Equal(new MeetingSummaryAnswer(title, line, summary), MeetingSummaryAnswer.Parse(answer));
 
@@ -59,6 +62,14 @@ public sealed class MeetingSummaryLineTests
             await store.SaveSummaryLineAsync(record.Id, "Never written.", "## Overview\nNot on the disk.");
             await store.SaveSummaryAsync(record.Id, "## Overview\nNot on the disk.");
             Assert.Null(await store.LoadSummaryLineAsync(record.Id));
+
+            // Its file held by something else costs the line, never the summary or the app.
+            Assert.True(await store.SaveSummaryLineAsync(record.Id, "First.", "## Overview\nNot on the disk."));
+            var file = Path.Combine(store.GetMeetingDirectory(record.Id), MeetingStore.SummaryLineFileName);
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.True(await store.SaveSummaryLineAsync(record.Id, "Second.", "## Overview\nNot on the disk."));
+            }
         });
     }
 }

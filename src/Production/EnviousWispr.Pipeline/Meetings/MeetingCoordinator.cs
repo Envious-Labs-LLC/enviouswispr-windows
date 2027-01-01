@@ -2071,9 +2071,10 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         var searchKeywords = MeetingCallerFormatter.BuildHistorySearchKeywords(record.CallParties);
         if (summaryLine is not null)
         {
-            // A search finds the meeting by the line its card shows.
+            // A search finds the meeting by the line its card shows. The line first, so that the limit costs a
+            // caller's word and never one the card shows.
             searchKeywords = TruncateForHistory(
-                searchKeywords is null ? summaryLine : $"{searchKeywords} | {summaryLine}",
+                searchKeywords is null ? summaryLine : $"{summaryLine} | {searchKeywords}",
                 2048);
         }
 

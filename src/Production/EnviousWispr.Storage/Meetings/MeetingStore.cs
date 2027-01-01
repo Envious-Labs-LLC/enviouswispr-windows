@@ -321,10 +321,20 @@ public sealed class MeetingStore : IMeetingStore, IDisposable
                 return had;
             }
 
-            return AtomicFileWriter.WriteText(
-                path,
-                JsonSerializer.Serialize(new SummaryLine(line, saved), SerializerOptions),
-                flushToDisk: true);
+            try
+            {
+                return AtomicFileWriter.WriteText(
+                    path,
+                    JsonSerializer.Serialize(new SummaryLine(line, saved), SerializerOptions),
+                    flushToDisk: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                // The line is an extra: its file held by something else must not fail the summary, and "Keep new"
+                // has nothing that would catch it. Without the line the card shows the meeting's words.
+                TryDeleteFileQuietly(path);
+                return true;
+            }
         }
         finally
         {

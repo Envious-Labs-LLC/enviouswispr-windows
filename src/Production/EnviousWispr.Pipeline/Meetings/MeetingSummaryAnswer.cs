@@ -29,7 +29,10 @@ public readonly record struct MeetingSummaryAnswer(string? Title, string? Subtit
         ("«", "»"),
         ("'", "'"),
         ("**", "**"),
+        ("__", "__"),
     ];
+
+    private static readonly string[] BoldMarks = ["**", "__"];
 
     public static MeetingSummaryAnswer Parse(string answer)
     {
@@ -83,16 +86,21 @@ public readonly record struct MeetingSummaryAnswer(string? Title, string? Subtit
             line = line[2..].Trim();
         }
 
-        foreach (var mark in (ReadOnlySpan<string>)["**", "__"])
+        foreach (var mark in BoldMarks)
         {
+            // One pair around the whole line; "**Title:** **Launch**" is two.
             if (line.Length > 4 && line.StartsWith(mark, StringComparison.Ordinal) &&
-                line.EndsWith(mark, StringComparison.Ordinal))
+                line.EndsWith(mark, StringComparison.Ordinal) && Count(line, mark) == 2)
             {
                 line = line[2..^2].Trim();
             }
         }
 
-        line = WithoutLeadingBold(line);
+        if (BoldMarks.Any(mark => line.StartsWith(mark, StringComparison.Ordinal)))
+        {
+            line = line[2..].Trim();
+        }
+
         var isTitle = true;
         var prefix = Array.Find(TitlePrefixes, p => line.StartsWith(p, StringComparison.OrdinalIgnoreCase));
         if (prefix is null)
@@ -106,12 +114,22 @@ public readonly record struct MeetingSummaryAnswer(string? Title, string? Subtit
             return null;
         }
 
-        var value = WithoutLeadingBold(line[prefix.Length..].Trim());
+        var value = line[prefix.Length..].Trim();
+        // A bolded label leaves a mark with no partner ("**Subtitle:** ...").
+        foreach (var mark in BoldMarks)
+        {
+            if (value.StartsWith(mark, StringComparison.Ordinal) && Count(value, mark) % 2 == 1)
+            {
+                value = value[mark.Length..].Trim();
+            }
+        }
+
         foreach (var (open, close) in Wrappers)
         {
             if (value.Length > open.Length + close.Length &&
                 value.StartsWith(open, StringComparison.Ordinal) &&
-                value.EndsWith(close, StringComparison.Ordinal))
+                value.EndsWith(close, StringComparison.Ordinal) &&
+                !(BoldMarks.Contains(open) && Count(value, open) > 2))
             {
                 value = value[open.Length..^close.Length].Trim();
             }
@@ -127,8 +145,5 @@ public readonly record struct MeetingSummaryAnswer(string? Title, string? Subtit
         return (isTitle, value.Length > 0 && value.Length <= limit ? value : null);
     }
 
-    private static string WithoutLeadingBold(string text) =>
-        text.StartsWith("**", StringComparison.Ordinal) || text.StartsWith("__", StringComparison.Ordinal)
-            ? text[2..].Trim()
-            : text;
+    private static int Count(string text, string mark) => text.Split(mark).Length - 1;
 }
