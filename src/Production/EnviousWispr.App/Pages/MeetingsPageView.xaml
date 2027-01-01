@@ -122,8 +122,8 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE81C;" AutomationProperties.AccessibilityView="Raw" />
-                            <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Center" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE81C;" AutomationProperties.AccessibilityView="Raw" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
                                 <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -155,8 +155,8 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8BD;" AutomationProperties.AccessibilityView="Raw" />
-                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Center" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8BD;" AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
                                     <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -187,8 +187,8 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" AutomationProperties.AccessibilityView="Raw" />
-                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Center" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
                                     <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -229,8 +229,8 @@
                                                 <Button.Flyout>
                                                     <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
                                                         <StackPanel Spacing="{StaticResource BrandSpacingS}">
-                                                            <TextBlock x:Name="CallDetectionModeHintText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Manual recording only. Microphone activity in call apps is not monitored.'}" TextWrapping="Wrap" />
                                                             <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Detects when conferencing apps such as Zoom, Teams, Slack, Webex, Discord, or browser calls activate your microphone so you can prompt or auto-start recording.'}" TextWrapping="Wrap" />
+                                                            <TextBlock x:Name="CallDetectionModeHintText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Manual recording only. Microphone activity in call apps is not monitored.'}" TextWrapping="Wrap" />
                                                         </StackPanel>
                                                     </Flyout>
                                                 </Button.Flyout>
@@ -257,8 +257,8 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xED15;" AutomationProperties.AccessibilityView="Raw" />
-                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Center" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xED15;" AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
                                     <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -377,8 +377,8 @@
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
                                                     <StackPanel Spacing="{StaticResource BrandSpacingS}">
-                                                        <TextBlock x:Name="MeetingTranscriptEngineHelperText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Follows your Speech engine setting. Live dictation keeps priority.'}" TextWrapping="Wrap" />
                                                         <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Choose whether meetings follow your active dictation engine or use another installed local model.'}" TextWrapping="Wrap" />
+                                                        <TextBlock x:Name="MeetingTranscriptEngineHelperText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Follows your Speech engine setting. Live dictation keeps priority.'}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Flyout>
                                             </Button.Flyout>
@@ -418,8 +418,8 @@
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
                                                     <StackPanel Spacing="{StaticResource BrandSpacingS}">
-                                                        <TextBlock x:Name="MeetingTranscriptLanguageHelperText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Follows your dictation language.'}" TextWrapping="Wrap" />
                                                         <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Language used when transcribing recorded meetings. Whisper models transcribe any supported language.'}" TextWrapping="Wrap" />
+                                                        <TextBlock x:Name="MeetingTranscriptLanguageHelperText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Follows your dictation language.'}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Flyout>
                                             </Button.Flyout>
@@ -468,8 +468,8 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" AutomationProperties.AccessibilityView="Raw" />
-                            <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Center" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" AutomationProperties.AccessibilityView="Raw" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
                                 <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -667,8 +667,8 @@
                                             <Button.Flyout>
                                                 <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
                                                     <StackPanel Spacing="{StaticResource BrandSpacingS}">
-                                                        <TextBlock x:Name="MeetingsCallAppsStatusText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Manual recording only. Turn on Call detection in General to prompt or auto-start on calls.'}" TextWrapping="Wrap" />
                                                         <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Call detection watches for known conferencing apps and browser call windows. A recording also reads window titles and browser addresses to find your call, also when Call detection is off.'}" TextWrapping="Wrap" />
+                                                        <TextBlock x:Name="MeetingsCallAppsStatusText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Manual recording only. Turn on Call detection in General to prompt or auto-start on calls.'}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Flyout>
                                             </Button.Flyout>
