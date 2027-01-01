@@ -187,6 +187,7 @@ public sealed partial class MainWindow
         private readonly TextBlock _workspaceName = NoteText(string.Empty, "BrandDayTitleStyle");
         private readonly TextBlock _accountText = NoteText(string.Empty, "BrandHelperStyle");
         private readonly TextBlock _ready = NoteText("✓ " + Words.Ready, "BrandHelperStyle");
+        private readonly TextBlock _browserSteps = NoteText(Words.BrowserSteps, "BrandHelperStyle");
         private readonly ProgressRing _accountRing = Ring();
         private readonly Button _signInButton = QuietButton(Words.SignIn);
         private readonly Button _tryAgain = QuietButton(Words.TryAgain);
@@ -267,6 +268,8 @@ public sealed partial class MainWindow
             _noPart.Text = MeetingNoteAppsText.ChooseOnePart;
             _ready.Foreground = window.ResolveWindowThemeBrush("BrandSuccessBrush");
             _signOutLine.Visibility = Visibility.Collapsed;
+            _browserSteps.Visibility = Visibility.Collapsed;
+            AutomationProperties.SetLiveSetting(_browserSteps, AutomationLiveSetting.Polite);
             AutomationProperties.SetLiveSetting(_accountText, AutomationLiveSetting.Polite);
             AutomationProperties.SetLiveSetting(_listText, AutomationLiveSetting.Polite);
             AutomationProperties.SetName(_search, Words.Search);
@@ -281,7 +284,7 @@ public sealed partial class MainWindow
 
             _setupPanel = NotePanel(
                 NoteText(Words.Account, "BrandRowTitleStyle"),
-                _workspaceName, _accountRing, _accountText, _ready, accountButtons, _signOutLine,
+                _workspaceName, _accountRing, _accountText, _browserSteps, _ready, accountButtons, _signOutLine,
                 NoteText(Words.PutNotesIn, "BrandRowTitleStyle"),
                 _pageName, _pageLine, _choosePage,
                 NoteText(Words.OnTheirServers, "BrandHelperStyle"),
@@ -771,6 +774,7 @@ public sealed partial class MainWindow
                 SetLiveRegion(_accountText, accountText, Visibility.Visible);
             }
 
+            SetLiveRegion(_browserSteps, Words.BrowserSteps, Shown(_account == NotionAccountRow.Waiting));
             _signInButton.Visibility = Shown(_account == NotionAccountRow.SignedOut);
             _tryAgain.Visibility = Shown(
                 _account is NotionAccountRow.Denied or NotionAccountRow.NotFinished or NotionAccountRow.NotAllowed or NotionAccountRow.Unreadable);

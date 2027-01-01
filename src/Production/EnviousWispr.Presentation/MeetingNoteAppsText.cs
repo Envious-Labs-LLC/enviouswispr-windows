@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.NoteApps;
 
 namespace EnviousWispr.Presentation;
@@ -353,6 +354,11 @@ public static class MeetingNoteAppsText
         public const string SignIn = "Sign in";
         public const string SignedOut = "You are not signed in to Notion.";
         public const string Waiting = "Waiting for Notion in your browser";
+
+        /// <summary>Notion's permission page preselects a workspace and waits for a tick before it goes on.</summary>
+        public static string BrowserSteps => Loc.T(
+            "In your browser, choose the workspace you want, then tick the box for 127.0.0.1. That address is this PC.");
+
         public const string OpenBrowserAgain = "Open browser again";
         public const string Finishing = "Finishing the sign-in…";
         public const string Denied = "You did not allow EnviousWispr in Notion.";
@@ -363,8 +369,8 @@ public static class MeetingNoteAppsText
         public const string Ready = "Ready";
         public const string UseAnotherWorkspace = "Use a different workspace";
         public const string SignOut = "Sign out";
-        public const string SignOutUnconfirmed =
-            "Notion did not confirm that you signed out. You can remove EnviousWispr in the Notion settings, under Connections.";
+        public static string SignOutUnconfirmed => Loc.T(
+            "Notion did not confirm that you signed out. You can remove EnviousWispr in the Notion settings, under Notion MCP.");
 
         public const string PutNotesIn = "Put meeting notes in";
         public const string NoPage = "No page yet";
