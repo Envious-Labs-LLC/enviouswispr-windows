@@ -508,6 +508,7 @@ public sealed partial class MainWindow
             (resolvedPaths, resolvedTimingPresence) = await Task.Run(
                 () => (ResolveRecordingPathsForPage(pageEntries), ResolveTimingAvailabilityForPage(pageEntries)),
                 cts.Token).ConfigureAwait(true);
+            await LoadMeetingLinesAsync(pageEntries, cts.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested || _session.Closing || _shuttingDownProductWindows)
         {
@@ -827,8 +828,11 @@ public sealed partial class MainWindow
                 }
 
                 var isShowingEdits = _showingEditsIds.Contains(entry.Id);
+                var meetingLines = ShownMeetingLines(entry);
                 var diffResult = isShowingEdits && HistoryDiaryPresentation.CanCompareEdits(entry)
-                    ? _historyDiffCache.GetOrCompute(entry.OriginalText, entry.Text)
+                    ? _historyDiffCache.GetOrCompute(
+                        meetingLines?.OriginalText ?? entry.OriginalText,
+                        meetingLines?.Text ?? entry.Text)
                     : HistoryDiffResult.Empty;
                 var editsViewMode = _editsViewModes.GetValueOrDefault(entry.Id, HistoryEditsViewMode.MarkedUp);
                 var isSelected = _selectedHistoryIds.Contains(entry.Id);
@@ -842,6 +846,7 @@ public sealed partial class MainWindow
                 if (_renderedItemsById.TryGetValue(entry.Id, out var existing)
                     && (existing.IsRenaming
                         || (Equals(existing.Entry, entry)
+                            && Equals(existing.MeetingShown, meetingLines)
                             && existing.HasAudioRecording == hasRecording
                             && existing.HasTimingSidecar == hasTimingSidecar)))
                 {
@@ -889,7 +894,8 @@ public sealed partial class MainWindow
                         hasTimingSidecar: hasTimingSidecar,
                         isExportingSubtitles: _subtitleExportWorkflow.IsExporting(entry.Id),
                         isWaveformExpanded: isWaveformExpanded,
-                        titleEdit: _titleEdit);
+                        titleEdit: _titleEdit,
+                        meetingShown: meetingLines);
                 }
 
                 var rerun = _rerunLines.GetValueOrDefault(entry.Id);

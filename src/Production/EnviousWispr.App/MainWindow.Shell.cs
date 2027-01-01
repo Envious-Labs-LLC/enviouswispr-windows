@@ -585,7 +585,11 @@ public sealed partial class MainWindow
             return;
         }
 
-        var threshold = HistoryRecordMeetingButton?.Visibility == Visibility.Visible ? 590 : 420;
+        // Longer words than the English ones need more than the usual room to stand beside the count. The tabs' own
+        // widths are summed, because the strip around them is already cut to the room it was given.
+        var threshold = Math.Max(
+            HistoryRecordMeetingButton?.Visibility == Visibility.Visible ? 590 : 420,
+            RowWidth(HistoryFilterButtonsPanel) + RowWidth(HistoryStatusChipsPanel) + HistoryHeaderBarGrid.ColumnSpacing);
         ApplyResponsiveTwoClusterRowLayout(
             HistoryHeaderBarGrid,
             HistoryFilterTabsContainer,
@@ -593,6 +597,14 @@ public sealed partial class MainWindow
             width,
             stackThreshold: threshold);
     }
+
+    // A gap after each child, which also covers the strip's own padding and a chosen tab's heavier words.
+    private static double RowWidth(Panel? row) =>
+        row is null
+            ? 0
+            : row.Children
+                .Where(child => child.Visibility == Visibility.Visible)
+                .Sum(child => child.DesiredSize.Width + LayoutDouble("BrandSpacingS"));
 
     internal void WordListHeaderGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
         ApplyResponsiveTwoClusterRowLayout(

@@ -547,13 +547,12 @@ public sealed partial class MainWindow
             RenderMeetingSpeakers(view, detail);
 
             view.MeetingDetailTranscriptText.Text = !string.IsNullOrWhiteSpace(record.TranscriptText)
-                ? record.TranscriptText
+                ? MeetingTextUtilities.ShownTranscript(record, record.TranscriptText)
                 : record.State switch
                 {
-                    MeetingLifecycleState.Queued or MeetingLifecycleState.Processing =>
-                        "Transcribing meeting audio... Live dictation continues to take priority.",
-                    MeetingLifecycleState.Failed => record.FailedTranscriptText,
-                    _ => "No speech was detected in this recording.",
+                    MeetingLifecycleState.Queued or MeetingLifecycleState.Processing => Loc.T("Transcribing meeting audio... Live dictation continues to take priority."),
+                    MeetingLifecycleState.Failed => MeetingShownText.Sentence(record.FailedTranscriptText),
+                    _ => Loc.T("No speech was detected in this recording."),
                 };
         }
         finally
@@ -678,11 +677,11 @@ public sealed partial class MainWindow
 
         var (ext, label) = format switch
         {
-            MeetingExportFormat.MixedWav => (".wav", "WAV audio"),
-            MeetingExportFormat.Srt => (".srt", "SRT subtitles"),
-            MeetingExportFormat.Vtt => (".vtt", "WebVTT subtitles"),
-            MeetingExportFormat.Markdown => (".md", "Markdown document"),
-            _ => (".md", "Document"),
+            MeetingExportFormat.MixedWav => (".wav", Loc.T("WAV audio")),
+            MeetingExportFormat.Srt => (".srt", Loc.T("SRT subtitles")),
+            MeetingExportFormat.Vtt => (".vtt", Loc.T("WebVTT subtitles")),
+            MeetingExportFormat.Markdown => (".md", Loc.T("Markdown document")),
+            _ => (".md", Loc.T("Document")),
         };
 
         var targetMeetingId = record.Id;
@@ -712,13 +711,13 @@ public sealed partial class MainWindow
         if (result.Succeeded && result.DestinationPath is { } savedPath)
         {
             _ = WindowsHistoryExportService.TryRevealInExplorer(savedPath);
-            ShowMessage("Export complete", Path.GetFileName(savedPath), InfoBarSeverity.Success);
+            ShowMessage(Loc.T("Export complete"), Path.GetFileName(savedPath), InfoBarSeverity.Success);
         }
         else
         {
             ShowMessage(
-                "Export could not be completed",
-                result.ErrorMessage ?? "Could not write the export file.",
+                Loc.T("Export could not be completed"),
+                result.ErrorMessage ?? Loc.T("Could not write the export file."),
                 InfoBarSeverity.Warning);
         }
     }
@@ -733,11 +732,11 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
-            Title = "Delete meeting audio?",
-            Content = "This deletes the recorded audio segments to free disk space. Your transcript, notes, and AI summary stay intact, though Transcribe again will no longer be available.",
-            PrimaryButtonText = "Delete audio",
+            Title = Loc.T("Delete meeting audio?"),
+            Content = Loc.T("This deletes the recorded audio segments to free disk space. Your transcript, notes, and AI summary stay intact, though Transcribe again will no longer be available."),
+            PrimaryButtonText = Loc.T("Delete audio"),
             PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary || _shuttingDownProductWindows)
@@ -771,7 +770,7 @@ public sealed partial class MainWindow
             Content = HistoryDeleteCopy.Meeting.Body,
             PrimaryButtonText = HistoryDeleteCopy.Meeting.Confirm,
             PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-            CloseButtonText = "Cancel",
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) != ContentDialogResult.Primary || _shuttingDownProductWindows)

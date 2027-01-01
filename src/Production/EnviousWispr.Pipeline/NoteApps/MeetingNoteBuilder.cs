@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.NoteApps;
 using EnviousWispr.Pipeline.Meetings;
@@ -38,6 +39,12 @@ internal sealed record MeetingNoteSource(
     string? OwnNotes,
     IReadOnlyList<string> Transcript)
 {
+    // The note is written in the app's language; Transcript and Title stay as they were, so that a change of language
+    // is not a change of the meeting.
+    private IReadOnlyList<string>? ShownTranscript { get; init; }
+
+    private bool IsUntitled { get; init; }
+
     private const string Decisions = "decisions";
     private const string ActionItems = "action items";
 
@@ -46,12 +53,13 @@ internal sealed record MeetingNoteSource(
     public static MeetingNoteSource From(MeetingRecord record, string? notes, string summary, NoteParts parts)
     {
         IReadOnlyList<string> transcript = [];
+        IReadOnlyList<string>? shownTranscript = null;
         if (parts.Transcript && record.State != MeetingLifecycleState.Failed)
         {
             if (record.Turns.Count > 0)
             {
-                transcript = [.. MeetingTextUtilities.ComposeTranscriptBlocks(record.Turns, record.SpeakerNames)
-                    .Select(block => $"{block.Clock} {block.Speaker}: {block.Text}")];
+                transcript = Lines(record, shown: false);
+                shownTranscript = Lines(record, shown: true);
             }
             else if (!string.IsNullOrWhiteSpace(record.TranscriptText) &&
                 !MeetingRecord.IsFailedTranscriptText(record.TranscriptText))
@@ -68,8 +76,16 @@ internal sealed record MeetingNoteSource(
                 .Where(name => name.Length > 0).Distinct(StringComparer.Ordinal)],
             parts.Summary && !string.IsNullOrWhiteSpace(summary) ? summary : null,
             parts.OwnNotes && !string.IsNullOrWhiteSpace(notes) ? notes : null,
-            transcript);
+            transcript)
+        {
+            ShownTranscript = shownTranscript,
+            IsUntitled = string.IsNullOrWhiteSpace(record.Title),
+        };
     }
+
+    private static IReadOnlyList<string> Lines(MeetingRecord record, bool shown) =>
+        [.. MeetingTextUtilities.ComposeTranscriptBlocks(record.Turns, record.SpeakerNames, shown)
+            .Select(block => $"{block.Clock} {block.Speaker}: {block.Text}")];
 
     /// <summary>Of what the note is made from, not how it is written: it changes only when the meeting does.</summary>
     public string Hash() => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new object?[]
@@ -93,17 +109,17 @@ internal sealed record MeetingNoteSource(
 
         if (OwnNotes is not null)
         {
-            blocks.Add(new(NoteBlockKind.Heading, "My notes", Level: 2, IsPlain: true));
+            blocks.Add(new(NoteBlockKind.Heading, Loc.T("My notes"), Level: 2, IsPlain: true));
             blocks.AddRange(Parse(OwnNotes));
         }
 
         if (Transcript.Count > 0)
         {
-            blocks.Add(new(NoteBlockKind.Heading, "Transcript", Level: 2, IsPlain: true));
-            blocks.AddRange(Transcript.Select(line => new NoteBlock(NoteBlockKind.Paragraph, line, IsPlain: true)));
+            blocks.Add(new(NoteBlockKind.Heading, Loc.T("Transcript"), Level: 2, IsPlain: true));
+            blocks.AddRange((ShownTranscript ?? Transcript.Select(MeetingShownText.Sentence).ToArray()).Select(line => new NoteBlock(NoteBlockKind.Paragraph, line, IsPlain: true)));
         }
 
-        return new(Title, CreatedAtUtc.ToLocalTime(), People, blocks);
+        return new(IsUntitled ? Loc.T("Untitled meeting") : Title, CreatedAtUtc.ToLocalTime(), People, blocks);
     }
 
     // Only a summary with exactly one heading of each is reordered; anything else stays as it was written.

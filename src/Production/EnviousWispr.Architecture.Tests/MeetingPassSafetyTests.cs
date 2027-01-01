@@ -1,6 +1,7 @@
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
@@ -12,6 +13,7 @@ using EnviousWispr.Services.Runtime;
 namespace EnviousWispr.Architecture.Tests;
 
 /// <summary>What a meeting's words survive while they are being written out. Ref: #643.</summary>
+[Collection("AppLanguage")]
 public sealed class MeetingPassSafetyTests : IDisposable
 {
     private static readonly float[] Speech =
@@ -194,7 +196,7 @@ public sealed class MeetingPassSafetyTests : IDisposable
 
     [Theory]
     [InlineData(null, "1 of 3 minutes", "2 of 3 minutes")]
-    [InlineData(119_000L, "0 of 1 minutes", "1 of 1 minutes")] // Ends partway through a minute.
+    [InlineData(119_000L, "0 of 1 minute", "1 of 1 minute")] // Ends partway through a minute.
     public async Task ThePagesCountMovesThroughTheMeetingsMinutesAndGoesAwayAfterwards(long? lengthMs, string second, string third)
     {
         MeetingCoordinator? coordinator = null;
@@ -247,6 +249,32 @@ public sealed class MeetingPassSafetyTests : IDisposable
         await coordinator.WaitForIdleAsync();
 
         Assert.Equal(said, (await _history.GetAsync(meeting.HistoryEntryId))!.Text);
+    }
+
+    // What is stored, and what a summary is written from, stays English while the screen is in another language.
+    [Fact]
+    public async Task ATranscriptWrittenAgainWhileTheAppIsGermanIsStoredInEnglish()
+    {
+        await using var coordinator = Coordinator(() => new Engine(Parakeet));
+        var meeting = await SeedAsync(1);
+        Loc.Use("de");
+        try
+        {
+            await coordinator.TranscribeAgainAsync(meeting.Id);
+            await coordinator.WaitForIdleAsync();
+
+            var written = (await _store.TryGetAsync(meeting.Id))!;
+            Assert.Contains("You: Piece 1.", written.TranscriptText, StringComparison.Ordinal);
+            Assert.Equal(written.TranscriptText, (await _history.GetAsync(meeting.HistoryEntryId))!.Text);
+            Assert.Contains(
+                "Du: Piece 1.",
+                MeetingTextUtilities.ShownTranscript(written, written.TranscriptText),
+                StringComparison.Ordinal);
+        }
+        finally
+        {
+            Loc.Use("en");
+        }
     }
 
     private static string Parakeet => $"{ParakeetModelIds.Final}:cpu";
