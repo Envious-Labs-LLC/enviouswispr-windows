@@ -41,6 +41,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
     private AutomationElement? _box;
     private AutomationElement? _clockBox;
     private CallPageRule _rule = CallPageRule.Meet;
+    private string? _nameSuffix;
     private long _boxReadAt;
     private long _lookedAt;
     private int _looks;
@@ -136,11 +137,13 @@ public sealed class WindowsMeetCallReader : ICallPageReader
                     return Nothing(pages.Count == 0 ? CallPageStatus.NoCallPage : CallPageStatus.SeveralCallPages);
                 }
 
-                if (_box is null || pages[0].Rule != _rule || _timeProvider.GetElapsedTime(_boxReadAt, now) >= BoxLife)
+                if (_box is null || pages[0].Rule != _rule || pages[0].NameSuffix != _nameSuffix ||
+                    _timeProvider.GetElapsedTime(_boxReadAt, now) >= BoxLife)
                 {
                     step = "read the page";
                     _boxReadAt = now;
                     _rule = pages[0].Rule;
+                    _nameSuffix = pages[0].NameSuffix;
                     (_box, _clockBox) = BoxOfTiles(pages[0].Page, _rule);
                     if (_box is null)
                     {
@@ -155,7 +158,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             // The clock before the tiles: a page that starts moving between the two then shows new tiles with an old
             // time, which is never kept, and not old tiles with a new one.
             var clock = _clockBox is null ? null : CallPageRule.FirstClock(Snapshot(_clockBox).Node);
-            var tiles = _rule.ReadTiles(Snapshot(_box!).Node);
+            var tiles = _rule.ReadTiles(Snapshot(_box!).Node, _nameSuffix);
             if (tiles.Count > 0)
             {
                 return new CallPageRead(CallPageStatus.Read, tiles, NeedsClock: _rule.HasCallClock, Clock: clock);
@@ -187,9 +190,9 @@ public sealed class WindowsMeetCallReader : ICallPageReader
     }
 
     // The pages of calls that browser windows are showing now, of the first call app in the rules that has any.
-    private List<(AutomationElement Page, CallPageRule Rule)> CallPages()
+    private List<(AutomationElement Page, CallPageRule Rule, string? NameSuffix)> CallPages()
     {
-        var pages = new List<(AutomationElement Page, CallPageRule Rule)>();
+        var pages = new List<(AutomationElement Page, CallPageRule Rule, string? NameSuffix)>();
         foreach (var window in _windows())
         {
             var isBrowser = window.ProcessName.Equals("chrome", StringComparison.OrdinalIgnoreCase) ||
@@ -215,7 +218,7 @@ public sealed class WindowsMeetCallReader : ICallPageReader
     }
 
     // Only the browser's own frame is walked: a page is looked at by its address and not entered.
-    private IEnumerable<(AutomationElement Page, CallPageRule Rule)> CallPagesIn(AutomationElement window)
+    private IEnumerable<(AutomationElement Page, CallPageRule Rule, string? NameSuffix)> CallPagesIn(AutomationElement window)
     {
         var walker = TreeWalker.ControlViewWalker;
         var queue = new Queue<(AutomationElement Element, int Depth)>();
@@ -228,10 +231,16 @@ public sealed class WindowsMeetCallReader : ICallPageReader
             {
                 if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) &&
                     pattern is ValuePattern value &&
-                    _rules.FirstOrDefault(rule => rule.IsCallAddress(value.Current.Value)) is { } found &&
-                    (found.JoinedCallButtonId is not { } button || HasEnglishLeaveButton(element, button)))
+                    _rules.FirstOrDefault(rule => rule.IsCallAddress(value.Current.Value)) is { } found)
                 {
-                    yield return (element, found);
+                    if (found.JoinedCallButtonId is not { } button)
+                    {
+                        yield return (element, found, null);
+                    }
+                    else if (JoinedCallSuffix(element, button) is { } suffix)
+                    {
+                        yield return (element, found, suffix);
+                    }
                 }
 
                 continue;
@@ -250,10 +259,11 @@ public sealed class WindowsMeetCallReader : ICallPageReader
     }
 
     // Asked of the browser, which hands back that one element or nothing: of the page's text, only that button's
-    // label comes with it.
-    private static bool HasEnglishLeaveButton(AutomationElement page, string id) =>
-        page.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id)) is { } leave &&
-        CallPageRule.LeaveButtonIsEnglish(leave.Current.Name);
+    // label comes with it. Null when the page is in no call, or is shown in a language not seen yet.
+    private static string? JoinedCallSuffix(AutomationElement page, string id) =>
+        page.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id)) is { } leave
+            ? CallPageRule.TeamsNameSuffix(leave.Current.Name)
+            : null;
 
     // The smallest part of the page that holds every tile; with one tile, the part that holds that tile, so the
     // next person to arrive is likely to land in it.

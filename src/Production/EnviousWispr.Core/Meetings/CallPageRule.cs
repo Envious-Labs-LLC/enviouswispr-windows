@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace EnviousWispr.Core.Meetings;
@@ -121,17 +122,34 @@ public sealed partial class CallPageRule
             int.Parse(match.Groups[3].ValueSpan, CultureInfo.InvariantCulture);
     }
 
+    // Teams writes a word of its own after the name of a guest it has not checked, in the language it is shown in. Each
+    // language here was seen on a real call: what its leave button said, and the word on the other guests' tiles.
+    private static readonly (string Leave, string NameSuffix)[] TeamsLanguages =
+    [
+        ("Leave", " Unverified"),
+        ("Verlassen", " Ungeprüft"),
+        ("Quitter", " Non vérifié"),
+        ("Salir", " No comprobado"),
+    ];
+
     /// <summary>
-    /// Whether the button that leaves the call reads in English. Teams writes words of its own after a person's name,
-    /// such as "Unverified", and only the English ones are known: in another language a name could keep them, so such
-    /// a page is not read and its speakers keep their numbers.
+    /// The word to cut from a guest's name on a Teams page, known by what its leave button says; null for a language
+    /// not seen yet. Such a page is not read and its speakers keep their numbers, because a name could keep that word.
     /// </summary>
-    public static bool LeaveButtonIsEnglish(string label)
+    public static string? TeamsNameSuffix(string leaveLabel)
     {
-        ArgumentNullException.ThrowIfNull(label);
-        var said = label.Trim();
-        // A keyboard shortcut may follow, in brackets.
-        return said == "Leave" || said.StartsWith("Leave (", StringComparison.Ordinal);
+        ArgumentNullException.ThrowIfNull(leaveLabel);
+        var said = Plain(leaveLabel).Trim();
+        foreach (var (leave, suffix) in TeamsLanguages)
+        {
+            // A keyboard shortcut may follow, in brackets.
+            if (said == leave || said.StartsWith(leave + " (", StringComparison.Ordinal))
+            {
+                return suffix;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The first clock written under an element, in page order; null when there is none.</summary>
@@ -152,7 +170,11 @@ public sealed partial class CallPageRule
         return _isTile(node);
     }
 
-    public IReadOnlyList<CallTile> ReadTiles(CallPageNode root)
+    /// <summary>
+    /// The people tiles under an element. <paramref name="nameSuffix"/> is the word the page writes after a name,
+    /// where the page's language says which; the rule's own when none is given.
+    /// </summary>
+    public IReadOnlyList<CallTile> ReadTiles(CallPageNode root, string? nameSuffix = null)
     {
         ArgumentNullException.ThrowIfNull(root);
         var tiles = new List<CallTile>();
@@ -163,7 +185,8 @@ public sealed partial class CallPageRule
         {
             if (_isTile(node))
             {
-                tiles.Add(new CallTile(_nameIsOwnLabel ? Name(node.Text) : NameIn(node), IsTalking(node)));
+                var suffix = nameSuffix ?? _nameSuffix;
+                tiles.Add(new CallTile(_nameIsOwnLabel ? Name(node.Text, suffix) : NameIn(node, suffix), IsTalking(node)));
             }
 
             foreach (var child in node.Children)
@@ -204,19 +227,29 @@ public sealed partial class CallPageRule
         return talking;
     }
 
-    private string? Name(string label)
+    private static string? Name(string label, string suffix)
     {
-        var name = label.Trim();
-        if (_nameSuffix.Length > 0 && name.EndsWith(_nameSuffix, StringComparison.Ordinal))
+        var name = OneForm(label.Trim());
+        if (suffix.Length > 0)
         {
-            name = name[..^_nameSuffix.Length].TrimEnd();
+            var plain = Plain(name);
+            if (plain.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                name = name[..^suffix.Length].TrimEnd();
+            }
+            else if (TeamsLanguages.Any(language => plain.EndsWith(language.NameSuffix, StringComparison.Ordinal)))
+            {
+                // The page's leave button speaks one language and this tile another: the word cannot be told apart
+                // from the name with confidence, so nobody is named from it.
+                return null;
+            }
         }
 
         return name.Length is > 0 and <= MaximumNameLength ? name : null;
     }
 
     // The first text in the tile's own part of the page; a tile inside it speaks for itself.
-    private string? NameIn(CallPageNode tile)
+    private string? NameIn(CallPageNode tile, string suffix)
     {
         foreach (var child in tile.Children)
         {
@@ -227,10 +260,10 @@ public sealed partial class CallPageRule
 
             if (child.Role == CallPageRole.Text && !string.IsNullOrWhiteSpace(child.Text))
             {
-                return Name(child.Text);
+                return Name(child.Text, suffix);
             }
 
-            if (NameIn(child) is { } deeper)
+            if (NameIn(child, suffix) is { } deeper)
             {
                 return deeper;
             }
@@ -242,6 +275,23 @@ public sealed partial class CallPageRule
     private bool IsTalking(CallPageNode node) =>
         _talkingClasses.Any(talking => HasClass(node.ClassName, talking)) ||
         node.Children.Any(child => !_isTile(child) && IsTalking(child));
+
+    // An accented letter written as one character or as a letter and its accent is the same word.
+    private static string OneForm(string text)
+    {
+        try
+        {
+            return text.Normalize(NormalizationForm.FormC);
+        }
+        catch (ArgumentException)
+        {
+            // Half of a character pair, which no form can be made of: the text stays as it is.
+            return text;
+        }
+    }
+
+    // The same text for comparing: one form, and a no-break blank read as a blank. As long as the one-form text.
+    private static string Plain(string text) => OneForm(text).Replace('\u00A0', ' ').Replace('\u202F', ' ');
 
     private static bool IsHost(Uri address, string host) => string.Equals(address.Host, host, StringComparison.OrdinalIgnoreCase);
 

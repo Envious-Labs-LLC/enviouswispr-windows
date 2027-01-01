@@ -265,14 +265,50 @@ public sealed class MeetingCallNamesTests : IDisposable
     public void OnlyATextThatIsAClockIsReadAsOne(string text, int? seconds) =>
         Assert.Equal(seconds, CallPageRule.ClockSeconds(text));
 
+    // The other guests' tiles and the leave button as they stood on a real call's page in each language.
     [Theory]
-    [InlineData("Leave", true)]
-    [InlineData("Leave (Ctrl+Shift+H)", true)]
-    [InlineData("Verlassen", false)]
-    [InlineData("Leavetown", false)]
-    [InlineData("", false)]
-    public void ATeamsPageIsReadOnlyWhenItsLeaveButtonIsInEnglish(string label, bool english) =>
-        Assert.Equal(english, CallPageRule.LeaveButtonIsEnglish(label));
+    [InlineData("Leave", "Guest Priya Unverified", "Guest Vera")]
+    [InlineData("Leave (Ctrl+Shift+H)", "Guest Priya Unverified", "Guest Vera")]
+    [InlineData("Verlassen", "Guest Priya Ungeprüft", "Guest Vera")]
+    [InlineData("Quitter", "Guest Priya Non vérifié", "Guest Vera")]
+    [InlineData("Salir", "Guest Priya No comprobado", "Guest Vera")]
+    public void AGuestsNameLosesTheWordTeamsAddsInEachLanguageSeen(string leave, string other, string own)
+    {
+        var page = Box(Item(other, Mark("vdi-frame-occlusion")), Item(own));
+
+        var tiles = CallPageRule.TeamsWeb.ReadTiles(page, CallPageRule.TeamsNameSuffix(leave)!);
+
+        Assert.Equal([new CallTile("Guest Priya", true), new CallTile(own, false)], tiles);
+    }
+
+    [Fact]
+    public void ANoBreakBlankAndASplitAccentAreTheSameWord()
+    {
+        // "Non vérifié" with its blanks no-break ones and each é written as e and an accent.
+        var page = Box(Item("Guest Priya\u00a0Non\u00a0ve\u0301rifie\u0301"));
+
+        var tile = Assert.Single(CallPageRule.TeamsWeb.ReadTiles(page, CallPageRule.TeamsNameSuffix("Quitter")!));
+
+        Assert.Equal("Guest Priya", tile.Name);
+    }
+
+    [Theory]
+    [InlineData("Leave", "Guest Priya Ungeprüft")]
+    [InlineData("Verlassen", "Guest Priya Unverified")]
+    [InlineData("Salir", "Guest Priya Non vérifié")]
+    public void ATileWordInAnotherLanguageThanTheLeaveButtonNamesNobody(string leave, string label)
+    {
+        var tiles = CallPageRule.TeamsWeb.ReadTiles(Box(Item(label, Mark("vdi-frame-occlusion"))), CallPageRule.TeamsNameSuffix(leave)!);
+
+        Assert.Null(CallPageRule.TalkingNames(tiles));
+    }
+
+    [Theory]
+    [InlineData("Afsluiten")]
+    [InlineData("Leavetown")]
+    [InlineData("Salirse")]
+    [InlineData("")]
+    public void ATeamsPageInALanguageNotSeenIsNotRead(string leave) => Assert.Null(CallPageRule.TeamsNameSuffix(leave));
 
     [Fact]
     public void TheCallsClockIsTheFirstTimeWrittenOnThePage()
