@@ -43,9 +43,77 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
     public void OnlyAnElementOnScreenMaySayMuted()
     {
         Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Toolbar(Muted, Invisible)));
-        Assert.Equal(CallSelfMuteState.Muted, ReadOnce(Toolbar(Muted, Invisible), Tile(TileMuted)));
         Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Toolbar(Muted, 0x10000)));
         Assert.Equal(CallSelfMuteState.Unmuted, ReadOnce(Toolbar(Unmuted, Invisible)));
+
+        // The toolbar hides while the mouse rests: the tile proven beside it still says so.
+        var toolbar = Toolbar(Muted);
+        var reader = new ZoomAppMuteButton(new FakeZoom(toolbar, Tile(TileMuted)), new StoppedClock());
+        Assert.Equal(CallSelfMuteState.Muted, reader.Read(CancellationToken.None));
+        toolbar.IsShown = false;
+        Assert.Equal(CallSelfMuteState.Muted, reader.Read(CancellationToken.None));
+    }
+
+    [Fact]
+    public void ATileNeverProvenBesideTheButtonCannotSayMuted()
+    {
+        Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Tile(TileMuted)));
+
+        // Another participant who typed "(me)" into their name, with the user's own tile and toolbar off screen.
+        var toolbar = Toolbar(Muted);
+        var own = Tile(TileMuted);
+        var other = Tile("Video content Another Person (me), Computer audio muted,Video off");
+        other.IsShown = false;
+        var clock = new StoppedClock();
+        var reader = new ZoomAppMuteButton(new FakeZoom(toolbar, own, other), clock);
+        Assert.Equal(CallSelfMuteState.Muted, reader.Read(CancellationToken.None));
+
+        toolbar.IsShown = false;
+        own.IsShown = false;
+        other.IsShown = true;
+        clock.Now += TimeSpan.FromSeconds(4).Ticks;
+
+        Assert.Equal(CallSelfMuteState.Unknown, reader.Read(CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("Video content Another Person (me)(Host), Computer audio muted,Video off")]
+    [InlineData("Video content Another (me) Person, Computer audio muted,Video off")]
+    public void OnlyTheMarkRightBeforeTheStateMakesATileTheUsersOwn(string label) =>
+        Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Toolbar(Muted, Invisible), Tile(label)));
+
+    [Fact]
+    public void ASearchThatWasCutOffCannotSayMuted()
+    {
+        var crowd = Enumerable.Range(0, 2000).Select(_ => new Node(string.Empty, 16)).ToArray();
+        ZoomWindow Crowded() => new(new Node("Zoom Video Container", 10, 0, crowd), Likely: true);
+
+        Assert.Equal(CallSelfMuteState.Unknown, ReadOnce(Toolbar(Muted), Crowded()));
+        Assert.Equal(CallSelfMuteState.Unmuted, ReadOnce(Toolbar(Unmuted), Crowded()));
+    }
+
+    [Fact]
+    public async Task ALateUiAutomationReadIsNotTakenForNoButton()
+    {
+        using var late = new ManualResetEventSlim(initialState: false);
+        var reader = new WindowsCallMuteReader(
+            new Microphone([new ActiveCaptureProcess(11, "zoom")]),
+            captureMuteProbe: null,
+            timeProvider: null,
+            visibleWindows: () => [new WindowsVisibleWindowSource.EnumeratedWindowInfo(1, 11, "zoom", "Zoom Meeting")],
+            inspectWindow: (_, _) =>
+            {
+                late.Wait();
+                return CallSelfMuteState.Unknown;
+            },
+            readBudget: TimeSpan.FromMilliseconds(20),
+            zoomWindows: new FakeZoom(Toolbar(Muted)));
+        var call = new DetectedCallSignal("Zoom", "zoom", false, 11);
+
+        var reading = await reader.ReadSelfMuteAsync(call);
+        late.Set();
+
+        Assert.Equal(CallSelfMuteState.Unknown, reading.State);
     }
 
     [Fact]
@@ -137,7 +205,7 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
 
         public int Role => role;
 
-        public int State => state;
+        public int State { get; set; } = state;
 
         public Node[] Items => children;
 
@@ -163,9 +231,13 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         private ZoomWindow At(IntPtr handle) => windows[checked((int)handle) - 1];
     }
 
-    // Time stands still, so a second read goes back to the places the first one kept.
+    // Time stands still unless a test moves it, so a second read goes back to the places the first one kept.
     private sealed class StoppedClock : TimeProvider
     {
-        public override long GetTimestamp() => 1;
+        public long Now { get; set; } = 1;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Now;
     }
 }

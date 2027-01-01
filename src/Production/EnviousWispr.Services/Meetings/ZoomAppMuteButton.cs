@@ -37,16 +37,18 @@ internal interface IZoomWindows
 /// Reads the user's own mute state in the Zoom desktop app. Zoom's meeting window gives UI Automation no
 /// buttons (seen on Zoom Workplace 7.2.5), but answers the older interface with its toolbar button and the
 /// user's own video tile. A wrong "muted" silences someone who is talking, so "muted" needs an element on
-/// screen, read again on every call; anything unclear answers <see cref="CallSelfMuteState.Unknown"/>.
-/// Nothing read from Zoom leaves this class but that state.
+/// screen, read again on every call, from a search that saw the whole toolbar and tiles; anything unclear answers
+/// <see cref="CallSelfMuteState.Unknown"/>. Anyone can put "(me)" in their own name, so a tile says "muted" only
+/// after it has agreed with the visible button. Nothing read from Zoom leaves this class but that state.
 /// </summary>
 internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvider? timeProvider = null)
 {
     private const int PushButtonRole = 43;
     private const int InvisibleOrOffScreen = 0x8000 | 0x10000;
-    private const int MaxDepth = 8;
-    private const int MaxLikelyElements = 400;
-    private const int MaxOtherElements = 300;
+    // Only a guard against a tree with no end; the caller's time limit is what bounds a search.
+    private const int MaxDepth = 12;
+    private const int MaxElementsPerWindow = 2000;
+    private const int MaxOwnLabels = 16;
 
     // A new toolbar or a second window is noticed within this long; a search that found nothing is repeated sooner.
     private static readonly TimeSpan SearchAgain = TimeSpan.FromSeconds(3);
@@ -75,6 +77,8 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
         new("zh-TW", "靜音，目前已解除靜音", "解除靜音，目前已靜音", "電腦音訊靜音", "電腦音訊開啟", "我"),
     ];
 
+    // The labels, up to the mute state, of the tiles proven to be the user's own.
+    private readonly HashSet<string> _ownTiles = new(StringComparer.Ordinal);
     private List<Place> _kept = [];
     private long? _searchedAt;
 
@@ -97,13 +101,15 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
 
     private sealed record Place(IntPtr Window, int[] Path, Kind Kind);
 
+    private sealed record Seen(Kind Kind, bool Muted, bool OnScreen, string Who);
+
     /// <summary>Called by one thread at a time.</summary>
     public CallSelfMuteState Read(CancellationToken cancellationToken)
     {
         var due = _kept.Count > 0 ? SearchAgain : SearchAgainWhenEmpty;
         if (_searchedAt is { } searchedAt && Time.GetElapsedTime(searchedAt) < due)
         {
-            var evidence = default(Evidence);
+            var seen = new List<Seen>();
             foreach (var place in _kept)
             {
                 if (!windows.IsShown(place.Window))
@@ -120,10 +126,10 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
                     return CallSelfMuteState.Unknown;
                 }
 
-                evidence.Add(judged.Muted, element);
+                seen.Add(judged);
             }
 
-            return evidence.Answer;
+            return Answer(seen);
         }
 
         return Search(cancellationToken);
@@ -136,27 +142,27 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
         _kept = [];
         _searchedAt = Time.GetTimestamp();
         var found = new List<Place>();
-        var evidence = default(Evidence);
-        var others = 0;
+        var seen = new List<Seen>();
+        var complete = true;
         var likelySaid = false;
         foreach (var (window, likely) in windows.Shown().OrderByDescending(window => window.Likely))
         {
             // The rest of Zoom's windows are walked only when the toolbar and the tiles said nothing.
-            if (!likely && (likelySaid || others >= MaxOtherElements))
+            if (!likely && likelySaid)
             {
                 break;
             }
 
             if (windows.Root(window) is not { } root)
             {
+                complete &= !likely;
                 continue;
             }
 
-            var limit = likely ? MaxLikelyElements : MaxOtherElements - others;
             var pending = new Stack<(IZoomElement Element, int[] Path)>();
             pending.Push((root, []));
             var visited = 0;
-            while (pending.Count > 0 && visited < limit)
+            while (pending.Count > 0 && visited < MaxElementsPerWindow)
             {
                 if (cancellationToken.IsCancellationRequested)
                 {
@@ -169,27 +175,67 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
                 if (Judge(element) is { } judged)
                 {
                     found.Add(new Place(window, path, judged.Kind));
-                    evidence.Add(judged.Muted, element);
-                }
-
-                if (path.Length >= MaxDepth)
-                {
-                    continue;
+                    seen.Add(judged);
                 }
 
                 var children = element.Children();
+                if (path.Length >= MaxDepth)
+                {
+                    complete &= children.Count == 0;
+                    continue;
+                }
+
                 for (var index = children.Count - 1; index >= 0; index--)
                 {
                     pending.Push((children[index], [.. path, index]));
                 }
             }
 
-            others += likely ? 0 : visited;
+            complete &= pending.Count == 0;
             likelySaid |= likely && found.Count > 0;
         }
 
+        // A search that was cut off may have missed the element that disagrees: it can only say "unmuted".
+        if (!complete)
+        {
+            var partial = Answer(seen);
+            return partial == CallSelfMuteState.Unmuted ? partial : CallSelfMuteState.Unknown;
+        }
+
         _kept = found;
-        return evidence.Answer;
+        return Answer(seen);
+    }
+
+    // Any element may say "unmuted"; only one on screen may say "muted", and a tile only when it is proven the
+    // user's own; both at once is no answer.
+    private CallSelfMuteState Answer(List<Seen> seen)
+    {
+        var buttons = seen.Where(entry => entry.Kind == Kind.Button && entry.OnScreen)
+            .Select(entry => entry.Muted)
+            .Distinct()
+            .ToList();
+        if (buttons.Count == 1)
+        {
+            var tiles = seen.Where(entry => entry.Kind == Kind.OwnTile && entry.OnScreen).ToList();
+            if (tiles.Any(tile => tile.Muted != buttons[0]))
+            {
+                _ownTiles.Clear();
+            }
+            else if (_ownTiles.Count < MaxOwnLabels)
+            {
+                _ownTiles.UnionWith(tiles.Select(tile => tile.Who));
+            }
+        }
+
+        var muted = seen.Any(entry => entry.Muted && entry.OnScreen);
+        if (seen.Any(entry => !entry.Muted))
+        {
+            return muted ? CallSelfMuteState.Unknown : CallSelfMuteState.Unmuted;
+        }
+
+        var proven = seen.Any(entry => entry.Muted && entry.OnScreen &&
+            (entry.Kind == Kind.Button || _ownTiles.Contains(entry.Who)));
+        return proven ? CallSelfMuteState.Muted : CallSelfMuteState.Unknown;
     }
 
     private IZoomElement? Follow(Place place)
@@ -204,7 +250,8 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
         return element;
     }
 
-    private static (Kind Kind, bool Muted)? Judge(IZoomElement element)
+    // Every question to Zoom is a call into another program: the role and state are asked only of a name that matters.
+    private static Seen? Judge(IZoomElement element)
     {
         var name = element.Name;
         if (name.Length == 0)
@@ -214,70 +261,40 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
 
         foreach (var words in ZoomWords)
         {
-            if (element.Role == PushButtonRole)
+            var buttonMuted = name.StartsWith(words.ButtonMuted, StringComparison.OrdinalIgnoreCase);
+            if (buttonMuted || name.StartsWith(words.ButtonUnmuted, StringComparison.OrdinalIgnoreCase))
             {
-                if (name.StartsWith(words.ButtonMuted, StringComparison.OrdinalIgnoreCase))
-                {
-                    return (Kind.Button, true);
-                }
-
-                if (name.StartsWith(words.ButtonUnmuted, StringComparison.OrdinalIgnoreCase))
-                {
-                    return (Kind.Button, false);
-                }
+                return element.Role == PushButtonRole ? Of(Kind.Button, buttonMuted, string.Empty) : null;
             }
-            else if (IsOwn(name, words.Me))
-            {
-                if (name.Contains(words.TileMuted, StringComparison.OrdinalIgnoreCase))
-                {
-                    return (Kind.OwnTile, true);
-                }
 
-                if (name.Contains(words.TileUnmuted, StringComparison.OrdinalIgnoreCase))
-                {
-                    return (Kind.OwnTile, false);
-                }
+            var at = name.IndexOf(words.TileMuted, StringComparison.OrdinalIgnoreCase);
+            var muted = at >= 0;
+            if (!muted)
+            {
+                at = name.IndexOf(words.TileUnmuted, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (at > 0 && IsOwn(name[..at], words.Me))
+            {
+                return Of(Kind.OwnTile, muted, name[..at]);
             }
         }
 
         return null;
+
+        Seen Of(Kind kind, bool muted, string who) =>
+            new(kind, muted, (element.State & InvisibleOrOffScreen) == 0, who);
     }
 
-    // "(me)", "(Host, me)": the mark Zoom puts after the user's own name.
-    private static bool IsOwn(string name, string me) =>
-        OwnMark().Matches(name).Any(mark => string.Equals(mark.Groups[1].Value, me, StringComparison.OrdinalIgnoreCase));
-
-    [GeneratedRegex(@"[(（,，、]\s*([^\s(（,，、)）]+)[)）]", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
-    private static partial Regex OwnMark();
-
-    /// <summary>
-    /// What the elements read so far say together. Any of them may say "unmuted"; only one on screen may say
-    /// "muted"; both at once is no answer.
-    /// </summary>
-    private struct Evidence
+    // "(me)", "(Host, me)": the mark Zoom puts after the user's own name, right before the mute state.
+    private static bool IsOwn(string label, string me)
     {
-        private bool _muted;
-        private bool _unmuted;
-
-        public void Add(bool muted, IZoomElement element)
-        {
-            if (!muted)
-            {
-                _unmuted = true;
-            }
-            else if ((element.State & InvisibleOrOffScreen) == 0)
-            {
-                _muted = true;
-            }
-        }
-
-        public readonly CallSelfMuteState Answer => (_muted, _unmuted) switch
-        {
-            (true, false) => CallSelfMuteState.Muted,
-            (false, true) => CallSelfMuteState.Unmuted,
-            _ => CallSelfMuteState.Unknown,
-        };
+        var mark = OwnMark().Match(label.TrimEnd(' ', ',', '\uFF0C', '\u3001'));
+        return mark.Success && string.Equals(mark.Groups[1].Value, me, StringComparison.OrdinalIgnoreCase);
     }
+
+    [GeneratedRegex(@"[(（,，、]\s*([^\s(（,，、)）]+)[)）]$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex OwnMark();
 }
 
 /// <summary>The real windows of the Zoom app, asked through <c>oleacc</c>.</summary>
