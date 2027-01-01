@@ -121,14 +121,11 @@
                         </pages:HeadingRow>
 
                         <Border x:Name="MeetingSummaryReadinessPanel" x:FieldModifier="internal" Padding="12,10" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{StaticResource BrandButtonRadius}" Visibility="Collapsed">
-                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="MeetingSummaryReadinessText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                <HyperlinkButton x:Name="MeetingSummarySettingsLinkButton" x:FieldModifier="internal" Grid.Column="1" Click="MeetingSummarySettingsLinkButton_Click" Content="{l:T Text='EnviousMeet settings'}" Style="{StaticResource BrandHyperlinkButtonStyle}" Padding="6,2" VerticalAlignment="Center" />
-                            </Grid>
+                            <!-- The link goes under the sentence when they do not fit side by side, as longer languages can. -->
+                            <pages:WrapRow Spacing="{StaticResource BrandSpacingM}">
+                                <TextBlock x:Name="MeetingSummaryReadinessText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                <HyperlinkButton x:Name="MeetingSummarySettingsLinkButton" x:FieldModifier="internal" Click="MeetingSummarySettingsLinkButton_Click" Content="{l:T Text='EnviousMeet settings'}" Style="{StaticResource BrandHyperlinkButtonStyle}" Padding="0,2" />
+                            </pages:WrapRow>
                         </Border>
 
                         <TextBlock x:Name="MeetingSummaryWaitingText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
