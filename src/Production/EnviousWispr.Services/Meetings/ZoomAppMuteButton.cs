@@ -151,8 +151,15 @@ internal sealed partial class ZoomAppMuteButton(IZoomWindows windows, TimeProvid
             return state;
         }
 
-        // Cut off: the places kept still stand, unless what it did see speaks against "muted".
-        return answer == CallSelfMuteState.Muted && sawUnmuted ? CallSelfMuteState.Unknown : answer;
+        // Cut off: the places kept still stand, unless what it did see speaks against "muted". Then they are dropped,
+        // so that only a search that sees everything may say "muted" again.
+        if (answer == CallSelfMuteState.Muted && sawUnmuted)
+        {
+            _kept = [];
+            return CallSelfMuteState.Unknown;
+        }
+
+        return answer;
     }
 
     private TimeProvider Time { get; } = timeProvider ?? TimeProvider.System;

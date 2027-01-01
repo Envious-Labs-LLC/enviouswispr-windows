@@ -218,6 +218,12 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         clock.Now += TimeSpan.FromSeconds(4).Ticks;
 
         Assert.Equal(CallSelfMuteState.Unknown, reader.Read(CancellationToken.None));
+        // The next check comes before the next search: the places from before must not bring "muted" back.
+        Assert.Equal(CallSelfMuteState.Unknown, reader.Read(CancellationToken.None));
+
+        other.IsShown = broken.IsShown = false;
+        clock.Now += TimeSpan.FromSeconds(2).Ticks;
+        Assert.Equal(CallSelfMuteState.Muted, reader.Read(CancellationToken.None));
     }
 
     [Theory]
