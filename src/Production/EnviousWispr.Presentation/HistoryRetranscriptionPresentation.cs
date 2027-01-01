@@ -1,4 +1,5 @@
 using EnviousWispr.Core.History;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -9,16 +10,16 @@ public sealed record HistoryRetranscriptionRow(FinalAsrEngine Engine, string Nam
 /// <summary>The words of "Transcribe again" on a History entry. Ref: #522.</summary>
 public static class HistoryRetranscriptionPresentation
 {
-    public const string MenuText = "Transcribe again with";
-    public const string ConfirmText = "Transcribe again";
-    public const string PolishBoxText = "Clean up with AI Polish";
-    public const string StopText = "Stop";
-    public const string UndoText = "Undo";
-    public const string UndoneText = "Undone. The old text is back.";
-    public const string UndoChangedText = "This entry changed meanwhile, so it wasn't undone.";
-    public const string UndoBusyText = "Wait for the current work to finish, then press Undo again.";
-    public const string UndoFailedText = "Couldn't undo. The text wasn't changed.";
-    public const string BusyText = "Another file is being transcribed. Try again when it finishes.";
+    public static string MenuText => Loc.T("Transcribe again with");
+    public static string ConfirmText => Loc.T("Transcribe again");
+    public static string PolishBoxText => Loc.T("Clean up with AI Polish");
+    public static string StopText => Loc.T("Stop");
+    public static string UndoText => Loc.T("Undo");
+    public static string UndoneText => Loc.T("Undone. The old text is back.");
+    public static string UndoChangedText => Loc.T("This entry changed meanwhile, so it wasn't undone.");
+    public static string UndoBusyText => Loc.T("Wait for the current work to finish, then press Undo again.");
+    public static string UndoFailedText => Loc.T("Couldn't undo. The text wasn't changed.");
+    public static string BusyText => Loc.T("Another file is being transcribed. Try again when it finishes.");
 
     /// <summary>The model that made a text, from the engine id saved with it; null for one the app no longer offers.</summary>
     public static FinalAsrEngine? EngineOf(string? engineId)
@@ -52,15 +53,15 @@ public static class HistoryRetranscriptionPresentation
             .Select(speech => new HistoryRetranscriptionRow(
                 speech.Engine,
                 speech.Name,
-                speech.Engine == current ? $"{speech.Name} (current)" : speech.Name))
+                speech.Engine == current ? Loc.Format("{0} (current)", speech.Name) : speech.Name))
             .ToArray();
     }
 
-    public static string ConfirmTitle(string name) => $"Transcribe again with {name}?";
+    public static string ConfirmTitle(string name) => Loc.Format("Transcribe again with {0}?", name);
 
     public static string ConfirmBody(bool isFileEntry) =>
-        "The new text replaces the text on this entry. " +
-        (isFileEntry ? "Your original file isn't changed." : "Your recording isn't changed.");
+        Loc.T("The new text replaces the text on this entry.") + " " +
+        (isFileEntry ? Loc.T("Your original file isn't changed.") : Loc.T("Your recording isn't changed."));
 
     /// <summary>Said before the run when the model does not know the entry's language; null otherwise.</summary>
     /// <summary>Asked about the language the words were spoken in, which the run hears them in.</summary>
@@ -68,19 +69,24 @@ public static class HistoryRetranscriptionPresentation
     {
         ArgumentNullException.ThrowIfNull(entry);
         var language = LanguageCatalog.NormalizeOrDefault(entry.SpokenWordsLanguageCode);
-        var saved = entry.SpokenLanguageCode is null ? "This entry is saved as" : "This was spoken in";
-        return language != LanguageCatalog.AutomaticCode && !LanguageCatalog.IsSupported(model, language)
-            ? $"{saved} {LanguageCatalog.EnglishNameFor(language)}, which {SpeechModels.For(model).Name} doesn't know. " +
-                "If that's right, the new text will be wrong."
-            : null;
+        if (language == LanguageCatalog.AutomaticCode || LanguageCatalog.IsSupported(model, language))
+        {
+            return null;
+        }
+
+        var spoken = LanguageScreenNames.InSentence(language, LanguageCatalog.EnglishNameFor(language));
+        return entry.SpokenLanguageCode is null
+            ? Loc.Format("This entry is saved as {0}, which {1} doesn't know. If that's right, the new text will be wrong.", spoken, SpeechModels.For(model).Name)
+            : Loc.Format("This was spoken in {0}, which {1} doesn't know. If that's right, the new text will be wrong.", spoken, SpeechModels.For(model).Name);
     }
 
     public static string RunningLine(string name, TimeSpan elapsed, string? currentEngineId)
     {
         var from = EngineOf(currentEngineId) is { } current
-            ? $" The text above is still from {SpeechModels.For(current).Name}."
+            ? " " + Loc.Format("The text above is still from {0}.", SpeechModels.For(current).Name)
             : string.Empty;
-        return $"Transcribing again with {name}\u2026 {(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}.{from}";
+        var clock = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}");
+        return Loc.Format("Transcribing again with {0}… {1}.", name, clock) + from;
     }
 
     /// <summary>
@@ -88,18 +94,18 @@ public static class HistoryRetranscriptionPresentation
     /// </summary>
     public static string DoneLine(string name, bool wasPolished, string? polishReason) =>
         polishReason is null
-            ? $"Transcribed again with {name}."
+            ? Loc.Format("Transcribed again with {0}.", name)
             : wasPolished
-                ? $"Transcribed again with {name}. {polishReason}"
-                : $"Transcribed again with {name}. AI Polish didn't run, so the new text is unpolished.";
+                ? Loc.Format("Transcribed again with {0}.", name) + " " + polishReason
+                : Loc.Format("Transcribed again with {0}.", name) + " " + Loc.T("AI Polish didn't run, so the new text is unpolished.");
 
-    public static string StoppedText => "Stopped. The text wasn't changed.";
+    public static string StoppedText => Loc.T("Stopped. The text wasn't changed.");
 
-    public static string FailedText => "Couldn't transcribe again. The text wasn't changed.";
+    public static string FailedText => Loc.T("Couldn't transcribe again. The text wasn't changed.");
 
-    public static string UnloadableText(string name) => $"Couldn't load {name}. The text wasn't changed.";
+    public static string UnloadableText(string name) => Loc.Format("Couldn't load {0}. The text wasn't changed.", name);
 
-    public static string UnreadableText => "The recording can't be read, so nothing was changed.";
+    public static string UnreadableText => Loc.T("The recording can't be read, so nothing was changed.");
 
-    public static string ChangedText => "This entry changed meanwhile, so nothing was replaced. Try again.";
+    public static string ChangedText => Loc.T("This entry changed meanwhile, so nothing was replaced. Try again.");
 }

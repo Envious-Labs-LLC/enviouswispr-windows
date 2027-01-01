@@ -1,4 +1,4 @@
-using System.Globalization;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
 
 namespace EnviousWispr.Presentation;
@@ -14,8 +14,11 @@ public static class HistoryMeetingTitle
     {
         var local = createdAt.ToLocalTime();
         return Stored(historyName)
-            ?? $"Meeting, {local.ToString("MMM d, yyyy", CultureInfo.CurrentCulture)} at {local.ToString("t", CultureInfo.CurrentCulture)}";
+            ?? Loc.Format("Meeting, {0} at {1}", local.ToString(DatePattern, Loc.Dates), local.ToString("t", Loc.Dates));
     }
+
+    // English keeps its date. Another language takes Windows' own short date, whose order is the person's.
+    private static string DatePattern => Loc.Language == LocCatalog.English.Language ? "MMM d, yyyy" : "d";
 }
 
 /// <summary>A name to write. Null <see cref="Title"/> puts the default name back.</summary>

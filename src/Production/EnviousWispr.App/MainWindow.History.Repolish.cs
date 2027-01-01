@@ -4,6 +4,7 @@ using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using EnviousWispr.Core.Localization;
 using Words = EnviousWispr.Presentation.HistoryRepolishPresentation;
 
 namespace EnviousWispr.App;
@@ -28,7 +29,7 @@ public sealed partial class MainWindow
 
         if (selected.IsTemporary)
         {
-            SetCardInlineNotice(selected.Id, "Choose Keep first before re-polishing an Escape Recovery dictation.");
+            SetCardInlineNotice(selected.Id, Loc.T("Choose Keep first before re-polishing an Escape Recovery dictation."));
             return;
         }
 
@@ -38,8 +39,8 @@ public sealed partial class MainWindow
             SetCardInlineNotice(
                 selected.Id,
                 readiness.IsEnabled
-                    ? $"AI Polish is not ready ({readiness.StatusText}). Finish setup in AI Polish settings."
-                    : "AI Polish is off. Enable an AI Polish provider in settings first.");
+                    ? Loc.Format("AI Polish is not ready ({0}). Finish setup in AI Polish settings.", readiness.StatusText)
+                    : Loc.T("AI Polish is off. Enable an AI Polish provider in settings first."));
             UpdateHistoryPolishState();
             return;
         }
@@ -123,7 +124,7 @@ public sealed partial class MainWindow
             var choice = await ShowCompareVersionsAsync(proposal).ConfigureAwait(true);
             if (choice is null)
             {
-                SetCardInlineNotice(selected.Id, "The new version was not shown, so nothing changed.");
+                SetCardInlineNotice(selected.Id, Loc.T("The new version was not shown, so nothing changed."));
                 return;
             }
 
@@ -162,15 +163,15 @@ public sealed partial class MainWindow
 
     private static string RepolishFailureText(HistoryRepolishStatus status) => status switch
     {
-        HistoryRepolishStatus.NoProviderConfigured => "Enable an AI polish provider in settings first.",
-        HistoryRepolishStatus.EscapeRecoveryEntryMustBeKept => "Choose Keep before re-polishing this entry.",
-        HistoryRepolishStatus.PolishRefused => "The active AI polish provider returned no updated transcript.",
-        HistoryRepolishStatus.SnippetPolishRejected => "AI Polish changed your snippet text, so this dictation was left as it was.",
-        HistoryRepolishStatus.SnippetOnly => "This dictation is only snippet text, so there is nothing to polish.",
-        HistoryRepolishStatus.StaleEntry => "The saved text changed.",
-        HistoryRepolishStatus.EntryNotFound => "This entry may have already been removed.",
-        HistoryRepolishStatus.EntryExpired => "This entry is past retention.",
-        _ => "The AI polish service encountered an error.",
+        HistoryRepolishStatus.NoProviderConfigured => Loc.T("Enable an AI polish provider in settings first."),
+        HistoryRepolishStatus.EscapeRecoveryEntryMustBeKept => Loc.T("Choose Keep before re-polishing this entry."),
+        HistoryRepolishStatus.PolishRefused => Loc.T("The active AI polish provider returned no updated transcript."),
+        HistoryRepolishStatus.SnippetPolishRejected => Loc.T("AI Polish changed your snippet text, so this dictation was left as it was."),
+        HistoryRepolishStatus.SnippetOnly => Loc.T("This dictation is only snippet text, so there is nothing to polish."),
+        HistoryRepolishStatus.StaleEntry => Loc.T("The saved text changed."),
+        HistoryRepolishStatus.EntryNotFound => Loc.T("This entry may have already been removed."),
+        HistoryRepolishStatus.EntryExpired => Loc.T("This entry is past retention."),
+        _ => Loc.T("The AI polish service encountered an error."),
     };
 
     private void ShowRerunLine(Guid entryId, (string Text, string? Action)? line)
@@ -217,12 +218,12 @@ public sealed partial class MainWindow
             ?? HistoryDiaryPresentation.FormatPolishProviderLabel(proposal.ProviderId);
         if (!string.IsNullOrWhiteSpace(model))
         {
-            content.Children.Add(CompareNote($"New version written with {model}."));
+            content.Children.Add(CompareNote(Loc.Format("New version written with {0}.", model)));
         }
 
         if (proposal.LeavesTranslation)
         {
-            content.Children.Add(CompareNote("The new text is in the language you spoke, not the translation."));
+            content.Children.Add(CompareNote(Loc.T("The new text is in the language you spoke, not the translation.")));
         }
 
         if (proposal.Note is { } note)
@@ -233,22 +234,22 @@ public sealed partial class MainWindow
         var panes = new Grid { ColumnSpacing = 16 };
         panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        panes.Children.Add(ComparePane("Current", proposal.Entry.Text, 0));
-        panes.Children.Add(ComparePane("New", proposal.NewText, 1));
+        panes.Children.Add(ComparePane(Loc.T("Current", "version compare"), proposal.Entry.Text, 0));
+        panes.Children.Add(ComparePane(Loc.T("New", "version compare"), proposal.NewText, 1));
         content.Children.Add(panes);
 
         if (Math.Max(proposal.Entry.Text.Length, proposal.NewText.Length) > HistoryDiaryPresentation.MaximumShownLength)
         {
-            content.Children.Add(CompareNote("Only the first part is shown here. Keep new saves all of it."));
+            content.Children.Add(CompareNote(Loc.T("Only the first part is shown here. Keep new saves all of it.")));
         }
 
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
-            Title = "Compare versions",
+            Title = Loc.T("Compare versions"),
             Content = content,
-            PrimaryButtonText = "Keep new",
-            CloseButtonText = "Keep current",
+            PrimaryButtonText = Loc.T("Keep new"),
+            CloseButtonText = Loc.T("Keep current"),
             DefaultButton = ContentDialogButton.Close,
         };
         BrandDialog.UseDocumentWidth(dialog);
