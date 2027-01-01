@@ -468,6 +468,19 @@ public sealed class NoteSendService
             }
         }
 
+        else if (!_destination.LooksWhenShown && sent.Pending is { Absent: false } unanswered)
+        {
+            // Nothing has looked for this write yet, and it may be there: looking comes before a second note.
+            sent = await SettleAsync(id, meeting.Directory, sent, cancellationToken).ConfigureAwait(false);
+            if (sent.Pending is null && sent.HasNote && sent.NoteId == unanswered.NoteId)
+            {
+                return new(new NoteSendResult(
+                    NoteSendOutcome.Done,
+                    FilePath: sent.FilePath,
+                    Folder: _destination.FolderName(sent)));
+            }
+        }
+
         var (place, refused) = _destination.PlaceNew(request);
         if (place is null)
         {

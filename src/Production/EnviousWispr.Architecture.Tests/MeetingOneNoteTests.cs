@@ -204,6 +204,19 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
         Assert.Equal((NotePageStatus.Sent, "Meetings"), await State());
     }
 
+    // "Send again" is the only button under an unconfirmed first send, so it looks before it makes a second page.
+    [Fact]
+    public async Task SendAgainAfterALostAnswerFindsThePageInsteadOfMakingAnother()
+    {
+        _oneNote.FailAfter = ("UpdatePage", Com(0x800706BA));
+        Assert.Equal(NoteSendReason.Unsure, (await Send()).Reason);
+
+        Assert.True((await _service.SendAsync(new(_id, Again: true))).Succeeded);
+
+        Assert.Single(_oneNote.Pages);
+        Assert.Equal((NotePageStatus.Sent, "Meetings"), await State());
+    }
+
     [Fact]
     public async Task APageThatNeverGotItsTextStaysUnconfirmed()
     {
@@ -237,10 +250,19 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
     {
         _oneNote.Block = call;
         var sending = Send();
-        Assert.True(_oneNote.Entered.Wait(TimeSpan.FromSeconds(10)));
-        _clock.Expire();
+        try
+        {
+            Assert.True(_oneNote.Entered.Wait(TimeSpan.FromSeconds(10)));
+            _clock.Expire();
 
-        Assert.Equal(reason, (await sending).Reason);
+            // A real limit: the clock here is moved by hand, so a lost time limit would otherwise hang the run.
+            Assert.Equal(reason, (await sending.WaitAsync(TimeSpan.FromSeconds(20))).Reason);
+        }
+        catch
+        {
+            _oneNote.Release.Set();
+            throw;
+        }
 
         _clock.Rewind();
         _oneNote.Block = null;

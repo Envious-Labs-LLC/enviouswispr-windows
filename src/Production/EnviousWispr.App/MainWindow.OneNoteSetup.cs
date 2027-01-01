@@ -122,11 +122,20 @@ public sealed partial class MainWindow
             }
 
             found = [.. all];
+            // A saved section that is not there is never swapped for another: the person chooses one.
+            var lost = current is not null && !all.Any(section =>
+                string.Equals(section.SectionPath, current.SectionPath, StringComparison.OrdinalIgnoreCase));
             var books = all.DistinctBy(section => section.NotebookPath).ToArray();
             notebookPaths = [.. books.Select(section => section.NotebookPath)];
             notebooks.ItemsSource = books.Select(section => section.NotebookName).ToList();
             notebooks.IsEnabled = true;
             sections.IsEnabled = true;
+            if (lost)
+            {
+                SetLiveRegion(problem, Words.SectionNotFound(current!.SectionName), Visibility.Visible);
+                return;
+            }
+
             notebooks.SelectedIndex = IndexOf(notebookPaths, current?.NotebookPath);
             FillSections();
         }
