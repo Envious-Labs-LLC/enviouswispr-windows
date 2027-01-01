@@ -22,6 +22,19 @@ public static class MeetingRecordingNotice
     /// <summary>Shown when nobody clicked, so the page is not open.</summary>
     public static string AutoStartBody => Loc.T("Open EnviousMeet, tick the box under the recording notice, then start the meeting again.");
 
+    /// <summary>
+    /// The settings once the box is ticked. Call detection that was still off then asks before recording, as macOS
+    /// watches once its setup is done; a mode already chosen stays, and so does a later "Off". Ref: #917.
+    /// </summary>
+    public static MeetingPreferences Accept(MeetingPreferences preferences) => preferences with
+    {
+        RecordingNoticeAccepted = true,
+        CallDetectionMode =
+            preferences is { RecordingNoticeAccepted: false, CallDetectionMode: MeetingCallDetectionMode.Off }
+                ? MeetingCallDetectionMode.Ask
+                : preferences.CallDetectionMode,
+    };
+
     /// <summary>Why a start is refused, or null when the notice has been accepted.</summary>
     public static string? StartBlocker(MeetingPreferences preferences) =>
         preferences.RecordingNoticeAccepted ? null : AutoStartBody;
