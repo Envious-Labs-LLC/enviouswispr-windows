@@ -41,6 +41,7 @@ public sealed class DeleteAllDataNamingTests
         ["Path.Combine \"diagnostics\" \"app.jsonl\""] = "Diagnostic logs",
         ["new ObsidianDestination"] = "note app settings",
         ["new NotionDestination"] = "note app settings",
+        ["new OneNoteDestination"] = "note app settings",
         ["new FeedbackDraftStore"] = "feedback you have not sent",
         ["new FeedbackOutbox"] = "feedback you have not sent",
         ["Path.Combine ChatGptSessionFileName"] = "ChatGPT and Notion sign-ins",

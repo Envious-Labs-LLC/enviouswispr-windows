@@ -66,6 +66,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.Meetings.cs",
         "MainWindow.NoteApps.cs",
         "MainWindow.NotionSetup.cs",
+        "MainWindow.OneNoteSetup.cs",
         "MainWindow.Navigation.cs",
         "MainWindow.OllamaModels.cs",
         "MainWindow.Onboarding.CloudKey.cs",

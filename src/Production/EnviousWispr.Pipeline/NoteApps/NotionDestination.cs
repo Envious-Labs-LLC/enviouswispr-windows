@@ -233,6 +233,10 @@ public sealed class NotionDestination : INoteDestination
         return Task.CompletedTask;
     }
 
+    NoteApp INoteDestination.App => NoteApp.Notion;
+
+    bool INoteDestination.LooksWhenShown => true;
+
     NoteRecordFile INoteDestination.RecordFile { get; } = new("sent-notes-notion.json", "notion");
 
     NoteTarget? INoteDestination.Target() =>

@@ -49,6 +49,12 @@ public interface IMeetingUiHost
     /// <summary>Notion's sign-in, pages and setup; its notes are sent through <see cref="NotionSend"/>.</summary>
     NoteApps.NotionDestination? Notion { get; }
 
+    /// <summary>Sends to OneNote; null where there is none.</summary>
+    NoteApps.NoteSendService? OneNoteSend { get; }
+
+    /// <summary>OneNote's setup and sections; its notes are sent through <see cref="OneNoteSend"/>.</summary>
+    NoteApps.OneNoteDestination? OneNote { get; }
+
     event Action? StateChanged;
 
     /// <summary>"12 of 60 minutes" of this meeting's transcription or speaker step, while it is the one running.</summary>

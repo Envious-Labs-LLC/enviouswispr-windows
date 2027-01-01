@@ -33,6 +33,8 @@ public partial class App
     private ObsidianDestination? _obsidian;
     private NoteSendService? _notionSendService;
     private NotionDestination? _notion;
+    private NoteSendService? _oneNoteSendService;
+    private OneNoteDestination? _oneNote;
     private WindowsMeetingUiHost? _meetingUiHost;
     private System.Threading.Timer? _trayMeetingTimer;
     private readonly object _meetingHealthGate = new();
@@ -132,6 +134,8 @@ public partial class App
         var noteOptions = new NoteSendOptions(_meetingStore, sent => _observabilityService?.RecordMeetingNoteSent(sent));
         _noteSendService = new NoteSendService(noteOptions, _obsidian);
         _notionSendService = new NoteSendService(noteOptions, _notion);
+        _oneNote = new OneNoteDestination(_dataDirectory);
+        _oneNoteSendService = new NoteSendService(noteOptions, _oneNote);
         _meetingUiHost = new WindowsMeetingUiHost(this);
         _meetingCoordinator.StateChanged += OnAppMeetingStateChanged;
         _meetingCoordinator.HistorySaveRefused += OnMeetingHistorySaveRefused;
@@ -227,6 +231,9 @@ public partial class App
             : null;
         using var heldNotion = _notionSendService is { } notion
             ? await notion.HoldAsync(meetingId).ConfigureAwait(false)
+            : null;
+        using var heldOneNote = _oneNoteSendService is { } oneNote
+            ? await oneNote.HoldAsync(meetingId).ConfigureAwait(false)
             : null;
         await coordinator.DeleteMeetingFromHistoryRemovalAsync(meetingId).ConfigureAwait(false);
     }
@@ -892,6 +899,8 @@ public partial class App
         public ObsidianDestination? Obsidian => _app._obsidian;
         public NoteSendService? NotionSend => _app._notionSendService;
         public NotionDestination? Notion => _app._notion;
+        public NoteSendService? OneNoteSend => _app._oneNoteSendService;
+        public OneNoteDestination? OneNote => _app._oneNote;
 
         public WindowsMeetingUiHost(App app)
         {

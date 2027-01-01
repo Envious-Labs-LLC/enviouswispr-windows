@@ -717,6 +717,23 @@
                                 </StackPanel>
                                 <Button x:Name="NoteAppsNotionButton" x:FieldModifier="internal" Grid.Column="2" Click="NoteAppsNotionButton_Click" Content="{l:T Text='Set up'}" AutomationProperties.Name="{l:T Text='Set up Notion'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
                             </controls:SettingRow>
+                            <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE70B;" AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="OneNote" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="NoteAppsOneNoteOnText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="{l:T Text='&#x2713; On'}" VerticalAlignment="Center" Visibility="Collapsed" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="NoteAppsOneNoteStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="NoteAppsOneNoteHelpText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button x:Name="NoteAppsOneNoteButton" x:FieldModifier="internal" Grid.Column="2" Click="NoteAppsOneNoteButton_Click" Content="{l:T Text='Set up'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                            </controls:SettingRow>
                         </StackPanel>
                     </Border>
                     <TextBlock x:Name="NoteAppsProblemText" x:FieldModifier="internal" Style="{StaticResource BrandErrorHelperStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />

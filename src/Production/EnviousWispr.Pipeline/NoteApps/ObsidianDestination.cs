@@ -95,6 +95,10 @@ public sealed class ObsidianDestination : INoteDestination
                 .ConfigureAwait(false)).Value,
             cancellationToken);
 
+    NoteApp INoteDestination.App => NoteApp.Obsidian;
+
+    bool INoteDestination.LooksWhenShown => true;
+
     NoteRecordFile INoteDestination.RecordFile { get; } = new("sent-notes.json", "obsidian");
 
     NoteTarget? INoteDestination.Target() =>

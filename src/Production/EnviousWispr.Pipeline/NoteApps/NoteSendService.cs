@@ -43,6 +43,11 @@ public sealed class NoteSendService
     {
     }
 
+    public NoteSendService(NoteSendOptions options, OneNoteDestination oneNote)
+        : this(options, oneNote, TimeProvider.System)
+    {
+    }
+
     internal NoteSendService(NoteSendOptions options, INoteDestination destination, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -91,6 +96,19 @@ public sealed class NoteSendService
             meetingId,
             isUpdate: true,
             () => UpdateNowAsync(meetingId, replaceEdits, withoutTranscript, cancellationToken),
+            cancellationToken);
+
+    /// <summary>
+    /// Shows the sent note in its app, for an app whose notes have no address to open. Nothing is written or
+    /// recorded.
+    /// </summary>
+    public Task<NoteSendResult> OpenAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+        Task.Run(
+            async () => _destination is OneNoteDestination oneNote &&
+                await LoadAsync(meetingId, cancellationToken).ConfigureAwait(false) is { } meeting &&
+                _records.TryRead(meeting.Directory, out var sent) && sent.HasNote
+                    ? await oneNote.ShowAsync(sent).ConfigureAwait(false)
+                    : NoteResults.Failure(NoteSendReason.NoteMissing),
             cancellationToken);
 
     /// <summary>
@@ -254,8 +272,7 @@ public sealed class NoteSendService
     {
         try
         {
-            var app = _destination is NotionDestination ? NoteApp.Notion : NoteApp.Obsidian;
-            _options.Report(new(isUpdate, result.Outcome, result.Reason, app));
+            _options.Report(new(isUpdate, result.Outcome, result.Reason, _destination.App));
         }
         catch (Exception)
         {
@@ -321,7 +338,7 @@ public sealed class NoteSendService
         }
 
         // A write left without an answer is looked for now, so the page can say what became of it.
-        if (!sending && sent.Pending is { Absent: false } &&
+        if (!sending && sent.Pending is { Absent: false } && _destination.LooksWhenShown &&
             InLaneAsync(
                 meetingId,
                 async () => _records.TryRead(meeting.Directory, out var latest) && latest.Pending is not null

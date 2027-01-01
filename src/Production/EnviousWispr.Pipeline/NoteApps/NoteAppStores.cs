@@ -178,6 +178,82 @@ internal sealed class NotionSetupStore(string dataDirectory)
     }
 }
 
+/// <summary><c>onenote.json</c> in the data folder: what the person set up for OneNote, in a file of its own.</summary>
+internal sealed class OneNoteSetupStore(string dataDirectory)
+{
+    private const string FileName = "onenote.json";
+    private const int FormatVersion = 1;
+    private readonly string _path = Path.Combine(dataDirectory, FileName);
+    private readonly object _sync = new();
+    private bool _damaged;
+
+    private sealed record SetupFile(int FormatVersion, OneNoteSetup? Onenote);
+
+    public OneNoteSetupRead Read()
+    {
+        lock (_sync)
+        {
+            string json;
+            try
+            {
+                json = File.ReadAllText(_path);
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return new(null, _damaged ? NoteAppsStoreState.Unreadable : NoteAppsStoreState.Ready);
+            }
+            catch (Exception exception) when (NoteResults.IsDiskError(exception))
+            {
+                return new(null, NoteAppsStoreState.Unreadable);
+            }
+
+            var version = NoteAppJson.VersionOf(json);
+            var file = version is null ? null : NoteAppJson.TryParse<SetupFile>(json);
+            var usable = file?.Onenote is null or
+            {
+                NotebookPath.Length: > 0, NotebookName: not null, SectionPath.Length: > 0, SectionName: not null,
+                Parts: not null,
+            };
+            if (version > FormatVersion)
+            {
+                return new(usable ? file?.Onenote : null, NoteAppsStoreState.NewerVersion);
+            }
+
+            if (file is not null && usable)
+            {
+                return new(file.Onenote, NoteAppsStoreState.Ready);
+            }
+
+            _damaged = true;
+            NoteAppJson.SetAside(_path);
+            return new(null, NoteAppsStoreState.Unreadable);
+        }
+    }
+
+    public bool Save(OneNoteSetup setup)
+    {
+        lock (_sync)
+        {
+            try
+            {
+                if (File.Exists(_path) && NoteAppJson.VersionOf(File.ReadAllText(_path)) > FormatVersion)
+                {
+                    return false;
+                }
+
+                var json = JsonSerializer.Serialize(new SetupFile(FormatVersion, setup), NoteAppJson.Options);
+                var saved = AtomicFileWriter.WriteText(_path, json, flushToDisk: true);
+                _damaged &= !saved;
+                return saved;
+            }
+            catch (Exception exception) when (NoteResults.IsDiskError(exception))
+            {
+                return false;
+            }
+        }
+    }
+}
+
 /// <summary><c>note-apps.json</c> in the data folder: what the person set up.</summary>
 internal sealed class NoteAppsSetupStore(string dataDirectory)
 {

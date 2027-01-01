@@ -5,6 +5,7 @@ public enum NoteApp
 {
     Obsidian,
     Notion,
+    OneNote,
 }
 
 /// <summary>Which parts of a meeting go into its note.</summary>
@@ -101,6 +102,21 @@ public enum NotionSignInOutcome
     NotAllowed,
 }
 
+/// <summary>The section meeting notes go into. Paths stay the same across a reopen; OneNote's ids do not.</summary>
+public sealed record OneNoteSetup(
+    bool IsOn,
+    NoteParts Parts,
+    string NotebookPath,
+    string NotebookName,
+    string SectionPath,
+    string SectionName);
+
+/// <param name="Setup">Null: OneNote was never set up, or the file cannot be read.</param>
+public sealed record OneNoteSetupRead(OneNoteSetup? Setup, NoteAppsStoreState State);
+
+/// <summary>A section of a notebook that is open in OneNote.</summary>
+public sealed record OneNoteSection(string NotebookPath, string NotebookName, string SectionPath, string SectionName);
+
 /// <summary>Why a note did not get where it should. A closed list: it is also what the usage count carries.</summary>
 public enum NoteSendReason
 {
@@ -140,6 +156,9 @@ public enum NoteSendReason
 
     /// <summary>The saved Notion sign-in cannot be read or kept now. It is not deleted for that.</summary>
     SignInUnreadable,
+
+    /// <summary>The app to send to is not on this PC.</summary>
+    AppMissing,
 }
 
 public enum NoteSendOutcome

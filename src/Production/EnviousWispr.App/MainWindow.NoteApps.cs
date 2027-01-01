@@ -25,14 +25,20 @@ public sealed partial class MainWindow
     private sealed record NoteAttempt(NoteAsk Ask, string? PathBefore, NoteSendResult? Result);
 
     // In the order the page shows them.
-    private static readonly NoteApp[] AllNoteApps = [NoteApp.Obsidian, NoteApp.Notion];
+    private static readonly NoteApp[] AllNoteApps = [NoteApp.Obsidian, NoteApp.Notion, NoteApp.OneNote];
 
-    private NoteSendService? NoteSendTo(NoteApp app) =>
-        app == NoteApp.Notion ? _meetingHost?.NotionSend : _meetingHost?.NoteSend;
+    private NoteSendService? NoteSendTo(NoteApp app) => app switch
+    {
+        NoteApp.Notion => _meetingHost?.NotionSend,
+        NoteApp.OneNote => _meetingHost?.OneNoteSend,
+        _ => _meetingHost?.NoteSend,
+    };
 
     private ObsidianDestination? Obsidian => _meetingHost?.Obsidian;
 
     private NotionDestination? Notion => _meetingHost?.Notion;
+
+    private OneNoteDestination? OneNote => _meetingHost?.OneNote;
 
     private TextBlock? NoteAppsProblemText => _meetingsPageView?.NoteAppsProblemText;
 
@@ -143,9 +149,13 @@ public sealed partial class MainWindow
                 menu.Items.Add(NoteItem(MeetingNoteAppsText.SetUpItem, () => OpenPage("meetings", "note-apps")));
                 break;
             case NoteMenu.Send:
-                Func<Task> send = app == NoteApp.Notion
-                    ? () => SendToNotionPageAsync(id)
-                    : () => SendToChosenFolderAsync(id);
+                Func<Task> send = app switch
+                {
+                    NoteApp.Notion => () => SendToNotionPageAsync(id),
+                    // The section is chosen in setup, so one click sends.
+                    NoteApp.OneNote => () => AttemptNoteAsync(id, app, new NoteAsk(new NoteSendRequest(id))),
+                    _ => () => SendToChosenFolderAsync(id),
+                };
                 menu.Items.Add(NoteItem(
                     MeetingNoteAppsText.SendItem(app), () => _ = RunNoteClickAsync(send, notSent), state.CanSend));
                 break;
@@ -187,6 +197,7 @@ public sealed partial class MainWindow
             NoteLineAction.Keep => () => KeepNoteAsync(id, app),
             NoteLineAction.ChooseVault => ShowObsidianSetupAsync,
             NoteLineAction.ChoosePage => () => ShowNotionSetupAsync(NotionSetupStart.ChoosePage),
+            NoteLineAction.ChooseSection => ShowOneNoteSetupAsync,
             NoteLineAction.SignIn => () => ShowNotionSetupAsync(NotionSetupStart.SignIn),
             NoteLineAction.ChooseFolder => () => SendToChosenFolderAsync(id, NoteAsk.IsSecondCopy(last?.Ask, state)),
             _ => () => ask is null ? Task.CompletedTask : AttemptNoteAsync(id, app, ask),
@@ -329,6 +340,13 @@ public sealed partial class MainWindow
 
     private async Task OpenNoteAsync(Guid id, NoteApp app)
     {
+        // A OneNote page has no address another program opens: OneNote is asked to show it.
+        if (app == NoteApp.OneNote)
+        {
+            await OpenOneNoteAsync(id).ConfigureAwait(true);
+            return;
+        }
+
         // Asked again at the click: the note may have been moved in the app since the page was drawn.
         if (NoteSendTo(app) is not { } service ||
             (await service.GetStateAsync(id).ConfigureAwait(true)).FilePath is not { } path)
@@ -395,9 +413,11 @@ public sealed partial class MainWindow
         view.NoteAppsObsidianButton.IsEnabled = read.State != NoteAppsStoreState.NewerVersion;
         AutomationProperties.SetName(view.NoteAppsObsidianButton, on is null ? Loc.T("Set up Obsidian") : Loc.T("Change Obsidian"));
         var notion = RefreshNotionCard(view);
+        var oneNote = RefreshOneNoteCard(view);
         var problem = _noteChoiceNotSaved
             ? MeetingNoteAppsText.ChoiceNotSaved
-            : MeetingNoteAppsText.StoreProblem(read.State) ?? MeetingNoteAppsText.StoreProblem(notion);
+            : MeetingNoteAppsText.StoreProblem(read.State) ?? MeetingNoteAppsText.StoreProblem(notion) ??
+                MeetingNoteAppsText.StoreProblem(oneNote);
         SetLiveRegion(
             NoteAppsProblemText,
             problem ?? string.Empty,
