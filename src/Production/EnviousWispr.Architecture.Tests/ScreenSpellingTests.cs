@@ -225,6 +225,8 @@ public sealed class ScreenSpellingTests
     [InlineData("- Ask Joakim about it.", "Second, ask Joakim about it.", "Second, ask Joakim about it.")]
     // The same misspelling twice: each one in its own sentence.
     [InlineData("- Joakim is free.\n- Ask Joakim.", "First, Joakim is free. Second, ask Joakim.", "First, Joakim is free.|Second, ask Joakim.")]
+    // The polish gave the name its capital.
+    [InlineData("- Joakim is free.", "And then joakim is free.", "And then joakim is free.")]
     // A sentence the polish left alone is asked about as it stands.
     [InlineData("Ask Joakim about it. Thanks.", "Ask Joakim about it. Um, thanks.", "Ask Joakim about it.")]
     // Said twice and written once, or not said like this at all: nobody knows which place it was.
@@ -238,7 +240,7 @@ public sealed class ScreenSpellingTests
         var draft = spelling.Draft(written, [], before: before);
 
         Assert.Equal(contexts.Split('|'), draft.Questions.OrderBy(question => question.RangeStart).Select(question => question.ContextText));
-        Assert.All(draft.Questions, question => Assert.Equal("Joakim", question.OriginalSpan));
+        Assert.All(draft.Questions, question => Assert.Equal("Joakim", question.OriginalSpan, ignoreCase: true));
         var edits = spelling.Finish(draft, [.. Indices(draft).Select(i => Yes(draft, i, 0.99))]);
         Assert.Equal(written.Replace("Joakim", "Joaquin", StringComparison.Ordinal), Written(written, edits));
     }

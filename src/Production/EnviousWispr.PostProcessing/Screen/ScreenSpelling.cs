@@ -136,7 +136,8 @@ public sealed class ScreenSpelling
         }
 
         var said = saidPlaces[index];
-        return before[said.Start..said.End] == heard &&
+        // The name check reads no capitals, so "joakim" that the polish wrote as "Joakim" is the same word.
+        return before[said.Start..said.End].Equals(heard, StringComparison.OrdinalIgnoreCase) &&
             SentenceText(before, said) != SentenceText(applied.Given, given)
                 ? said
                 : null;
