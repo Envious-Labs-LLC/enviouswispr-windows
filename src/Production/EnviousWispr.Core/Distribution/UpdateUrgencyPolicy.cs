@@ -189,7 +189,7 @@ public static class UpdateUrgencyPolicy
     public static string UpdateNowActionLabel => Loc.T("Update now");
     public static string LaterActionLabel => Loc.T("Later");
     private const string PendingKey = "(pending)";
-    private const string DefaultFallbackVersion = "1.0.1.0";
+    private const string DefaultFallbackVersion = "1.1.0.0";
     private const int MaxUatBehindCount = 99;
 
     public static bool TryParseVersion(string? raw, out UpdateVersion version)

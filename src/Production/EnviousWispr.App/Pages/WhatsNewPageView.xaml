@@ -19,7 +19,7 @@
                     <StackPanel Spacing="{StaticResource BrandSpacingS}">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
                             <!-- Version text kept in markup for static XAML release checks; summary comes from WhatsNewPresentation -->
-                            <TextBlock x:Name="WhatsNewReleaseVersionText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="Version 1.0.1" VerticalAlignment="Center" />
+                            <TextBlock x:Name="WhatsNewReleaseVersionText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" Text="Version 1.1.0" VerticalAlignment="Center" />
                         </StackPanel>
                         <TextBlock x:Name="WhatsNewReleaseSummaryText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
                     </StackPanel>

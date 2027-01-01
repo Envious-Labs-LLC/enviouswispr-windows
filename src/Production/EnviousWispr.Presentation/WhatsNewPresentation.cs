@@ -24,11 +24,11 @@ public sealed record WhatsNewShowcase(
 /// <summary>Pure presentation catalog for the Windows What's New page.</summary>
 public static class WhatsNewPresentation
 {
-    private const string VersionNumber = "1.0.1";
+    private const string VersionNumber = "1.1.0";
     public const string CurrentVersionTitle = "Version " + VersionNumber;
 
     public static string CurrentReleaseSummaryText => Loc.T(
-        "This update brings a stuck microphone back without a restart and lets you dictate with a mouse side button.");
+        "This update is in German, French and Spanish too, tells the people in your meetings apart, and writes the summary when a meeting ends.");
 
     public static WhatsNewShowcase BuildShowcase() => new(
         Loc.Format("Version {0}", VersionNumber),
@@ -49,30 +49,45 @@ public static class WhatsNewPresentation
                     Loc.T("Now in German, French and Spanish"),
                     Loc.T("EnviousWispr follows your Windows language. To pick another, open App Settings, App language, then relaunch.")),
                 new(
-                    "new-microphone-recovers",
-                    "\uE720",
-                    Loc.T("A stuck microphone comes back by itself"),
-                    Loc.T("If your microphone stops answering, EnviousWispr tries it again on a later press. You no longer have to restart the app.")),
+                    "new-meeting-speakers",
+                    "\uE716",
+                    Loc.T("See who said what in a meeting"),
+                    Loc.T("EnviousMeet tells the people on a call apart on your PC. Type their names, or let a Microsoft Teams call in Chrome or Edge fill them in.")),
                 new(
-                    "new-mouse-side-button",
-                    "\uE962",
-                    Loc.T("Dictate with a mouse side button"),
-                    Loc.T("Choose Mouse Back or Mouse Forward in Keybinds, then hold it and speak.")),
+                    "new-automatic-summaries",
+                    "\uE945",
+                    Loc.T("Meeting summaries write themselves"),
+                    Loc.T("When a meeting ends, the summary engine you chose writes the summary and names the meeting, and you can tick off its action items. To turn this off, open EnviousMeet, Summaries.")),
                 new(
-                    "new-stop-when-i-stop",
-                    "\uE71A",
-                    Loc.T("Better at hearing when you stop speaking"),
-                    Loc.T("With Stop recording when I stop speaking on, a fan, typing or music no longer keeps a hands-free recording open the way it did.")),
+                    "new-note-apps",
+                    "\uE724",
+                    Loc.T("Send meeting notes to your notes app"),
+                    Loc.T("Send a meeting's note to Obsidian, Notion or OneNote.")),
                 new(
-                    "new-fast-bluetooth",
-                    "\uE702",
-                    Loc.T("Fast Bluetooth Mode"),
-                    Loc.T("Turn it on for your headset under Microphone, and the headset stays ready for up to two minutes after a dictation.")),
+                    "new-own-call-apps",
+                    "\uE717",
+                    Loc.T("Add your own call apps"),
+                    Loc.T("Add the app you take calls in under EnviousMeet, Call Apps, and EnviousMeet asks when a call starts there.")),
                 new(
-                    "new-help-answers",
-                    "\uE897",
-                    Loc.T("Help answers in Send Feedback"),
-                    Loc.T("When a help answer fits your message, you see it before you send. Matching runs on your PC.")),
+                    "new-file-speakers",
+                    "\uE8E5",
+                    Loc.T("Speaker labels in Transcribe a File"),
+                    Loc.T("See who said what in an audio or video file, and give each speaker a name.")),
+                new(
+                    "new-s1-mini",
+                    "\uE8D2",
+                    Loc.T("S1-mini, another small polish model"),
+                    Loc.T("S1-mini by Superwhisper cleans up your dictations on your PC, offline. Download it in AI Polish.")),
+                new(
+                    "new-contact-names",
+                    "\uE77B",
+                    Loc.T("Names from your contacts"),
+                    Loc.T("Import a vCard or CSV file, and EnviousWispr spells the names of the people you know correctly.")),
+                new(
+                    "new-quiet-updates",
+                    "\uE895",
+                    Loc.T("Updates while you are away"),
+                    Loc.T("With Install updates automatically on, a new version installs while nobody is using the PC.")),
             ]),
         new(
             "enviousmeet",

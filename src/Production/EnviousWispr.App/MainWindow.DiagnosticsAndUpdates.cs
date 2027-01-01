@@ -198,7 +198,7 @@ public sealed partial class MainWindow
             : result;
 
     private string CurrentVersionForUpdatePolicy() =>
-        !string.IsNullOrWhiteSpace(_installedVersionDisplay) ? _installedVersionDisplay : Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.1.0";
+        !string.IsNullOrWhiteSpace(_installedVersionDisplay) ? _installedVersionDisplay : Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.1.0.0";
 
     private static int? ReadUatBehindOverride() =>
         UpdateUrgencyPolicy.TryReadUatBehindCount(Environment.GetEnvironmentVariable(UpdateUrgencyPolicy.UatBehindEnvironmentVariable), out var behindCount) ? behindCount : null;
@@ -460,7 +460,7 @@ public sealed partial class MainWindow
 
     private FeedbackDiagnosticsSnapshot BuildFallbackFeedbackDiagnosticsSnapshot()
     {
-        var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.1";
+        var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.1.0";
         var osVersion = $"Windows {Environment.OSVersion.Version}";
         return new FeedbackDiagnosticsSnapshot(
             appVersion: appVersion,
