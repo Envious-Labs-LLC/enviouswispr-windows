@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -40,6 +41,9 @@ internal static class SpokenPunctuationConfigureDialog
         {
             Text = SpokenPunctuationEditorPresentation.LanguagePickerLabel,
             VerticalAlignment = VerticalAlignment.Center,
+            // A long translation at a large text size wraps here, so the picker keeps its width.
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 180,
         };
         ApplyStyle(languageLabel, "BrandRowLabelStyle");
         AutomationProperties.SetLabeledBy(languageCombo, languageLabel);
@@ -55,13 +59,13 @@ internal static class SpokenPunctuationConfigureDialog
             Content = SpokenPunctuationEditorPresentation.SaveWordLabel,
         };
         ApplyStyle(saveButton, "BrandQuietButtonStyle");
-        AutomationProperties.SetName(saveButton, "Save start word");
+        AutomationProperties.SetName(saveButton, Loc.T("Save start word"));
         var resetButton = new Button
         {
             Content = SpokenPunctuationEditorPresentation.ResetWordLabel,
         };
         ApplyStyle(resetButton, "BrandQuietButtonStyle");
-        AutomationProperties.SetName(resetButton, "Reset start word to the default");
+        AutomationProperties.SetName(resetButton, Loc.T("Reset start word to the default"));
 
         var rejectionText = new TextBlock
         {
@@ -104,7 +108,7 @@ internal static class SpokenPunctuationConfigureDialog
                 var choices = SpokenPunctuationEditorPresentation.Languages
                     .Select(code =>
                     {
-                        var languageName = SpokenPunctuationEditorPresentation.DisplayLanguageName(code);
+                        var languageName = SpokenPunctuationEditorPresentation.ListLanguageName(code);
                         var currentWord = editor.StartWordFor(code);
                         var detail = string.IsNullOrEmpty(currentWord)
                             ? SpokenPunctuationEditorPresentation.NoStartWordPlaceholder
@@ -124,7 +128,7 @@ internal static class SpokenPunctuationConfigureDialog
 
                 AutomationProperties.SetName(
                     startWordBox,
-                    $"Start word for {SpokenPunctuationEditorPresentation.DisplayLanguageName(editor.Language)}");
+                    Loc.Format("Start word for {0}", SpokenPunctuationEditorPresentation.DisplayLanguageName(editor.Language)));
 
                 saveButton.IsEnabled = editor.HasUnsavedDraft;
                 resetButton.IsEnabled = editor.CanReset;
@@ -314,7 +318,7 @@ internal static class SpokenPunctuationConfigureDialog
         ApplyStyle(titleBlock, "BrandRowLabelStyle");
         headerRow.Children.Add(titleBlock);
         headerRow.Children.Add(CreateHelpButton(
-            "About start word",
+            Loc.T("About start word"),
             SpokenPunctuationEditorPresentation.StartWordHelp));
 
         content.Children.Add(headerRow);
@@ -372,7 +376,10 @@ internal static class SpokenPunctuationConfigureDialog
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var labelStack = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        // Left-aligned, the first column is as wide as its words and wraps before it pushes the help button out.
+        var titleRow = new Grid { ColumnSpacing = 6, HorizontalAlignment = HorizontalAlignment.Left };
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var periodTitle = new TextBlock
         {
             Text = SpokenPunctuationEditorPresentation.PeriodWordTitle,
@@ -380,10 +387,12 @@ internal static class SpokenPunctuationConfigureDialog
             VerticalAlignment = VerticalAlignment.Center,
         };
         ApplyStyle(periodTitle, "BrandRowLabelStyle");
+        var periodHelp = CreateHelpButton(
+            Loc.T("About English period word"),
+            SpokenPunctuationEditorPresentation.PeriodWordDescription);
+        Grid.SetColumn(periodHelp, 1);
         titleRow.Children.Add(periodTitle);
-        titleRow.Children.Add(CreateHelpButton(
-            "About English period word",
-            SpokenPunctuationEditorPresentation.PeriodWordDescription));
+        titleRow.Children.Add(periodHelp);
 
         labelStack.Children.Add(titleRow);
         var periodDescription = new TextBlock
@@ -428,7 +437,7 @@ internal static class SpokenPunctuationConfigureDialog
         };
         ApplyStyle(button, "BrandHelpButtonStyle");
         AutomationProperties.SetName(button, accessibleName);
-        ToolTipService.SetToolTip(button, "What is this?");
+        ToolTipService.SetToolTip(button, Loc.T("What is this?"));
         return button;
     }
 

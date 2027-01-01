@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -20,24 +21,24 @@ public enum StartWordRejectionReason
 /// </summary>
 public sealed class SpokenPunctuationEditorPresentation
 {
-    public const string DialogTitle = "Spoken punctuation";
-    public const string DialogSubtitle = "Choose how spoken commands turn into marks.";
-    public const string DoneLabel = "Done";
-    public const string StartWordTitle = "Start word";
-    public const string StartWordShort = "The word you say before a mark.";
-    public const string StartWordHelp =
-        "Say your start word and then the mark. The start word tells a command from an ordinary word. Pick a word you would not say in a normal sentence. Leave the field blank to use command words on their own. You can set a different word for each language.";
-    public const string NoStartWordPlaceholder = "No start word";
-    public const string NoStartWordWarningText =
-        "Leaving this blank means no start word. Command words become marks wherever you say them, even inside a normal sentence.";
-    public const string LanguagePickerLabel = "Start word for";
-    public const string PickerIsNotDictationLanguage =
-        "This only picks which start word you edit. It does not change your dictation language.";
-    public const string SaveWordLabel = "Save word";
-    public const string ResetWordLabel = "Reset";
-    public const string PeriodWordTitle = "English: say \"period\" for a dot";
-    public const string PeriodWordDescription =
-        "Turn off to keep \"period\" as a normal word. \"Full stop\" still makes a dot.";
+    public static string DialogTitle => Loc.T("Spoken punctuation");
+    public static string DialogSubtitle => Loc.T("Choose how spoken commands turn into marks.");
+    public static string DoneLabel => Loc.T("Done");
+    public static string StartWordTitle => Loc.T("Start word");
+    public static string StartWordShort => Loc.T("The word you say before a mark.");
+    public static string StartWordHelp =>
+        Loc.T("Say your start word and then the mark. The start word tells a command from an ordinary word. Pick a word you would not say in a normal sentence. Leave the field blank to use command words on their own. You can set a different word for each language.");
+    public static string NoStartWordPlaceholder => Loc.T("No start word");
+    public static string NoStartWordWarningText =>
+        Loc.T("Leaving this blank means no start word. Command words become marks wherever you say them, even inside a normal sentence.");
+    public static string LanguagePickerLabel => Loc.T("Start word for");
+    public static string PickerIsNotDictationLanguage =>
+        Loc.T("This only picks which start word you edit. It does not change your dictation language.");
+    public static string SaveWordLabel => Loc.T("Save word");
+    public static string ResetWordLabel => Loc.T("Reset");
+    public static string PeriodWordTitle => Loc.T("English: say \"period\" for a dot");
+    public static string PeriodWordDescription =>
+        Loc.T("Turn off to keep \"period\" as a normal word. \"Full stop\" still makes a dot.");
 
     private readonly Dictionary<string, string> _overrides;
 
@@ -108,7 +109,7 @@ public sealed class SpokenPunctuationEditorPresentation
     }
 
     public string? ExampleLine =>
-        ExampleCommand is { } command ? $"Say \"{command}\" to insert a period." : null;
+        ExampleCommand is { } command ? Loc.Format("Say \"{0}\" to insert a period.", command) : null;
 
     public string StartWordFor(string code) =>
         SpokenPunctuationRules.EffectiveStartWord(code, _overrides);
@@ -124,7 +125,16 @@ public sealed class SpokenPunctuationEditorPresentation
         return "en";
     }
 
-    public static string DisplayLanguageName(string code)
+    /// <summary>The language's name inside a sentence, in the language the app shows.</summary>
+    public static string DisplayLanguageName(string code) => LanguageScreenNames.InSentence(code, EnglishLanguageName(code));
+
+    /// <summary>The language's name in the picker: as every other language list in the app writes it.</summary>
+    public static string ListLanguageName(string code) =>
+        Loc.Language != LocCatalog.English.Language && LanguageCatalog.TryGetEntry(code, out var entry)
+            ? LanguageScreenNames.InList(entry)
+            : EnglishLanguageName(code);
+
+    private static string EnglishLanguageName(string code)
     {
         try
         {
@@ -195,16 +205,16 @@ public sealed class SpokenPunctuationEditorPresentation
     public static string FormatRejection(StartWordRejectionReason reason) => reason switch
     {
         StartWordRejectionReason.NotOneToken =>
-            "Use one word, with no spaces. The last start word was kept.",
+            Loc.T("Use one word, with no spaces. The last start word was kept."),
         StartWordRejectionReason.InvalidCharacters =>
-            "Use letters only. The last start word was kept.",
+            Loc.T("Use letters only. The last start word was kept."),
         StartWordRejectionReason.TooShort =>
-            "Use at least 2 letters. The last start word was kept.",
+            Loc.T("Use at least 2 letters. The last start word was kept."),
         StartWordRejectionReason.TooLong =>
-            "Use at most 20 letters. The last start word was kept.",
+            Loc.T("Use at most 20 letters. The last start word was kept."),
         StartWordRejectionReason.CollidesWithCommand =>
-            "That word is already a command word. The last start word was kept.",
-        _ => "This language has no start word. Nothing was changed.",
+            Loc.T("That word is already a command word. The last start word was kept."),
+        _ => Loc.T("This language has no start word. Nothing was changed."),
     };
 
     private (bool Accepted, StartWordRejectionReason? Reason) TryStoreStartWord(string languageCode, string raw)
