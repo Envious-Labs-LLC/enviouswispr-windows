@@ -38,7 +38,7 @@
                     </Grid>
                     <!-- What the meeting was about, from its summary. -->
                     <TextBlock x:Name="MeetingDetailSummaryLine" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Visibility="Collapsed" />
-                    <!-- The meeting's note in each notes app: Obsidian, then Notion. -->
+                    <!-- The meeting's note in each notes app: Obsidian, Notion, then OneNote. -->
                     <Grid x:Name="MeetingNoteLine" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -67,6 +67,21 @@
                         <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                             <TextBlock x:Name="MeetingNotionLineText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                             <pages:WrapRow x:Name="MeetingNotionLineButtons" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="MeetingOneNoteLine" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid VerticalAlignment="Top">
+                            <ProgressRing x:Name="MeetingOneNoteLineRing" x:FieldModifier="internal" Width="16" Height="16" IsActive="False" Visibility="Collapsed" />
+                            <FontIcon x:Name="MeetingOneNoteLineSavedGlyph" x:FieldModifier="internal" FontSize="14" Glyph="&#xE73E;" Foreground="{ThemeResource BrandSuccessBrush}" AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed" />
+                            <FontIcon x:Name="MeetingOneNoteLineWarningGlyph" x:FieldModifier="internal" FontSize="14" Glyph="&#xE7BA;" Foreground="{ThemeResource BrandWarningBrush}" AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed" />
+                        </Grid>
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                            <TextBlock x:Name="MeetingOneNoteLineText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            <pages:WrapRow x:Name="MeetingOneNoteLineButtons" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" />
                         </StackPanel>
                     </Grid>
                     <TextBlock x:Name="MeetingDetailMetadataText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />

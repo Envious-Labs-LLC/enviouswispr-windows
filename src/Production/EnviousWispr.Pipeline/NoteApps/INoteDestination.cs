@@ -50,7 +50,16 @@ internal sealed record NoteLook(string? ArrivedAt, string? Hash = null);
 /// </summary>
 internal interface INoteDestination
 {
+    /// <summary>The app, as the usage count names it.</summary>
+    NoteApp App { get; }
+
     NoteRecordFile RecordFile { get; }
+
+    /// <summary>
+    /// Whether a write left without an answer is looked for when a meeting is only shown. False where looking starts
+    /// another program: then it waits for a click.
+    /// </summary>
+    bool LooksWhenShown { get; }
 
     /// <summary>Null: never set up.</summary>
     NoteTarget? Target();

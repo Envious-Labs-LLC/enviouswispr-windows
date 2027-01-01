@@ -57,6 +57,9 @@ public sealed partial class MeetingsPageView : UserControl
     private void NoteAppsNotionButton_Click(object sender, RoutedEventArgs e) =>
         Host.NoteAppsNotionButton_Click(sender, e);
 
+    private void NoteAppsOneNoteButton_Click(object sender, RoutedEventArgs e) =>
+        Host.NoteAppsOneNoteButton_Click(sender, e);
+
     private void OpenMicrophonePrivacyButton_Click(object sender, RoutedEventArgs e) =>
         Host.OpenMicrophonePrivacyButton_Click(sender, e);
 

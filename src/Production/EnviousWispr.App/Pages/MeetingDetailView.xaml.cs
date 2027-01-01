@@ -21,6 +21,7 @@ public sealed partial class MeetingDetailView : UserControl
 
     private NoteLine? _noteLine;
     private NoteLine? _notionLine;
+    private NoteLine? _oneNoteLine;
 
     /// <summary>What the busy message covered on the status line, such as a failed new summary.</summary>
     private (string Text, Visibility Visibility)? _coveredSummaryStatus;
@@ -172,13 +173,23 @@ public sealed partial class MeetingDetailView : UserControl
         Host.MeetingSendNotesFlyout_Opening(sender, e);
 
     /// <summary>Draws the line about the meeting's note in one app; null hides it. True when its words changed.</summary>
-    internal bool ShowNoteLine(NoteApp app, NoteLine? line) => app == NoteApp.Notion
-        ? Draw(app, ref _notionLine, line, MeetingNotionLine, MeetingNotionLineRing, MeetingNotionLineSavedGlyph,
-            MeetingNotionLineWarningGlyph, MeetingNotionLineText, MeetingNotionLineButtons)
-        : Draw(app, ref _noteLine, line, MeetingNoteLine, MeetingNoteLineRing, MeetingNoteLineSavedGlyph,
-            MeetingNoteLineWarningGlyph, MeetingNoteLineText, MeetingNoteLineButtons);
+    internal bool ShowNoteLine(NoteApp app, NoteLine? line) => app switch
+    {
+        NoteApp.Notion => Draw(app, ref _notionLine, line, MeetingNotionLine, MeetingNotionLineRing,
+            MeetingNotionLineSavedGlyph, MeetingNotionLineWarningGlyph, MeetingNotionLineText, MeetingNotionLineButtons),
+        NoteApp.OneNote => Draw(app, ref _oneNoteLine, line, MeetingOneNoteLine, MeetingOneNoteLineRing,
+            MeetingOneNoteLineSavedGlyph, MeetingOneNoteLineWarningGlyph, MeetingOneNoteLineText,
+            MeetingOneNoteLineButtons),
+        _ => Draw(app, ref _noteLine, line, MeetingNoteLine, MeetingNoteLineRing, MeetingNoteLineSavedGlyph,
+            MeetingNoteLineWarningGlyph, MeetingNoteLineText, MeetingNoteLineButtons),
+    };
 
-    internal TextBlock NoteLineText(NoteApp app) => app == NoteApp.Notion ? MeetingNotionLineText : MeetingNoteLineText;
+    internal TextBlock NoteLineText(NoteApp app) => app switch
+    {
+        NoteApp.Notion => MeetingNotionLineText,
+        NoteApp.OneNote => MeetingOneNoteLineText,
+        _ => MeetingNoteLineText,
+    };
 
     private bool Draw(
         NoteApp app,

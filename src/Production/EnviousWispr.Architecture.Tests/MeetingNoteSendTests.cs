@@ -615,7 +615,11 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
     // Obsidian, with each write made ready handed to the test first.
     private sealed class ChangedDrafts(INoteDestination inner, Func<NoteDraft, NoteDraft> change) : INoteDestination
     {
+        public NoteApp App => inner.App;
+
         public NoteRecordFile RecordFile => inner.RecordFile;
+
+        public bool LooksWhenShown => inner.LooksWhenShown;
 
         public NoteTarget? Target() => inner.Target();
 
@@ -639,7 +643,7 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
         public Task<string?> FollowAsync(SentNote sent) => inner.FollowAsync(sent);
     }
 
-    private sealed class HandClock : TimeProvider
+    internal sealed class HandClock : TimeProvider
     {
         private readonly List<Alarm> _alarms = [];
         private bool _expired;

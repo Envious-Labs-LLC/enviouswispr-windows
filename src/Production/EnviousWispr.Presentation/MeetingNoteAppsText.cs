@@ -18,6 +18,7 @@ public enum NoteLineAction
     ChoosePage,
     SignIn,
     SendWithoutTranscript,
+    ChooseSection,
 }
 
 /// <summary>Which mark the note line leads with.</summary>
@@ -109,9 +110,16 @@ public static class MeetingNoteAppsText
     public static string WhatToSend => Loc.T("What to send");
     public static string ChooseOnePart => Loc.T("Choose at least one.");
 
-    public static string Name(NoteApp app) => app == NoteApp.Notion ? "Notion" : "Obsidian";
+    public static string Name(NoteApp app) => app switch
+    {
+        NoteApp.Notion => "Notion",
+        NoteApp.OneNote => "OneNote",
+        _ => "Obsidian",
+    };
 
-    public static string SendItem(NoteApp app) => Loc.Format("Send to {0}…", Name(app));
+    // No dots for OneNote: one click sends, with no dialog after it.
+    public static string SendItem(NoteApp app) =>
+        app == NoteApp.OneNote ? Loc.Format("Send to {0}", Name(app)) : Loc.Format("Send to {0}…", Name(app));
 
     public static string SendingItem(NoteApp app) => Loc.Format("Sending to {0}…", Name(app));
 
@@ -184,9 +192,12 @@ public static class MeetingNoteAppsText
         {
             return new NoteLine(
                 NoteLineKind.Warning,
-                app == NoteApp.Notion
-                    ? Loc.T("The note in Notion has changes too. Replacing it removes those changes.")
-                    : Loc.T("The note in Obsidian has changes too. If you replace it, the old note goes to the Recycle Bin."),
+                app switch
+                {
+                    NoteApp.Notion => Loc.T("The note in Notion has changes too. Replacing it removes those changes."),
+                    NoteApp.OneNote => Loc.T("The note in OneNote has changes too. Replacing it removes those changes."),
+                    _ => Loc.T("The note in Obsidian has changes too. If you replace it, the old note goes to the Recycle Bin."),
+                },
                 [new(Loc.T("Keep it"), NoteLineAction.Keep), new(Loc.T("Replace it"), NoteLineAction.Replace)]);
         }
 
@@ -230,17 +241,22 @@ public static class MeetingNoteAppsText
         // The note may have been written, so no first line saying it was not.
         if (reason is NoteSendReason.Unsure or NoteSendReason.RecordNotSaved)
         {
-            // After an update in Notion, sending again writes to that page, so it cannot make a second one.
-            return app == NoteApp.Notion && isUpdate
+            // After an update in Notion or OneNote, sending again writes to that page, so it cannot make a second one.
+            return app is NoteApp.Notion or NoteApp.OneNote && isUpdate
                 ? new NoteLine(
                     NoteLineKind.Warning,
-                    Loc.T("We could not confirm that this note was updated. Look in Notion before you send it again."),
+                    Loc.Format("We could not confirm that this note was updated. Look in {0} before you send it again.", Name(app)),
                     [sendAgain with { Action = NoteLineAction.UpdateNote }])
                 : new NoteLine(NoteLineKind.Warning, unconfirmed, [sendAgain]);
         }
 
         var first = isUpdate ? Loc.Format("Not updated in {0}.", Name(app)) : NotSent(app);
-        var why = app == NoteApp.Notion ? NotionWhy() : ObsidianWhy();
+        var why = app switch
+        {
+            NoteApp.Notion => NotionWhy(),
+            NoteApp.OneNote => OneNoteWhy(),
+            _ => ObsidianWhy(),
+        };
         return new NoteLine(NoteLineKind.Warning, $"{first} {why.Sentence}".TrimEnd(), why.Buttons);
 
         (string Sentence, NoteLineButton[] Buttons) NotionWhy()
@@ -268,6 +284,26 @@ public static class MeetingNoteAppsText
                 NoteSendReason.TooLong => (
                     Loc.T("This note is too long for Notion with the transcript."),
                     [new(Loc.T("Send without transcript"), NoteLineAction.SendWithoutTranscript)]),
+                NoteSendReason.WriteFailed => (Loc.T("We could not write the note."), [tryAgain]),
+                NoteSendReason.NoteMissing => (NoteNotFound(app), [sendAgain]),
+                NoteSendReason.NewerVersion => (UpdateTheApp(app), []),
+                _ => (string.Empty, []),
+            };
+        }
+
+        (string Sentence, NoteLineButton[] Buttons) OneNoteWhy()
+        {
+            NoteLineButton chooseSection = new(Loc.T("Choose section…"), NoteLineAction.ChooseSection);
+            // A page that is there already stays where it is, so another section would not help an update.
+            return reason switch
+            {
+                NoteSendReason.FolderMissing =>
+                    (OneNote.SectionNotFound(folder), isUpdate ? [tryAgain] : [chooseSection, tryAgain]),
+                NoteSendReason.PlaceReadOnly =>
+                    (Loc.T("You cannot add notes to this section."), isUpdate ? [tryAgain] : [chooseSection, tryAgain]),
+                NoteSendReason.NoteLocked => (Loc.T("This section is locked. Unlock it in OneNote."), [tryAgain]),
+                NoteSendReason.TimedOut => (OneNote.NoAnswer, [tryAgain]),
+                NoteSendReason.AppMissing => (OneNote.NotInstalled, []),
                 NoteSendReason.WriteFailed => (Loc.T("We could not write the note."), [tryAgain]),
                 NoteSendReason.NoteMissing => (NoteNotFound(app), [sendAgain]),
                 NoteSendReason.NewerVersion => (UpdateTheApp(app), []),
@@ -326,6 +362,12 @@ public static class MeetingNoteAppsText
         return $"{Loc.Format("{0} workspace.", Notion.Workspace(setup.WorkspaceName))} {Notion.PageTitle(setup.PageName)}. {Sends(setup.Parts)}";
     }
 
+    public static string OneNoteDescription(OneNoteSetup setup)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        return $"{Loc.Format("{0} notebook.", setup.NotebookName)} {Loc.Format("{0} section.", setup.SectionName)} {Sends(setup.Parts)}";
+    }
+
     public static string? StoreProblem(NoteAppsStoreState state) => state switch
     {
         NoteAppsStoreState.Unreadable => Loc.T("Your note app settings could not be read. Set up your apps again."),
@@ -335,6 +377,48 @@ public static class MeetingNoteAppsText
     };
 
     public static string NotAVault(string folderName) => Loc.Format("“{0}” is not an Obsidian vault.", folderName);
+
+    /// <summary>The words of the OneNote card and its setup dialog.</summary>
+    public static class OneNote
+    {
+        public static string Hint => Loc.T("Choose the section for your notes.");
+        public static string Help => Loc.T("A meeting note is a page in your OneNote, in the section you choose.");
+        public static string NotInstalled => Loc.T("The OneNote desktop app is not on this PC.");
+        public static string NoAnswer => Loc.T("OneNote did not answer. Open OneNote, close any message it shows, then try again.");
+        public static string SetUpTitle => Loc.T("Set up OneNote");
+        public static string ChangeTitle => Loc.T("Change OneNote");
+        public static string TurnOn => Loc.T("Turn on OneNote");
+        public static string Notebook => Loc.T("Notebook");
+        public static string Section => Loc.T("Section");
+        public static string Looking => Loc.T("Looking for your notebooks…");
+        public static string NoNotebooks => Loc.T("Open a notebook in OneNote, then try again.");
+        public static string Unreadable => Loc.T("We could not read your notebooks.");
+        public static string SyncNote => Loc.T("A notebook that syncs also keeps these notes with Microsoft.");
+
+        public static string SectionNotFound(string? section) =>
+            Loc.Format("We cannot find the section {0}. Open its notebook in OneNote.", section ?? string.Empty);
+
+        /// <summary>Why the notebooks could not be listed.</summary>
+        public static string ListProblem(NoteSendReason reason) => reason switch
+        {
+            NoteSendReason.AppMissing => NotInstalled,
+            NoteSendReason.TimedOut => NoAnswer,
+            _ => Unreadable,
+        };
+
+        /// <summary>Why the sent note could not be shown.</summary>
+        public static string OpenProblem(NoteSendResult result)
+        {
+            ArgumentNullException.ThrowIfNull(result);
+            return result.Reason switch
+            {
+                NoteSendReason.FolderMissing => SectionNotFound(result.Folder),
+                NoteSendReason.TimedOut => NoAnswer,
+                NoteSendReason.AppMissing => NotInstalled,
+                _ => NoteNotFound(NoteApp.OneNote),
+            };
+        }
+    }
 
     /// <summary>The words of the Notion card, its setup dialog, its page list and its send dialog.</summary>
     public static class Notion
