@@ -33,11 +33,12 @@ public sealed class MeetingSummaryView : StackPanel
     /// <summary>The summary as a tick saved it. The boxes already show it, so focus, selection and scroll stay.</summary>
     public void Accept(string saved) => _shown = saved;
 
-    /// <summary>Puts a box back after a tick that was not saved. No click is raised.</summary>
+    /// <summary>Puts a box back after a tick that was not saved, which is not a tick of the person's.</summary>
     public void SetBox(int line, bool ticked)
     {
         if (_boxes.TryGetValue(line, out var box))
         {
+            box.Tag = ticked;
             box.IsChecked = ticked;
         }
     }
@@ -137,7 +138,10 @@ public sealed class MeetingSummaryView : StackPanel
             VerticalAlignment = VerticalAlignment.Top,
         };
         AutomationProperties.SetName(box, string.Concat(line.Runs.Select(run => run.Text)));
-        box.Click += (_, _) => ActionItemTicked?.Invoke(item.Line, box.IsChecked == true);
+        // Not Click: a screen reader toggles the box without one. The tag is what was last asked for.
+        box.Tag = item.IsDone;
+        box.Checked += Changed;
+        box.Unchecked += Changed;
         _boxes[item.Line] = box;
 
         var words = Body([line with { IsBullet = false, AfterGap = false, Item = null }], 0, rightToLeft);
@@ -154,6 +158,16 @@ public sealed class MeetingSummaryView : StackPanel
         row.Children.Add(box);
         row.Children.Add(words);
         return row;
+
+        void Changed(object sender, RoutedEventArgs e)
+        {
+            var ticked = box.IsChecked == true;
+            if (ticked != (bool)box.Tag)
+            {
+                box.Tag = ticked;
+                ActionItemTicked?.Invoke(item.Line, ticked);
+            }
+        }
     }
 
     private static RichTextBlock Body(IReadOnlyList<MeetingSummaryLine> lines, double bulletWidth, bool rightToLeft)
