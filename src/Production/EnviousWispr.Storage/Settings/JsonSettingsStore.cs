@@ -23,6 +23,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     private const int Wave7AAutoUpdatesSchema = 40;
     private const int Wave7BFollowCallMuteSchema = 41;
     private const int Wave9AMeetingTranscriptEngineSchema = 42;
+    private const int RecordingNoticeWithoutBoxSchema = 53;
     private const int FileAttempts = 5;
     private static readonly TimeSpan FileRetryWait = TimeSpan.FromMilliseconds(200);
     private const int DamagedCopiesKept = 3;
@@ -349,6 +350,14 @@ public sealed class JsonSettingsStore : ISettingsStore
                         Preferences = SettingsSchemaMigration.ApplyWave7BMuteFollowDefault(settings.Preferences),
                     };
                 }
+            }
+
+            if (settings.Preferences is not null && schemaVersion < RecordingNoticeWithoutBoxSchema)
+            {
+                settings = settings with
+                {
+                    Preferences = SettingsSchemaMigration.ApplyBlockedAutoStartToAsk(settings.Preferences),
+                };
             }
 
             if (settings.Preferences?.Meetings is not null && schemaVersion < Wave9AMeetingTranscriptEngineSchema)

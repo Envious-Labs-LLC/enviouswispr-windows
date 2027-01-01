@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.Services.Settings;
 
 namespace EnviousWispr.Architecture.Tests;
 
@@ -37,6 +38,39 @@ public sealed class MeetingRecordingNoticeTests
 
         Assert.Contains("RecordingNoticeAccepted", names);
         Assert.Contains("ShowOnboardingIntro", names);
+    }
+
+    // Without this, updating would start recording calls that the unticked box had held back.
+    [Theory]
+    [InlineData(52, MeetingCallDetectionMode.AutoStart, false, MeetingCallDetectionMode.Ask)]
+    [InlineData(52, MeetingCallDetectionMode.AutoStart, true, MeetingCallDetectionMode.AutoStart)]
+    [InlineData(52, MeetingCallDetectionMode.Off, false, MeetingCallDetectionMode.Off)]
+    [InlineData(AppSettings.CurrentSchemaVersion, MeetingCallDetectionMode.AutoStart, false, MeetingCallDetectionMode.AutoStart)]
+    public async Task AutoStartThatTheBoxHeldBackBecomesAsk(
+        int savedBy, MeetingCallDetectionMode saved, bool ticked, MeetingCallDetectionMode expected)
+    {
+        var directory = Directory.CreateTempSubdirectory("ew-notice-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "settings.json");
+            var settings = AppSettings.Default with
+            {
+                SchemaVersion = savedBy,
+                Preferences = UserPreferences.Default with
+                {
+                    Meetings = new MeetingPreferences(CallDetectionMode: saved, RecordingNoticeAccepted: ticked),
+                },
+            };
+            await File.WriteAllTextAsync(path, System.Text.Json.JsonSerializer.Serialize(settings, JsonSettingsStore.SerializerOptions));
+
+            var loaded = await new JsonSettingsStore(path).LoadAsync();
+
+            Assert.Equal(expected, loaded.Settings.Preferences.EffectiveMeetings.CallDetectionMode);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     // The words on the page, without the mark that has them translated.

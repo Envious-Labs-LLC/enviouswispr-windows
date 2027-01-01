@@ -66,7 +66,7 @@ public sealed record AppSettings(
     /// <remarks>APP STATE, NOT A PREFERENCE: it records what happened on this PC and must not travel in a portable profile.</remarks>
     string? GivenUpUpdateVersion = null)
 {
-    public const int CurrentSchemaVersion = 52;
+    public const int CurrentSchemaVersion = 53;
 
     /// <summary>The most headsets Fast Bluetooth Mode remembers, and the longest name it keeps.</summary>
     public const int MaximumFastBluetoothHeadsets = 16;
