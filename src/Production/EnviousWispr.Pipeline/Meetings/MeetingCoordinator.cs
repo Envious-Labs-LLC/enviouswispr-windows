@@ -45,7 +45,9 @@ public sealed record MeetingCoordinatorEnvironment(
     Func<bool>? IsSpeechEngineChanging = null,
     Func<bool>? IsHistoryEnabled = null,
     // Who speaks when in one side's audio; null where this run cannot tell (Ref: #837).
-    Func<IAudioSampleSource, IProgress<TimeSpan>, CancellationToken, Task<SpeakerDetectionResult>>? DetectSpeakers = null);
+    Func<IAudioSampleSource, IProgress<TimeSpan>, CancellationToken, Task<SpeakerDetectionResult>>? DetectSpeakers = null,
+    // Where a meeting that ends now is owed an automatic summary to, or null when it is owed none. Ref: #904.
+    Func<string?>? GetSummaryOwedFor = null);
 
 public sealed record MeetingStartResult(
     bool Succeeded,
@@ -122,6 +124,18 @@ public sealed class MeetingCoordinator : IAsyncDisposable
     /// <summary>What a press on a record or stop button does now: nothing while a start or stop is running.</summary>
     public MeetingPress NextPress =>
         Volatile.Read(ref _transitionCount) > 0 ? MeetingPress.Nothing : IsRecording ? MeetingPress.Stop : MeetingPress.Start;
+
+    /// <summary>True while a meeting is queued for or in its final pass. A recording in progress does not count.</summary>
+    public bool HasFinalPassWork
+    {
+        get
+        {
+            lock (_queueLock)
+            {
+                return _activeFinalPassId is not null || !_pendingQueue.IsEmpty || _drainingCount > 0;
+            }
+        }
+    }
 
     /// <summary>True while a meeting is recording, transitioning, or queued/running final-pass transcription.</summary>
     public bool HasPendingWork
@@ -629,6 +643,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 TranscriptLanguageCode = configuredLanguage,
                 EngineFallbackNote = null,
                 SpeakerState = null,
+                // A summary still owed over the old words is not written over them, and new words owe none.
+                SummaryPending = false,
+                SummaryPendingFor = null,
             },
             cancellationToken).ConfigureAwait(false);
         if (queued is null)
@@ -1113,6 +1130,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                         ? await _env.Store.LoadCallSpeakersAsync(meetingId, cancellationToken).ConfigureAwait(false)
                         : null;
 
+                    // Decided now and saved with the meeting becoming ready, so a quit right after loses nothing.
+                    var summaryOwedFor = _env.GetSummaryOwedFor?.Invoke();
+
                     // Over the latest record, so a title, notes or a typed name from meanwhile stay, and a
                     // deleted meeting is never brought back.
                     var ready = await ChangeSavedAsync(
@@ -1120,6 +1140,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                         latest =>
                         {
                             var finalTurns = division?.Turns ?? correctedTurns;
+                            // Only a meeting's first words owe a summary: transcribing it again never does.
+                            var firstWords = string.IsNullOrWhiteSpace(latest.TranscriptText) && latest.Turns.Count == 0;
+                            var owedFor = firstWords && finalTurns.Count > 0 ? summaryOwedFor : null;
                             var (carried, unplaced) = MeetingSpeakers.CarryNames(
                                 latest.Turns, latest.SpeakerNames, latest.UnplacedSpeakerNames, finalTurns);
                             var names = MeetingSpeakers.WithCallNames(
@@ -1144,6 +1167,8 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                                 SpeakerRevision = latest.SpeakerRevision +
                                     (NamesShown(latest.SpeakerNames).SequenceEqual(NamesShown(names)) ? 0 : 1),
                                 SpeakerState = owesSpeakers ? MeetingSpeakerState.Pending : division?.Problem,
+                                SummaryPending = firstWords ? owedFor is not null : latest.SummaryPending,
+                                SummaryPendingFor = firstWords ? owedFor : latest.SummaryPendingFor,
                             };
                         },
                         cancellationToken).ConfigureAwait(false);

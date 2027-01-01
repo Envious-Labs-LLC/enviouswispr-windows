@@ -440,6 +440,36 @@
 
                 <!-- Tab 3: Summaries -->
                 <StackPanel x:Name="MeetingsPanelSummaries" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingL}" Visibility="Collapsed">
+                    <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
+                        <controls:SettingRow Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" AutomationProperties.AccessibilityView="Raw" />
+                            <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                                <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="WriteSummaryWhenMeetingEndsLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Write a summary when a meeting ends'}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Write a summary when a meeting ends'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                        <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                        <Button.Flyout>
+                                            <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='The summary engine on this tab gets the transcript with its times and speaker names, your notes, the names of the people on the call and what you entered in About you. OpenAI, Claude, Gemini and hosted Ollama models receive it under your own account. Ollama models on this PC keep it on your PC. Turning this off does not stop a summary that has already started. You can write a summary yourself on any meeting that has a transcript.'}" TextWrapping="Wrap" />
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='The summary engine on this tab writes a summary of each meeting.'}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="WriteSummaryWhenMeetingEndsToggle" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind WriteSummaryWhenMeetingEndsLabel, Mode=OneTime}" Toggled="WriteSummaryWhenMeetingEndsToggle_Toggled" Style="{StaticResource BrandToggleSwitchStyle}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" />
+                        </controls:SettingRow>
+                    </Border>
+
                     <Border x:Name="MeetingSummarySection" x:FieldModifier="internal" Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                         <StackPanel Spacing="{StaticResource BrandSpacingM}">
                             <StackPanel Spacing="{StaticResource BrandSpacingXs}">

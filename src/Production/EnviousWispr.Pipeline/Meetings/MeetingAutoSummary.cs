@@ -1,0 +1,284 @@
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Errors;
+using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Settings;
+
+namespace EnviousWispr.Pipeline.Meetings;
+
+/// <param name="DestinationOf">Where a summary written with these choices would go; null when none can be.</param>
+/// <param name="IsDictationActive">A model on this PC stops for a dictation and starts again after it.</param>
+/// <param name="HasMeetingWork">A model on this PC does not start while a meeting is being transcribed.</param>
+/// <param name="GetPreemptionToken">Cancelled when dictation needs the graphics card.</param>
+public sealed record MeetingAutoSummaryEnvironment(
+    IMeetingStore Store,
+    Func<MeetingPreferences> GetPreferences,
+    Func<MeetingPreferences, MeetingSummaryDestination?> DestinationOf,
+    Func<bool> IsDictationActive,
+    Func<bool> HasMeetingWork,
+    Func<CancellationToken> GetPreemptionToken,
+    TimeSpan? Poll = null);
+
+/// <summary>What became of asking for one owed summary to be written.</summary>
+public enum MeetingAutoSummaryResult
+{
+    /// <summary>The try ran and ended.</summary>
+    Ran,
+
+    /// <summary>The meeting's summary is already being written, by a press of the button.</summary>
+    AlreadyBeingWritten,
+
+    /// <summary>The app cannot write now (closing, or its window is not ready). Nothing more is asked of it.</summary>
+    CannotWrite,
+}
+
+/// <summary>
+/// One automatic summary: what may be sent, and when. A meeting is sent only where it was going when it ended,
+/// only while the switch is on when the first request goes, and a model on this PC gives way to dictation. Ref: #904.
+/// </summary>
+public sealed class MeetingAutoSummaryRun(MeetingAutoSummaryEnvironment environment, Guid meetingId, string owedFor)
+{
+    private volatile bool _started;
+    private volatile bool _dropped;
+
+    public Guid MeetingId => meetingId;
+
+    /// <summary>A request has gone out. Turning the switch off no longer stops this one, a cancelled part included.</summary>
+    public bool Started => _started;
+
+    /// <summary>It was no longer wanted: nothing more was sent, and nothing is said about it.</summary>
+    public bool Dropped => _dropped;
+
+    /// <summary>The provider, asked for each part only when this run may send it.</summary>
+    public IPromptCompletionProvider Guard(IPromptCompletionProvider provider, MeetingPreferences builtWith) =>
+        new GuardedProvider(this, provider, environment.DestinationOf(builtWith));
+
+    private async Task<bool> IsStillWantedAsync(CancellationToken cancellationToken)
+    {
+        var record = await environment.Store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
+        var preferences = environment.GetPreferences();
+        return record is { DeletionRequested: false, SummaryPending: true } &&
+            record.SummaryPendingFor == owedFor &&
+            environment.DestinationOf(preferences)?.Key == owedFor &&
+            (_started || preferences.WriteSummaryWhenMeetingEnds);
+    }
+
+    private sealed class GuardedProvider(
+        MeetingAutoSummaryRun run,
+        IPromptCompletionProvider inner,
+        MeetingSummaryDestination? destination) : IPromptCompletionProvider
+    {
+        public string ProviderId => inner.ProviderId;
+
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+
+        public async Task<PromptCompletionResult> CompletePromptAsync(
+            string systemPrompt,
+            string userMessage,
+            CancellationToken cancellationToken = default)
+        {
+            var environment = run.Environment;
+            var poll = environment.Poll ?? TimeSpan.FromMilliseconds(200);
+            var local = destination is { OnThisPc: true };
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // The token is taken before the check, so a dictation that starts between them still cancels.
+                var preempted = local ? environment.GetPreemptionToken() : CancellationToken.None;
+                if (local && (preempted.IsCancellationRequested || environment.IsDictationActive() || environment.HasMeetingWork()))
+                {
+                    await Task.Delay(poll, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (destination is null || destination.Key != run.OwedFor ||
+                    !await run.IsStillWantedAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    run._dropped = true;
+                    return new PromptCompletionResult(
+                        PromptCompletionStatus.Cancelled,
+                        Error: new AppError(AppErrorCode.Cancelled, AppErrorStage.MeetingSummary, CanRetry: false));
+                }
+
+                run._started = true;
+                if (!local)
+                {
+                    return await inner.CompletePromptAsync(systemPrompt, userMessage, cancellationToken).ConfigureAwait(false);
+                }
+
+                using var giveWay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, preempted);
+                using var finished = new CancellationTokenSource();
+                var watch = WatchForDictationAsync(environment, poll, giveWay, finished.Token);
+                try
+                {
+                    var result = await inner.CompletePromptAsync(systemPrompt, userMessage, giveWay.Token).ConfigureAwait(false);
+                    if (result.Succeeded || !giveWay.IsCancellationRequested || cancellationToken.IsCancellationRequested)
+                    {
+                        return result;
+                    }
+                }
+                catch (OperationCanceledException) when (giveWay.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                {
+                }
+                finally
+                {
+                    await finished.CancelAsync().ConfigureAwait(false);
+                    await watch.ConfigureAwait(false);
+                }
+            }
+        }
+
+        private static async Task WatchForDictationAsync(
+            MeetingAutoSummaryEnvironment environment,
+            TimeSpan poll,
+            CancellationTokenSource giveWay,
+            CancellationToken finished)
+        {
+            try
+            {
+                while (!environment.IsDictationActive())
+                {
+                    await Task.Delay(poll, finished).ConfigureAwait(false);
+                }
+
+                await giveWay.CancelAsync().ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    private MeetingAutoSummaryEnvironment Environment => environment;
+
+    private string OwedFor => owedFor;
+}
+
+/// <summary>
+/// Writes the summaries meetings are owed, one at a time, oldest first. The mark lives on the meeting, so a quit or
+/// a crash loses none: the next start writes it. Ref: #904.
+/// </summary>
+public sealed class MeetingAutoSummaryWriter(
+    MeetingAutoSummaryEnvironment environment,
+    Func<MeetingAutoSummaryRun, Task<MeetingAutoSummaryResult>> write)
+{
+    private readonly object _gate = new();
+    private Task _sweep = Task.CompletedTask;
+    private bool _sweeping;
+    private bool _lookAgain;
+    private MeetingAutoSummaryRun? _current;
+
+    /// <summary>Something changed: look for owed summaries. Returns when none can be written.</summary>
+    public Task WakeAsync()
+    {
+        lock (_gate)
+        {
+            if (_sweeping)
+            {
+                _lookAgain = true;
+                return _sweep;
+            }
+
+            _sweeping = true;
+            return _sweep = Task.Run(SweepAsync);
+        }
+    }
+
+    /// <summary>The switch went off: every summary still waiting is dropped. One already started is finished.</summary>
+    public async Task SwitchedOffAsync()
+    {
+        foreach (var record in await environment.Store.LoadAllAsync().ConfigureAwait(false))
+        {
+            var current = _current;
+            if (record.SummaryPending && !(current is { Started: true } && current.MeetingId == record.Id))
+            {
+                await DropAsync(record.Id).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task SweepAsync()
+    {
+        var released = false;
+        try
+        {
+            // Left for a later look: being written by the button, or a try that ended with the mark still on it.
+            var passedOver = new HashSet<Guid>();
+            while (true)
+            {
+                var record = (await environment.Store.LoadAllAsync().ConfigureAwait(false))
+                    .Where(item => item is
+                    {
+                        State: MeetingLifecycleState.Ready,
+                        SummaryPending: true,
+                        DeletionRequested: false,
+                    } && item.SpeakerState != MeetingSpeakerState.Pending && !passedOver.Contains(item.Id))
+                    .OrderBy(item => item.CreatedAtUtc)
+                    .FirstOrDefault();
+                if (record is null)
+                {
+                    lock (_gate)
+                    {
+                        if (!_lookAgain)
+                        {
+                            _sweeping = false;
+                            released = true;
+                            return;
+                        }
+
+                        _lookAgain = false;
+                    }
+
+                    continue;
+                }
+
+                var preferences = environment.GetPreferences();
+                if (!preferences.WriteSummaryWhenMeetingEnds ||
+                    record.SummaryPendingFor is not { } owedFor ||
+                    environment.DestinationOf(preferences)?.Key != owedFor ||
+                    string.IsNullOrWhiteSpace(record.TranscriptText) ||
+                    !string.IsNullOrWhiteSpace(await environment.Store.LoadSummaryAsync(record.Id).ConfigureAwait(false)))
+                {
+                    await DropAsync(record.Id).ConfigureAwait(false);
+                    continue;
+                }
+
+                var run = new MeetingAutoSummaryRun(environment, record.Id, owedFor);
+                _current = run;
+                var result = await write(run).ConfigureAwait(false);
+                _current = null;
+                if (result == MeetingAutoSummaryResult.CannotWrite)
+                {
+                    break;
+                }
+
+                if (run.Dropped)
+                {
+                    await DropAsync(record.Id).ConfigureAwait(false);
+                }
+
+                passedOver.Add(record.Id);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // The meetings could not be read or written; the marks stay for the next look.
+        }
+        finally
+        {
+            if (!released)
+            {
+                lock (_gate)
+                {
+                    _sweeping = false;
+                    _lookAgain = false;
+                }
+            }
+        }
+    }
+
+    private Task<MeetingRecord?> DropAsync(Guid meetingId) =>
+        environment.Store.UpdateAsync(
+            meetingId,
+            record => record.SummaryPending ? record with { SummaryPending = false, SummaryPendingFor = null } : null);
+}

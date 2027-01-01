@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
@@ -25,6 +26,47 @@ public static class MeetingSummaryProviderFactory
                                      !IsSmallDictationOnlyModel(modelId),
             _ => false,
         };
+    }
+
+    /// <summary>Where a summary written with these choices would go, or null when none can be written.</summary>
+    public static MeetingSummaryDestination? Destination(MeetingPreferences meetings, PolishPreferences polish)
+    {
+        ArgumentNullException.ThrowIfNull(meetings);
+        ArgumentNullException.ThrowIfNull(polish);
+        var provider = meetings.SummaryProvider;
+        if (!IsSupportedSummaryProvider(provider, meetings.SummaryModelId))
+        {
+            return null;
+        }
+
+        if (provider != PolishProvider.Ollama)
+        {
+            var model = ResolveCloudModel(provider, meetings.SummaryModelId, polish.OpenAiAuthMode);
+            return new MeetingSummaryDestination($"{provider}|{model}", OnThisPc: false);
+        }
+
+        var chosen = meetings.SummaryModelId!.Trim();
+        var address = string.IsNullOrWhiteSpace(meetings.SummaryOllamaEndpoint)
+            ? polish.OllamaEndpoint
+            : meetings.SummaryOllamaEndpoint;
+
+        // Only the server itself: a name, password or query typed into the address is not kept with a meeting.
+        var server = string.IsNullOrWhiteSpace(address) ? "local" : "unreadable";
+        var loopback = string.IsNullOrWhiteSpace(address);
+        if (Uri.TryCreate(address?.Trim(), UriKind.Absolute, out var uri))
+        {
+            server = uri.GetLeftPart(UriPartial.Authority);
+            if (uri.UserInfo.Length > 0)
+            {
+                server = server.Replace(uri.UserInfo + "@", string.Empty, StringComparison.Ordinal);
+            }
+
+            loopback = uri.IsLoopback;
+        }
+
+        return new MeetingSummaryDestination(
+            $"{provider}|{chosen}|{server}",
+            OnThisPc: loopback && !OllamaModelCatalog.LooksLikeHostedCloudModel(chosen));
     }
 
     public static IPromptCompletionProvider? Create(

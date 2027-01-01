@@ -30,6 +30,7 @@
   {"en": "Meeting transcript language", "de": "Sprache der Meeting-Transkripte", "es": "Idioma de las transcripciones de reuniones", "fr": "Langue des transcriptions de réunion"},
   {"en": "Meeting summary engine", "de": "Engine für Meeting-Zusammenfassungen", "es": "Motor de los resúmenes de reuniones", "fr": "Moteur des résumés de réunion"},
   {"en": "Meeting summary model", "de": "Modell für Meeting-Zusammenfassungen", "es": "Modelo de los resúmenes de reuniones", "fr": "Modèle des résumés de réunion"},
+  {"en": "automatic summary by itself after meeting ends enviousmeet", "de": "automatische zusammenfassung von selbst nach dem ende einer besprechung enviousmeet", "es": "resumen automático solo al terminar una reunión enviousmeet", "fr": "résumé automatique tout seul à la fin d’une réunion enviousmeet"},
   {"en": "About you", "de": "Über dich", "es": "Sobre ti", "fr": "À propos de vous"},
   {"en": "Monitored call apps", "de": "Beobachtete Anruf-Apps", "es": "Apps de llamadas vigiladas", "fr": "Apps d’appel surveillées"},
   {"en": "Note Apps", "de": "Notiz-Apps", "es": "Apps de notas", "fr": "Apps de notes"},

@@ -254,7 +254,8 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
                         record.RequestedEngineId,
                         FallbackNote: null,
                         DisposeEngineAfterPass: false));
-                }));
+                },
+                GetSummaryOwedFor: () => "owed-here"));
             coordinator.DictationYieldPollDelayMs = 15;
 
             var start = await coordinator.StartMeetingAsync("Architecture Sync");
@@ -273,6 +274,8 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
             Assert.Equal(FinalAsrEngine.Parakeet, fallbackReady.Engine);
             Assert.Equal(dictationEngine.EngineId, fallbackReady.TranscriptEngineId);
             Assert.Equal(dictationEngine.EngineId, fallbackReady.EngineId);
+            // Its first transcript leaves it owed a summary, to the place chosen then (#904).
+            Assert.Equal((true, "owed-here"), (fallbackReady.SummaryPending, fallbackReady.SummaryPendingFor));
             Assert.Contains("Whisper is not installed on this PC", fallbackReady.EngineFallbackNote, StringComparison.Ordinal);
             Assert.Contains("Used Parakeet", MeetingFormatters.FormatTrackWarning(fallbackReady), StringComparison.Ordinal);
             Assert.Contains(TranscriptionEngineNames.Parakeet, MeetingFormatters.FormatDetailMetadata(fallbackReady), StringComparison.Ordinal);
@@ -292,6 +295,8 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
             Assert.Equal(FinalAsrEngine.Whisper, whisperReady.Engine);
             Assert.Equal($"{WhisperModelIds.Final}:cpu", whisperReady.TranscriptEngineId);
             Assert.Equal($"{WhisperModelIds.Final}:cpu", whisperReady.EngineId);
+            // Transcribing again owes nothing by itself.
+            Assert.Equal((false, null), (whisperReady.SummaryPending, whisperReady.SummaryPendingFor));
             Assert.Null(whisperReady.EngineFallbackNote);
             Assert.Null(MeetingFormatters.FormatTrackWarning(whisperReady));
             Assert.Contains("Whisper high accuracy transcript.", whisperReady.TranscriptText, StringComparison.Ordinal);

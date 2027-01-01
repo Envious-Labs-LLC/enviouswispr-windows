@@ -66,6 +66,9 @@ public sealed partial class MeetingsPageView : UserControl
     private void PauseDictationDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e) =>
         Host.PauseDictationDuringMeetingsToggle_Toggled(sender, e);
 
+    private void WriteSummaryWhenMeetingEndsToggle_Toggled(object sender, RoutedEventArgs e) =>
+        Host.WriteSummaryWhenMeetingEndsToggle_Toggled(sender, e);
+
     private void LiveWordsDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e) =>
         Host.LiveWordsDuringMeetingsToggle_Toggled(sender, e);
 

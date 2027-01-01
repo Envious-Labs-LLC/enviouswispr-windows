@@ -605,7 +605,11 @@ public sealed record MeetingPreferences(
     string? SummaryOpenAiModelId = null,
     string? SummaryAnthropicModelId = null,
     string? SummaryGeminiModelId = null,
-    string? SummaryOllamaModelId = null)
+    string? SummaryOllamaModelId = null,
+    // Write a summary by itself when a meeting ends (#904). Deliberately off on Windows for now: the app promises
+    // that a cloud summary is sent only when the person asks, and turning this on is asking. The Mac's default is on.
+    // This is the only place the default is decided.
+    bool WriteSummaryWhenMeetingEnds = false)
 {
     /// <summary>The model named for this service before, or null when none was.</summary>
     public string? RememberedSummaryModel(PolishProvider provider) => provider switch

@@ -25,6 +25,7 @@ public partial class App
     private WasapiMeetingRecorder? _meetingRecorder;
     private MeetingCoordinator? _meetingCoordinator;
     private MeetingSummaryService? _meetingSummaryService;
+    private MeetingAutoSummaryWriter? _autoSummaries;
     private MeetingExportService? _meetingExportService;
     private NoteSendService? _noteSendService;
     private ObsidianDestination? _obsidian;
@@ -79,7 +80,15 @@ public partial class App
             ResolvePassEngineAsync: ResolveMeetingEngineForPassAsync,
             IsSpeechEngineChanging: () => _engineReconfiguration.CurrentCount == 0,
             IsHistoryEnabled: () => _settings.Preferences.History.IsEnabled,
-            DetectSpeakers: DetectSpeakersAsync));
+            DetectSpeakers: DetectSpeakersAsync,
+            GetSummaryOwedFor: () =>
+            {
+                var preferences = _settings.Preferences;
+                var meetings = preferences.EffectiveMeetings;
+                return meetings.WriteSummaryWhenMeetingEnds
+                    ? MeetingSummaryProviderFactory.Destination(meetings, preferences.Polish)?.Key
+                    : null;
+            }));
 
         InitializeCallDetectionAndLiveWords();
 
@@ -100,6 +109,22 @@ public partial class App
             },
             _meetingCoordinator.ApplySuggestedTitleAsync,
             TimeProvider.System);
+
+        _autoSummaries = new MeetingAutoSummaryWriter(
+            new MeetingAutoSummaryEnvironment(
+                _meetingStore,
+                () => _settings.Preferences.EffectiveMeetings,
+                meetings => MeetingSummaryProviderFactory.Destination(meetings, _settings.Preferences.Polish),
+                IsDictationActive: () =>
+                    _sessionController?.CurrentSession is not null ||
+                    _sessionCoordinator?.IsProcessing == true,
+                HasMeetingWork: () => _meetingCoordinator?.HasFinalPassWork == true,
+                GetPreemptionToken: () => _resourceArbiter.CurrentBackgroundToken),
+            run => !Leaving && _window is { } window
+                ? window.WriteOwedMeetingSummaryAsync(run)
+                : Task.FromResult(MeetingAutoSummaryResult.CannotWrite));
+        // Raised when a meeting becomes ready and again when its speakers are named.
+        _meetingCoordinator.MeetingUpdated += updated => _ = _autoSummaries.WakeAsync();
 
         _meetingExportService = new MeetingExportService(_meetingStore, _meetingRecorder);
         // Obsidian's vault list is under Windows' roaming folder, read from the variable so a test run can move it.
@@ -198,6 +223,8 @@ public partial class App
                     .ConfigureAwait(false);
                 await ApplyMeetingUatFixtureIfConfiguredAsync(_startupCancellation.Token)
                     .ConfigureAwait(false);
+                // Summaries a quit or a crash left unwritten.
+                _ = _autoSummaries?.WakeAsync();
             }
             catch (OperationCanceledException) when (_startupCancellation.IsCancellationRequested)
             {
@@ -804,6 +831,7 @@ public partial class App
 
         using (lease)
         {
+            var wroteByItself = _settings.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds;
             var result = await presentation.Settings.SaveAsync(
                 current => current with
                 {
@@ -816,6 +844,11 @@ public partial class App
             {
                 _settings = presentation.Settings.Current;
                 _meetingLiveWordsController?.NotifyPreferencesChanged();
+                if (wroteByItself && !_settings.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds &&
+                    _autoSummaries is { } queue)
+                {
+                    _ = Task.Run(queue.SwitchedOffAsync, CancellationToken.None);
+                }
             }
             else if (result.Refusal is { } refusal)
             {
@@ -966,10 +999,13 @@ public partial class App
         public Task<MeetingSummaryOutcome> GenerateSummaryAsync(
             Guid meetingId,
             IProgress<bool>? waitsForTurn = null,
+            MeetingAutoSummaryRun? automatic = null,
             CancellationToken cancellationToken = default) =>
             _app._meetingSummaryService is { } svc
-                ? svc.GenerateSummaryAsync(meetingId, waitsForTurn, cancellationToken)
+                ? svc.GenerateSummaryAsync(meetingId, waitsForTurn, automatic, cancellationToken)
                 : Task.FromResult(MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed));
+
+        public void WakeAutoSummaries() => _ = _app._autoSummaries?.WakeAsync();
 
         public Task<bool> AcceptSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
             _app._meetingSummaryService is { } svc

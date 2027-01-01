@@ -1,0 +1,306 @@
+using System.Text.Json.Nodes;
+using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Polish;
+using EnviousWispr.Core.Settings;
+using EnviousWispr.LLM;
+using EnviousWispr.Pipeline.Meetings;
+using EnviousWispr.Services.Meetings;
+using EnviousWispr.Services.Settings;
+
+namespace EnviousWispr.Architecture.Tests;
+
+/// <summary>Summaries the app writes by itself when a meeting ends: what is owed, and what may be sent (#904).</summary>
+public sealed class MeetingAutoSummaryTests
+{
+    private static readonly MeetingPreferences Local =
+        new(PolishProvider.Ollama, "qwen3:4b", WriteSummaryWhenMeetingEnds: true);
+
+    [Fact]
+    public async Task EveryOwedSummaryIsWrittenOnceOldestFirstAndAFailedOneSaysWhyOnItsMeeting()
+    {
+        await WithWorldAsync(async world =>
+        {
+            var newer = await world.AddAsync("second meeting", minutesAgo: 1);
+            var older = await world.AddAsync("first meeting", minutesAgo: 9);
+            world.Provider.Answers = message => message.Contains("second meeting", StringComparison.Ordinal)
+                ? new PromptCompletionResult(PromptCompletionStatus.TimedOut)
+                : new PromptCompletionResult(PromptCompletionStatus.Succeeded, "- done");
+
+            await world.Queue.WakeAsync().WaitAsync(Limit);
+            // The next start of the app finds nothing owed, so a failed one is not tried again by itself.
+            await world.NewQueue().WakeAsync().WaitAsync(Limit);
+
+            Assert.Equal(2, world.Provider.Sent.Count);
+            Assert.Contains("first meeting", world.Provider.Sent[0], StringComparison.Ordinal);
+            Assert.Equal("- done", await world.Store.LoadSummaryAsync(older));
+            Assert.Equal((false, null, null), await world.MarkAsync(older));
+            Assert.Equal((false, null, MeetingSummaryFailureReason.TimedOut), await world.MarkAsync(newer));
+        });
+    }
+
+    [Fact]
+    public async Task ASummaryStoppedByQuittingIsStillOwedAndTheNextStartWritesIt()
+    {
+        await WithWorldAsync(async world =>
+        {
+            var meeting = await world.AddAsync("we talked");
+            world.HoldFirstRequest();
+            var writing = world.Queue.WakeAsync();
+            await world.Provider.FirstRequest.Task.WaitAsync(Limit);
+
+            await world.Quit.CancelAsync();
+            await writing.WaitAsync(Limit);
+            Assert.Equal((true, World.Key, null), await world.MarkAsync(meeting));
+
+            world.Quit = new CancellationTokenSource();
+            await world.NewQueue().WakeAsync().WaitAsync(Limit);
+            Assert.Equal((false, null, null), await world.MarkAsync(meeting));
+        });
+    }
+
+    [Theory]
+    // The switch turned off, or the summaries moved to a cloud service, while one waits for a dictation to end.
+    [InlineData(false, PolishProvider.Ollama)]
+    [InlineData(true, PolishProvider.OpenAI)]
+    public async Task AWaitingSummaryThatIsNoLongerWantedSendsNothing(bool switchOn, PolishProvider chosen)
+    {
+        await WithWorldAsync(async world =>
+        {
+            var meeting = await world.AddAsync("we talked");
+            world.Dictating = true;
+            var writing = world.Queue.WakeAsync();
+            await world.Waiting.Task.WaitAsync(Limit);
+
+            world.Preferences = Local with { SummaryProvider = chosen, SummaryModelId = chosen == PolishProvider.Ollama ? "qwen3:4b" : null, WriteSummaryWhenMeetingEnds = switchOn };
+            if (!switchOn)
+            {
+                await world.Queue.SwitchedOffAsync();
+            }
+
+            world.Dictating = false;
+            await writing.WaitAsync(Limit);
+
+            Assert.Empty(world.Provider.Sent);
+            Assert.Equal((false, null, null), await world.MarkAsync(meeting));
+        });
+    }
+
+    [Fact]
+    public async Task ADictationStopsALocalSummaryWhichCountsAsStartedAndIsAskedForAgainAfterTheSwitchGoesOff()
+    {
+        await WithWorldAsync(async world =>
+        {
+            var meeting = await world.AddAsync("we talked");
+            var stopped = world.HoldFirstRequest();
+            var writing = world.Queue.WakeAsync();
+            await world.Provider.FirstRequest.Task.WaitAsync(Limit);
+
+            world.Dictating = true;
+            await stopped.Task.WaitAsync(Limit);
+            world.Preferences = Local with { WriteSummaryWhenMeetingEnds = false };
+            await world.Queue.SwitchedOffAsync();
+            Assert.Single(world.Provider.Sent);
+            world.Dictating = false;
+            await writing.WaitAsync(Limit);
+
+            Assert.Equal(2, world.Provider.Sent.Count);
+            Assert.Equal("- done", await world.Store.LoadSummaryAsync(meeting));
+        });
+    }
+
+    [Fact]
+    public async Task AMeetingThatAlreadyHasASummaryKeepsItAndIsNotAskedFor()
+    {
+        await WithWorldAsync(async world =>
+        {
+            var meeting = await world.AddAsync("we talked");
+            await world.Store.SaveSummaryAsync(meeting, "mine");
+
+            await world.Queue.WakeAsync().WaitAsync(Limit);
+
+            Assert.Empty(world.Provider.Sent);
+            Assert.Equal("mine", await world.Store.LoadSummaryAsync(meeting));
+            Assert.Null(await world.Store.LoadSummaryCandidateAsync(meeting));
+        });
+    }
+
+    [Theory]
+    [InlineData(PolishProvider.Ollama, "qwen3:4b", null, true)]
+    [InlineData(PolishProvider.Ollama, "qwen3:4b", "http://127.0.0.1:11434", true)]
+    [InlineData(PolishProvider.Ollama, "qwen3:4b", "http://someone:hidden@192.168.1.5:11434/x?token=hidden", false)]
+    [InlineData(PolishProvider.Ollama, "gpt-oss:120b-cloud", null, false)]
+    [InlineData(PolishProvider.OpenAI, null, null, false)]
+    public void WhereASummaryGoesHoldsNoNameOrPasswordAndOnlyAModelOnThisPcCountsAsLocal(
+        PolishProvider provider, string? model, string? address, bool onThisPc)
+    {
+        var destination = MeetingSummaryProviderFactory.Destination(
+            new MeetingPreferences(provider, model, SummaryOllamaEndpoint: address), AppSettings.Default.Preferences.Polish);
+
+        Assert.Equal(onThisPc, destination!.OnThisPc);
+        Assert.DoesNotContain("someone", destination.Key, StringComparison.Ordinal);
+        Assert.DoesNotContain("hidden", destination.Key, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheSwitchIsOffForAnOlderSettingsFileAndStaysOnOnceTurnedOn()
+    {
+        await JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            var path = Path.Combine(directory, "settings.json");
+            var on = AppSettings.Default with
+            {
+                Preferences = AppSettings.Default.Preferences with { Meetings = Local },
+            };
+            await new JsonSettingsStore(path).SaveAsync(on);
+            var reread = await new JsonSettingsStore(path).LoadAsync();
+            Assert.True(reread.Settings.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds);
+
+            var file = JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+            file["schemaVersion"] = 50;
+            Assert.True(file["preferences"]!["meetings"]!.AsObject().Remove("writeSummaryWhenMeetingEnds"));
+            await File.WriteAllTextAsync(path, file.ToJsonString());
+
+            var older = await new JsonSettingsStore(path).LoadAsync();
+            Assert.False(older.Settings.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds);
+            Assert.Equal("qwen3:4b", older.Settings.Preferences.EffectiveMeetings.SummaryModelId);
+        });
+    }
+
+    private static TimeSpan Limit => TimeSpan.FromSeconds(30);
+
+    private static Task WithWorldAsync(Func<World, Task> test) =>
+        JsonSettingsStoreTests.WithTestDirectoryAsync(async directory =>
+        {
+            using var store = new MeetingStore(directory);
+            await test(new World(store));
+        });
+
+    private sealed class World
+    {
+        private readonly MeetingSummaryService _service;
+
+        public World(MeetingStore store)
+        {
+            Store = store;
+            _service = new MeetingSummaryService(store, () => Preferences, _ => Provider, (_, _, _) => Task.CompletedTask);
+            Queue = NewQueue();
+        }
+
+        public MeetingStore Store { get; }
+
+        public FakeProvider Provider { get; } = new();
+
+        public MeetingAutoSummaryWriter Queue { get; }
+
+        public volatile bool Dictating;
+
+        /// <summary>Completes when a summary has found a dictation running and is waiting for its end.</summary>
+        public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public MeetingPreferences Preferences { get; set; } = Local;
+
+        public CancellationTokenSource Quit { get; set; } = new();
+
+        public static string Key => Destination(Local)!.Key;
+
+        public MeetingAutoSummaryWriter NewQueue() => new(
+            new MeetingAutoSummaryEnvironment(
+                Store,
+                () => Preferences,
+                Destination,
+                () =>
+                {
+                    if (Dictating)
+                    {
+                        Waiting.TrySetResult();
+                    }
+
+                    return Dictating;
+                },
+                () => false,
+                () => CancellationToken.None,
+                TimeSpan.FromMilliseconds(5)),
+            async run =>
+            {
+                try
+                {
+                    await _service.GenerateSummaryAsync(run.MeetingId, null, run, Quit.Token);
+                    return MeetingAutoSummaryResult.Ran;
+                }
+                catch (OperationCanceledException)
+                {
+                    return MeetingAutoSummaryResult.CannotWrite;
+                }
+            });
+
+        public async Task<Guid> AddAsync(string said, int minutesAgo = 0)
+        {
+            var record = MeetingRecord.CreateNew(
+                    Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-minutesAgo), FinalAsrEngine.Parakeet)
+                with
+                {
+                    State = MeetingLifecycleState.Ready,
+                    TranscriptText = said,
+                    SummaryPending = true,
+                    SummaryPendingFor = Key,
+                };
+            await Store.SaveRecordAsync(record);
+            return record.Id;
+        }
+
+        public async Task<(bool, string?, MeetingSummaryFailureReason?)> MarkAsync(Guid meetingId)
+        {
+            var record = (await Store.TryGetAsync(meetingId))!;
+            return (record.SummaryPending, record.SummaryPendingFor, record.SummaryFailure);
+        }
+
+        /// <summary>The first request is answered only by being cancelled; the result completes when it is.</summary>
+        public TaskCompletionSource HoldFirstRequest()
+        {
+            var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Provider.Held = cancelled;
+            return cancelled;
+        }
+
+        private static MeetingSummaryDestination? Destination(MeetingPreferences meetings) =>
+            MeetingSummaryProviderFactory.Destination(meetings, AppSettings.Default.Preferences.Polish);
+    }
+
+    private sealed class FakeProvider : IPromptCompletionProvider
+    {
+        public List<string> Sent { get; } = [];
+
+        public TaskCompletionSource FirstRequest { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource? Held { get; set; }
+
+        public Func<string, PromptCompletionResult> Answers { get; set; } =
+            _ => new PromptCompletionResult(PromptCompletionStatus.Succeeded, "- done");
+
+        public string ProviderId => "fake";
+
+        public async Task<PromptCompletionResult> CompletePromptAsync(
+            string systemPrompt, string userMessage, CancellationToken cancellationToken = default)
+        {
+            Sent.Add(userMessage);
+            FirstRequest.TrySetResult();
+            if (Held is { } held && Sent.Count == 1)
+            {
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    held.TrySetResult();
+                    throw;
+                }
+            }
+
+            return Answers(userMessage);
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}
