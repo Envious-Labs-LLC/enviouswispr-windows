@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 
 namespace EnviousWispr.Architecture.Tests;
@@ -219,6 +220,49 @@ public sealed class Wave8BSettingsSearchTests
             var results = SettingsSearchCatalog.Search(query);
             Assert.NotNull(results);
         }
+    }
+
+    [Theory]
+    [InlineData("de", "Mikrofon")]
+    [InlineData("de", "microphone")]
+    [InlineData("es", "micrófono")]
+    [InlineData("es", "microphone")]
+    [InlineData("fr", "micro")]
+    [InlineData("fr", "microphone")]
+    public void SearchFindsASettingByItsWordInTheAppsLanguageAndInEnglish(string language, string query)
+    {
+        var words = LocCatalog.Load(language);
+
+        var match = SettingsSearchCatalog.SearchIn(words, query)[0];
+
+        Assert.Equal("dictation.mic.device", match.Entry.Id);
+        Assert.Equal(words.T("Microphone"), match.Entry.DisplayName);
+        Assert.Equal(words.T("Microphone · Dictation Settings"), match.Entry.SectionTitle);
+    }
+
+    [Theory]
+    [InlineData("de")]
+    [InlineData("es")]
+    [InlineData("fr")]
+    public void SearchForAButtonsOwnNameOpensItsSetting(string language)
+    {
+        var words = LocCatalog.Load(language);
+
+        var match = SettingsSearchCatalog.SearchIn(words, words.T("Push to Talk"))[0];
+
+        Assert.Equal(words.T("Recording mode"), match.Entry.DisplayName);
+    }
+
+    [Fact]
+    public void SearchShowsTheRevealHintInTheAppsLanguage()
+    {
+        var words = LocCatalog.Load("de");
+
+        var match = SettingsSearchCatalog.SearchIn(words, "Untertitel")[0];
+
+        Assert.Equal("transcribe-file.subtitles", match.Entry.Id);
+        Assert.Equal(words.T("Transcribe a file to show Export subtitles."), match.Entry.FallbackRevealHint);
+        Assert.NotEqual("Transcribe a file to show Export subtitles.", match.Entry.FallbackRevealHint);
     }
 
     [Fact]
