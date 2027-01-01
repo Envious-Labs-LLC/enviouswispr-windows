@@ -607,10 +607,9 @@ public sealed record MeetingPreferences(
     string? SummaryAnthropicModelId = null,
     string? SummaryGeminiModelId = null,
     string? SummaryOllamaModelId = null,
-    // Write a summary by itself when a meeting ends (#904). Deliberately off on Windows for now: the app promises
-    // that a cloud summary is sent only when the person asks, and turning this on is asking. The Mac's default is on.
-    // This is the only place the default is decided.
-    bool WriteSummaryWhenMeetingEnds = false,
+    // Write a summary by itself when a meeting ends (#904). On for everybody who has not set it, as on the Mac
+    // (#919); with no summary service chosen nothing is written or sent. This is the only place the default is decided.
+    bool WriteSummaryWhenMeetingEnds = true,
     // Programs the person added as call apps (#913). They name folders on this PC, so they stay out of a profile.
     IReadOnlyList<AddedCallApp>? AddedCallApps = null)
 {

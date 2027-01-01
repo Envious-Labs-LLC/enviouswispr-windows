@@ -694,7 +694,7 @@ public static class FeedbackHelpCatalog
                 "how 2 stop error reports being sent",
             ]),
         new("what-leaves-your-pc", "What leaves your PC",
-            "Your audio stays on your PC. If you choose cloud polish or a hosted Ollama model, your text goes to that provider under your own account. A cloud meeting summary is sent only when you ask for one, or when a meeting ends if you turned on automatic summaries. Usage counts and crash reports are on for new installs and never carry words you said or typed. Send Feedback sends what you write, your email if you type one, and app details while \"Include privacy-safe diagnostics\" is on.",
+            "Your audio stays on your PC. If you choose cloud polish or a hosted Ollama model, your text goes to that provider under your own account. A cloud meeting summary is sent when you ask for one, or when a meeting ends while automatic summaries are on. Usage counts and crash reports are on for new installs and never carry words you said or typed. Send Feedback sends what you write, your email if you type one, and app details while \"Include privacy-safe diagnostics\" is on.",
             Page("windows-privacy/#what-stays-on-your-pc"),
             [
                 "is my audio uploaded anywhere",
