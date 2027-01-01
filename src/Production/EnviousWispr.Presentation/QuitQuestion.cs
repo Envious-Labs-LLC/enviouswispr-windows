@@ -8,8 +8,8 @@ namespace EnviousWispr.Presentation;
 /// </summary>
 public sealed class QuitQuestion
 {
-    public const string Title = "Quit without saving?";
-    public const string ConfirmLabel = "Quit";
+    public static string Title => Loc.T("Quit without saving?");
+    public static string ConfirmLabel => Loc.T("Quit");
     public static string StillRunningWarning =>
         Loc.T("A file is still being transcribed. If you quit now, its words are lost.");
 
