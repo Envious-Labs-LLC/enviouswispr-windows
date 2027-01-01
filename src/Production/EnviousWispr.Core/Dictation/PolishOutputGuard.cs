@@ -242,6 +242,16 @@ public static partial class PolishOutputGuard
         @"^\s*for\s+\w+\s+in\s+.*:$",
     ];
 
+    // NonBacktracking cannot be made to run away by hostile input, and the limit is the second line of defence.
+    // Held here, so that a test can stand in one that is already out of time. Ref: #908.
+    private static readonly Regex[] CodeLineRegexes =
+    [
+        .. CodeLinePatterns.Select(pattern => new Regex(
+            pattern,
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+            TimeSpan.FromMilliseconds(100))),
+    ];
+
     [GeneratedRegex(@"[/\\]+[^\s/\\,.;:!?)\]}""'\u2018\u2019\u201C\u201D\u00AB\u00BB`*]+", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex SymbolTokenRegex();
 
@@ -333,7 +343,8 @@ public static partial class PolishOutputGuard
         // ONLY WHEN THE INPUT WAS NOT ALREADY THAT SHAPE. Somebody dictating a code review says
         // words that look like code, and refusing their polish because the output still looks like
         // code would break the case the guard is meant to protect.
-        if (LooksLikeCode(wrote) && !LooksLikeCode(said))
+        // A check that runs out of time refuses on both sides: the answer counts as code, the words said do not.
+        if (LooksLikeCode(wrote, ifUnjudged: true) && !LooksLikeCode(said, ifUnjudged: false))
         {
             return Refuse(PolishOutputVerdict.RefusedCodeShape, input);
         }
@@ -442,32 +453,23 @@ public static partial class PolishOutputGuard
     /// speech and dense in code, and it only applies past fifty characters because a short string
     /// can reach any ratio by accident.
     /// </remarks>
-    private static bool LooksLikeCode(string text)
+    private static bool LooksLikeCode(string text, bool ifUnjudged)
     {
         if (text.StartsWith("```", StringComparison.Ordinal))
         {
             return true;
         }
 
-        // NON-BACKTRACKING, WITH A TIMEOUT BEHIND IT, AND A TIMEOUT READS AS CODE. The engine that
-        // cannot backtrack cannot be made to run away by hostile input, and the timeout is the
-        // second line rather than the first. If one ever fires, the honest answer is that this text
-        // could not be judged safe, and the safe direction is refusing the polish - never letting an
-        // exception out of here, which would end the dictation over a pattern scan.
+        // If a limit ever fires, the text could not be judged, and the caller says which answer refuses the
+        // polish - never letting an exception out of here, which would end the dictation over a pattern scan.
         var hits = 0;
         try
         {
             foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
-                foreach (var pattern in CodeLinePatterns)
+                foreach (var pattern in CodeLineRegexes)
                 {
-                    if (System.Text.RegularExpressions.Regex.IsMatch(
-                        line,
-                        pattern,
-                        System.Text.RegularExpressions.RegexOptions.IgnoreCase |
-                            System.Text.RegularExpressions.RegexOptions.CultureInvariant |
-                            System.Text.RegularExpressions.RegexOptions.NonBacktracking,
-                        TimeSpan.FromMilliseconds(100)))
+                    if (pattern.IsMatch(line))
                     {
                         hits++;
                         break;
@@ -480,9 +482,9 @@ public static partial class PolishOutputGuard
                 }
             }
         }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        catch (RegexMatchTimeoutException)
         {
-            return true;
+            return ifUnjudged;
         }
 
         if (text.Length <= 50)

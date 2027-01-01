@@ -97,6 +97,36 @@ public sealed class PatternTimeLimitTests
         Assert.Equal(Line + "\nShip it.", PolishOutputGuard.StripPreamble("ship it", Line + "\nShip it."));
     }
 
+    // The answer and the words as said need opposite answers when their code check runs out of time. Ref: #908.
+    [Theory]
+    [InlineData("```\nconsole.log(1);\n```")]
+    [InlineData("Please check the bug now.")]
+    public void ACodeCheckThatRunsOutOfTimeRefusesTheAnswer(string answer)
+    {
+        const string Said = "Please check the bug.";
+        var patterns = (Regex[])typeof(PolishOutputGuard)
+            .GetField("CodeLineRegexes", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+        var first = patterns[0];
+
+        // The real patterns' engine fixes its limit when built, so one that reads a moved limit stands in.
+        var standIn = new Regex(@"(?:.|\s)*?\z", RegexOptions.None, TimeSpan.FromSeconds(5));
+        patterns[0] = standIn;
+        try
+        {
+            using var expired = new ExpiredPattern(standIn);
+            Assert.Throws<RegexMatchTimeoutException>(() => standIn.IsMatch(Said));
+
+            var review = PolishOutputGuard.Review(Said, answer);
+
+            Assert.Equal(PolishOutputVerdict.RefusedCodeShape, review.Verdict);
+            Assert.Equal(Said, review.Text);
+        }
+        finally
+        {
+            patterns[0] = first;
+        }
+    }
+
     private static ComposedSessionWorld PolishedTake(string spoken, string answer)
     {
         var world = ComposedSessionWorld.Create(spoken);
@@ -114,7 +144,7 @@ public sealed class PatternTimeLimitTests
 
         private readonly object? _before;
 
-        private ExpiredPattern(Regex pattern)
+        public ExpiredPattern(Regex pattern)
         {
             Pattern = pattern;
             _before = Limit.GetValue(pattern);
