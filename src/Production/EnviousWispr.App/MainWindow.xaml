@@ -405,7 +405,8 @@
                                             </StackPanel>
                                             <ProgressRing x:Name="BulkDeleteHistoryProgress" Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center" IsActive="False" Visibility="Collapsed" />
                                         </Grid>
-                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                        <!-- Wraps: these names are too long for one line in some languages. -->
+                                        <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}">
                                             <Button x:Name="HistorySelectAllButton" Content="{l:T Text='Select all matching'}" Click="SelectAllMatchingButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="12,6" />
                                             <Button x:Name="DeleteSelectedHistoryButton" Content="{l:T Text='Delete selected'}" Click="DeleteSelectedHistoryButton_Click" Style="{StaticResource BrandDestructiveButtonStyle}" Padding="12,6" IsEnabled="False" />
                                             <Button x:Name="ClearHistoryButton" Click="ClearHistoryButton_Click" AutomationProperties.Name="{l:T Text='Delete all history'}" Style="{StaticResource BrandDestructiveButtonStyle}" Padding="12,6">
@@ -414,7 +415,7 @@
                                                     <TextBlock Text="{l:T Text='Delete all history'}" />
                                                 </StackPanel>
                                             </Button>
-                                        </StackPanel>
+                                        </controls:WrapPanel>
                                     </StackPanel>
                                 </Border>
 
@@ -469,28 +470,37 @@
                                                                         <ColumnDefinition Width="Auto" />
                                                                     </Grid.ColumnDefinitions>
                                                                     <CheckBox Margin="0,0,8,0" Grid.Column="0" Visibility="{Binding SelectionCheckBoxVisibility}" IsChecked="{Binding IsSelected, Mode=OneWay}" Click="CardSelectCheckBox_Click" MinWidth="0" Padding="4,0,6,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding SelectionCheckBoxLabel}" />
-                                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
-                                                                        <Border Visibility="{Binding SelectedAccentVisibility}" Width="4" Height="16" CornerRadius="2" Background="{ThemeResource BrandAccentBrush}" VerticalAlignment="Center" />
-                                                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{Binding TimeDisplay}" VerticalAlignment="Center" />
-                                                                        <Border Visibility="{Binding FileChipVisibility}" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">
-                                                                            <TextBlock Style="{StaticResource BrandNeutralChipTextStyle}" Text="{l:T Text='File'}" />
-                                                                        </Border>
-                                                                        <Border Visibility="{Binding MeetingChipVisibility}" Style="{StaticResource BrandAccentChipStyle}" VerticalAlignment="Center">
-                                                                            <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="{l:T Text='Meeting'}" />
-                                                                        </Border>
-                                                                        <Border Visibility="{Binding RecoveryChipVisibility}" Style="{StaticResource BrandWarningChipStyle}" VerticalAlignment="Center">
-                                                                            <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandWarningBrush}" Text="{Binding RecoveryChipText}" />
-                                                                        </Border>
-                                                                        <Border Visibility="{Binding HeldSafelyChipVisibility}" Style="{StaticResource BrandAccentChipStyle}" VerticalAlignment="Center">
-                                                                            <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="{l:T Text='Held safely'}" />
-                                                                        </Border>
-                                                                        <Border Visibility="{Binding InterruptedChipVisibility}" Style="{StaticResource BrandWarningChipStyle}" VerticalAlignment="Center">
-                                                                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
-                                                                                <FontIcon Glyph="&#xF781;" FontSize="12" Foreground="{ThemeResource BrandWarningBrush}" AutomationProperties.AccessibilityView="Raw" />
-                                                                                <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandWarningBrush}" Text="{l:T Text='Interrupted'}" AutomationProperties.Name="{l:T Text='Interrupted recording'}" />
-                                                                            </StackPanel>
-                                                                        </Border>
-                                                                    </StackPanel>
+                                                                    <Grid Grid.Column="1" ColumnSpacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="Auto" />
+                                                                            <ColumnDefinition Width="*" />
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                                                            <Border Visibility="{Binding SelectedAccentVisibility}" Width="4" Height="16" CornerRadius="2" Background="{ThemeResource BrandAccentBrush}" VerticalAlignment="Center" />
+                                                                            <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{Binding TimeDisplay}" VerticalAlignment="Center" />
+                                                                        </StackPanel>
+                                                                        <!-- The labels wrap: two of them do not fit one line in some languages. -->
+                                                                        <controls:WrapPanel Grid.Column="1" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                                                            <Border Visibility="{Binding FileChipVisibility}" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">
+                                                                                <TextBlock Style="{StaticResource BrandNeutralChipTextStyle}" Text="{l:T Text='File'}" />
+                                                                            </Border>
+                                                                            <Border Visibility="{Binding MeetingChipVisibility}" Style="{StaticResource BrandAccentChipStyle}" VerticalAlignment="Center">
+                                                                                <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="{l:T Text='Meeting'}" />
+                                                                            </Border>
+                                                                            <Border Visibility="{Binding RecoveryChipVisibility}" Style="{StaticResource BrandWarningChipStyle}" VerticalAlignment="Center">
+                                                                                <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandWarningBrush}" Text="{Binding RecoveryChipText}" TextWrapping="Wrap" />
+                                                                            </Border>
+                                                                            <Border Visibility="{Binding HeldSafelyChipVisibility}" Style="{StaticResource BrandAccentChipStyle}" VerticalAlignment="Center">
+                                                                                <TextBlock Style="{StaticResource BrandAccentChipTextStyle}" Text="{l:T Text='Held safely'}" />
+                                                                            </Border>
+                                                                            <Border Visibility="{Binding InterruptedChipVisibility}" Style="{StaticResource BrandWarningChipStyle}" VerticalAlignment="Center">
+                                                                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingXs}">
+                                                                                    <FontIcon Glyph="&#xF781;" FontSize="12" Foreground="{ThemeResource BrandWarningBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                                                                    <TextBlock Style="{StaticResource BrandStatusChipTextStyle}" Foreground="{ThemeResource BrandWarningBrush}" Text="{l:T Text='Interrupted'}" AutomationProperties.Name="{l:T Text='Interrupted recording'}" />
+                                                                                </StackPanel>
+                                                                            </Border>
+                                                                        </controls:WrapPanel>
+                                                                    </Grid>
                                                                     <StackPanel Grid.Column="2" Margin="8,0,0,0" Visibility="{Binding HasPolishEditsVisibility}" Orientation="Horizontal" VerticalAlignment="Center">
                                                                         <Button Content="{l:T Text='Show edits'}" Visibility="{Binding ShowEditsInactiveVisibility}" Click="CardShowEditsToggle_Click" Style="{StaticResource BrandQuietButtonStyle}" Padding="10,4" VerticalAlignment="Center" AutomationProperties.Name="{l:T Text='Show AI polish edits'}" />
                                                                         <Button Content="{l:T Text='Hide edits'}" Visibility="{Binding ShowEditsActiveVisibility}" Click="CardShowEditsToggle_Click" Style="{StaticResource BrandQuietActiveButtonStyle}" Padding="10,4" VerticalAlignment="Center" AutomationProperties.Name="{l:T Text='Hide AI polish edits'}" />

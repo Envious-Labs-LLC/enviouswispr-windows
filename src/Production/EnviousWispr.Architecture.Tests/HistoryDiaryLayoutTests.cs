@@ -140,8 +140,10 @@ public sealed class HistoryDiaryLayoutTests
         Assert.Contains("{Binding MoreActionsName}", templateMarkup, StringComparison.Ordinal);
         var cardNames = File.ReadAllText(Path.Combine(
             repositoryRoot, "src", "Production", "EnviousWispr.App", "MainWindow.History.ViewModels.cs"));
-        Assert.Contains("SpokenKind => IsMeeting ? \"meeting\" : \"dictation\"", cardNames, StringComparison.Ordinal);
-        Assert.Contains("\"meeting recorded\" : \"dictated\"", cardNames, StringComparison.Ordinal);
+        Assert.Contains("Loc.Format(\"Select meeting from {0}\", TimeDisplay)", cardNames, StringComparison.Ordinal);
+        Assert.Contains("IsMeeting ? Loc.T(\"Copy saved meeting\") : Loc.T(\"Copy saved dictation\")", cardNames, StringComparison.Ordinal);
+        Assert.Contains("IsMeeting ? Loc.T(\"More meeting actions\") : Loc.T(\"More dictation actions\")", cardNames, StringComparison.Ordinal);
+        Assert.Contains("Loc.Format(\"{0}, meeting recorded {1}\", MeetingTitle, CreatedDisplay)", cardNames, StringComparison.Ordinal);
         Assert.DoesNotContain("saved dictation\"", templateMarkup, StringComparison.Ordinal);
         Assert.DoesNotContain("More dictation actions", templateMarkup, StringComparison.Ordinal);
         Assert.Contains("BrandNeutralChipStyle", templateMarkup, StringComparison.Ordinal);
@@ -253,7 +255,7 @@ public sealed class HistoryDiaryLayoutTests
         Assert.Contains("var text = card.DisplayedCopyText;", historyCode, StringComparison.Ordinal);
         Assert.Contains("TryCopyFromCardAsync(id, text)", historyCode, StringComparison.Ordinal);
         Assert.Contains("SecondaryDateLabel", historyCode, StringComparison.Ordinal);
-        Assert.Contains("Title = \"Delete dictation?\"", historyCode, StringComparison.Ordinal);
+        Assert.Contains("Title = Loc.T(\"Delete dictation?\")", historyCode, StringComparison.Ordinal);
         Assert.Contains("SetHistorySelectionMode(false);", historyCode, StringComparison.Ordinal);
         Assert.Contains("\"Select dictations\"", historyCode, StringComparison.Ordinal);
     }

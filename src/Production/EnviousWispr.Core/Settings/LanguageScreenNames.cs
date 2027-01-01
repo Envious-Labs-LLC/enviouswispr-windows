@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.History;
 using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Core.Settings;
@@ -61,6 +62,37 @@ public static class LanguageScreenNames
         return code is not null && LanguageCatalog.TryGetEntry(code, out var entry)
             ? InList(entry)
             : Loc.T("Automatic detection");
+    }
+
+    /// <summary>
+    /// Whether the name shown for a stored language holds these words, outside English. History's search asks, since
+    /// the English names it searches are not what the card says.
+    /// </summary>
+    public static bool ShownNameContains(string? storedCode, string words) => ShownNameContains(storedCode, words, Loc.Current);
+
+    public static bool ShownNameContains(string? storedCode, string words, LocCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+        ArgumentNullException.ThrowIfNull(catalog);
+        if (IsEnglish(catalog) || words.Length == 0 || string.IsNullOrWhiteSpace(storedCode))
+        {
+            return false;
+        }
+
+        var code = LanguageCatalog.ResolveSelection(storedCode, EnglishSpelling.American)?.Code;
+        return code is not null && LanguageCatalog.TryGetEntry(code, out var entry)
+            ? HistorySearch.Finds(InList(entry, catalog), words)
+            : HistorySearch.Finds(catalog.T("Automatic detection"), words);
+    }
+
+    /// <summary>Whether any name <see cref="ShownNameContains(string?, string)"/> reads holds these words.</summary>
+    public static bool AnyShownNameContains(string words)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+        var catalog = Loc.Current;
+        return !IsEnglish(catalog) && words.Length > 0 &&
+            (LanguageCatalog.PickerEntries.Any(entry => HistorySearch.Finds(InList(entry, catalog), words)) ||
+             HistorySearch.Finds(catalog.T("Automatic detection"), words));
     }
 
     /// <summary>Entries in the order a reader of the app's language looks them up. English keeps the order given.</summary>

@@ -242,6 +242,11 @@ public sealed partial class SqliteHistoryStore
                     && !string.IsNullOrEmpty(needle)
                     && HistorySearch.Finds(haystack, needle),
                 isDeterministic: true);
+            // The name a card shows for a language follows the app's language; the index holds the English one.
+            connection.CreateFunction(
+                "ew_language_shown_contains",
+                (string? languageCode, string? needle) =>
+                    needle is not null && LanguageScreenNames.ShownNameContains(languageCode, needle));
 
             using (var pragma = connection.CreateCommand())
             {
