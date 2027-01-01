@@ -475,7 +475,7 @@ public sealed class EgMDeliveryAndLocatorTests
     public void EgMRuntimeLocatorServerResolutionEnforcesStoreAndDirectSafetyRules()
     {
         var baseDir = @"C:\Program Files\EnviousWispr";
-        var dataDir = @"C:\Users\alice\AppData\Local\Envious Labs\EnviousWispr";
+        var dataDir = @"C:\Users\%USERNAME%\AppData\Local\Envious Labs\EnviousWispr";
         var bundled = Path.Combine(baseDir, "runtime", "llama-server.exe");
         var provisioned = Path.Combine(dataDir, "runtime", "llama.cpp", "llama-server.exe");
 
