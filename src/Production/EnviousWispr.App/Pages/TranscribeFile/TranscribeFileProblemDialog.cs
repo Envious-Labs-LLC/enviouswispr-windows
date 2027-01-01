@@ -95,6 +95,9 @@ internal static class TranscribeFileProblemDialog
         dialog.Resources["ContentDialogMaxWidth"] = (double)Application.Current.Resources["BrandDialogCompactWidth"];
         BrandDialog.Apply(dialog, theme);
 
+        // The second button here is another way forward, not a delete, so it is outlined.
+        dialog.SecondaryButtonStyle = (Style)Application.Current.Resources["BrandQuietButtonStyle"];
+
         void ShowPlayer(FilePlayerSnapshot now)
         {
             if (play is not null)
