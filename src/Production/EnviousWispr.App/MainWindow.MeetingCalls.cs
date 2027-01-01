@@ -293,6 +293,11 @@ public sealed partial class MainWindow
         UpdateCallDetectionControls(mode);
         await _meetingHost.SaveMeetingPreferencesAsync(p => p with { CallDetectionMode = mode })
             .ConfigureAwait(true);
+        if (_meetingsPageView is { } view && !_shuttingDownProductWindows)
+        {
+            // Off pauses the switches on the Call Apps tab.
+            ShowCallApps(view, _meetingHost.GetRuntimeSnapshot().Preferences);
+        }
     }
 
     public bool TryShowMeetingCallAskCard(string? appName)

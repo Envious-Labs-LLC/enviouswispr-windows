@@ -482,6 +482,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
     private readonly CancellationTokenSource _disposeCts = new();
 
     private DetectedCallSignal? _latestSignal;
+    private DetectedCallSignal? _seenCall;
     private PeriodicTimer? _timer;
     private Task? _loopTask;
     private int _pollInProgress;
@@ -531,13 +532,14 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
 
     public event Action<CallDetectionDecision>? DecisionRaised;
 
+    /// <summary>The call on the microphone, also when its app is switched off: who is calling goes with the recording.</summary>
     public DetectedCallSignal? LatestSignal
     {
         get
         {
             lock (_gate)
             {
-                return _latestSignal;
+                return _seenCall;
             }
         }
     }
@@ -562,15 +564,17 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         var captureProcesses = await _captureSource
             .GetActiveCaptureProcessesAsync(cancellationToken)
             .ConfigureAwait(false);
-        return KnownCall(captureProcesses, cancellationToken);
+        return KnownCall(captureProcesses, captureProcesses, cancellationToken);
     }
 
     // A call the app knows by itself. Added apps are the poll's alone: call mute and names never read them.
+    // The call is chosen from the watched programs; a switched-off one still counts as a second call beside it.
     private DetectedCallSignal? KnownCall(
+        IReadOnlyList<ActiveCaptureProcess> watched,
         IReadOnlyList<ActiveCaptureProcess> captureProcesses,
         CancellationToken cancellationToken)
     {
-        if (captureProcesses.Count == 0)
+        if (watched.Count == 0)
         {
             return null;
         }
@@ -584,7 +588,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         }
 
         var openWindows = _windowSource.GetVisibleWindows(captureProcesses, cancellationToken);
-        var call = CallAppCatalog.MatchActiveCall(captureProcesses, openWindows, trackedBrowser, declinedBrowser);
+        var call = CallAppCatalog.MatchActiveCall(watched, openWindows, trackedBrowser, declinedBrowser);
         return call is null ? null : call with { SharesMicrophone = CallAppCatalog.HasSecondCall(captureProcesses, openWindows) };
     }
 
@@ -721,7 +725,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
         CallDetectionDecision decision;
         lock (_gate)
         {
-            _latestSignal = signal;
+            _latestSignal = _seenCall = signal;
             decision = _policy.Evaluate(
                 _timeProvider.GetUtcNow(),
                 mode,
@@ -829,7 +833,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
                 CallDetectionDecision offDecision;
                 lock (_gate)
                 {
-                    _latestSignal = null;
+                    _latestSignal = _seenCall = null;
                     if (!_policy.RequiresActivePolling(mode, isRecording))
                     {
                         return;
@@ -856,7 +860,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
             {
                 if (!_policy.RequiresActivePolling(mode, isRecording))
                 {
-                    _latestSignal = null;
+                    _latestSignal = _seenCall = null;
                     return;
                 }
             }
@@ -865,7 +869,8 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
             // Call mute and names still find a switched-off app's call (ProbeActiveCallAsync): the switch is about
             // being asked and about starting, not about a recording the person made.
             var watched = holders.Where(holder => !IsSwitchedOff(holder.ProcessName)).ToList();
-            var signal = RequireLeaveButton(KnownCall(watched, cancellationToken), mode, isRecording, cancellationToken);
+            var signal = RequireLeaveButton(KnownCall(watched, holders, cancellationToken), mode, isRecording, cancellationToken);
+            var seen = watched.Count < holders.Count ? KnownCall(holders, holders, cancellationToken) : null;
             var addedCalls = AddedCalls(holders);
             var recentMeetingAudio = _hasRecentMeetingAudio?.Invoke() ?? false;
             var withdrawCountdown = false;
@@ -897,6 +902,7 @@ public sealed class WindowsCallDetector : ICallSignalSource, IDisposable, IAsync
                     addedCalls.Find(call => !_policy.IsDeclined(call)) ?? addedCalls.FirstOrDefault();
                 var hasRecentAudio = (signal?.HasAudioSignal ?? false) || recentMeetingAudio;
                 _latestSignal = signal;
+                _seenCall = seen ?? signal;
                 decision = _policy.Evaluate(
                     _timeProvider.GetUtcNow(),
                     mode,

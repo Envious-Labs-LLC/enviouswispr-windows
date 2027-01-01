@@ -109,7 +109,6 @@ public sealed partial class MainWindow
         Func<byte[]?> readPicture,
         Func<MeetingPreferences, bool, MeetingPreferences> change)
     {
-        var resources = Application.Current.Resources;
         var row = new SettingRow
         {
             Background = ThemeResourceLookup.Resolve<Brush>(view, "BrandHitTestBrush"),
@@ -153,7 +152,7 @@ public sealed partial class MainWindow
 
         var toggle = new ToggleSwitch
         {
-            Style = (Style)resources["BrandToggleSwitchStyle"],
+            Style = (Style)Application.Current.Resources["BrandToggleSwitchStyle"],
             OnContent = string.Empty,
             OffContent = string.Empty,
             MinWidth = 0,
@@ -233,19 +232,18 @@ public sealed partial class MainWindow
 
     private static Button BrowserCallsHelp()
     {
-        var resources = Application.Current.Resources;
         var help = new Button
         {
-            Style = (Style)resources["BrandHelpButtonStyle"],
-            Content = new FontIcon { Glyph = "\uE9CE", FontSize = (double)resources["BrandHelpGlyphSize"] },
+            Style = (Style)Application.Current.Resources["BrandHelpButtonStyle"],
+            Content = new FontIcon { Glyph = "\uE9CE", FontSize = (double)Application.Current.Resources["BrandHelpGlyphSize"] },
             Flyout = new Flyout
             {
-                FlyoutPresenterStyle = (Style)resources["BrandHelpFlyoutPresenterStyle"],
+                FlyoutPresenterStyle = (Style)Application.Current.Resources["BrandHelpFlyoutPresenterStyle"],
                 Content = new TextBlock
                 {
                     Text = Loc.T("Google Meet, Google Voice, Dialpad, HubSpot, Outreach, Aircall, and web calling tabs in Chrome, Edge, Brave, Firefox, Arc, and Vivaldi."),
-                    Style = (Style)resources["BrandBodyStyle"],
-                    MaxWidth = (double)resources["BrandHelpFlyoutMaxWidth"],
+                    Style = (Style)Application.Current.Resources["BrandBodyStyle"],
+                    MaxWidth = (double)Application.Current.Resources["BrandHelpFlyoutMaxWidth"],
                     TextWrapping = TextWrapping.Wrap,
                 },
             },
@@ -272,12 +270,7 @@ public sealed partial class MainWindow
     private static StackPanel CallAppName(AddedCallApp app, IReadOnlyList<AddedCallApp> all)
     {
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock
-        {
-            Text = app.Name,
-            Style = (Style)Application.Current.Resources["BrandBodyStyle"],
-            TextWrapping = TextWrapping.Wrap,
-        });
+        text.Children.Add(CallAppLabel(app.Name));
         if (SharesItsName(app, all))
         {
             text.Children.Add(new TextBlock

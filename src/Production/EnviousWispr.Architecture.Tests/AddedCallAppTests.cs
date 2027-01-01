@@ -237,6 +237,42 @@ public sealed class AddedCallAppTests
         }
     }
 
+    [Theory]
+    [InlineData(false, CallDetectionActionKind.ShowEndCountdown)] // Control: a sole call is taken up and its end offered.
+    [InlineData(true, CallDetectionActionKind.None)]
+    public async Task ASwitchedOffCallBesideAnotherKeepsAHandRecordingGoing(bool second, CallDetectionActionKind expected)
+    {
+        var rig = new Rig(MeetingCallDetectionMode.Ask);
+        rig.Off.Add("browser");
+        rig.OpenWindows.Add(new OpenWindowInfo(50, "zoom", "Zoom Meeting", null));
+        rig.OpenWindows.Add(new OpenWindowInfo(51, "chrome", "Meet", "https://meet.google.com/abc-defg-hij"));
+        ActiveCaptureProcess[] beside = second ? [new(51, "chrome")] : [];
+        rig.Detector.NotifyRecordingStartedManually();
+        rig.Recording = true;
+        await rig.PollAsync([new(50, "zoom"), .. beside]);
+        await rig.PollAsync([new(50, "zoom"), .. beside]);
+
+        var ending = CallDetectionActionKind.None;
+        for (var i = 0; i < 20 && ending == CallDetectionActionKind.None; i++)
+        {
+            ending = (await rig.PollAsync(beside)).Action;
+        }
+
+        Assert.Equal(expected, ending);
+    }
+
+    [Fact]
+    public async Task ASwitchedOffGoogleVoiceCallIsStillSeenForTheCallersName()
+    {
+        var rig = new Rig(MeetingCallDetectionMode.Ask);
+        rig.Off.Add("browser");
+        rig.OpenWindows.Add(new OpenWindowInfo(51, "chrome", "Google Voice - Calls", "https://voice.google.com/u/0/calls"));
+
+        Assert.Equal(CallDetectionActionKind.None, (await rig.PollAsync(new ActiveCaptureProcess(51, "chrome"))).Action);
+
+        Assert.Equal("Google Voice", rig.Detector.LatestSignal?.AppName);
+    }
+
     [Fact]
     public async Task ASwitchedOffAddedAppIsNotOffered()
     {
