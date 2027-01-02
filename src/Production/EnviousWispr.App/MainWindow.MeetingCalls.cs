@@ -1,5 +1,5 @@
 using EnviousWispr.Core.Localization;
-using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
@@ -31,6 +31,7 @@ public sealed partial class MainWindow
             }
 
             RefreshMeetingLiveWordsPanel();
+            RefreshMeetingDetailLiveWords();
         });
 
     private void RefreshMeetingCallsAndLiveWords(MeetingRuntimeSnapshot snapshot)
@@ -223,27 +224,88 @@ public sealed partial class MainWindow
             return;
         }
 
-        var liveText = _meetingHost.GetLiveWordsText();
-        view.MeetingsLiveWordsText.Text = string.IsNullOrWhiteSpace(liveText)
-            ? (current.IsLiveWordsAvailable
-                ? MeetingCaptureCopy.ListeningForWords(current.CallSoundWanted)
-                : Loc.T("Live words need a Live Preview model. Download one in EnviousMeet, Transcription. Audio is still saved and transcribed when you stop."))
-            : liveText;
-        if (view.MeetingsLiveWordsScroll.XamlRoot is not null)
+        ShowLiveWords(view.MeetingsLiveWordsScroll, view.MeetingsLiveWordsText, current, _meetingHost.GetLiveWordsText());
+    }
+
+    /// <summary>The live words and the running time on the shown meeting's own page.</summary>
+    private void RefreshMeetingDetailLiveWords(MeetingRuntimeSnapshot? snapshot = null)
+    {
+        if (_shuttingDownProductWindows || _meetingHost is null || !IsMeetingDetailPageLoaded ||
+            _meetingDetailView is not { } view ||
+            _activeDetailSnapshot?.Record is not { } record || record.Id != _activeDetailMeetingId)
         {
-            try
-            {
-                view.MeetingsLiveWordsScroll.UpdateLayout();
-                view.MeetingsLiveWordsScroll.ChangeView(
-                    horizontalOffset: null,
-                    verticalOffset: view.MeetingsLiveWordsScroll.ScrollableHeight,
-                    zoomFactor: null,
-                    disableAnimation: true);
-            }
-            catch (COMException)
-            {
-            }
+            return;
         }
+
+        var current = snapshot ?? _meetingHost.GetRuntimeSnapshot();
+        if (current.IsRecording && current.ActiveMeetingId == record.Id)
+        {
+            view.MeetingDetailMetadataText.Text = MeetingFormatters.FormatDetailMetadata(record, current.Elapsed);
+        }
+
+        var words = _meetingHost.GetLiveWordsText();
+        var show = MeetingLiveWordsCard.For(
+            record, _meetingHost.LiveWordsMeetingId, current.Preferences.LiveWordsEnabled, words);
+        var shown = show != MeetingLiveWordsShow.Hidden;
+        view.MeetingDetailLiveWordsCard.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        // "Recording meeting..." says nothing beside the words themselves.
+        view.MeetingDetailTranscriptText.Visibility =
+            shown && record.State is MeetingLifecycleState.Recording or MeetingLifecycleState.Stopping
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        if (shown)
+        {
+            ApplyMeetingChipStyle(
+                view.MeetingDetailLiveWordsText,
+                show == MeetingLiveWordsShow.Live ? "BrandBodyStyle" : "BrandHelperStyle");
+            ShowLiveWords(view.MeetingDetailLiveWordsScroll, view.MeetingDetailLiveWordsText, current, words);
+        }
+    }
+
+    private readonly ConditionalWeakTable<ScrollViewer, object> _followedLiveWords = new();
+
+    private void ShowLiveWords(ScrollViewer scroll, TextBlock block, MeetingRuntimeSnapshot current, string words)
+    {
+        if (!_followedLiveWords.TryGetValue(scroll, out _))
+        {
+            _followedLiveWords.Add(scroll, block);
+            FollowNewestWords(scroll, block);
+        }
+
+        var text = !string.IsNullOrWhiteSpace(words)
+            ? words
+            : current.IsLiveWordsAvailable
+                ? MeetingCaptureCopy.ListeningForWords(current.CallSoundWanted)
+                : Loc.T("Live words need a Live Preview model. Download one in EnviousMeet, Transcription. Audio is still saved and transcribed when you stop.");
+        // Setting the same text again would drop what the reader has selected.
+        if (block.Text != text)
+        {
+            block.Text = text;
+        }
+    }
+
+    /// <summary>Keeps the newest words in view unless the reader has scrolled up.</summary>
+    private static void FollowNewestWords(ScrollViewer scroll, TextBlock block)
+    {
+        var follow = true;
+        var offset = 0d;
+        scroll.ViewChanged += (_, _) =>
+        {
+            // Only a move says where the reader is: words arriving below do not.
+            if (scroll.VerticalOffset != offset)
+            {
+                offset = scroll.VerticalOffset;
+                follow = scroll.ScrollableHeight - offset <= 24;
+            }
+        };
+        // After layout, so it also works for a page that was hidden when the words arrived.
+        block.SizeChanged += (_, _) =>
+        {
+            if (follow)
+            {
+                scroll.ChangeView(null, scroll.ScrollableHeight, null, disableAnimation: true);
+            }
+        };
     }
 
     internal async void FollowCallMuteSwitch_Toggled(object sender, RoutedEventArgs e)

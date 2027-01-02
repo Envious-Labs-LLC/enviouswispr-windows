@@ -48,6 +48,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
     private DictationSessionId _previewSessionId = DictationSessionId.Create();
     private long _sequence;
     private string _uatSeedText = string.Empty;
+    private Guid? _transcriptMeetingId;
     private bool _disposed;
 
     public MeetingLiveWordsController(
@@ -67,6 +68,18 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
     }
 
     public event Action? LiveWordsUpdated;
+
+    /// <summary>The meeting the words belong to. Kept after Stop, until the next meeting starts.</summary>
+    public Guid? TranscriptMeetingId
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _transcriptMeetingId;
+            }
+        }
+    }
 
     public string CurrentTranscript
     {
@@ -90,6 +103,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
             previousWorker = _workerTask;
 
             _activeMeetingId = meetingId;
+            _transcriptMeetingId = meetingId;
             _previewSessionId = DictationSessionId.Create();
             _sequence = 0;
             _micTrack.Reset();
@@ -122,6 +136,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
             }
 
             _activeMeetingId = meetingId;
+            _transcriptMeetingId = meetingId;
             _uatSeedText = text.Trim();
         }
 
