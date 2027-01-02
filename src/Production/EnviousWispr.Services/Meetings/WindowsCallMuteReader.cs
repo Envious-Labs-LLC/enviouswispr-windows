@@ -58,6 +58,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private readonly Func<IntPtr, bool, CallSelfMuteState>? _inspectWindow;
     private readonly TimeSpan _readBudget;
     private readonly ZoomAppMuteButton? _zoomApp;
+    private readonly Func<IntPtr, string, bool?> _showsSlackHuddle;
     private int _zoomReadInFlight;
     private int _staReadInFlight;
     private int _buttonReadInFlight;
@@ -80,8 +81,10 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>>? visibleWindows,
         Func<IntPtr, bool, CallSelfMuteState>? inspectWindow,
         TimeSpan? readBudget = null,
-        IZoomWindows? zoomWindows = null)
+        IZoomWindows? zoomWindows = null,
+        Func<IntPtr, string, bool?>? showsSlackHuddle = null)
     {
+        _showsSlackHuddle = showsSlackHuddle ?? SlackHuddlePage.Shared.Shows;
         _captureSource = captureSource ?? throw new ArgumentNullException(nameof(captureSource));
         _captureMuteProbe = captureMuteProbe;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -852,23 +855,20 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         if (activeCall.IsBrowser)
         {
             // Other windows of the browser do not matter; a second window that looks like a call does.
-            // A Slack huddle's window has no word of a huddle in its title. Every Slack window is read, and the
-            // leave button says which one the huddle is.
-            var slack = activeCall.AppName == "Slack";
+            // A Slack huddle's window has no word of a huddle in its title, so its page is asked. One that cannot
+            // be ruled out counts: beside another call it may be the one the person is speaking in.
             var calls = windows
                 .Where(window => string.Equals(
                     CallAppCatalog.NormalizeProcessName(window.ProcessName),
                     activeCall.ProcessName,
                     StringComparison.OrdinalIgnoreCase))
                 .Select(window => (window.Hwnd, app: CallAppCatalog.ClassifyBrowserWindowTitle(window.Title) ??
-                    (slack && CallAppCatalog.MayBeSlackHuddleWindow(window.Title) ? "Slack" : null)))
+                    (CallAppCatalog.MayBeSlackHuddleWindow(window.Title) &&
+                     _showsSlackHuddle(window.Hwnd, window.Title) != false
+                        ? "Slack"
+                        : null)))
                 .Where(window => window.app is not null)
                 .ToList();
-            if (slack)
-            {
-                return calls.TrueForAll(window => window.app == "Slack") ? [.. calls.Select(window => window.Hwnd)] : [];
-            }
-
             return calls.Count == 1 &&
                    (activeCall.AppName.Length == 0 || string.Equals(calls[0].app, activeCall.AppName, StringComparison.Ordinal))
                 ? [calls[0].Hwnd]

@@ -24,36 +24,56 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Equal(expected, WindowsCallMuteReader.EvaluateBrowserPage(app, buttons));
 
     [Fact]
-    public async Task ASlackHuddleInABrowserIsReadFromItsOwnWindow()
+    public async Task ASlackHuddleInABrowserIsReadAloneAndStopsAnotherCallBeingTrusted()
     {
         var slack = new DetectedCallSignal("Slack", "chrome", IsBrowser: true, ProcessId: 100);
+        var meet = slack with { AppName = "Google Meet" };
         Window huddle = ("chrome", "general - Acme - Slack - Google Chrome", CallSelfMuteState.Muted);
-        Window other = ("chrome", "random - Acme - Slack - Google Chrome", CallSelfMuteState.Unknown);
-        Window meet = ("chrome", "Meet - abc-defg-hij", CallSelfMuteState.Muted);
+        Window chat = ("chrome", "random - Acme - Slack - Google Chrome", CallSelfMuteState.Unknown);
+        Window meeting = ("chrome", "Meet - abc-defg-hij", CallSelfMuteState.Muted);
 
-        Assert.Equal(CallSelfMuteState.Muted, await ReadMuteAsync(slack, ["chrome"], huddle, other));
-        Assert.Equal(CallSelfMuteState.Unknown, await ReadMuteAsync(slack, ["chrome"], huddle, meet));
+        Assert.Equal(CallSelfMuteState.Muted, await ReadMuteAsync(slack, ["chrome"], huddle, chat));
+        Assert.Equal(CallSelfMuteState.Muted, await ReadMuteAsync(meet, ["chrome"], meeting, chat));
+        Assert.Equal(CallSelfMuteState.Unknown, await ReadMuteAsync(meet, ["chrome"], meeting, huddle));
+    }
+
+    [Fact]
+    public async Task ASlackHuddlePageIsSearchedBesideThePollAndAskedAgain()
+    {
+        var clock = new ManualClock();
+        var shown = true;
+        var page = new SlackHuddlePage(_ => shown, clock);
+
+        Assert.Null(page.Shows(1, "a"));
+        await page.Searching(1);
+        Assert.True(page.Shows(1, "a"));
+        shown = false;
+        clock.Now += TimeSpan.FromSeconds(3);
+        _ = page.Shows(1, "a");
+        await page.Searching(1);
+        Assert.False(page.Shows(1, "a"));
     }
 
     [Fact]
     public void ASlackHuddleInABrowserIsACallOnlyWhenItsPageShowsTheLeaveButton()
     {
         const string Huddle = "general - Acme - Slack - Google Chrome";
-        var asked = new List<nint>();
         var source = new WindowsVisibleWindowSource(
-            enumerateWindows: () =>
-            [
-                new(1, 200, "chrome", Huddle),
-                new(2, 200, "chrome", "New Tab - Google Chrome"),
-            ],
+            enumerateWindows: () => [new(1, 200, "chrome", Huddle), new(2, 200, "chrome", "New Tab - Google Chrome")],
             extractUrl: (_, _, _) => "about:blank",
-            showsSlackHuddle: window => { asked.Add(window); return true; });
+            showsSlackHuddle: (window, _) => window == 1);
+        ActiveCaptureProcess[] onMicrophone = [new(200, "chrome")];
 
-        var windows = source.GetVisibleWindows([new ActiveCaptureProcess(200, "chrome")], CancellationToken.None);
-        _ = source.GetVisibleWindows([new ActiveCaptureProcess(200, "chrome")], CancellationToken.None);
+        var windows = source.GetVisibleWindows(onMicrophone, CancellationToken.None);
 
-        Assert.Equal("Slack", CallAppCatalog.MatchActiveCall([new ActiveCaptureProcess(200, "chrome")], windows)?.AppName);
-        Assert.Equal([1], asked); // Only the Slack window, and once.
+        Assert.Equal("Slack", CallAppCatalog.MatchActiveCall(onMicrophone, windows)?.AppName);
         Assert.Null(CallAppCatalog.ClassifyBrowserWindow(new OpenWindowInfo(200, "chrome", Huddle, "about:blank")));
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 }
