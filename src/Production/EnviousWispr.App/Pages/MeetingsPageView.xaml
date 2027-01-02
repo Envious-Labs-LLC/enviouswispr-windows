@@ -936,7 +936,7 @@
                                             </Button.Flyout>
                                         </Button>
                                     </Grid>
-                                    <TextBlock x:Name="MeetingsPermissionCallSoundText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Not used while Record only my voice is on.'}" TextWrapping="Wrap" Visibility="Collapsed" />
+                                    <TextBlock x:Name="MeetingsPermissionCallSoundText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='New meetings leave out call audio while Record only my voice is on.'}" TextWrapping="Wrap" Visibility="Collapsed" />
                                 </StackPanel>
                                 <Border x:Name="MeetingsPermissionCallSoundBadge" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">
                                     <TextBlock Style="{StaticResource BrandNeutralChipTextStyle}" Text="{l:T Text='No permission needed'}" />

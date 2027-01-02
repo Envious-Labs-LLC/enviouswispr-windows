@@ -52,6 +52,35 @@ public sealed class RecordOnlyMyVoiceTests
             Assert.Equal(!onlyMyVoice, rig.Coordinator.ActiveCallSoundWanted);
         });
 
+    // When this fails, somebody turns the switch on, starts at once, and the others on the call are recorded after all.
+    [Fact]
+    public async Task ARecordingThatStartsWhileTheSwitchIsStillBeingSavedLeavesCallSoundOut()
+    {
+        var disk = new SlowStore();
+        using var settings = new SettingsPresenter(disk, AppSettings.Default);
+        await WithMeetingsAsync(new MeetingPreferences(), async rig =>
+        {
+            var saving = settings.SaveAsync(current => current with
+            {
+                Preferences = current.Preferences with { Meetings = new(RecordOnlyMyVoice: true) },
+            });
+            await disk.Saving.Task;
+
+            var starting = rig.Coordinator.StartMeetingAsync();
+            Assert.Equal(0, rig.Recorder.Starts);
+            disk.Finish.SetResult();
+
+            Assert.True((await starting).Succeeded);
+            Assert.True((await saving).Saved);
+            Assert.False(rig.Recorder.Options!.CaptureSystemAudio);
+            Assert.Equal(1, disk.Saves);
+        }, async () =>
+        {
+            await settings.SaveAsync(current => current);
+            return settings.Current.Preferences.EffectiveMeetings;
+        });
+    }
+
     [Fact]
     public Task CallSoundThatFailedIsNotTakenForTheSetting() =>
         WithMeetingsAsync(new MeetingPreferences(), async rig =>
@@ -196,7 +225,8 @@ public sealed class RecordOnlyMyVoiceTests
             CallDetectionPolicy.CallSoundHeardAt(onlyMyVoice, now, heardAtUtc: null));
     }
 
-    private static Task WithMeetingsAsync(MeetingPreferences preferences, Func<Rig, Task> test) => WithFolderAsync(async folder =>
+    private static Task WithMeetingsAsync(
+        MeetingPreferences preferences, Func<Rig, Task> test, Func<Task<MeetingPreferences>>? saved = null) => WithFolderAsync(async folder =>
     {
         using var store = new MeetingStore(Path.Combine(folder, "Meetings"));
         using var history = new SqliteHistoryStore(Path.Combine(folder, "history.db"));
@@ -215,7 +245,8 @@ public sealed class RecordOnlyMyVoiceTests
             () => false,
             () => arbiter.CurrentBackgroundToken,
             () => 30,
-            GetMeetingPreferences: () => rig.Preferences));
+            GetMeetingPreferences: () => rig.Preferences,
+            GetSavedMeetingPreferencesAsync: saved));
         rig.Coordinator = coordinator;
         await test(rig);
     });
@@ -242,6 +273,28 @@ public sealed class RecordOnlyMyVoiceTests
         }
 
         return Path.Combine(folder!.FullName, "src", "Production", "EnviousWispr.App");
+    }
+
+    private sealed class SlowStore : ISettingsStore
+    {
+        public TaskCompletionSource Saving { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int Saves { get; private set; }
+
+        public Task<SettingsLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public async Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)
+        {
+            Saves++;
+            Saving.SetResult();
+            await Finish.Task;
+        }
+
+        public Task<SettingsResetResult> ResetAsync(AppSettings replacement, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class Rig

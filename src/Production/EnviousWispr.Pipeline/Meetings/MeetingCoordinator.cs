@@ -47,7 +47,9 @@ public sealed record MeetingCoordinatorEnvironment(
     // Who speaks when in one side's audio; null where this run cannot tell (Ref: #837).
     Func<IAudioSampleSource, IProgress<TimeSpan>, CancellationToken, Task<SpeakerDetectionResult>>? DetectSpeakers = null,
     // Where a meeting that ends now is owed an automatic summary to, or null when it is owed none. Ref: #904.
-    Func<string?>? GetSummaryOwedFor = null);
+    Func<string?>? GetSummaryOwedFor = null,
+    // The meeting settings once every change already made is saved; a recording that starts asks this one.
+    Func<Task<MeetingPreferences>>? GetSavedMeetingPreferencesAsync = null);
 
 public sealed record MeetingStartResult(
     bool Succeeded,
@@ -225,9 +227,6 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        // Every way to start a meeting comes through here, so this is the one place the setting is read. A change
-        // made while a meeting records is for the next one.
-        captureSystemAudio &= _env.GetMeetingPreferences?.Invoke().RecordOnlyMyVoice != true;
         Interlocked.Increment(ref _transitionCount);
         var enteredGate = false;
         try
@@ -243,6 +242,14 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             {
                 return new MeetingStartResult(false, ErrorMessage: externalBlocker);
             }
+
+            // Every way to start a meeting comes through here, so this is the one place the setting is read. A switch
+            // that was just turned on may still be on its way to disk, so this waits for it. A change made while a
+            // meeting records is for the next one.
+            var atStart = _env.GetSavedMeetingPreferencesAsync is { } saved
+                ? await saved().ConfigureAwait(false)
+                : _env.GetMeetingPreferences?.Invoke();
+            captureSystemAudio &= atStart?.RecordOnlyMyVoice != true;
 
             var meetingId = Guid.NewGuid();
             var historyId = Guid.NewGuid();
