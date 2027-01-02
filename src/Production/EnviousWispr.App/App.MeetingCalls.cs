@@ -483,7 +483,7 @@ public partial class App
             case CallDetectionActionKind.AutoStopRecording:
                 if (Interlocked.CompareExchange(ref _callDecisionHandlingInProgress, 1, 0) == 0)
                 {
-                    _ = StopMeetingFromCallDetectorAsync();
+                    _ = StopMeetingFromCallDetectorAsync(decision.MicReleasedAtUtc);
                 }
 
                 break;
@@ -542,7 +542,7 @@ public partial class App
 
         if (Interlocked.CompareExchange(ref _callDecisionHandlingInProgress, 1, 0) == 0)
         {
-            await StopMeetingFromCallDetectorAsync(cancellationToken).ConfigureAwait(false);
+            await StopMeetingFromCallDetectorAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -620,7 +620,9 @@ public partial class App
         }
     }
 
-    private async Task StopMeetingFromCallDetectorAsync(CancellationToken cancellationToken = default)
+    private async Task StopMeetingFromCallDetectorAsync(
+        DateTimeOffset? micReleasedAtUtc = null,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -630,7 +632,7 @@ public partial class App
                 return;
             }
 
-            var stopResult = await _meetingCoordinator.StopMeetingAsync(cancellationToken).ConfigureAwait(false);
+            var stopResult = await _meetingCoordinator.StopMeetingAsync(micReleasedAtUtc, cancellationToken).ConfigureAwait(false);
             if (!stopResult.Succeeded)
             {
                 NotifyMeetingActionNotice(
