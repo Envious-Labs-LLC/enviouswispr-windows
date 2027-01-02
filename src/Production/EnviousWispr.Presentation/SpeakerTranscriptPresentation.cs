@@ -77,17 +77,6 @@ public static class SpeakerTranscriptPresentation
     /// <summary>Which of the speaker colours a voice numbered from 1 has.</summary>
     public static int ColourOf(int voice) => (voice - 1) % ColourCount;
 
-    public static string Count(SpeakerLabels labels)
-    {
-        ArgumentNullException.ThrowIfNull(labels);
-        var voices = labels.Turns.Select(turn => turn.Voice).Where(voice => voice != SpeakerTurn.Both).Distinct().Count();
-        return Loc.Plural(voices, "{0} speaker", "{0} speakers");
-    }
-
-    /// <summary>The result's heading, with the number of speakers after it when there are any.</summary>
-    public static string Heading(string? saved, SpeakerLabels? labels) =>
-        labels is null ? saved ?? Loc.T("Transcript") : $"{saved ?? Loc.T("Transcript")} \u00b7 {Count(labels)}";
-
     /// <summary>The turns, as cleaned up or, with <paramref name="asHeard"/>, as they were before AI polish.</summary>
     public static IReadOnlyList<SpeakerTurnRow> Rows(SpeakerLabels labels, string unpolished, bool asHeard = false)
     {

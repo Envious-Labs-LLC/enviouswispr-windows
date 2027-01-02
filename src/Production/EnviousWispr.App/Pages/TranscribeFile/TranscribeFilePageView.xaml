@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Pages.TranscribeFilePageView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:pages="using:EnviousWispr.App.Pages"
+    xmlns:l="using:EnviousWispr.App.Localization">
+    <!-- The page scrolls as a whole only when the step bar and the footer leave no room for the step itself. -->
+    <ScrollViewer x:Name="Whole" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" SizeChanged="Whole_SizeChanged" VerticalScrollBarVisibility="Auto">
+        <Grid x:Name="PageFrame" AllowDrop="True" Background="{ThemeResource BrandHitTestBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border x:Name="StepBar" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,0,0,1" Padding="8,0" SizeChanged="Part_SizeChanged">
+                <Grid x:Name="StepChips" AutomationProperties.Name="{l:T Text='Steps'}" ColumnSpacing="{StaticResource BrandSpacingXs}" />
+            </Border>
+
+            <ScrollViewer x:Name="Body" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+                <Grid>
+                    <pages:TranscribeFileStartView x:Name="StartStep" x:FieldModifier="internal" />
+                    <pages:TranscribeFileSetupView x:Name="SetupStep" x:FieldModifier="internal" Visibility="Collapsed" />
+                    <pages:TranscribeFileWorkingView x:Name="WorkingStep" x:FieldModifier="internal" Visibility="Collapsed" />
+                </Grid>
+            </ScrollViewer>
+            <!-- Done has its own scroller, so it gets the room itself. -->
+            <pages:TranscribeFileDoneView x:Name="DoneStep" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed" />
+
+            <Border x:Name="Footer" Grid.Row="2" Background="{ThemeResource BrandSidebarBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,1,0,0" MinHeight="64" Padding="24,10" SizeChanged="Part_SizeChanged" Visibility="Collapsed">
+                <Grid ColumnSpacing="{StaticResource BrandSpacingL}" RowSpacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel x:Name="FooterWords" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                        <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandSuccessBrush}" Glyph="&#xEA18;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
+                            <TextBlock x:Name="PrivacyText" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap"><Run x:Name="PrivacyLead" FontWeight="SemiBold" Foreground="{ThemeResource BrandSuccessBrush}" /><Run x:Name="PrivacyDetail" /></TextBlock>
+                        </Grid>
+                        <Grid x:Name="WarningLine" ColumnSpacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xEC54;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
+                            <TextBlock x:Name="WarningText" Grid.Column="1" Foreground="{ThemeResource BrandWarningBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel x:Name="FooterButtons" Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                        <Button x:Name="SecondaryButton" AutomationProperties.AutomationId="TranscribeFileSecondaryButton" Click="Secondary_Click" MinHeight="44" Padding="18,8" Style="{StaticResource BrandQuietButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                <FontIcon x:Name="SecondaryIcon" AutomationProperties.AccessibilityView="Raw" FontSize="14" />
+                                <TextBlock x:Name="SecondaryText" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="PrimaryButton" AutomationProperties.AutomationId="TranscribeFilePrimaryButton" Click="Primary_Click" MinHeight="44" Padding="22,8" Style="{StaticResource BrandPrimaryButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                <FontIcon x:Name="PrimaryIcon" AutomationProperties.AccessibilityView="Raw" FontSize="14" />
+                                <TextBlock x:Name="PrimaryText" />
+                                <FontIcon x:Name="PrimaryArrow" AutomationProperties.AccessibilityView="Raw" FontSize="14" Glyph="&#xE72A;" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

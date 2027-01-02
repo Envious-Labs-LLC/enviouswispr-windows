@@ -151,28 +151,7 @@ public sealed class Wave4WordsSnippetsFileTests
     }
 
     [Fact]
-    public void FileTranscriptionUsesHonestThreeStepTransitions()
-    {
-        Assert.Equal(1, FileTranscriptionStepState.ChooseFileStep);
-        Assert.Equal(2, FileTranscriptionStepState.TranscribingStep);
-        Assert.Equal(3, FileTranscriptionStepState.DoneStep);
-        Assert.Equal(2, FileTranscriptionStepState.StartStep);
-
-        Assert.Equal(2, FileTranscriptionStepState.StepForProgress(new FileTranscriptionProgress(0, TimeSpan.Zero, TimeSpan.FromMinutes(2))));
-        Assert.Equal(2, FileTranscriptionStepState.StepForProgress(new FileTranscriptionProgress(5, TimeSpan.FromSeconds(110), TimeSpan.FromMinutes(2))));
-
-        Assert.Equal(3, FileTranscriptionStepState.StepForOutcome(FileTranscriptionOutcome.Completed));
-        Assert.Equal(1, FileTranscriptionStepState.StepForOutcome(FileTranscriptionOutcome.Cancelled));
-        Assert.Equal(1, FileTranscriptionStepState.StepForOutcome(FileTranscriptionOutcome.Refused));
-        Assert.Equal(1, FileTranscriptionStepState.StepForOutcome(FileTranscriptionOutcome.Failed));
-        Assert.Equal(1, FileTranscriptionStepState.StepForOutcome(FileTranscriptionOutcome.Empty));
-
-        Assert.Equal(1, FileTranscriptionStepState.ClampStep(0));
-        Assert.Equal(3, FileTranscriptionStepState.ClampStep(6));
-    }
-
-    [Fact]
-    public void MainWindowMarkupReflectsWave4WordsSnippetsAndThreeStepFileStrip()
+    public void MainWindowMarkupReflectsWave4WordsAndSnippets()
     {
         var root = FindRepositoryRoot();
         var document = AppXamlSources.LoadMainWindowAndPagesDocument(root);
@@ -216,22 +195,6 @@ public sealed class Wave4WordsSnippetsFileTests
         Assert.Null(FindByName("RemoveSnippetButton"));
         Assert.Null(FindByName("HelpNavItem"));
         Assert.Null(FindByName("HelpPage"));
-
-        // 4. Transcribe a File 3-step strip + AAC format pill.
-        Assert.Equal("{l:T Text='Choose file'}", (string?)FindByName("TranscribeStep1Label")?.Attribute("Text"));
-        Assert.Equal("{l:T Text='Transcribing'}", (string?)FindByName("TranscribeStep2Label")?.Attribute("Text"));
-        Assert.Equal("{l:T Text='Done'}", (string?)FindByName("TranscribeStep3Label")?.Attribute("Text"));
-        Assert.Null(FindByName("TranscribeStep4"));
-        Assert.Null(FindByName("TranscribeStep5"));
-        Assert.Null(FindByName("TranscribeStep6"));
-
-        var transcribeSection = FindByName("TranscribeFileSection")!;
-        foreach (var fmt in new[] { "WAV", "MP3", "M4A", "AAC", "WMA", "FLAC" })
-        {
-            Assert.Contains(
-                transcribeSection.Descendants(),
-                e => e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == fmt);
-        }
     }
 
     [Fact]

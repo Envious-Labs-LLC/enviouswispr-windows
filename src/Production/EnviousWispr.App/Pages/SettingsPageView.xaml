@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:l="using:EnviousWispr.App.Localization">
+    <Grid>
     <ScrollViewer x:Name="SettingsPage" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Settings page'}" HorizontalScrollMode="Disabled" Visibility="Collapsed">
         <Grid>
             <Grid.ColumnDefinitions>
@@ -99,7 +100,6 @@
                     <Grid x:Name="DictationChimesSlot" x:FieldModifier="internal" HorizontalAlignment="Stretch" Visibility="Collapsed" />
                     <Grid x:Name="DictationClipboardSlot" x:FieldModifier="internal" HorizontalAlignment="Stretch" Visibility="Collapsed" />
                     <Grid x:Name="KeybindsSlot" x:FieldModifier="internal" HorizontalAlignment="Stretch" Visibility="Collapsed" />
-                    <Grid x:Name="TranscribeFileSlot" x:FieldModifier="internal" HorizontalAlignment="Stretch" Visibility="Collapsed" />
                     <Grid x:Name="AiPolishSlot" x:FieldModifier="internal" HorizontalAlignment="Stretch" Visibility="Collapsed" />
                     <Grid x:Name="AppAppearanceSlot" x:FieldModifier="internal" HorizontalAlignment="Stretch" Visibility="Collapsed" />
                     <Grid x:Name="AppPermissionsSlot" x:FieldModifier="internal" HorizontalAlignment="Stretch" Visibility="Collapsed" />
@@ -112,4 +112,7 @@
             </StackPanel>
         </Grid>
     </ScrollViewer>
+    <!-- Transcribe a File has its own step bar, scroller and footer, so it takes the page's whole height beside the scroller. -->
+    <Grid x:Name="TranscribeFileSlot" x:FieldModifier="internal" Visibility="Collapsed" />
+    </Grid>
 </UserControl>

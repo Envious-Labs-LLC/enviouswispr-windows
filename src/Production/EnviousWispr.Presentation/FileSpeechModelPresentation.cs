@@ -13,30 +13,20 @@ public sealed record FileSpeechModelRow(
     string? Note,
     bool IsSelected);
 
-/// <summary>The "Speech model for this file" card and the chooser behind it. Ref: #522.</summary>
+/// <summary>The chooser of the speech model for one file. Ref: #522.</summary>
 /// <param name="Chosen">The model for this file; null means the one dictation uses.</param>
 public sealed record FileSpeechModelPresentation(
-    bool IsOffered,
     FinalAsrEngine? Chosen,
-    string CardDetail,
     string ChooserLead,
     IReadOnlyList<FileSpeechModelRow> Rows)
 {
-    public static string CardTitle => Loc.T("Speech model for this file");
     public static string ChooserFootnote => Loc.T("Only models on this PC are listed.");
-
-    public static string LoadingText(FinalAsrEngine engine) => Loc.Format("Loading {0}...", SpeechModels.For(engine).Name);
 
     /// <summary>
     /// The model a file runs on when nothing else is picked: the one dictation reports ready, which is another one
     /// while the set model is missing or still warming up; otherwise the set one.
     /// </summary>
     public static FinalAsrEngine RunningModel(FinalAsrEngine set, FinalAsrEngine? ready) => ready ?? set;
-
-    public static string ConfirmText(string modelName) => Loc.Format("Use {0}", modelName);
-
-    public static string CouldNotLoadText(FinalAsrEngine engine) =>
-        Loc.Format("Couldn't load {0}. Nothing was transcribed.", SpeechModels.For(engine).Name);
 
     /// <param name="installed">The models on this PC.</param>
     /// <param name="dictation">The model dictation is set to.</param>
@@ -65,20 +55,9 @@ public sealed record FileSpeechModelPresentation(
                 speech.Engine == selected))
             .ToArray();
 
-        var dictationName = SpeechModels.For(dictation).Name;
-        var keeps = Loc.Format("Only for this file. Dictation keeps {0}.", dictationName);
-        var detail = picked is null ? Loc.Format("Same as dictation: {0}", dictationName) : keeps;
-        if (picked is { } shown)
-        {
-            detail = $"{SpeechModels.For(shown).Name}. {detail}";
-        }
-
         return new FileSpeechModelPresentation(
-            // With one model on this PC there is nothing to choose.
-            IsOffered: rows.Length > 1,
             picked,
-            detail,
-            keeps,
+            Loc.Format("Only for this file. Dictation keeps {0}.", SpeechModels.For(dictation).Name),
             rows);
     }
 }

@@ -74,16 +74,13 @@ public sealed class FileSpeechModelTests
     }
 
     [Fact]
-    public void OnlyInstalledModelsAreListedAndOneModelIsNoChoice()
+    public void OnlyInstalledModelsAreListed()
     {
         var two = Build([FinalAsrEngine.Whisper, FinalAsrEngine.Parakeet]);
 
-        Assert.True(two.IsOffered);
         Assert.Equal(
             SpeechModels.All.Select(model => model.Engine).Where(engine => engine is FinalAsrEngine.Parakeet or FinalAsrEngine.Whisper),
             two.Rows.Select(row => row.Engine));
-        Assert.Equal("Same as dictation: Parakeet", two.CardDetail);
-        Assert.False(Build([FinalAsrEngine.Parakeet]).IsOffered);
     }
 
     [Fact]
@@ -94,7 +91,7 @@ public sealed class FileSpeechModelTests
         var dictations = Build([FinalAsrEngine.Parakeet, FinalAsrEngine.Whisper], FinalAsrEngine.Parakeet);
 
         Assert.Equal(FinalAsrEngine.Whisper, chosen.Chosen);
-        Assert.Equal("Whisper. Only for this file. Dictation keeps Parakeet.", chosen.CardDetail);
+        Assert.Equal("Only for this file. Dictation keeps Parakeet.", chosen.ChooserLead);
         Assert.Equal(FinalAsrEngine.Whisper, Assert.Single(chosen.Rows, row => row.IsSelected).Engine);
         Assert.Null(removed.Chosen);
         Assert.Null(dictations.Chosen);
@@ -139,7 +136,7 @@ public sealed class FileSpeechModelTests
         var page = FileSpeechModelPresentation.Build(
             [FinalAsrEngine.Parakeet, FinalAsrEngine.Whisper], running, null, LanguageCatalog.AutomaticCode);
 
-        Assert.Equal("Same as dictation: Parakeet", page.CardDetail);
+        Assert.Equal("Only for this file. Dictation keeps Parakeet.", page.ChooserLead);
         Assert.Equal(FinalAsrEngine.Parakeet, Assert.Single(page.Rows, row => row.IsSelected).Engine);
         Assert.Equal(
             FinalAsrEngine.CohereSmall,

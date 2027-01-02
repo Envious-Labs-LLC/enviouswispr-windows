@@ -350,20 +350,17 @@ public sealed partial class MainWindow
         var targetTab = tabKey ?? resolvedTab;
 
         var isHistoryPage = resolvedTag == "history";
-        MainContentGrid.Padding = isHistoryPage
+        // Both bring their own scrollers and side room, so they take the whole card.
+        var fillsTheCard = isHistoryPage || resolvedTag == "settings-transcribe-file";
+        MainContentGrid.Padding = fillsTheCard
             ? new Thickness(0)
             : new Thickness(28, 18, 28, ScrollsItself(resolvedTag) ? 0 : 32);
-        OperationInfoBar.Margin = isHistoryPage
+        OperationInfoBar.Margin = fillsTheCard
             ? new Thickness(16, 12, 16, 8)
             : new Thickness(0, 0, 0, 12);
-        DeletionLeftoverInfoBar.Margin = isHistoryPage
+        DeletionLeftoverInfoBar.Margin = fillsTheCard
             ? new Thickness(16, 8, 16, 12)
             : new Thickness(0, 12, 0, ScrollsItself(resolvedTag) ? 16 : 0);
-
-        if (resolvedTag != "settings-transcribe-file")
-        {
-            ForgetFileSpeechModel();
-        }
 
         // Only on the way out of History: a run that finishes while the person is elsewhere keeps its Undo.
         if (resolvedTag != "history" && _wasOnHistory)
@@ -490,7 +487,7 @@ public sealed partial class MainWindow
         switch (tag)
         {
             case "settings-keybinds": EnsureKeybindsSectionReady(); UpdateRecordTranslateAvailabilityUi(); break;
-            case "settings-transcribe-file": EnsureTranscribeFileSectionReady(); SyncTranscribeFileStateToView(); break;
+            case "settings-transcribe-file": EnsureTranscribeFileSectionReady(); _ = RefreshAndApplyTranscribeFileHistoryNoticeAsync(); break;
             case "settings-ai-polish": EnsureAiPolishSectionReady(); break;
             case "settings-diagnostics": EnsureDiagnosticsSectionReady(); break;
             default: EnsureAppAppearanceSectionReady(); break;
@@ -861,15 +858,12 @@ public sealed partial class MainWindow
     }
 
     private (CallbackFileTranscriptionProgress Progress, Func<bool> WasAdmitted) BeginTrackedFileTranscriptionRun(
-        FileImportJourneyTracker runJourney, bool followsDictation, bool startAlreadyRequested)
+        FileImportJourneyTracker runJourney, bool followsDictation, FileJob job)
     {
-        if (!startAlreadyRequested)
-        {
-            runJourney.NoteStartRequested();
-        }
+        runJourney.NoteStartRequested();
 
         var admittedFlag = 0;
-        var innerProgress = new Progress<FileTranscriptionProgress>(ShowTranscribeFileProgress);
+        var innerProgress = new Progress<FileTranscriptionProgress>(progress => ShowFileProgress(job, progress));
         var tracked = new CallbackFileTranscriptionProgress(progress =>
         {
             if (Interlocked.Exchange(ref admittedFlag, 1) == 0)
@@ -895,21 +889,6 @@ public sealed partial class MainWindow
         }
     }
 
-    private void RecordFileStartRefusal(string category, bool startAlreadyRequested)
-    {
-        var tracker = FileImportJourney();
-        if (startAlreadyRequested)
-        {
-            tracker.NoteRefusal(category);
-            return;
-        }
-
-        tracker.NoteStartRefused(category);
-    }
-
-    private bool IsTranscribeFilePolishSetupActive() =>
-        _transcribeFileRun is null && (!string.IsNullOrWhiteSpace(_stagedTranscribeFilePath) || TranscribeFileResultPanel?.Visibility != Visibility.Visible);
-
     private void UpdateTranscribeFileJourneyScreenVisibility()
     {
         if (_shuttingDownProductWindows)
@@ -917,9 +896,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        var isWindowVisible = AppWindow.IsVisible && (AppWindow.Presenter as OverlappedPresenter)?.State != OverlappedPresenterState.Minimized;
-        var isVisible = isWindowVisible && IsSettingsPageLoaded && SettingsPage?.Visibility == Visibility.Visible
-            && TranscribeFileSection?.Visibility == Visibility.Visible && OnboardingView?.Visibility != Visibility.Visible;
+        // A minimised window goes on playing; a page that was left, or a window that was closed to the tray, does not.
+        _isFilePageOpen = AppWindow.IsVisible && IsSettingsPageLoaded && SettingsPage?.Visibility == Visibility.Visible
+            && TranscribeFileSlot?.Visibility == Visibility.Visible && OnboardingView?.Visibility != Visibility.Visible;
+        var isVisible = _isFilePageOpen && (AppWindow.Presenter as OverlappedPresenter)?.State != OverlappedPresenterState.Minimized;
+        TranscribeFileView?.SetMotion(isVisible && _animationsEnabled);
+        SyncFilePlayer();
         if (isVisible == _wasTranscribeFileScreenVisible)
         {
             return;

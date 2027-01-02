@@ -2905,7 +2905,11 @@ public sealed partial class DesignSystemTokenTests
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace((string?)labels[0].Attribute("Text")))
+            // Words with an apostrophe cannot stand in the attribute form, so they come as <TextBlock.Text><l:T Text="..." />.
+            var words = (string?)labels[0].Attribute("Text") ??
+                (string?)labels[0].Elements().SingleOrDefault(child => child.Name.LocalName == "TextBlock.Text")?
+                    .Elements().SingleOrDefault(child => child.Name.LocalName == "T")?.Attribute("Text");
+            if (string.IsNullOrWhiteSpace(words))
             {
                 faults.Add($"the label {labelName} has no text, so {identity} is announced as nothing");
             }
@@ -3594,15 +3598,6 @@ public sealed partial class DesignSystemTokenTests
                 $"{badgeName} must use BrandAccentChipStyle or BrandNeutralChipStyle (CornerRadius=6), got '{style}'.");
             Assert.Null(badge.Attribute("CornerRadius"));
             Assert.Null(badge.Attribute("BorderThickness"));
-        }
-
-        var transcribeSection = FindNamedElement(window, "TranscribeFileSection");
-        foreach (var fmt in new[] { "WAV", "MP3", "M4A", "AAC", "WMA", "FLAC" })
-        {
-            var chipText = transcribeSection.Descendants()
-                .Single(e => e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == fmt);
-            Assert.Equal("{StaticResource BrandNeutralChipStyle}", (string?)chipText.Parent?.Attribute("Style"));
-            Assert.Null(chipText.Parent?.Attribute("CornerRadius"));
         }
 
         var aiPolishCode = File.ReadAllText(Path.Combine(

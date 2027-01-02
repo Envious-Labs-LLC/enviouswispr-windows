@@ -28,8 +28,6 @@ public sealed class SpeakerScreenTests
         Assert.Equal(
             "Speaker 1 (0:00)\nhello there everyone\n\nPriya (1:05)\nhi how are you",
             SpeakerTranscriptPresentation.Document(Labels(new() { [2] = "Priya" }), Heard, asHeard: true));
-        Assert.Equal("Your transcript is ready \u00b7 2 speakers", SpeakerTranscriptPresentation.Heading("Your transcript is ready", Labels()));
-        Assert.Equal("Transcript", SpeakerTranscriptPresentation.Heading(null, null));
         Assert.Equal("1:02:03", SpeakerTranscriptPresentation.Clock(3_723_000));
     }
 

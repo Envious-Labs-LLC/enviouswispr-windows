@@ -235,6 +235,9 @@ public enum HistoryRepolishStatus
 
     /// <summary>The person stopped it. Nothing is saved.</summary>
     Stopped,
+
+    /// <summary>The AI is no longer the one the run was started with. Nothing was sent.</summary>
+    AiChanged,
 }
 
 /// <summary>What a long run would send, and to which service.</summary>
@@ -246,9 +249,14 @@ public sealed record HistoryRepolishProgress(int Part, int Parts, string Provide
 /// <summary>What one re-polish may do and whom it tells.</summary>
 /// <param name="Approved">The question the person said yes to.</param>
 /// <param name="OnPart">Told before each part is sent, on any thread.</param>
+/// <param name="IsSameAi">
+/// For a run that named its AI on screen: whether this model, running on this PC or not, is still that one. Null runs
+/// with whatever is set up.
+/// </param>
 public sealed record HistoryRepolishRun(
     HistoryRepolishQuestion? Approved = null,
-    Action<HistoryRepolishProgress>? OnPart = null);
+    Action<HistoryRepolishProgress>? OnPart = null,
+    Func<string?, bool, bool>? IsSameAi = null);
 
 /// <summary>A new version of an entry's text, not saved. Nothing changes until it is kept.</summary>
 /// <param name="Entry">The entry as it was read when the new version was written.</param>
@@ -287,6 +295,9 @@ public sealed record HistoryRepolishResult(
 
     public static HistoryRepolishResult Stopped() =>
         new(HistoryRepolishStatus.Stopped);
+
+    public static HistoryRepolishResult AiChanged() =>
+        new(HistoryRepolishStatus.AiChanged);
 
     public static HistoryRepolishResult NoProvider() =>
         new(HistoryRepolishStatus.NoProviderConfigured);

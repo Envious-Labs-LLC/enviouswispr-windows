@@ -52,6 +52,8 @@ internal static class MainWindowHostBinder
             Subscribe(h => _window.OnboardingPracticeLanguageOverrideChanged += h, _dictation.OnboardingPracticeLanguageOverrideChanged);
             _window.ApplyOnboardingRecordingKey = _dictation.ApplyOnboardingRecordingKey;
             _window.TranscribeFile = _dictation.TranscribeFile;
+            _window.CleanFileTranscriptAgain = _dictation.CleanFileTranscriptAgain;
+            _window.HoldFilePolish = _dictation.HoldFilePolish;
             Subscribe(h => _window.OverlayStatusChanged += h, _dictation.OverlayStatusChanged);
             _window.DismissRemoteDesktopDiscoveryPermanently = _dictation.DismissRemoteDesktopDiscoveryPermanently;
             _window.StarCardStarChosen = _dictation.StarCardStarChosen;
@@ -177,6 +179,8 @@ internal static class MainWindowHostBinder
             Unsubscribe(h => _window.OnboardingPracticeLanguageOverrideChanged -= h, _dictation.OnboardingPracticeLanguageOverrideChanged);
             _window.ApplyOnboardingRecordingKey = null;
             _window.TranscribeFile = null;
+            _window.CleanFileTranscriptAgain = null;
+            _window.HoldFilePolish = null;
             Unsubscribe(h => _window.OverlayStatusChanged -= h, _dictation.OverlayStatusChanged);
             _window.DismissRemoteDesktopDiscoveryPermanently = null;
             _window.StarCardStarChosen = null;

@@ -57,8 +57,13 @@ public partial class App
             isDictationActive: () =>
                 _sessionController?.CurrentSession is not null ||
                 _sessionCoordinator?.IsProcessing == true,
-            hasRecentMeetingAudio: HasRecentMeetingAudioActivity,
-            callSoundHeardAtUtc: MeetingCallSoundHeardAtUtc,
+            hasRecentMeetingAudio: () => CallDetectionPolicy.HasRecentAudio(
+                _meetingCoordinator?.ActiveRecordsOnlyMyVoice == true,
+                HasRecentMeetingAudioActivity()),
+            callSoundHeardAtUtc: () => CallDetectionPolicy.CallSoundHeardAt(
+                _meetingCoordinator?.ActiveRecordsOnlyMyVoice == true,
+                DateTimeOffset.UtcNow,
+                MeetingCallSoundHeardAtUtc()),
             showsLeaveButton: _callMuteReader.ShowsLeaveButtonAsync,
             timeProvider: TimeProvider.System,
             addedApps: () => _settings.Preferences.EffectiveMeetings.EffectiveAddedCallApps,

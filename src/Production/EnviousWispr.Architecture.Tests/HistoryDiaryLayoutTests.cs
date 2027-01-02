@@ -46,7 +46,11 @@ public sealed class HistoryDiaryLayoutTests
             windowCode,
             StringComparison.Ordinal);
         Assert.Contains(
-            "MainContentGrid.Padding = isHistoryPage",
+            "var fillsTheCard = isHistoryPage || resolvedTag == \"settings-transcribe-file\";",
+            windowCode,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "MainContentGrid.Padding = fillsTheCard",
             windowCode,
             StringComparison.Ordinal);
     }

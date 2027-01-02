@@ -103,9 +103,9 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Contains(entries, e => e.DisplayName.Contains("Blocked words", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(entries, e => e.DisplayName.Contains("Remote desktop", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(entries, e => e.DisplayName.Contains("Install updates automatically", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(entries, e => e.DisplayName.Contains("Follow call mute", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Leave my voice out when I'm muted", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(entries, e => e.DisplayName.Contains("About you", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(entries, e => e.DisplayName.Contains("Audio storage", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Record only my voice", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Empty(SettingsSearchCatalog.Search("   "));
         Assert.Empty(SettingsSearchCatalog.Search("...---!!!"));
 
-        AssertTopHit("Follow call mute", "Follow call mute", "meetings", "general", "FollowCallMuteRow");
+        AssertTopHit("Follow call mute", "Leave my voice out when I'm muted", "meetings", "general", "FollowCallMuteRow");
         AssertTopHit("duck spotify music", "Other audio during dictation", "settings-dictation", "microphone", "OtherAudioRow");
         AssertTopHit("mute spotify while recording", "Other audio during dictation", "settings-dictation", "microphone", "OtherAudioRow");
         Assert.Equal("dictation.mic.other-audio", SettingsSearchCatalog.Search("mute spotify while recording")[0].Entry.Id);
@@ -178,20 +178,22 @@ public sealed class Wave8BSettingsSearchTests
         Assert.DoesNotContain(
             SettingsSearchCatalog.Entries,
             e => e.TargetElementName.EndsWith("HotkeyTextBox", StringComparison.Ordinal));
-        AssertTopHit("subtitles srt", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
-        AssertTopHit("clean up with ai polish", "Clean up with AI Polish", "settings-transcribe-file", null, "TranscribeFileCleanWithPolishToggle");
-        AssertTopHit("cleaned original review", "Cleaned & Original file review", "settings-transcribe-file", null, "TranscribeFileResultViewControls");
+        AssertTopHit("subtitles srt", "Export subtitles", "settings-transcribe-file", null, "DoneStep");
+        AssertTopHit("clean up with ai polish", "Clean up with AI Polish", "settings-transcribe-file", null, "SetupStep");
+        AssertTopHit("cleaned original review", "Cleaned & Original file review", "settings-transcribe-file", null, "DoneViewStrip");
         AssertTopHit("meeting transcript engine", "Meeting transcript engine", "meetings", "models", "MeetingTranscriptEngineChangeButton");
         AssertTopHit("meeting transcript language", "Meeting transcript language", "meetings", "models", "MeetingTranscriptLanguageComboBox");
         AssertTopHit("pause duration", "Seconds of silence before stopping", "settings-dictation", "engine", "AutoStopSecondsBox");
         AssertTopHit("ollama endpoint", "Ollama endpoint", "settings-ai-polish", null, "OllamaEndpointTextBoxRow");
         AssertTopHit("ollama models", "Ollama models", "settings-ai-polish", null, "OllamaModelsRow");
         AssertTopHit("blocked words", "Blocked words", "dictionary", "learn-from", "ManageBlockedWordsButton");
-        AssertTopHit("manage storage", "Audio storage", "meetings", "general", "MeetingStorageHelpButton");
+        AssertTopHit("manage storage", "Recorded meetings", "meetings", "general", "MeetingRecordingsHelpButton");
+        AssertTopHit("only my voice", "Record only my voice", "meetings", "general", "RecordOnlyMyVoiceRow");
+        AssertTopHit("live preview while recording", "Show Live Preview while recording", "meetings", "models", "LiveWordsDuringMeetingsToggle");
         AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "updates-licenses", "InstallUpdatesAutomaticallyToggle");
         AssertTopHit("input channel", "Microphone input channel", "settings-dictation", "microphone", "MicrophoneInputChannelRow");
         AssertTopHit("closing film", "Closing film & Guided setup", "settings-diagnostics", null, "RunSetupAgainButton");
-        AssertTopHit("subtitls", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
+        AssertTopHit("subtitls", "Export subtitles", "settings-transcribe-file", null, "DoneStep");
 
         var capped = SettingsSearchCatalog.Search("dictation", maxResults: 5);
         Assert.Equal(5, capped.Count);
@@ -204,7 +206,7 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Equal("strasse cafe", SettingsSearchCatalog.NormalizeText("Straße Café"));
         Assert.Equal(string.Empty, SettingsSearchCatalog.NormalizeText("\u200B\uFE0F\u200D"));
 
-        AssertTopHit("f\u200Bollow\uFE0F \u200Ccall\u200D m\uFEFFute", "Follow call mute", "meetings", "general", "FollowCallMuteRow");
+        AssertTopHit("f\u200Bollow\uFE0F \u200Ccall\u200D m\uFEFFute", "Leave my voice out when I'm muted", "meetings", "general", "FollowCallMuteRow");
         AssertTopHit("p\u00ADolish\uFE0F", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle");
         AssertTopHit("àbout yôu", "About you", "meetings", "summaries", "MeetingSummaryAboutYouFieldsPanel");
 
@@ -372,10 +374,10 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Contains("AI Summary provider", aboutYou.ResolveRevealHint("MeetingSummaryProviderComboBox", landedOnTarget: false)!, StringComparison.Ordinal);
 
         var fileReview = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "transcribe-file.review");
-        Assert.Null(fileReview.ResolveRevealHint("TranscribeFileResultViewControls", landedOnTarget: true));
-        Assert.Equal("TranscribeFileResultPanel", fileReview.FallbackElementName);
-        Assert.Contains("AI Polish changes", fileReview.ResolveRevealHint("TranscribeFileResultPanel", landedOnTarget: false)!, StringComparison.Ordinal);
-        Assert.Contains("Clean up with AI Polish", fileReview.ResolveRevealHint("TranscribeFilePolishCard", landedOnTarget: false)!, StringComparison.Ordinal);
+        Assert.Null(fileReview.ResolveRevealHint("DoneViewStrip", landedOnTarget: true));
+        Assert.Equal("TranscribeFilePage", fileReview.FallbackElementName);
+        Assert.Contains("AI Polish changes", fileReview.ResolveRevealHint("TranscribeFilePage", landedOnTarget: false)!, StringComparison.Ordinal);
+        Assert.Contains("Clean up with AI Polish", fileReview.ResolveRevealHint("TranscribeFileSection", landedOnTarget: false)!, StringComparison.Ordinal);
     }
 
     private static void AssertTopHit(
@@ -402,6 +404,10 @@ public sealed class Wave8BSettingsSearchTests
         {
             names.UnionWith(LoadNamedElements(path));
         }
+
+        // FindNamedInLoadedSections looks inside the file page and its last step too.
+        names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "TranscribeFile", "TranscribeFilePageView.xaml")));
+        names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "TranscribeFile", "TranscribeFileDoneView.xaml")));
 
         return names;
     }
