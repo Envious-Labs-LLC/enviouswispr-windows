@@ -115,10 +115,8 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         var root = FindRepositoryRoot();
         var appRoot = Path.Combine(root, "src", "Production", "EnviousWispr.App");
         var meetingsXamlPath = Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml");
-        var meetingsDoc = XDocument.Load(meetingsXamlPath);
-        // The Note Apps tab is a file of its own, and counts as part of the page.
+        var meetingsDoc = AppXamlSources.LoadMeetingsPageDocument(root);
         var noteAppsXamlPath = Path.Combine(appRoot, "Pages", "NoteAppsView.xaml");
-        XDocument[] pageDocs = [meetingsDoc, XDocument.Load(noteAppsXamlPath)];
         var navCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.Navigation.cs"));
         var engineCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingEngine.cs"));
         var callsCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingCalls.cs"));
@@ -159,18 +157,24 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         Assert.NotNull(activeBanner);
         Assert.Equal("Collapsed", (string?)activeBanner!.Attribute("Visibility"));
 
-        var helpButtons = pageDocs.SelectMany(doc => doc.Descendants(PresentationNamespace + "Button"))
+        // The Transcription and Note Apps tabs have their own files.
+        var meetingsPage = new XElement(
+            "page",
+            meetingsDoc.Root,
+            XDocument.Load(Path.Combine(Path.GetDirectoryName(meetingsXamlPath)!, "MeetingTranscriptionView.xaml")).Root,
+            XDocument.Load(noteAppsXamlPath).Root);
+        var helpButtons = meetingsPage.Descendants(PresentationNamespace + "Button")
             .Where(b => (string?)b.Attribute("Style") == "{StaticResource BrandHelpButtonStyle}")
             .ToArray();
         Assert.True(helpButtons.Length >= 10, $"Expected consistent ? help buttons across EnviousMeet, found {helpButtons.Length}.");
 
-        var accentIcons = pageDocs.SelectMany(doc => doc.Descendants(PresentationNamespace + "FontIcon"))
+        var accentIcons = meetingsPage.Descendants(PresentationNamespace + "FontIcon")
             .Where(i => (string?)i.Attribute("Foreground") == "{ThemeResource BrandAccentBrush}" &&
                 (string?)i.Attribute("Width") == "{StaticResource BrandRowIconColumnWidth}")
             .ToArray();
         Assert.True(accentIcons.Length >= 12, $"Expected consistent BrandAccentBrush row icons, found {accentIcons.Length}.");
 
-        var dividers = pageDocs.SelectMany(doc => doc.Descendants(PresentationNamespace + "Border"))
+        var dividers = meetingsPage.Descendants(PresentationNamespace + "Border")
             .Where(b => (string?)b.Attribute("Height") == "1" &&
                 (string?)b.Attribute("Background") == "{ThemeResource BrandDividerBrush}")
             .ToArray();
@@ -188,6 +192,8 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
                      Path.Combine(appRoot, "Pages", "SnippetsPageView.xaml.cs"),
                      Path.Combine(appRoot, "MainWindow.Snippets.cs"),
                      meetingsXamlPath,
+                     Path.Combine(appRoot, "Pages", "MeetingSummariesView.xaml"),
+                     Path.Combine(appRoot, "MainWindow.MeetingSummaries.cs"),
                      Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml.cs"),
                      noteAppsXamlPath,
                      Path.Combine(appRoot, "Pages", "NoteAppsView.xaml.cs"),

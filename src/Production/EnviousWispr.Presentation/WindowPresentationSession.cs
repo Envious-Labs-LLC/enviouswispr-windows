@@ -102,8 +102,10 @@ public sealed class WindowPresentationSession : IAsyncDisposable
             _admission,
             parts.RepolishService);
         Provider = new ProviderSettingsPresenter(parts.ApiKeys, parts.PolishModels, _admission);
+        SummaryProvider = new ProviderSettingsPresenter(parts.ApiKeys, parts.PolishModels, _admission);
         MicrophoneTest = new MicrophoneTestController(parts.OpenMicrophoneTestCapture, clock, _admission);
         Ollama = parts.OllamaModels is { } host ? new OllamaModelsPresenter(host, _admission) : null;
+        SummaryOllama = parts.OllamaModels is { } summaryHost ? new OllamaModelsPresenter(summaryHost, _admission) : null;
     }
 
     /// <summary>The one settings writer, and the General page's decisions.</summary>
@@ -120,10 +122,16 @@ public sealed class WindowPresentationSession : IAsyncDisposable
 
     public ProviderSettingsPresenter Provider { get; }
 
+    /// <summary>The same keys and services for meeting summaries, with lists of their own: neither page overtakes the other's.</summary>
+    public ProviderSettingsPresenter SummaryProvider { get; }
+
     public MicrophoneTestController MicrophoneTest { get; }
 
     /// <summary>The AI Polish page's Ollama models block, or null when the shell supplied no host for it.</summary>
     public OllamaModelsPresenter? Ollama { get; }
+
+    /// <summary>The same block on the meeting summaries tab, which may use another Ollama address.</summary>
+    public OllamaModelsPresenter? SummaryOllama { get; }
 
     /// <summary>Portable profile import and export: the shell's service, reachable through the session so the window takes one thing.</summary>
     public IPortableProfileService Profiles => _parts.Profiles;

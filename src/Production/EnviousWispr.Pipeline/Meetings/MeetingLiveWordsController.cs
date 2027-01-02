@@ -29,6 +29,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
     private readonly Func<bool> _isEnabled;
     private readonly Func<bool> _isDictationActive;
     private readonly Func<CancellationToken> _getBackgroundPreemptionToken;
+    private readonly Func<string?>? _currentModel;
     private readonly TimeProvider _timeProvider;
     private readonly object _gate = new();
     private readonly SemaphoreSlim _signal = new(0, int.MaxValue);
@@ -42,6 +43,7 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
     private Task? _workerTask;
     private ILivePreviewEngine? _activeEngine;
     private bool _engineStarted;
+    private string? _activeModel;
     private Guid? _activeMeetingId;
     private DictationSessionId _previewSessionId = DictationSessionId.Create();
     private long _sequence;
@@ -53,8 +55,10 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
         Func<bool> isEnabled,
         Func<bool> isDictationActive,
         Func<CancellationToken> getBackgroundPreemptionToken,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        Func<string?>? currentModel = null)
     {
+        _currentModel = currentModel;
         _createEngine = createEngine ?? throw new ArgumentNullException(nameof(createEngine));
         _isEnabled = isEnabled ?? throw new ArgumentNullException(nameof(isEnabled));
         _isDictationActive = isDictationActive ?? throw new ArgumentNullException(nameof(isDictationActive));
@@ -421,9 +425,17 @@ public sealed class MeetingLiveWordsController : IAsyncDisposable
                 return null;
             }
 
+            // A model that was chosen, downloaded or removed during the call takes over with the next words.
+            var model = _currentModel?.Invoke();
+            if (_activeEngine is not null && !string.Equals(model, _activeModel, StringComparison.Ordinal))
+            {
+                await DisposeActiveEngineLockedAsync().ConfigureAwait(false);
+            }
+
             if (_activeEngine is null)
             {
                 _activeEngine = _createEngine();
+                _activeModel = model;
                 _engineStarted = false;
             }
 

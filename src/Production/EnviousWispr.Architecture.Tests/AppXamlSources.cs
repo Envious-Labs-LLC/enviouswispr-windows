@@ -18,7 +18,24 @@ internal static class AppXamlSources
                 .Order(StringComparer.Ordinal));
         }
 
+        paths.AddRange(ProviderControlPaths(repositoryRoot));
         return paths;
+    }
+
+    private static readonly string[] ProviderControls = ["OllamaModelsPanel", "ProviderKeyView", "ProviderLogoTile", "ProviderModelView"];
+
+    /// <summary>The rows AI Polish and meeting summaries share: the key, the models and Ollama.</summary>
+    internal static IEnumerable<string> ProviderControlPaths(string repositoryRoot) =>
+        ProviderControls
+            .Select(name => Path.Combine(AppDirectory(repositoryRoot), "Controls", name + ".xaml"));
+
+    /// <summary>The EnviousMeet page with its Summaries tab, which is a file of its own.</summary>
+    internal static XDocument LoadMeetingsPageDocument(string repositoryRoot)
+    {
+        var pages = Path.Combine(AppDirectory(repositoryRoot), "Pages");
+        var page = XDocument.Load(Path.Combine(pages, "MeetingsPageView.xaml"));
+        page.Root!.Add(XDocument.Load(Path.Combine(pages, "MeetingSummariesView.xaml")).Root);
+        return page;
     }
 
     internal static string ReadMainWindowAndPagesText(string repositoryRoot) =>

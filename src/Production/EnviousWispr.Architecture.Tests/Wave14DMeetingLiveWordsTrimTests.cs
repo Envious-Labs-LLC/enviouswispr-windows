@@ -174,6 +174,40 @@ public sealed class Wave14DMeetingLiveWordsTrimTests
     }
 
     [Fact]
+    public async Task AModelThatIsReadyDuringTheCallShowsTheNextWords()
+    {
+        var model = "first";
+        var heard = new SemaphoreSlim(0, 16);
+        var shownBy = new List<string>();
+        await using var controller = new MeetingLiveWordsController(
+            createEngine: () =>
+            {
+                var mine = model;
+                return new CallbackLivePreviewEngine(_ =>
+                {
+                    shownBy.Add(mine);
+                    heard.Release();
+                    return "Hello.";
+                });
+            },
+            isEnabled: () => true,
+            isDictationActive: () => false,
+            getBackgroundPreemptionToken: () => CancellationToken.None,
+            currentModel: () => model);
+        controller.BeginSession(Guid.NewGuid());
+
+        controller.PushSamples(MeetingTrackKind.Microphone, BuildEncodedSpeech(0, 2), elapsedMs: 2_000);
+        Assert.True(await heard.WaitAsync(Patience));
+        model = "second";
+        controller.PushSamples(MeetingTrackKind.Microphone, BuildEncodedSpeech(2, 2), elapsedMs: 4_000);
+        Assert.True(await heard.WaitAsync(Patience));
+
+        await controller.StopSessionAsync();
+        Assert.Equal("first", shownBy[0]);
+        Assert.Equal("second", shownBy[^1]);
+    }
+
+    [Fact]
     public async Task MeetingLiveWordsControllerRetainsOverlapForDisputedWordsPreventingCutWordSplit()
     {
         var updateGate = new SemaphoreSlim(0, 16);

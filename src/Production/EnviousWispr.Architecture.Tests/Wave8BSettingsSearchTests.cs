@@ -118,10 +118,7 @@ public sealed class Wave8BSettingsSearchTests
         {
             ["MainWindow.xaml"] = LoadNamedElements(Path.Combine(appRoot, "MainWindow.xaml")),
             ["Pages/SettingsPageView.xaml"] = LoadSettingsNamedElements(appRoot),
-            // FindNamed looks inside the Note Apps tab too.
-            ["Pages/MeetingsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml"))
-                .Union(LoadNamedElements(Path.Combine(appRoot, "Pages", "NoteAppsView.xaml")))
-                .ToHashSet(StringComparer.Ordinal),
+            ["Pages/MeetingsPageView.xaml"] = LoadMeetingsNamedElements(appRoot),
             ["Pages/DictionaryPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "DictionaryPageView.xaml")),
             ["Pages/SnippetsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "SnippetsPageView.xaml")),
             ["Pages/WhatsNewPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "WhatsNewPageView.xaml")),
@@ -379,7 +376,11 @@ public sealed class Wave8BSettingsSearchTests
 
         var aboutYou = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "meetings.about-you");
         Assert.Null(aboutYou.ResolveRevealHint("MeetingSummaryAboutYouFieldsPanel", landedOnTarget: true));
-        Assert.Contains("AI Summary provider", aboutYou.ResolveRevealHint("MeetingSummaryProviderComboBox", landedOnTarget: false)!, StringComparison.Ordinal);
+        Assert.Equal("MeetingsPage", aboutYou.FallbackElementName);
+
+        var summaryModel = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "meetings.summary-model");
+        Assert.Null(summaryModel.ResolveRevealHint("MeetingSummaryModelRow", landedOnTarget: true));
+        Assert.Contains("Ollama", summaryModel.ResolveRevealHint("MeetingSummaryChangeButton", landedOnTarget: false)!, StringComparison.Ordinal);
 
         var fileReview = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "transcribe-file.review");
         Assert.Null(fileReview.ResolveRevealHint("DoneViewStrip", landedOnTarget: true));
@@ -417,6 +418,22 @@ public sealed class Wave8BSettingsSearchTests
         names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "TranscribeFile", "TranscribeFilePageView.xaml")));
         names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "TranscribeFile", "TranscribeFileDoneView.xaml")));
 
+        // And inside the key, model and Ollama rows of AI Polish.
+        foreach (var control in new[] { "ProviderKeyView", "ProviderModelView", "OllamaModelsPanel" })
+        {
+            names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Controls", control + ".xaml")));
+        }
+
+        return names;
+    }
+
+    // The search looks inside the Summaries tab too, which is a view of its own.
+    private static HashSet<string> LoadMeetingsNamedElements(string appRoot)
+    {
+        var names = LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml"));
+        names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingSummariesView.xaml")));
+        names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingTranscriptionView.xaml")));
+        names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "NoteAppsView.xaml")));
         return names;
     }
 

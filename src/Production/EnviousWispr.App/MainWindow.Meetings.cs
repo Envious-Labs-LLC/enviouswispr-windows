@@ -318,17 +318,6 @@ public sealed partial class MainWindow
             return;
         }
 
-        _isUpdatingMeetingControls = true;
-        try
-        {
-            view.MeetingSummaryProviderComboBox.ItemsSource =
-                MeetingSummaryEngineCatalog.Choices.Select(c => c.Label).ToArray();
-        }
-        finally
-        {
-            _isUpdatingMeetingControls = false;
-        }
-
         RefreshMeetingsPage();
     }
 
@@ -349,14 +338,7 @@ public sealed partial class MainWindow
             view.PauseDictationDuringMeetingsToggle.IsOn = prefs.PauseDictationDuringMeetings;
             view.RecordOnlyMyVoiceSwitch.IsOn = prefs.RecordOnlyMyVoice;
             view.LiveWordsDuringMeetingsToggle.IsOn = prefs.LiveWordsEnabled;
-            view.WriteSummaryWhenMeetingEndsToggle.IsOn = prefs.WriteSummaryWhenMeetingEnds;
-            view.MeetingSummaryProviderComboBox.SelectedIndex =
-                MeetingSummaryEngineCatalog.IndexFor(prefs.SummaryProvider);
-            ShowSavedSetting(view.MeetingSummaryModelBox, prefs.SummaryModelId);
-            ShowSavedSetting(view.MeetingSummaryOllamaEndpointBox, prefs.SummaryOllamaEndpoint);
-            ShowSavedSetting(view.MeetingSummaryUserNameBox, prefs.SummaryUserName);
-            ShowSavedSetting(view.MeetingSummaryUserContextBox, prefs.SummaryUserContext);
-            UpdateSummaryEngineFieldVisibility(prefs.SummaryProvider);
+            ShowSavedMeetingSummaryFields(view.MeetingsPanelSummaries, prefs);
         }
         finally
         {
@@ -394,23 +376,6 @@ public sealed partial class MainWindow
         UpdateMeetingsActiveBannerVisibility(view, snapshot.IsRecording);
     }
 
-    private void UpdateSummaryEngineFieldVisibility(PolishProvider provider)
-    {
-        var view = _meetingsPageView;
-        if (view is null)
-        {
-            return;
-        }
-
-        view.MeetingSummaryModelRow.Visibility = provider != PolishProvider.None && provider != PolishProvider.EgM
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        view.MeetingSummaryOllamaEndpointRow.Visibility = provider == PolishProvider.Ollama
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        RefreshMeetingEgMCard(provider);
-    }
-
     internal async void PauseDictationDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (_isUpdatingMeetingControls || _meetingHost is null)
@@ -445,63 +410,6 @@ public sealed partial class MainWindow
 
         view.MeetingsPermissionCallSoundText.Visibility = recordsOnlyMyVoice ? Visibility.Visible : Visibility.Collapsed;
         view.MeetingsPermissionCallSoundBadge.Visibility = recordsOnlyMyVoice ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    internal async void WriteSummaryWhenMeetingEndsToggle_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (_isUpdatingMeetingControls || _meetingHost is null)
-        {
-            return;
-        }
-
-        var isOn = _meetingsPageView?.WriteSummaryWhenMeetingEndsToggle.IsOn ?? false;
-        await _meetingHost.SaveMeetingPreferencesAsync(p => p with { WriteSummaryWhenMeetingEnds = isOn })
-            .ConfigureAwait(true);
-    }
-
-    internal async void MeetingSummaryProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_isUpdatingMeetingControls || _meetingHost is null || _meetingsPageView is null)
-        {
-            return;
-        }
-
-        var provider = MeetingSummaryEngineCatalog.ProviderForIndex(
-            _meetingsPageView.MeetingSummaryProviderComboBox.SelectedIndex);
-        if (TryRejectUnsupportedEgMSelection(provider))
-        {
-            return;
-        }
-
-        UpdateSummaryEngineFieldVisibility(provider);
-        // Each service keeps its own model name; one is never handed another's (#700).
-        var saved = _meetingHost.GetRuntimeSnapshot().Preferences;
-        _meetingsPageView.MeetingSummaryModelBox.Text =
-            (provider == saved.SummaryProvider ? saved.SummaryModelId : saved.RememberedSummaryModel(provider))
-            ?? string.Empty;
-        await SaveMeetingSummaryFieldsAsync().ConfigureAwait(true);
-    }
-
-    internal async void MeetingSummaryField_LostFocus(object sender, RoutedEventArgs e)
-    {
-        if (_isUpdatingMeetingControls || _meetingHost is null)
-        {
-            return;
-        }
-
-        await SaveMeetingSummaryFieldsAsync().ConfigureAwait(true);
-    }
-
-    private async Task SaveMeetingSummaryFieldsAsync()
-    {
-        var view = _meetingsPageView;
-        if (view is null || _meetingHost is null)
-        {
-            return;
-        }
-
-        var applyFields = CaptureSummaryFieldsFromView(view);
-        await _meetingHost.SaveMeetingPreferencesAsync(applyFields).ConfigureAwait(true);
     }
 
     private async Task LoadMeetingDetailAsync(Guid meetingId)

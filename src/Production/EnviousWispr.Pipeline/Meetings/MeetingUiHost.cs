@@ -25,7 +25,9 @@ public sealed record MeetingRuntimeSnapshot(
     IReadOnlyCollection<FinalAsrEngine>? InstalledEngines = null,
     MeetingCaptureHealth? CaptureHealth = null,
     bool CallSoundWanted = false,
-    MeetingPress NextPress = MeetingPress.Nothing);
+    MeetingPress NextPress = MeetingPress.Nothing,
+    LivePreviewEngineChoice DictationLivePreviewEngine = LivePreviewEngineChoice.Parakeet,
+    bool HasSpeakerLabels = true);
 
 public enum MeetingPress
 {

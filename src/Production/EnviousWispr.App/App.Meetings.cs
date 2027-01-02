@@ -104,6 +104,7 @@ public partial class App
             IsHistoryEnabled: () => _settings.Preferences.History.IsEnabled,
             DetectSpeakers: DetectSpeakersAsync,
             GetSavedMeetingPreferencesAsync: GetSavedMeetingPreferencesAsync,
+            GetDictationLanguage: CurrentWhisperLanguage,
             GetSummaryOwedFor: () =>
             {
                 var preferences = _settings.Preferences;
@@ -1133,17 +1134,17 @@ public partial class App
         MeetingRecord record,
         CancellationToken cancellationToken)
     {
-        var prefs = _settings.Preferences.EffectiveMeetings;
         var dictationEngine = _settings.Preferences.Dictation.FinalEngine;
         var dictationLanguage = CurrentWhisperLanguage();
         var sharedEngine = _transcriptionEngine;
         var sharedEngineType = _configuredTranscription?.Engine ?? dictationEngine;
 
+        // The record holds what was chosen when it was recorded; the settings of today are for the next one.
         var requestedEngine = MeetingTranscriptEngineCatalog.ResolveRequestedEngine(
-            record.RequestedEngineId ?? prefs.TranscriptEngineId,
-            dictationEngine);
+            record.RequestedEngineId,
+            record.Engine);
         var effectiveLanguage = MeetingTranscriptEngineCatalog.ResolveRequestedLanguageCode(
-            record.TranscriptLanguageCode ?? prefs.TranscriptLanguageCode,
+            record.TranscriptLanguageCode,
             dictationLanguage);
 
         string? fallbackNote = null;
@@ -1274,11 +1275,6 @@ public partial class App
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (_meetingCoordinator?.HasPendingWork == true)
-        {
-            _meetingUiHost?.NotifyStateChanged();
-            return false;
-        }
 
         var normalizedEngineId = MeetingTranscriptEngineCatalog.NormalizePreferenceEngineId(transcriptEngineId);
         if (!MeetingTranscriptEngineCatalog.IsValidPreferenceEngineId(normalizedEngineId))
@@ -1413,14 +1409,16 @@ public partial class App
                 coordinator?.ActiveUsedMicOnlyFallback ?? false,
                 _app._settings.Preferences.EffectiveMeetings,
                 _app._meetingLiveWordsController?.CurrentTranscript ?? string.Empty,
-                IsLiveWordsAvailable: _app._livePreviewOptions is not null || _app._hasUatLiveWordsSeed,
+                IsLiveWordsAvailable: _app.ResolveMeetingLiveWordsOptions() is not null || _app._hasUatLiveWordsSeed,
                 HasPendingTranscriptWork: coordinator?.HasPendingWork ?? false,
                 DictationEngine: _app._settings.Preferences.Dictation.FinalEngine,
                 DictationLanguageCode: _app.CurrentWhisperLanguage(),
                 InstalledEngines: _app._installedFinalEngines,
                 CaptureHealth: coordinator?.ActiveCaptureHealth,
                 CallSoundWanted: coordinator?.ActiveCallSoundWanted ?? false,
-                NextPress: coordinator?.NextPress ?? MeetingPress.Nothing);
+                NextPress: coordinator?.NextPress ?? MeetingPress.Nothing,
+                DictationLivePreviewEngine: _app._settings.Preferences.LivePreviewEngine,
+                HasSpeakerLabels: HasSpeakerModel);
         }
 
         internal void NotifyStateChanged() => StateChanged?.Invoke();

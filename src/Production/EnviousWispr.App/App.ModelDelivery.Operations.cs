@@ -349,7 +349,8 @@ public partial class App
         if (engine == FinalAsrEngine.Parakeet)
         {
             var resolution = await ResolveParakeetModelAsync().ConfigureAwait(true);
-            if (resolution.IsUltra)
+            // Live words need the small pack, which a folder with only the full one does not have.
+            if (resolution is { IsUltra: true, DirectoryPath: { } ultra } && new LocalParakeetModelProbe().Probe(ultra).Int8Complete)
             {
                 _speechEngineDeliveries.Remove(modelId);
                 await PresentModelDeliveryAsync().ConfigureAwait(true);
@@ -518,6 +519,7 @@ public partial class App
                     Path.Combine(ModelStoreRoot, modelId),
                     async () =>
                     {
+                        if (engine == FinalAsrEngine.Parakeet) { ForgetMeetingLiveWordsModel(parakeet: true); }
                         if (!keepFinal)
                         {
                             await TeardownTranscriptionAsync().ConfigureAwait(true);
@@ -864,6 +866,7 @@ public partial class App
                 Path.Combine(ModelStoreRoot, WhisperModelIds.Preview),
                 async () =>
                 {
+                    ForgetMeetingLiveWordsModel(parakeet: false);
                     if (_previewEngine is not null)
                     {
                         await _previewEngine.DisposeAsync().ConfigureAwait(true);

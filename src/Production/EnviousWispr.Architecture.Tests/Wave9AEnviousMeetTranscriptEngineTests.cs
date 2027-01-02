@@ -312,7 +312,7 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
     }
 
     [Fact]
-    public async Task DedicatedEngineYieldsToDictationAndMidMeetingLockBlocksChangesWhileBusy()
+    public async Task DedicatedEngineYieldsToDictationAndTheMeetingCountsAsBusyUntilItIsWritten()
     {
         await WithTempDirAsync(async dir =>
         {
@@ -372,6 +372,61 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
             Assert.Equal(1, resolveCallCount);
             Assert.True(dedicatedEngine.CallCount >= 1);
             Assert.True(dedicatedEngine.WasDisposed);
+        });
+    }
+
+    // When this fails, somebody who changes a model during a call gets that call written by the wrong one.
+    [Theory]
+    [InlineData(FinalAsrEngineChoices.WhisperPersistedValue, "de", FinalAsrEngine.Whisper, "de")]
+    [InlineData(null, null, FinalAsrEngine.Parakeet, "fr")]
+    public async Task ARecordingKeepsTheEngineAndLanguageItStartedWith(
+        string? chosenEngine, string? chosenLanguage, FinalAsrEngine expectedEngine, string expectedLanguage)
+    {
+        await WithTempDirAsync(async dir =>
+        {
+            using var store = new MeetingStore(Path.Combine(dir, "Meetings"));
+            using var historyStore = new SqliteHistoryStore(Path.Combine(dir, "history.db"));
+            using var arbiter = new RuntimeResourceArbiter();
+            var captureFactory = new FakeTrackCaptureFactory();
+            var engine = new FakeEngine("test:cpu", "Words.");
+            var preferences = new MeetingPreferences(TranscriptEngineId: chosenEngine, TranscriptLanguageCode: chosenLanguage);
+            var dictation = (Engine: FinalAsrEngine.Parakeet, Language: "fr");
+            MeetingRecord? heard = null;
+
+            await using var coordinator = new MeetingCoordinator(new MeetingCoordinatorEnvironment(
+                new WasapiMeetingRecorder(captureFactory, TimeProvider.System),
+                store,
+                historyStore,
+                arbiter,
+                () => engine,
+                () => dictation.Engine,
+                _ => Task.FromResult<AudioDeviceId?>(null),
+                () => [],
+                MeetingWaveMixer.ReadMono16KhzWav,
+                () => false,
+                () => arbiter.CurrentBackgroundToken,
+                () => 30,
+                GetMeetingPreferences: () => preferences,
+                ResolvePassEngineAsync: (record, _) =>
+                {
+                    heard = record;
+                    return Task.FromResult(new MeetingEnginePassResolution(
+                        true, engine, record.Engine, engine.EngineId, record.RequestedEngineId));
+                },
+                GetDictationLanguage: () => dictation.Language));
+
+            Assert.True((await coordinator.StartMeetingAsync("Kept")).Succeeded);
+            captureFactory.Mic!.EmitTone(16_000, 0.35f);
+            preferences = new MeetingPreferences(
+                TranscriptEngineId: FinalAsrEngineChoices.ToPersistedValue(FinalAsrEngine.CohereSmall),
+                TranscriptLanguageCode: "es");
+            dictation = (FinalAsrEngine.CohereLarge, "it");
+            Assert.True((await coordinator.StopMeetingAsync()).Succeeded);
+            await coordinator.WaitForIdleAsync();
+
+            Assert.Equal(
+                (expectedEngine, chosenEngine, expectedLanguage),
+                (heard!.Engine, heard.RequestedEngineId, heard.TranscriptLanguageCode));
         });
     }
 
@@ -526,20 +581,9 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
     [Fact]
     public void PresentationOptionsAndFallbackCopyUseCleanLabelsWithoutRawIdsOrDashes()
     {
-        var engineOptions = MeetingTranscriptEngineOptions.BuildEngineOptions(
-            FinalAsrEngine.Parakeet,
-            installedEngines: [FinalAsrEngine.Parakeet]);
-        Assert.Equal(5, engineOptions.Count); // Match + the four speech models
-        Assert.Null(engineOptions[0].EngineId);
-        Assert.Equal("Match dictation engine", engineOptions[0].Label);
-        Assert.Equal(FinalAsrEngineChoices.ParakeetPersistedValue, engineOptions[1].EngineId);
-        Assert.Equal(TranscriptionEngineNames.Parakeet, engineOptions[1].Label);
-        Assert.True(engineOptions[1].IsInstalled);
-        Assert.Equal("Cohere Large (Not installed)", engineOptions[2].Label);
-        Assert.Equal("Cohere Small (Not installed)", engineOptions[3].Label);
-        Assert.Equal(FinalAsrEngineChoices.WhisperPersistedValue, engineOptions[4].EngineId);
-        Assert.Equal("Whisper (Not installed)", engineOptions[4].Label);
-        Assert.False(engineOptions[4].IsInstalled);
+        Assert.Equal(
+            [FinalAsrEngine.Parakeet, FinalAsrEngine.CohereLarge, FinalAsrEngine.CohereSmall, FinalAsrEngine.Whisper],
+            MeetingTranscriptEngineCatalog.AllEngines);
 
         var parakeetLangs = MeetingTranscriptEngineOptions.BuildLanguageOptions(FinalAsrEngine.Parakeet);
         var whisperLangs = MeetingTranscriptEngineOptions.BuildLanguageOptions(FinalAsrEngine.Whisper);
@@ -548,12 +592,11 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
         Assert.Null(parakeetLangs[0].LanguageCode);
         Assert.Equal(LanguageCatalog.AutomaticCode, parakeetLangs[1].LanguageCode);
 
-        var lockedHelper = MeetingTranscriptEngineOptions.FormatEngineHelperText(
-            MeetingPreferences.Default,
+        var missingHelper = MeetingTranscriptEngineOptions.FormatEngineHelperText(
+            new MeetingPreferences(TranscriptEngineId: FinalAsrEngineChoices.WhisperPersistedValue),
             FinalAsrEngine.Parakeet,
-            installedEngines: [FinalAsrEngine.Parakeet],
-            isLockedMidMeeting: true);
-        Assert.Equal(MeetingTranscriptEngineOptions.MidMeetingLockHelperText, lockedHelper);
+            installedEngines: [FinalAsrEngine.Parakeet]);
+        Assert.Equal("Whisper is not installed on this PC yet. Meetings will use Parakeet until downloaded.", missingHelper);
 
         var sampleRecord = MeetingRecord.CreateNew(
             Guid.NewGuid(),
@@ -589,7 +632,7 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
 
         foreach (var text in new[]
                  {
-                     lockedHelper,
+                     missingHelper,
                      languageFallback,
                      MeetingFormatters.FormatDetailMetadata(sampleRecord),
                  })
@@ -603,7 +646,7 @@ public sealed class Wave9AEnviousMeetTranscriptEngineTests
     public void MeetingsPageAndDetailViewXamlExposeTranscriptEngineControlsWithinLineLimits()
     {
         var root = FindRepositoryRoot();
-        var meetingsXamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "MeetingsPageView.xaml");
+        var meetingsXamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "MeetingTranscriptionView.xaml");
         var detailXamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "MeetingDetailView.xaml");
         var mainMeetingsCs = Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Meetings.cs");
         var mainMeetingEngineCs = Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.MeetingEngine.cs");

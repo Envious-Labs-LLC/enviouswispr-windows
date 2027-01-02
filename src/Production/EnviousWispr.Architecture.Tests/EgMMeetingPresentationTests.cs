@@ -20,25 +20,16 @@ public sealed class EgMMeetingPresentationTests
     }
 
     [Fact]
-    public void MeetingSummaryEngineCatalogIncludesEgMAfterOffAndPreservesOptInDefault()
+    public void MeetingSummaryEngineCatalogStartsWithEgMAndPreservesOptInDefault()
     {
         Assert.Equal(PolishProvider.None, MeetingPreferences.Default.SummaryProvider);
 
         var choices = MeetingSummaryEngineCatalog.Choices;
-        Assert.Equal(PolishProvider.None, choices[0].Provider);
-        Assert.Equal(PolishProvider.EgM, choices[1].Provider);
-        Assert.Contains("EG-M", choices[1].Label, StringComparison.Ordinal);
-        Assert.DoesNotContain(choices, c => c.Provider is PolishProvider.EgOne or PolishProvider.S1Mini);
-
-        for (var i = 0; i < choices.Count; i++)
-        {
-            Assert.Equal(i, MeetingSummaryEngineCatalog.IndexFor(choices[i].Provider));
-            Assert.Equal(choices[i].Provider, MeetingSummaryEngineCatalog.ProviderForIndex(i));
-        }
-
-        Assert.Equal(0, MeetingSummaryEngineCatalog.IndexFor(PolishProvider.EgOne));
-        Assert.Equal(PolishProvider.None, MeetingSummaryEngineCatalog.ProviderForIndex(-1));
-        Assert.Equal(PolishProvider.None, MeetingSummaryEngineCatalog.ProviderForIndex(99));
+        Assert.Equal(PolishProvider.EgM, choices[0].Provider);
+        Assert.Equal("EG-M", choices[0].Name);
+        Assert.DoesNotContain(choices, c => c.Provider is PolishProvider.None or PolishProvider.EgOne or PolishProvider.S1Mini);
+        Assert.Null(MeetingSummaryEngineCatalog.Find(PolishProvider.None));
+        Assert.Null(MeetingSummaryEngineCatalog.Find(PolishProvider.EgOne));
     }
 
     [Fact]
@@ -49,11 +40,10 @@ public sealed class EgMMeetingPresentationTests
                 SummaryProvider: PolishProvider.EgM,
                 SummaryModelId: null,
                 IsOllamaEndpointValid: false,
-                HasCloudCredential: false),
-            isExpanded: false);
+                HasCloudCredential: false));
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, unobservedSettings.State);
         Assert.Equal("EG-M", unobservedSettings.EngineTitle);
-        Assert.Equal("Needs setup", unobservedSettings.StatusBadgeText);
+        Assert.Equal("Checking", unobservedSettings.StatusBadgeText);
         Assert.False(unobservedSettings.ShowCredentialLink);
 
         var lowMemoryState = new EgMModelState(
@@ -71,7 +61,7 @@ public sealed class EgMMeetingPresentationTests
             HasCloudCredential: false,
             EgMState: lowMemoryState);
 
-        var lowRamSettings = MeetingSummaryCardPresentation.DescribeSettings(lowRamContext, isExpanded: false);
+        var lowRamSettings = MeetingSummaryCardPresentation.DescribeSettings(lowRamContext);
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, lowRamSettings.State);
         Assert.Equal("Unavailable", lowRamSettings.StatusBadgeText);
         Assert.Equal("BrandWarningChipStyle", lowRamSettings.ChipStyleKey);
@@ -105,11 +95,10 @@ public sealed class EgMMeetingPresentationTests
                 null,
                 false,
                 false,
-                EgMState: missingState),
-            isExpanded: false);
+                EgMState: missingState));
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, missingSettings.State);
-        Assert.Equal("Needs setup", missingSettings.StatusBadgeText);
-        Assert.Equal("Download EG-M (~6.5 GB) to summarize meetings locally on this PC.", missingSettings.DetailText);
+        Assert.Equal("Not installed", missingSettings.StatusBadgeText);
+        Assert.Equal("Download EG-M (~6.1 GB) to summarize meetings locally on this PC.", missingSettings.DetailText);
 
         var downloadingState = missingState with
         {
@@ -123,11 +112,10 @@ public sealed class EgMMeetingPresentationTests
                 null,
                 false,
                 false,
-                EgMState: downloadingState),
-            isExpanded: false);
+                EgMState: downloadingState));
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, downloadingSettings.State);
-        Assert.Equal("Downloading...", downloadingSettings.StatusBadgeText);
-        Assert.Equal("BrandAccentChipStyle", downloadingSettings.ChipStyleKey);
+        Assert.Equal("Downloading", downloadingSettings.StatusBadgeText);
+        Assert.Equal("BrandNeutralChipStyle", downloadingSettings.ChipStyleKey);
         Assert.Equal("Downloading EG-M (42%)...", downloadingSettings.DetailText);
 
         var missingRuntimeState = new EgMModelState(
@@ -144,10 +132,9 @@ public sealed class EgMMeetingPresentationTests
                 null,
                 false,
                 false,
-                EgMState: missingRuntimeState),
-            isExpanded: false);
+                EgMState: missingRuntimeState));
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, missingRuntimeSettings.State);
-        Assert.Equal("Needs setup", missingRuntimeSettings.StatusBadgeText);
+        Assert.Equal("Needs attention", missingRuntimeSettings.StatusBadgeText);
         Assert.Contains("runtime was not found", missingRuntimeSettings.DetailText, StringComparison.Ordinal);
 
         var readyState = missingRuntimeState with { HasServerExecutable = true, InstalledVersion = "1.0.0" };
@@ -157,9 +144,9 @@ public sealed class EgMMeetingPresentationTests
             false,
             false,
             EgMState: readyState);
-        var readySettings = MeetingSummaryCardPresentation.DescribeSettings(readyContext, isExpanded: false);
+        var readySettings = MeetingSummaryCardPresentation.DescribeSettings(readyContext);
         Assert.Equal(MeetingSummaryCardState.Ready, readySettings.State);
-        Assert.Equal("Ready", readySettings.StatusBadgeText);
+        Assert.Equal("Installed", readySettings.StatusBadgeText);
         Assert.Equal("BrandSuccessChipStyle", readySettings.ChipStyleKey);
         Assert.Equal("Summarizes meetings on this PC with EG-M.", readySettings.DetailText);
         Assert.False(readySettings.ShowCredentialLink);
@@ -196,10 +183,10 @@ public sealed class EgMMeetingPresentationTests
         Assert.False(missingCard.IsReady);
         Assert.False(missingCard.IsBlockedByMemory);
         Assert.Equal("Not installed", missingCard.StatusText);
-        Assert.Equal("Download EG-M (~6.5 GB) to summarize meetings locally on this PC.", missingCard.StatusDetail);
+        Assert.Equal("Download EG-M (~6.1 GB) to summarize meetings locally on this PC.", missingCard.StatusDetail);
         Assert.True(missingCard.ShowDownloadButton);
         Assert.True(missingCard.DownloadButtonEnabled);
-        Assert.Equal("Download (~6.5 GB)", missingCard.DownloadButtonText);
+        Assert.Equal("Download (~6.1 GB)", missingCard.DownloadButtonText);
         Assert.False(missingCard.ShowProgress);
         Assert.False(missingCard.ShowCancelButton);
         Assert.False(missingCard.ShowRemoveButton);
@@ -288,7 +275,7 @@ public sealed class EgMMeetingPresentationTests
                 CanRemove = true,
                 HasServerExecutable = true,
                 DeliveryStage = SpeechModelDelivery.Installed,
-                BundleSizeText = "6.5 GB",
+                BundleSizeText = "6.1 GB",
                 InstalledVersion = "1.0.0",
             });
         Assert.True(readyCard.IsReady);
@@ -306,9 +293,9 @@ public sealed class EgMMeetingPresentationTests
         Assert.False(removingCard.ShowRemoveButton);
         Assert.False(removingCard.ShowDownloadButton);
 
-        var removalDialog = MeetingEgMCardPresentation.DescribeRemovalDialog("6.5 GB");
+        var removalDialog = MeetingEgMCardPresentation.DescribeRemovalDialog("6.1 GB");
         Assert.Equal("Remove EG-M?", removalDialog.Title);
-        Assert.Contains("6.5 GB", removalDialog.Message, StringComparison.Ordinal);
+        Assert.Contains("6.1 GB", removalDialog.Message, StringComparison.Ordinal);
         Assert.Equal("Remove model", removalDialog.ConfirmButtonText);
         Assert.Equal("Keep model", removalDialog.CancelButtonText);
     }

@@ -190,6 +190,7 @@ public partial class App
             (await OfflineModelStore.ListInstalledAsync(WhisperModelIds.Preview).ConfigureAwait(true)).Count > 0;
         var legacyWhisperRoot = Path.Combine(ModelStoreRoot, WhisperModelIds.Preview);
         var canRemoveWhisper = storeInstalled || (whisperPreviewInstalled && Directory.Exists(legacyWhisperRoot));
+        await RememberMeetingLiveWordsModelsAsync(parakeetDirectory, whisperPreviewDirectory).ConfigureAwait(true);
         _window?.SetLivePreviewModelInventory(parakeetInstalled, whisperPreviewInstalled, canRemoveWhisper);
     }
 

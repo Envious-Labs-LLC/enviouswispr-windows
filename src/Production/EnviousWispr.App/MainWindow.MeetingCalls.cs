@@ -46,7 +46,6 @@ public sealed partial class MainWindow
         ShowCallApps(view, snapshot.Preferences);
         SyncFollowCallMuteSwitch(view, snapshot.Preferences.FollowCallMuteInMeetings);
         RefreshMeetingMuteStatusBadge(view, snapshot);
-        RefreshMeetingAboutYouVisibility(snapshot.Preferences.SummaryProvider);
         RefreshMeetingLiveWordsPanel(snapshot);
     }
 
@@ -79,25 +78,6 @@ public sealed partial class MainWindow
         }
 
         RenderMeetingMuteStatusBadge(view, null);
-    }
-
-    internal void RefreshMeetingAboutYouVisibility(PolishProvider? overrideProvider = null)
-    {
-        var view = _meetingsPageView;
-        if (view is null)
-        {
-            return;
-        }
-
-        var provider = overrideProvider ?? MeetingSummaryEngineCatalog.ProviderForIndex(
-            view.MeetingSummaryProviderComboBox.SelectedIndex);
-        var showAboutYou = provider != PolishProvider.None;
-        view.MeetingSummaryAboutYouFieldsPanel.Visibility = showAboutYou
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        view.MeetingSummaryAboutYouDisabledNote.Visibility = showAboutYou
-            ? Visibility.Collapsed
-            : Visibility.Visible;
     }
 
     public void ApplyUatMeetingMuteFollowStatus(MeetingMuteFollowSnapshot snapshot)
@@ -247,7 +227,7 @@ public sealed partial class MainWindow
         view.MeetingsLiveWordsText.Text = string.IsNullOrWhiteSpace(liveText)
             ? (current.IsLiveWordsAvailable
                 ? MeetingCaptureCopy.ListeningForWords(current.CallSoundWanted)
-                : Loc.T("Live words require a local Live Preview model in Dictation Settings, Live Preview. Audio is still saved and transcribed when you stop."))
+                : Loc.T("Live words need a Live Preview model. Download one in EnviousMeet, Transcription. Audio is still saved and transcribed when you stop."))
             : liveText;
         if (view.MeetingsLiveWordsScroll.XamlRoot is not null)
         {
@@ -465,6 +445,10 @@ public sealed partial class MainWindow
         else if (normalized == "note-apps")
         {
             RefreshNoteAppsTab();
+        }
+        else if (normalized == "summaries")
+        {
+            MeetingSummariesShown();
         }
     }
 

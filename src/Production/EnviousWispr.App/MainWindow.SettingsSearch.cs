@@ -527,7 +527,7 @@ public sealed partial class MainWindow
 
         var match = scopeRoot switch
         {
-            Pages.SettingsPageView settings => settings.FindNamedInLoadedSections(elementName),
+            Pages.SettingsPageView settingsPageView => settingsPageView.FindNamedInLoadedSections(elementName),
             Pages.MeetingsPageView meetings => meetings.FindNamed(elementName),
             _ => scopeRoot.FindName(elementName),
         };
