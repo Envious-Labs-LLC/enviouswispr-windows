@@ -109,6 +109,12 @@ public sealed class HistoryRepolishService : IHistoryRepolishService
             return HistoryRepolishResult.NoProvider();
         }
 
+        if (run?.IsSameAi is { } isSameAi && !isSameAi(setup.ModelId, setup.UsesLocalRuntime))
+        {
+            RecordRefusal();
+            return HistoryRepolishResult.AiChanged();
+        }
+
         var entry = await _historyStore.GetAsync(entryId, cancellationToken).ConfigureAwait(false);
         if (entry is null)
         {

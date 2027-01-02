@@ -168,6 +168,7 @@ public sealed partial class MainWindow
         HistoryRepolishStatus.PolishRefused => Loc.T("The active AI polish provider returned no updated transcript."),
         HistoryRepolishStatus.SnippetPolishRejected => Loc.T("AI Polish changed your snippet text, so this dictation was left as it was."),
         HistoryRepolishStatus.SnippetOnly => Loc.T("This dictation is only snippet text, so there is nothing to polish."),
+        HistoryRepolishStatus.AiChanged => Loc.T("AI Polish did not run because the AI changed after this started. Your words were kept."),
         HistoryRepolishStatus.StaleEntry => Loc.T("The saved text changed."),
         HistoryRepolishStatus.EntryNotFound => Loc.T("This entry may have already been removed."),
         HistoryRepolishStatus.EntryExpired => Loc.T("This entry is past retention."),

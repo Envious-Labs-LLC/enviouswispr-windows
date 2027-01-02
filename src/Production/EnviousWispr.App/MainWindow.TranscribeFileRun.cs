@@ -28,6 +28,9 @@ public sealed partial class MainWindow
     /// </summary>
     public Func<FileTranscriptionResult, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileCleanAgainResult>>? CleanFileTranscriptAgain { get; set; }
 
+    /// <summary>Holds on to the AI as it is now. What comes back says whether a model is still that one.</summary>
+    public Func<FileTranscriptionPolishConsent, Func<string?, bool, bool>>? HoldFilePolish { get; set; }
+
     /// <summary>One run, with everything it was started with. What it reports counts only while it is the job in hand.</summary>
     private sealed class FileJob(TranscribeFileMedia media, FilePolishChoice polish, FilePaceSample? pace, bool cleanAgain) : IDisposable
     {
@@ -74,7 +77,9 @@ public sealed partial class MainWindow
             return;
         }
 
-        var footer = TranscribeFileText.Footer(TranscribeFileMoment.During, job.Polish.RunsWith, job.Polish.IsHosted);
+        // Cleaning again leaves the speech model alone, so a dictation may start beside it.
+        var footer = TranscribeFileText.Footer(
+            TranscribeFileMoment.During, job.Polish.RunsWith, job.Polish.IsHosted, pausesDictation: !job.CleanAgain);
         page.WorkingStep.Show(TranscribeFileText.Working(
             job.Counts,
             job.Media.Name,
@@ -403,6 +408,8 @@ public sealed partial class MainWindow
             return;
         }
 
+        // What was shown is what runs, whatever is changed in the settings from here on.
+        var isSameAi = HoldFilePolish?.Invoke(polish.Consent);
         await RefreshTranscribeFileHistoryPresenceAsync().ConfigureAwait(true);
         if (_isRepolishing)
         {
@@ -428,7 +435,7 @@ public sealed partial class MainWindow
             Turns = turns,
         });
         var (kept, why) = _transcribeFileSaveGuard.IsSavedToHistory && _transcribeFileSaveGuard.HistoryEntryId is { } entry
-            ? await CleanSavedFileAgainAsync(job, document, entry).ConfigureAwait(true)
+            ? await CleanSavedFileAgainAsync(job, document, entry, isSameAi).ConfigureAwait(true)
             : await CleanUnsavedFileAgainAsync(job, document).ConfigureAwait(true);
         var stopped = job.Stop.IsCancellationRequested;
         if (!EndFileJob(job))
@@ -447,7 +454,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A transcript in History goes through History's own re-polish, and what it saved is what the page shows.</summary>
-    private async Task<(bool Kept, string? Why)> CleanSavedFileAgainAsync(FileJob job, FileDocument document, Guid entryId)
+    private async Task<(bool Kept, string? Why)> CleanSavedFileAgainAsync(
+        FileJob job, FileDocument document, Guid entryId, Func<string?, bool, bool>? isSameAi)
     {
         _isRepolishing = true;
         UpdateHistorySelectionDependentButtons();
@@ -467,7 +475,7 @@ public sealed partial class MainWindow
                         ShowFileWorking(page);
                     }
                 }
-            }));
+            }), IsSameAi: isSameAi);
             var written = await _session.History.PrepareRepolishAsync(entryId, run, job.Stop.Token).ConfigureAwait(true);
             while (written.Question is { } question && !_session.Closing)
             {

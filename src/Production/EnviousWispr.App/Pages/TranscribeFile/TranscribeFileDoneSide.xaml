@@ -5,27 +5,19 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:EnviousWispr.App.Controls"
     xmlns:l="using:EnviousWispr.App.Localization">
-    <!-- Who is talking and Take it with you: a column beside the transcript, or one line under it in a narrow window. -->
+    <!-- Take it with you and Who is talking: a column beside the transcript, or one line under it in a narrow window. -->
     <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel x:Name="DoneSideColumn" Spacing="{StaticResource BrandSpacingM}">
-            <!-- The people scroll by themselves, so the way to take the words along stays on the screen. -->
-            <ScrollViewer x:Name="DoneSidePeopleScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <StackPanel Spacing="{StaticResource BrandSpacingS}">
-                    <controls:SpeakerNameCard x:Name="DoneSideNames" />
-                    <controls:WrapPanel x:Name="DoneSideHearButtons" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}" />
-                </StackPanel>
-            </ScrollViewer>
-
             <Border x:Name="DoneSideTakeCard" Style="{StaticResource BrandSettingsCardStyle}">
                 <StackPanel Spacing="{StaticResource BrandSpacingM}">
                     <!-- The card of names says this itself. On one line that card is not there. -->
                     <TextBlock x:Name="DoneSideNameProblem" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource BrandErrorBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
-                    <TextBlock x:Name="DoneSideTakeTitle" Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='Take it with you'}" AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock x:Name="DoneSideTakeTitle" Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="{l:T Text='TAKE IT WITH YOU'}" AutomationProperties.HeadingLevel="Level2" AutomationProperties.Name="{l:T Text='Take it with you'}" />
                     <!-- In the marked up view: the marks stay here, the cleaned text goes out. -->
                     <TextBlock x:Name="DoneSideCleanedNote" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Copy, save and share use the cleaned text, without the marks.'}" TextWrapping="Wrap" Visibility="Collapsed" />
                     <Grid x:Name="DoneSideActions" ColumnSpacing="{StaticResource BrandSpacingS}" RowSpacing="{StaticResource BrandSpacingS}">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition x:Name="DoneSideFirstColumn" Width="*" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition x:Name="DoneSideThirdColumn" Width="0" />
                             <ColumnDefinition Width="Auto" />
@@ -51,11 +43,17 @@
                                 </MenuFlyout>
                             </Button.Flyout>
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="14" Glyph="&#xE74E;" />
                                 <TextBlock Text="{l:T Text='Save as'}" />
                                 <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="12" Glyph="&#xE70D;" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="DoneSideShareButton" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" Click="Share_Click" Style="{StaticResource BrandQuietButtonStyle}" Content="{l:T Text='Share'}" />
+                        <Button x:Name="DoneSideShareButton" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" Click="Share_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Share'}">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="14" Glyph="&#xE72D;" />
+                                <TextBlock Text="{l:T Text='Share'}" />
+                            </StackPanel>
+                        </Button>
                         <!-- On one line the people are not there, so playing only one of them is a menu. -->
                         <Button x:Name="DoneSideHearMenuButton" Grid.Column="3" VerticalAlignment="Stretch" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Who is talking'}" ToolTipService.ToolTip="{l:T Text='Who is talking'}" Visibility="Collapsed">
                             <Button.Flyout>
@@ -65,37 +63,70 @@
                         </Button>
                     </Grid>
 
-                    <StackPanel x:Name="DoneSideFileRows" Spacing="{StaticResource BrandSpacingS}">
-                        <Button x:Name="DoneSideSrtRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,6" Click="SaveSrt_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Subtitles (.srt)'}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Subtitles (.srt)'}" />
-                                <TextBlock x:Name="DoneSideSrtLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="DoneSideVttRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,6" Click="SaveVtt_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Web subtitles (.vtt)'}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Web subtitles (.vtt)'}" />
-                                <TextBlock x:Name="DoneSideVttLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="DoneSideTextRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,6" Click="SaveText_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Plain text (.txt)'}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Plain text (.txt)'}" />
-                                <TextBlock x:Name="DoneSideTextLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="DoneSideShareRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,6" Click="Share_Click" Style="{StaticResource BrandQuietButtonStyle}" AutomationProperties.Name="{l:T Text='Share'}" AutomationProperties.HelpText="{l:T Text='Mail, apps and nearby devices'}">
-                            <StackPanel>
-                                <TextBlock x:Name="DoneSideShareTitle" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Share'}" />
-                                <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Mail, apps and nearby devices'}" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-
                     <CheckBox x:Name="DoneSideNamesCheck" Checked="NamesCheck_Changed" Unchecked="NamesCheck_Changed" Content="{l:T Text='Include speaker names'}" />
                     <TextBlock x:Name="DoneSideSubtitleHint" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+
+                    <StackPanel x:Name="DoneSideFileRows" Margin="-16,0,-16,-16">
+                        <Button x:Name="DoneSideSrtRow" Click="SaveSrt_Click" Style="{StaticResource BrandCardRowButtonStyle}" AutomationProperties.Name="{l:T Text='Subtitles (.srt)'}">
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7F0;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="22" />
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Subtitles (.srt)'}" />
+                                    <TextBlock x:Name="DoneSideSrtLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="DoneSideVttRow" Click="SaveVtt_Click" Style="{StaticResource BrandCardRowButtonStyle}" AutomationProperties.Name="{l:T Text='Web subtitles (.vtt)'}">
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7F0;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="22" />
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Web subtitles (.vtt)'}" />
+                                    <TextBlock x:Name="DoneSideVttLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="DoneSideTextRow" Click="SaveText_Click" Style="{StaticResource BrandCardRowButtonStyle}" AutomationProperties.Name="{l:T Text='Plain text (.txt)'}">
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="22" />
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Plain text (.txt)'}" />
+                                    <TextBlock x:Name="DoneSideTextLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="DoneSideShareRow" Click="Share_Click" Style="{StaticResource BrandCardRowButtonStyle}" AutomationProperties.Name="{l:T Text='Share'}" AutomationProperties.HelpText="{l:T Text='Mail, apps and nearby devices'}">
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72D;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="22" />
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock x:Name="DoneSideShareTitle" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Share'}" />
+                                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Mail, apps and nearby devices'}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </StackPanel>
                 </StackPanel>
             </Border>
+
+            <!-- The people scroll by themselves, so the way to take the words along stays on the screen. -->
+            <ScrollViewer x:Name="DoneSidePeopleScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <controls:SpeakerNameCard x:Name="DoneSideNames" />
+            </ScrollViewer>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

@@ -44,7 +44,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="FileName" MaxLines="2" Style="{StaticResource BrandRowTitleStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                <Button x:Name="ChangeFileButton" Grid.Column="1" Click="ChangeFile_Click" Content="{l:T Text='Change file'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Top" />
+                                <Button x:Name="ChangeFileButton" Grid.Column="1" Click="ChangeFile_Click" Content="{l:T Text='Change file'}" Style="{StaticResource BrandTintedButtonStyle}" VerticalAlignment="Top" />
                                 <Button Grid.Column="2" Click="Remove_Click" Height="32" MinWidth="32" Padding="0" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Top" Width="32">
                                     <AutomationProperties.Name>
                                         <l:T Text="Remove this file" />
@@ -63,7 +63,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Button x:Name="PlayButton" Click="Play_Click" CornerRadius="20" Height="40" MinHeight="40" MinWidth="40" Style="{StaticResource BrandPlaybackCircleButtonStyle}" Width="40">
+                                <Button x:Name="PlayButton" Click="Play_Click" CornerRadius="20" Height="40" MinHeight="40" MinWidth="40" Style="{StaticResource BrandPlaybackCircleQuietButtonStyle}" Width="40">
                                     <FontIcon x:Name="PlayGlyph" AutomationProperties.AccessibilityView="Raw" FontSize="16" Glyph="&#xE768;" />
                                 </Button>
                                 <TextBlock x:Name="PositionText" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" VerticalAlignment="Center" />
@@ -92,78 +92,70 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <controls:SettingRow x:Name="SpeechCell" ColumnSpacing="{StaticResource BrandSpacingM}" MinHeight="86" Padding="16,12">
+                            <controls:SettingRow x:Name="SpeechCell" BorderBrush="{ThemeResource BrandDividerBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" MinHeight="86" Padding="16,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Border Height="36" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Center" Width="36">
-                                    <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE720;" />
-                                </Border>
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE720;" VerticalAlignment="Center" Width="24" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock x:Name="SpeechLabel" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                     <TextBlock x:Name="SpeechValue" Style="{StaticResource BrandRowTitleStyle}" />
                                     <TextBlock x:Name="SpeechDetail" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <Button x:Name="SpeechChange" Grid.Column="2" Click="ChangeSpeech_Click" Content="{l:T Text='Change'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center">
+                                <Button x:Name="SpeechChange" Grid.Column="2" Click="ChangeSpeech_Click" Content="{l:T Text='Change'}" Style="{StaticResource BrandTintedButtonStyle}" VerticalAlignment="Center">
                                     <AutomationProperties.Name>
                                         <l:T Text="Change speech model" />
                                     </AutomationProperties.Name>
                                 </Button>
                             </controls:SettingRow>
 
-                            <controls:SettingRow x:Name="PolishCell" ColumnSpacing="{StaticResource BrandSpacingM}" MinHeight="86" Padding="16,12">
+                            <controls:SettingRow x:Name="PolishCell" BorderBrush="{ThemeResource BrandDividerBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" MinHeight="86" Padding="16,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Border Height="36" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Center" Width="36">
-                                    <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE945;" />
-                                </Border>
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE945;" VerticalAlignment="Center" Width="24" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock x:Name="PolishLabel" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                     <TextBlock x:Name="PolishValue" Style="{StaticResource BrandRowTitleStyle}" />
                                     <TextBlock x:Name="PolishDetail" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <Button x:Name="PolishChange" Grid.Column="2" Click="ChangePolish_Click" Content="{l:T Text='Change'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center">
+                                <Button x:Name="PolishChange" Grid.Column="2" Click="ChangePolish_Click" Content="{l:T Text='Change'}" Style="{StaticResource BrandTintedButtonStyle}" VerticalAlignment="Center">
                                     <AutomationProperties.Name>
                                         <l:T Text="Change AI polish" />
                                     </AutomationProperties.Name>
                                 </Button>
                             </controls:SettingRow>
 
-                            <controls:SettingRow x:Name="LanguageCell" ColumnSpacing="{StaticResource BrandSpacingM}" MinHeight="86" Padding="16,12">
+                            <controls:SettingRow x:Name="LanguageCell" BorderBrush="{ThemeResource BrandDividerBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" MinHeight="86" Padding="16,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Border Height="36" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Center" Width="36">
-                                    <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE774;" />
-                                </Border>
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE774;" VerticalAlignment="Center" Width="24" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock x:Name="LanguageLabel" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                     <TextBlock x:Name="LanguageValue" Style="{StaticResource BrandRowTitleStyle}" />
                                     <TextBlock x:Name="LanguageDetail" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <Button x:Name="LanguageChange" Grid.Column="2" Click="ChangeLanguage_Click" Content="{l:T Text='Change'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center">
+                                <Button x:Name="LanguageChange" Grid.Column="2" Click="ChangeLanguage_Click" Content="{l:T Text='Change'}" Style="{StaticResource BrandTintedButtonStyle}" VerticalAlignment="Center">
                                     <AutomationProperties.Name>
                                         <l:T Text="Change language" />
                                     </AutomationProperties.Name>
                                 </Button>
                             </controls:SettingRow>
 
-                            <controls:SettingRow x:Name="SpeakersCell" ColumnSpacing="{StaticResource BrandSpacingM}" MinHeight="86" Padding="16,12">
+                            <controls:SettingRow x:Name="SpeakersCell" BorderBrush="{ThemeResource BrandDividerBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" MinHeight="86" Padding="16,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Border Height="36" Style="{StaticResource BrandIconTileStyle}" VerticalAlignment="Center" Width="36">
-                                    <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" />
-                                </Border>
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" VerticalAlignment="Center" Width="24" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock x:Name="SpeakersLabel" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                     <TextBlock x:Name="SpeakersValue" Style="{StaticResource BrandRowTitleStyle}" />
@@ -174,7 +166,11 @@
                     </StackPanel>
                 </Border>
 
-                <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                <controls:SplitEndsGrid ColumnSpacing="{StaticResource BrandSpacingL}" RowSpacing="{StaticResource BrandSpacingS}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <Grid x:Name="EstimateRow" ColumnSpacing="{StaticResource BrandSpacingS}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -183,7 +179,7 @@
                         <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandSuccessBrush}" Glyph="&#xE823;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
                         <TextBlock x:Name="EstimateText" Grid.Column="1" Style="{StaticResource BrandRowTitleStyle}" />
                     </Grid>
-                    <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                    <Grid Grid.Column="1" ColumnSpacing="{StaticResource BrandSpacingS}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -191,7 +187,7 @@
                         <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xF781;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
                         <TextBlock Grid.Column="1" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Dictation pauses while this runs.'}" TextWrapping="Wrap" />
                     </Grid>
-                </StackPanel>
+                </controls:SplitEndsGrid>
             </StackPanel>
 
             <pages:TranscribeFileChoicePages x:Name="Choices" Visibility="Collapsed" />

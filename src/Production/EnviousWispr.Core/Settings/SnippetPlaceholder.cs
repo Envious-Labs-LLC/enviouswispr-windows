@@ -113,10 +113,14 @@ public static partial class SnippetPlaceholders
     /// <summary>The culture's long date pattern without its weekday and with the month abbreviated.</summary>
     internal static string AbbreviatedDatePattern(CultureInfo culture)
     {
+        return FullMonthField().Replace(LongDatePattern(culture), "MMM");
+    }
+
+    /// <summary>The culture's long date pattern without its weekday.</summary>
+    public static string LongDatePattern(CultureInfo culture)
+    {
         ArgumentNullException.ThrowIfNull(culture);
-        var pattern = WeekdayField().Replace(culture.DateTimeFormat.LongDatePattern, string.Empty);
-        pattern = FullMonthField().Replace(pattern, "MMM");
-        pattern = pattern.Trim().Trim(',').Trim();
+        var pattern = WeekdayField().Replace(culture.DateTimeFormat.LongDatePattern, string.Empty).Trim().Trim(',').Trim();
         return pattern.Length == 0 ? culture.DateTimeFormat.ShortDatePattern : pattern;
     }
 

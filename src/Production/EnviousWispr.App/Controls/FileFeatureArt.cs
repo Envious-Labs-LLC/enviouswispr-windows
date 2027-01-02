@@ -261,8 +261,8 @@ internal sealed partial class FilePolishPicture : FileArt
     private Path _head = null!;
     private Path _light = null!;
     private TranslateTransform _headShift = null!;
-    private readonly RectangleGeometry _arrowClip = new();
-    private readonly RectangleGeometry _lightClip = new();
+    private RectangleGeometry _arrowClip = new();
+    private RectangleGeometry _lightClip = new();
 
     public FilePolishPicture()
     {
@@ -376,14 +376,15 @@ internal sealed partial class FilePolishPicture : FileArt
         sweep.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(0, colour.R, colour.G, colour.B), Offset = 0 });
         sweep.GradientStops.Add(new GradientStop { Color = colour, Offset = 1 });
         _arrow = Stroked(Arc(), sweep, 3);
-        _arrow.Clip = _arrowClip;
+        // New ones for each drawing: Windows refuses a clip that another shape has had, and closes the app.
+        _arrow.Clip = _arrowClip = new RectangleGeometry();
         art.Children.Add(_arrow);
         _headShift = new TranslateTransform();
         _head = Stroked(Figure(P(196.5, 94.5), false, Line(205.5, 108), Line(189.5, 111.5)), accent, 3);
         _head.RenderTransform = _headShift;
         art.Children.Add(_head);
         _light = Stroked(Arc(), Brush(ActualTheme == ElementTheme.Dark ? "BrandTextPrimaryBrush" : "BrandCardBgBrush"), 3);
-        _light.Clip = _lightClip;
+        _light.Clip = _lightClip = new RectangleGeometry();
         art.Children.Add(_light);
         return frame;
     }

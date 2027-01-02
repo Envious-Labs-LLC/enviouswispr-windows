@@ -32,6 +32,7 @@ internal sealed record WindowDictationHost(
     Func<string, DictationRecordingMode, Task<(bool Applied, string? Error)>>? ApplyOnboardingRecordingKey = null,
     Func<FileRunRequest, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileTranscriptionResult>>? TranscribeFile = null,
     Func<FileTranscriptionResult, FileTranscriptionPolishConsent, IProgress<FileTranscriptionProgress>, CancellationToken, Task<FileCleanAgainResult>>? CleanFileTranscriptAgain = null,
+    Func<FileTranscriptionPolishConsent, Func<string?, bool, bool>>? HoldFilePolish = null,
     Action<DictationStatus?>? OverlayStatusChanged = null,
     Action? DismissRemoteDesktopDiscoveryPermanently = null,
     Action? StarCardStarChosen = null,

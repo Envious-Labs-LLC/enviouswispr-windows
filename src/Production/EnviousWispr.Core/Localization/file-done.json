@@ -9,6 +9,8 @@
   {"en": "Added: {0}.", "de": "Hinzugefügt: {0}.", "es": "Añadido: {0}.", "fr": "Ajouté : {0}."},
   {"en": "These words are only on this screen. Copy or save them before you leave.", "de": "Dieser Text ist nur auf diesem Bildschirm. Kopiere oder speichere ihn, bevor du die Seite verlässt.", "es": "Este texto solo está en esta pantalla. Cópialo o guárdalo antes de salir.", "fr": "Ce texte n’existe que sur cet écran. Copiez-le ou enregistrez-le avant de quitter la page."},
   {"en": "Take it with you", "de": "Zum Mitnehmen", "es": "Llévatelo", "fr": "À emporter"},
+  {"en": "TAKE IT WITH YOU", "de": "ZUM MITNEHMEN", "es": "LLÉVATELO", "fr": "À EMPORTER"},
+  {"en": "WHO IS TALKING", "de": "WER SPRICHT", "es": "QUIÉN HABLA", "fr": "QUI PARLE"},
   {"en": "Copy everything", "de": "Alles kopieren", "es": "Copiar todo", "fr": "Tout copier"},
   {"en": "For video editors and YouTube", "de": "Für Videoschnitt und YouTube", "es": "Para editores de vídeo y YouTube", "fr": "Pour le montage vidéo et YouTube"},
   {"en": "Web subtitles (.vtt)", "de": "Web-Untertitel (.vtt)", "es": "Subtítulos web (.vtt)", "fr": "Sous-titres web (.vtt)"},

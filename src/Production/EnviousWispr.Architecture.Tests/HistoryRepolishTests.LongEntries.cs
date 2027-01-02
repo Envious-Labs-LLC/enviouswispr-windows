@@ -35,6 +35,24 @@ public sealed partial class HistoryRepolishTests
     }
 
     [Theory]
+    [InlineData(true, 1, HistoryRepolishStatus.Written)]
+    [InlineData(false, 0, HistoryRepolishStatus.AiChanged)]
+    public async Task NothingIsSentToAnAiThatWasNotTheOneShown(bool isSame, int requests, HistoryRepolishStatus expected)
+    {
+        var sent = 0;
+        (string?, bool)? asked = null;
+        var world = CreateWorld(polishProvider: Cloud((body, _) => { sent++; return Task.FromResult(Answer(body)); }));
+        world.Store.Entries.Add(CreateEntry(Sentence));
+
+        var result = await world.Service.PrepareAsync(
+            world.Store.Entries[0].Id,
+            new HistoryRepolishRun(IsSameAi: (model, local) => { asked = (model, local); return isSame; }));
+
+        Assert.Equal((expected, requests), (result.Status, sent));
+        Assert.Equal(("test-model", false), asked);
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.BadRequest, 5, "keep their original wording.")]
     [InlineData(HttpStatusCode.TooManyRequests, 2, "your OpenAI account is out of credits. Check your provider billing.")]
     public async Task AFailedPartKeepsItsWordsAndTheBreaksStayAsWritten(HttpStatusCode refusal, int requests, string said)

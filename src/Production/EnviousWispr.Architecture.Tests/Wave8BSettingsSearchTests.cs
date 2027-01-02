@@ -180,7 +180,7 @@ public sealed class Wave8BSettingsSearchTests
             e => e.TargetElementName.EndsWith("HotkeyTextBox", StringComparison.Ordinal));
         AssertTopHit("subtitles srt", "Export subtitles", "settings-transcribe-file", null, "DoneStep");
         AssertTopHit("clean up with ai polish", "Clean up with AI Polish", "settings-transcribe-file", null, "SetupStep");
-        AssertTopHit("cleaned original review", "Cleaned & Original file review", "settings-transcribe-file", null, "DoneStep");
+        AssertTopHit("cleaned original review", "Cleaned & Original file review", "settings-transcribe-file", null, "DoneViewStrip");
         AssertTopHit("meeting transcript engine", "Meeting transcript engine", "meetings", "models", "MeetingTranscriptEngineChangeButton");
         AssertTopHit("meeting transcript language", "Meeting transcript language", "meetings", "models", "MeetingTranscriptLanguageComboBox");
         AssertTopHit("pause duration", "Seconds of silence before stopping", "settings-dictation", "engine", "AutoStopSecondsBox");
@@ -372,7 +372,7 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Contains("AI Summary provider", aboutYou.ResolveRevealHint("MeetingSummaryProviderComboBox", landedOnTarget: false)!, StringComparison.Ordinal);
 
         var fileReview = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "transcribe-file.review");
-        Assert.Null(fileReview.ResolveRevealHint("DoneStep", landedOnTarget: true));
+        Assert.Null(fileReview.ResolveRevealHint("DoneViewStrip", landedOnTarget: true));
         Assert.Equal("TranscribeFilePage", fileReview.FallbackElementName);
         Assert.Contains("AI Polish changes", fileReview.ResolveRevealHint("TranscribeFilePage", landedOnTarget: false)!, StringComparison.Ordinal);
         Assert.Contains("Clean up with AI Polish", fileReview.ResolveRevealHint("TranscribeFileSection", landedOnTarget: false)!, StringComparison.Ordinal);
@@ -403,8 +403,9 @@ public sealed class Wave8BSettingsSearchTests
             names.UnionWith(LoadNamedElements(path));
         }
 
-        // FindNamedInLoadedSections looks inside the file page too.
+        // FindNamedInLoadedSections looks inside the file page and its last step too.
         names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "TranscribeFile", "TranscribeFilePageView.xaml")));
+        names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "TranscribeFile", "TranscribeFileDoneView.xaml")));
 
         return names;
     }

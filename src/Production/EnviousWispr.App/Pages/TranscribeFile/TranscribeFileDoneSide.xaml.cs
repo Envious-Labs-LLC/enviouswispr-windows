@@ -6,7 +6,6 @@ using EnviousWispr.Presentation.TranscribeFile;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 
 namespace EnviousWispr.App.Pages;
@@ -30,7 +29,7 @@ public sealed partial class TranscribeFileDoneSide : UserControl
     // At least one name stays readable however low the window is.
     private const double LowestPeople = 140;
 
-    private readonly List<(SpeakerPersonRow Person, Button Button, FontIcon Glyph, TextBlock Name, ToggleMenuFlyoutItem Item)> _hear = [];
+    private readonly List<(SpeakerPersonRow Person, ToggleMenuFlyoutItem Item)> _hear = [];
     private readonly DispatcherQueueTimer _copied;
     // The same voices the card of names counts as not saved, for when that card is not there.
     private readonly HashSet<int> _unsavedVoices = [];
@@ -49,6 +48,8 @@ public sealed partial class TranscribeFileDoneSide : UserControl
         _copied.IsRepeating = false;
         _copied.Tick += (_, _) => ShowCopy(copied: false);
         DoneSideNames.NameEntered += (document, voice, name) => NameEntered?.Invoke(document, voice, name);
+        DoneSideNames.IsCompact = true;
+        DoneSideNames.HearRequested += Hear;
         DoneSideTakeCard.SizeChanged += (_, _) => FitPeople();
         SizeChanged += (_, _) => FitPeople();
     }
@@ -99,7 +100,7 @@ public sealed partial class TranscribeFileDoneSide : UserControl
 
         _model = model;
         DoneSideNames.Show(NamesOf(model), model.People);
-        ListHearButtons(model);
+        ListHearItems(model);
 
         var any = model.Lines.Count > 0;
         var subtitles = any && model.SubtitleHint is null;
@@ -123,30 +124,20 @@ public sealed partial class TranscribeFileDoneSide : UserControl
         }
 
         var plays = now is { IsReady: true, CanSeek: true } && _hear.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        if (DoneSideHearButtons.Visibility != plays)
-        {
-            DoneSideHearButtons.Visibility = plays;
-        }
-
         var menu = _form == TranscribeFileDoneSideForm.Slim ? plays : Visibility.Collapsed;
         if (DoneSideHearMenuButton.Visibility != menu)
         {
             DoneSideHearMenuButton.Visibility = menu;
         }
 
-        foreach (var (person, button, glyph, _, item) in _hear)
+        DoneSideNames.ShowHearing(
+            plays == Visibility.Visible ? _hear.Select(hear => hear.Person.Voice).ToHashSet() : [], _hearing);
+        foreach (var (person, item) in _hear)
         {
             var heard = person.Voice == _hearing;
             if (item.IsChecked != heard)
             {
                 item.IsChecked = heard;
-            }
-
-            var sign = heard ? "\uE769" : "\uE768";
-            if (glyph.Glyph != sign)
-            {
-                glyph.Glyph = sign;
-                AutomationProperties.SetItemStatus(button, heard ? Loc.T("Playing") : string.Empty);
             }
         }
     }
@@ -257,6 +248,9 @@ public sealed partial class TranscribeFileDoneSide : UserControl
         SayWhatGoesOut(full);
         ShowNameProblem();
 
+        // Half of the card each, or more for "Save as" where its words are long, as in German.
+        DoneSideFirstColumn.Width = slim ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        DoneSideFirstColumn.MinWidth = slim ? 0 : 134;
         DoneSideThirdColumn.Width = slim ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         DoneSideActions.ColumnSpacing = slim ? 8 : 4;
         Grid.SetColumnSpan(DoneSideCopyButton, slim ? 1 : 2);
@@ -279,46 +273,26 @@ public sealed partial class TranscribeFileDoneSide : UserControl
         }
     }
 
-    private void ListHearButtons(TranscribeFileDoneModel model)
+    private void ListHearItems(TranscribeFileDoneModel model)
     {
         var people = model.People.Where(person => PartsOf(person.Voice).Count > 0).ToList();
         if (!people.Select(person => person.Voice).SequenceEqual(_hear.Select(hear => hear.Person.Voice)))
         {
             _hear.Clear();
-            DoneSideHearButtons.Children.Clear();
             DoneSideHearMenu.Items.Clear();
             foreach (var person in people)
             {
                 var voice = person.Voice;
-                var glyph = new FontIcon { FontSize = 12, Glyph = "\uE768" };
-                AutomationProperties.SetAccessibilityView(glyph, AccessibilityView.Raw);
-                var name = new TextBlock
-                {
-                    MaxWidth = (double)Application.Current.Resources["BrandSpeakerNameMaxWidth"] / 2,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                };
-                var button = new Button
-                {
-                    Style = (Style)Application.Current.Resources["BrandQuietButtonStyle"],
-                    Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { glyph, name } },
-                };
-                button.Click += (_, _) => Hear(voice);
-                DoneSideHearButtons.Children.Add(button);
                 var item = new ToggleMenuFlyoutItem();
                 item.Click += (_, _) => Hear(voice);
                 DoneSideHearMenu.Items.Add(item);
-                _hear.Add((person, button, glyph, name, item));
+                _hear.Add((person, item));
             }
         }
 
         for (var i = 0; i < people.Count; i++)
         {
-            var (_, button, _, name, item) = _hear[i];
-            name.Text = people[i].ToString();
-            var spoken = Loc.Format("Play only {0}", name.Text);
-            AutomationProperties.SetName(button, spoken);
-            ToolTipService.SetToolTip(button, spoken);
-            item.Text = spoken;
+            _hear[i].Item.Text = Loc.Format("Play only {0}", people[i]);
         }
     }
 

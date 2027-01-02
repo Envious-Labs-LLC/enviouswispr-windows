@@ -111,6 +111,7 @@ internal sealed class WindowsFilePlayerService : IFilePlayer
         _picture = element;
         if (_player is not null)
         {
+            _player.IsVideoFrameServerEnabled = element is null;
             _picture?.SetMediaPlayer(_player);
         }
     }
@@ -155,6 +156,8 @@ internal sealed class WindowsFilePlayerService : IFilePlayer
         {
             AudioCategory = MediaPlayerAudioCategory.Media,
             AutoPlay = false,
+            // Windows never starts some videos (webm, avi) while nothing takes their pictures. Then this player does.
+            IsVideoFrameServerEnabled = _picture is null,
         };
         // The keyboard's media keys would start sound that no other player hears about.
         player.CommandManager.IsEnabled = false;

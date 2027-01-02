@@ -197,7 +197,10 @@ public sealed partial class MainWindow
                 SpeakerNotice.NoWordTimes => SpeakerTranscriptPresentation.NoWordTimesSentence,
                 _ => null,
             },
-            result.PolishFallbackReason,
+            // The problem line above says this one already; a reason that names a cause still shows.
+            _fileProblem is not null && result.PolishFallbackReason == Loc.T("AI Polish could not run, so your original transcript was kept.")
+                ? null
+                : result.PolishFallbackReason,
             _transcribeFileSaveGuard.HistorySaveNotice,
         ];
         var outcome = result.WasPolished ? TranscribeFilePolishOutcome.Polished
@@ -235,8 +238,8 @@ public sealed partial class MainWindow
             _fileProblem));
         page.ShowFooter(
             footer,
-            new TranscribeFilePageButton(Loc.T("Change the polish"), () => MoveFilePage(_filePage.ChangePolish), Glyph: "\uE70F"),
-            new TranscribeFilePageButton(Loc.T("New transcription"), () => _ = StartOverWithFileAsync(), Glyph: "\uE710"));
+            new TranscribeFilePageButton(Loc.T("Change the polish"), () => MoveFilePage(_filePage.ChangePolish), Glyph: "\uE945"),
+            new TranscribeFilePageButton(Loc.T("New transcription"), () => _ = StartOverWithFileAsync(), Glyph: "\uE74A", Quiet: true));
     }
 
     // Japanese and Chinese put no spaces between words, so a count of them would say one.

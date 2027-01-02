@@ -82,12 +82,13 @@ public static class TranscribeFileText
         TranscribeFileMoment moment,
         PolishProvider provider = PolishProvider.None,
         bool isOllamaHosted = false,
-        bool twoVersions = false)
+        bool twoVersions = false,
+        bool pausesDictation = true)
     {
         var during = moment == TranscribeFileMoment.During;
         var after = moment == TranscribeFileMoment.After;
         var lead = during ? Loc.T("Safe to leave this page.") : Loc.T("Secure. Private. Local.");
-        var warning = during ? Loc.T("Dictation is paused until this is done") : null;
+        var warning = during && pausesDictation ? Loc.T("Dictation is paused until this is done") : null;
         if (!FileTranscriptionPolishPresentation.IsCloudOrHostedProvider(provider, isOllamaHosted))
         {
             var local = during ? Loc.T("We tell you when it is ready.")
@@ -263,7 +264,7 @@ public static class TranscribeFileText
             TranscribeFilePolishOutcome.NotApplied => Loc.T("No AI polish applied"),
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null),
         },
-        date.ToString("d MMMM yyyy", Loc.Dates),
+        date.ToString(SnippetPlaceholders.LongDatePattern(Loc.Dates), Loc.Dates),
     ];
 
     public static string SavedText(bool isSaved) =>
@@ -314,7 +315,7 @@ public static class FilePolishRows
             new(
                 dictation,
                 PolishProviderCopy.DisplayName(dictation),
-                status,
+                isReady ? Loc.T("Ready") : status,
                 isReady ? TranscribeFileText.Destination(dictation, isOllamaHosted) : why ?? TranscribeFileText.Destination(dictation, isOllamaHosted),
                 isReady,
                 !isOff),

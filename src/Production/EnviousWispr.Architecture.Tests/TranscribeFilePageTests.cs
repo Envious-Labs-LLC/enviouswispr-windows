@@ -90,8 +90,8 @@ public sealed class TranscribeFilePageTests : IDisposable
     public void CleaningASavedFileAgainSaysWhereTheWordsWentAndKeepsAWholeVersion()
     {
         var run = ReadApp("MainWindow.TranscribeFileRun.cs");
-        var start = run.IndexOf("CleanSavedFileAgainAsync(FileJob job", StringComparison.Ordinal);
-        var again = run[start..run.IndexOf("CleanUnsavedFileAgainAsync(FileJob job", StringComparison.Ordinal)];
+        var start = run.IndexOf("Why)> CleanSavedFileAgainAsync(", StringComparison.Ordinal);
+        var again = run[start..run.IndexOf("Why)> CleanUnsavedFileAgainAsync(", StringComparison.Ordinal)];
 
         // As each part goes out, not when a new version is kept: a run stopped after one part has sent it.
         var sent = again.IndexOf("document.NoteSent(", StringComparison.Ordinal);

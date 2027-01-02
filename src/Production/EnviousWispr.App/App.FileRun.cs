@@ -317,6 +317,24 @@ public partial class App
         return PolishDestination.Of(provider, null, preferences.OpenAiAuthMode, ConfiguredOllama(preferences).Endpoint);
     }
 
+    private bool IsFrozenPlace(FrozenFilePolish frozen)
+    {
+        var active = EffectivePolishProvider(_settings.Preferences.Polish);
+        return active == frozen.Shown.ApprovedProvider && FilePolishPlace(active) == frozen.Place;
+    }
+
+    private bool IsFrozenAi(FrozenFilePolish frozen, string? modelId, bool usesLocalRuntime) =>
+        IsFrozenPlace(frozen) &&
+        FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            frozen.Shown, frozen.Shown.ApprovedProvider, modelId, usesLocalRuntime);
+
+    // For a saved transcript, whose clean-up History runs: it asks this before anything is sent.
+    private Func<string?, bool, bool> HoldFilePolish(FileTranscriptionPolishConsent shown)
+    {
+        var frozen = FreezeFilePolish(shown);
+        return (modelId, usesLocalRuntime) => IsFrozenAi(frozen, modelId, usesLocalRuntime);
+    }
+
     private FilePolishSteps BuildFilePolishSteps(
         FrozenFilePolish frozen,
         Func<string, string?, FilePolishContext> context,
@@ -415,13 +433,8 @@ public partial class App
         }
 
         // Read after the waits above: the choice may have moved during them.
-        var activeProvider = EffectivePolishProvider(_settings.Preferences.Polish);
-        if (activeProvider != frozen.Shown.ApprovedProvider || FilePolishPlace(activeProvider) != frozen.Place ||
-            (polishSetup is not null && !FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
-                frozen.Shown,
-                activeProvider,
-                polishSetup.ModelId,
-                polishSetup.UsesLocalRuntime)) ||
+        if (!IsFrozenPlace(frozen) ||
+            (polishSetup is not null && !IsFrozenAi(frozen, polishSetup.ModelId, polishSetup.UsesLocalRuntime)) ||
             (polishSetup is null && _polishProvider is not null))
         {
             return (null, Loc.T("AI Polish did not run because the AI changed after this started. Your words were kept."));

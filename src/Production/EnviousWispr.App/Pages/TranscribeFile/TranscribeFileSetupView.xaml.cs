@@ -17,7 +17,6 @@ namespace EnviousWispr.App.Pages;
 /// </summary>
 public sealed partial class TranscribeFileSetupView : UserControl
 {
-    private const double NarrowWidth = 900;
     private const double CompactWidth = 640;
     private const double ShortHeight = 520;
 
@@ -27,6 +26,7 @@ public sealed partial class TranscribeFileSetupView : UserControl
     private TranscribeFileSetupModel? _model;
     private bool _following;
     private bool _hasStill;
+    private TranscribeFileSubPage _shownPage;
     private string? _spokenPlay;
 
     public TranscribeFileSetupView()
@@ -84,6 +84,12 @@ public sealed partial class TranscribeFileSetupView : UserControl
         Choices.Visibility = Shown(choosing);
         Choices.Show(model);
         Fit();
+        if (_shownPage != model.SubPage)
+        {
+            var left = _shownPage;
+            _shownPage = model.SubPage;
+            FocusAfterChoice(left);
+        }
     }
 
     /// <summary>The loudness of the recording for the bars, or null for a flat line.</summary>
@@ -108,6 +114,29 @@ public sealed partial class TranscribeFileSetupView : UserControl
         _hasStill = image is not null;
         StillTile.Background = image is null ? null : new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill };
         Fit();
+    }
+
+    // The pressed button is gone with its page: the keyboard goes to the chosen row, and afterwards back to the button.
+    private void FocusAfterChoice(TranscribeFileSubPage left)
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        UpdateLayout();
+        if (_shownPage != TranscribeFileSubPage.None)
+        {
+            Choices.FocusChosen();
+            return;
+        }
+
+        (left switch
+        {
+            TranscribeFileSubPage.SpeechModel => SpeechChange,
+            TranscribeFileSubPage.AiPolish => PolishChange,
+            _ => LanguageChange,
+        }).Focus(FocusState.Programmatic);
     }
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
@@ -180,7 +209,6 @@ public sealed partial class TranscribeFileSetupView : UserControl
             return;
         }
 
-        var narrow = width < NarrowWidth;
         var compact = width < CompactWidth;
         var isShort = height is > 0 and < ShortHeight;
         TitleText.Style = (Style)Application.Current.Resources[isShort ? "BrandDayTitleStyle" : "BrandPageTitleStyle"];
@@ -191,7 +219,7 @@ public sealed partial class TranscribeFileSetupView : UserControl
         ArtTile.Visibility = Shown(!_hasStill);
         StillTile.Visibility = Shown(_hasStill);
         ShowFileDetail();
-        WaveHost.Visibility = Shown(!narrow);
+        WaveHost.Visibility = Shown(!compact);
 
         SettingRow[] cells = [SpeechCell, PolishCell, LanguageCell, SpeakersCell];
         for (var i = 0; i < cells.Length; i++)
@@ -199,6 +227,8 @@ public sealed partial class TranscribeFileSetupView : UserControl
             Grid.SetRow(cells[i], compact ? i : i / 2);
             Grid.SetColumn(cells[i], compact ? 0 : i % 2);
             Grid.SetColumnSpan(cells[i], compact ? 2 : 1);
+            var (left, first) = (!compact && i % 2 == 0, i < (compact ? 1 : 2));
+            cells[i].BorderThickness = new Thickness(0, first ? 0 : 1, left ? 1 : 0, 0);
         }
 
         Choices.Fit(width, height);

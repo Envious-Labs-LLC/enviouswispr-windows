@@ -7,6 +7,17 @@ namespace EnviousWispr.Architecture.Tests;
 
 public sealed class TranscribeFileRulesTests
 {
+    [Theory]
+    [InlineData("de-DE", "1. Januar 2027")]
+    [InlineData("en-GB", "1 January 2027")]
+    [InlineData("en-US", "January 1, 2027")]
+    [InlineData("fr-FR", "1 janvier 2027")]
+    public void TheDayOfATranscriptIsWrittenAsTheLanguageWritesIt(string language, string expected)
+    {
+        var culture = new CultureInfo(language, useUserOverride: false);
+        Assert.Equal(expected, new DateTime(2027, 1, 1).ToString(SnippetPlaceholders.LongDatePattern(culture), culture));
+    }
+
     [Fact]
     public void AClickNeverReachesWorkingAndDoneNeedsWords()
     {
@@ -102,6 +113,10 @@ public sealed class TranscribeFileRulesTests
         Assert.Equal((lead, detail), (footer.Lead, footer.Detail));
         Assert.Equal(moment == TranscribeFileMoment.During, footer.Warning is not null);
     }
+
+    [Fact]
+    public void CleaningAgainDoesNotSayThatDictationIsPaused() =>
+        Assert.Null(TranscribeFileText.Footer(TranscribeFileMoment.During, pausesDictation: false).Warning);
 
     [Fact]
     public void FactsAndCountsReadAsAPersonWouldSayThem()

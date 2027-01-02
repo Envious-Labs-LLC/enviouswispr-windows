@@ -84,13 +84,10 @@ public static class FileTranscriptLines
         {
             long? from = null;
             long? to = null;
-            foreach (var span in spans ?? [])
+            for (var i = FirstEndingAfter(spans, start); i < spans?.Count && spans[i].Utf16Start < end; i++)
             {
-                if (span.Utf16Start < end && span.Utf16End > start)
-                {
-                    from ??= span.StartMs;
-                    to = span.EndMs;
-                }
+                from ??= spans[i].StartMs;
+                to = spans[i].EndMs;
             }
 
             if (from < latest)
@@ -103,6 +100,28 @@ public static class FileTranscriptLines
         }
 
         return lines;
+    }
+
+    // Validated spans are in the order of the text and do not overlap, so a recording of hours is not read from its
+    // start for every paragraph.
+    private static int FirstEndingAfter(IReadOnlyList<TranscriptTimingSpan>? spans, int offset)
+    {
+        var low = 0;
+        var high = spans?.Count ?? 0;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (spans![middle].Utf16End > offset)
+            {
+                high = middle;
+            }
+            else
+            {
+                low = middle + 1;
+            }
+        }
+
+        return low;
     }
 
     private static List<FileTranscriptLine> Polished(
@@ -136,7 +155,8 @@ public static class FileTranscriptLines
             if (spans is not null && Anchor(WordDiff.Tokenize(text), original, places) is { } anchor && anchor > after)
             {
                 var word = original[anchor];
-                from = spans.FirstOrDefault(span => span.Utf16Start < word.End && span.Utf16End > word.Start)?.StartMs;
+                var heard = FirstEndingAfter(spans, word.Start);
+                from = heard < spans.Count && spans[heard].Utf16Start < word.End ? spans[heard].StartMs : null;
                 after = anchor;
             }
 

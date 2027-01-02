@@ -107,6 +107,8 @@
         <Setter Property="Foreground" Value="{ThemeResource BrandAccentBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <!-- The look of a chosen button, for one that only asks to be noticed and is not a choice. -->
+    <Style x:Key="BrandTintedButtonStyle" TargetType="Button" BasedOn="{StaticResource BrandQuietActiveButtonStyle}" />
     <Style x:Key="BrandKeycapStyle" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource BrandKeycapBgBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource BrandKeycapEdgeBrush}" />
@@ -1636,6 +1638,8 @@
                           Width="{TemplateBinding Width}"
                           Height="{TemplateBinding Height}"
                           CornerRadius="{TemplateBinding CornerRadius}"
+                          BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}"
                           Background="{TemplateBinding Background}">
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
@@ -1672,6 +1676,24 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- The outlined sibling: play beside something that is not the page's own player. -->
+    <Style x:Key="BrandPlaybackCircleQuietButtonStyle" TargetType="Button" BasedOn="{StaticResource BrandPlaybackCircleButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource BrandAccentLightBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandAccentBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandAccentBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <!-- A whole row of a card as one button, with a line above it. -->
+    <Style x:Key="BrandCardRowButtonStyle" TargetType="Button" BasedOn="{StaticResource BrandQuietButtonStyle}">
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandDividerBrush}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="Padding" Value="16,4" />
     </Style>
 
     <!-- History list rows are separated into unselectable day headers and custom card borders so container hover/selection chrome never bleeds across gaps or headings. -->

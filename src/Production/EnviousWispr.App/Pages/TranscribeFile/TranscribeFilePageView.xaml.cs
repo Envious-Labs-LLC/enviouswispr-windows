@@ -12,7 +12,7 @@ namespace EnviousWispr.App.Pages;
 
 /// <summary>A large button in the page's footer.</summary>
 /// <param name="Arrow">It moves the page on to the next step.</param>
-internal sealed record TranscribeFilePageButton(string Text, Action Press, string? Glyph = null, bool Arrow = false, bool IsEnabled = true);
+internal sealed record TranscribeFilePageButton(string Text, Action Press, string? Glyph = null, bool Arrow = false, bool IsEnabled = true, bool Quiet = false);
 
 /// <summary>
 /// The Transcribe a File page (#924): the step bar, the step on screen and one footer. It holds no state of its own:
@@ -99,6 +99,13 @@ public sealed partial class TranscribeFilePageView : UserControl
         PrimaryButton.IsEnabled = primary?.IsEnabled ?? false;
         PrimaryText.Text = primary?.Text ?? string.Empty;
         PrimaryIcon.Glyph = primary?.Glyph ?? string.Empty;
+        if (primary is not null)
+        {
+            // Later, as for the steps: a press on this very button may have led here, and its template may not go then.
+            DispatcherQueue.TryEnqueue(() => PrimaryButton.Style =
+                (Style)Application.Current.Resources[_primary is { Quiet: true } ? "BrandQuietButtonStyle" : "BrandPrimaryButtonStyle"]);
+        }
+
         PrimaryArrow.Visibility = Shown(primary is { Arrow: true, IsEnabled: true });
         PrivacyLead.Text = footer?.Lead ?? string.Empty;
         WarningLine.Visibility = Shown(footer?.Warning is not null);

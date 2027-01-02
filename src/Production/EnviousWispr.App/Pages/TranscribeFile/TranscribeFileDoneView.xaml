@@ -34,8 +34,11 @@
                             <controls:WrapPanel x:Name="DoneChips" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}" />
                         </StackPanel>
                         <Grid x:Name="DonePill" Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Left">
-                            <Border x:Name="DoneSavedPill" Style="{StaticResource BrandSuccessChipStyle}">
-                                <TextBlock x:Name="DoneSavedText" Style="{StaticResource BrandSuccessChipTextStyle}" />
+                            <Border x:Name="DoneSavedPill" BorderBrush="{ThemeResource BrandSuccessBrush}" BorderThickness="1" CornerRadius="13" Style="{StaticResource BrandSuccessChipStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                    <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="12" Foreground="{ThemeResource BrandSuccessBrush}" Glyph="&#xE73E;" />
+                                    <TextBlock x:Name="DoneSavedText" Style="{StaticResource BrandSuccessChipTextStyle}" />
+                                </StackPanel>
                             </Border>
                             <Border x:Name="DoneUnsavedPill" Style="{StaticResource BrandWarningChipStyle}">
                                 <ToolTipService.ToolTip>
@@ -110,7 +113,10 @@
                                             <Button x:Name="DoneOriginalButton" Click="View_Click" Style="{StaticResource BrandSegmentedButtonStyle}" Content="{l:T Text='Original'}" />
                                         </StackPanel>
                                     </Border>
-                                    <CheckBox x:Name="DoneTimesCheck" Grid.Column="1" MinWidth="0" Checked="TimesCheck_Changed" Unchecked="TimesCheck_Changed" Content="{l:T Text='Timestamps'}" />
+                                    <StackPanel x:Name="DoneTimes" Grid.Column="1" Background="Transparent" Tapped="SettingRow_Tapped" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                        <TextBlock x:Name="DoneTimesLabel" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Timestamps'}" VerticalAlignment="Center" />
+                                        <ToggleSwitch x:Name="DoneTimesSwitch" AutomationProperties.LabeledBy="{x:Bind DoneTimesLabel, Mode=OneTime}" MinWidth="0" OffContent="" OnContent="" Style="{StaticResource BrandToggleSwitchStyle}" Toggled="Times_Toggled" VerticalAlignment="Center" />
+                                    </StackPanel>
                                 </controls:SplitEndsGrid>
                                 <TextBlock x:Name="DoneChangeText" Grid.Row="1" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                 <controls:FileTranscriptDocument x:Name="DoneDocument" Grid.Row="2">

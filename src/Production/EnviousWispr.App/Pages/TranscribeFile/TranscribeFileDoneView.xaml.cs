@@ -4,6 +4,7 @@ using EnviousWispr.PostProcessing;
 using EnviousWispr.Presentation.TranscribeFile;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Windows.Foundation;
 
 namespace EnviousWispr.App.Pages;
@@ -15,7 +16,6 @@ namespace EnviousWispr.App.Pages;
 public sealed partial class TranscribeFileDoneView : UserControl
 {
     private const double SideFrom = 840;
-    private const double NarrowBelow = 900;
     private const double CompactBelow = 640;
     private const double ShortBelow = 520;
     private const double SideWidth = 300;
@@ -30,7 +30,7 @@ public sealed partial class TranscribeFileDoneView : UserControl
     private FilePlayerSnapshot _now = FilePlayerSnapshot.Closed;
     private bool _following;
     private bool _showing;
-    private (bool Side, bool Narrow, bool Short, bool HasVideo, bool Picture, TranscribeFileDoneSideForm Form, double Height)? _layout;
+    private (bool Side, bool Short, bool HasVideo, bool Picture, TranscribeFileDoneSideForm Form, double Height)? _layout;
 
     public TranscribeFileDoneView()
     {
@@ -124,8 +124,8 @@ public sealed partial class TranscribeFileDoneView : UserControl
         Choose(DoneCleanedButton, model.View == TranscribeFileTextView.Cleaned);
         Choose(DoneMarkedUpButton, model.View == TranscribeFileTextView.MarkedUp);
         Choose(DoneOriginalButton, model.View == TranscribeFileTextView.Original);
-        DoneTimesCheck.Visibility = Shown(model.HasTimes);
-        DoneTimesCheck.IsChecked = model.ShowTimestamps;
+        DoneTimes.Visibility = Shown(model.HasTimes);
+        DoneTimesSwitch.IsOn = model.ShowTimestamps;
         DoneToolbar.Visibility = Shown(model.HasCleanedVersion || model.HasTimes);
         DoneChangeText.Text = model.ChangeSummary ?? string.Empty;
         DoneChangeText.Visibility = Shown(model.ChangeSummary is not null);
@@ -166,7 +166,6 @@ public sealed partial class TranscribeFileDoneView : UserControl
     private void Fit(double width, double height)
     {
         var side = width >= SideFrom;
-        var narrow = width < NarrowBelow;
         var isShort = height < ShortBelow;
         var picture = _now.HasVideo && !DoneVideo.IsHidden;
         var pictureHeight = side ? 169 : Math.Clamp(height * 0.25, 96, 166);
@@ -178,7 +177,7 @@ public sealed partial class TranscribeFileDoneView : UserControl
         var form = !side
             ? TranscribeFileDoneSideForm.Slim
             : tall && !picture && height >= CompactBelow ? TranscribeFileDoneSideForm.Full : TranscribeFileDoneSideForm.Short;
-        var layout = (side, narrow, isShort, _now.HasVideo, picture, form, total);
+        var layout = (side, isShort, _now.HasVideo, picture, form, total);
         if (_layout == layout)
         {
             return;
@@ -198,8 +197,8 @@ public sealed partial class TranscribeFileDoneView : UserControl
         DoneBar.IsSmall = !side && isShort;
         DoneSide.Form = form;
         // In a narrow window the title keeps the whole line.
-        Grid.SetRow(DonePill, narrow ? 1 : 0);
-        Grid.SetColumn(DonePill, narrow ? 0 : 1);
+        Grid.SetRow(DonePill, !side ? 1 : 0);
+        Grid.SetColumn(DonePill, !side ? 0 : 1);
     }
 
     private static void Place(FrameworkElement view, int row, int column, Thickness margin)
@@ -322,11 +321,20 @@ public sealed partial class TranscribeFileDoneView : UserControl
     }
 
     // Checked and Unchecked, not Click: a screen reader changes the box without a click.
-    private void TimesCheck_Changed(object sender, RoutedEventArgs e)
+    // The words beside the switch turn it as well; the switch itself has already done so.
+    private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, DoneTimesLabel) || ReferenceEquals(e.OriginalSource, DoneTimes))
+        {
+            DoneTimesSwitch.IsOn = !DoneTimesSwitch.IsOn;
+        }
+    }
+
+    private void Times_Toggled(object sender, RoutedEventArgs e)
     {
         if (!_showing)
         {
-            TimestampsToggled?.Invoke(DoneTimesCheck.IsChecked == true);
+            TimestampsToggled?.Invoke(DoneTimesSwitch.IsOn);
         }
     }
 

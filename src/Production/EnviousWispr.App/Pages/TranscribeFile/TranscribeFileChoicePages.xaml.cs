@@ -109,6 +109,16 @@ public sealed partial class TranscribeFileChoicePages : UserControl
         Grid.SetColumnSpan(PolishAbout, stacked ? 2 : 1);
     }
 
+    /// <summary>Puts the keyboard on the chosen row, or in the search box of the long list.</summary>
+    internal void FocusChosen()
+    {
+        var rows = _page == TranscribeFileSubPage.SpeechModel ? SpeechList.Children : PolishList.Children;
+        Control? chosen = _page == TranscribeFileSubPage.Language
+            ? SearchBox
+            : rows.OfType<RadioButton>().FirstOrDefault(row => row.IsChecked == true) ?? rows.OfType<Control>().FirstOrDefault();
+        chosen?.Focus(FocusState.Programmatic);
+    }
+
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
 
     private static TextBlock Words(string text, string style) => new()
