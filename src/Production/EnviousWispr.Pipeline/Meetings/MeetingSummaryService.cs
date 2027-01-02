@@ -36,7 +36,9 @@ public sealed partial class MeetingSummaryService
     private const string FinalShapeInstructions =
         "Start with 2 lines in the language of the transcript (keep labels in English): " +
         "\"Title: \" (call type and who/client if known, e.g. \"Therapy with Edward\"; no dates) and " +
-        "\"Subtitle: \" (1-2 sentence takeaway on what was discussed, decided, or planned). Then write the summary " +
+        "\"Subtitle: \" (1-2 sentence takeaway on what was discussed, decided, or planned). " +
+        "The person in \"About you\" is the user: never name them in the title; name the other people, or " +
+        "the topic. Then write the summary " +
         "in Markdown with these sections, leaving out any section that has nothing:\n" +
         "## Overview (two or three sentences)\n" +
         "## Key points (bullets)\n" +
@@ -325,6 +327,7 @@ public sealed partial class MeetingSummaryService
             }
 
             var (title, subtitle, body) = MeetingSummaryAnswer.Parse(completion.Content);
+            title = MeetingSelfTitle.TitleToUse(title, preferences.SummaryUserName, record);
             if (provider is IEgMSummaryProvider && hasUserTypedTitle)
             {
                 title = null;
