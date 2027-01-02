@@ -45,7 +45,6 @@ public sealed partial class MainWindow
         ShowCallApps(view, snapshot.Preferences);
         SyncFollowCallMuteSwitch(view, snapshot.Preferences.FollowCallMuteInMeetings);
         RefreshMeetingMuteStatusBadge(view, snapshot);
-        RefreshMeetingAboutYouVisibility(snapshot.Preferences.SummaryProvider);
         RefreshMeetingLiveWordsPanel(snapshot);
     }
 
@@ -78,25 +77,6 @@ public sealed partial class MainWindow
         }
 
         RenderMeetingMuteStatusBadge(view, null);
-    }
-
-    internal void RefreshMeetingAboutYouVisibility(PolishProvider? overrideProvider = null)
-    {
-        var view = _meetingsPageView;
-        if (view is null)
-        {
-            return;
-        }
-
-        var provider = overrideProvider ?? MeetingSummaryEngineCatalog.ProviderForIndex(
-            view.MeetingSummaryProviderComboBox.SelectedIndex);
-        var showAboutYou = provider != PolishProvider.None;
-        view.MeetingSummaryAboutYouFieldsPanel.Visibility = showAboutYou
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        view.MeetingSummaryAboutYouDisabledNote.Visibility = showAboutYou
-            ? Visibility.Collapsed
-            : Visibility.Visible;
     }
 
     public void ApplyUatMeetingMuteFollowStatus(MeetingMuteFollowSnapshot snapshot)
@@ -438,6 +418,10 @@ public sealed partial class MainWindow
         else if (normalized == "note-apps")
         {
             RefreshNoteAppsTab();
+        }
+        else if (normalized == "summaries")
+        {
+            MeetingSummariesShown();
         }
     }
 

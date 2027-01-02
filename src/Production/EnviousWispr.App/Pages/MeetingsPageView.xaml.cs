@@ -14,6 +14,7 @@ public sealed partial class MeetingsPageView : UserControl
         ArgumentNullException.ThrowIfNull(host);
         Host = host;
         InitializeComponent();
+        MeetingsPanelSummaries.Host = host;
         Visibility = MeetingsPage.Visibility;
         _visibilityCallbackToken = MeetingsPage.RegisterPropertyChangedCallback(
             VisibilityProperty,
@@ -23,6 +24,10 @@ public sealed partial class MeetingsPageView : UserControl
                 if (MeetingsPage.Visibility == Visibility.Collapsed)
                 {
                     Host.ResetMeetingSummaryChoicesDisclosure();
+                }
+                else
+                {
+                    Host.MeetingSummariesShown();
                 }
             });
     }
@@ -66,9 +71,6 @@ public sealed partial class MeetingsPageView : UserControl
     private void PauseDictationDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e) =>
         Host.PauseDictationDuringMeetingsToggle_Toggled(sender, e);
 
-    private void WriteSummaryWhenMeetingEndsToggle_Toggled(object sender, RoutedEventArgs e) =>
-        Host.WriteSummaryWhenMeetingEndsToggle_Toggled(sender, e);
-
     private void LiveWordsDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e) =>
         Host.LiveWordsDuringMeetingsToggle_Toggled(sender, e);
 
@@ -92,37 +94,6 @@ public sealed partial class MeetingsPageView : UserControl
 
     private void AddCallAppButton_Click(object sender, RoutedEventArgs e) =>
         Host.AddCallAppButton_Click(sender, e);
-
-    private void MeetingSummaryChangeButton_Click(object sender, RoutedEventArgs e) =>
-        Host.MeetingSummaryChangeButton_Click(sender, e);
-
-    private void MeetingSummaryCredentialLinkButton_Click(object sender, RoutedEventArgs e) =>
-        Host.MeetingSummaryCredentialLinkButton_Click(sender, e);
-
-    private void MeetingSummaryProviderComboBox_DropDownOpened(object sender, object e) =>
-        Host.MeetingSummaryProviderComboBox_DropDownOpened(sender, e);
-
-    private void MeetingSummaryProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        Host.MeetingSummaryProviderComboBox_SelectionChanged(sender, e);
-        Host.RefreshMeetingAboutYouVisibility();
-        Host.RefreshMeetingSummaryCardFromControls();
-    }
-
-    private void MeetingSummaryEgMDownloadButton_Click(object sender, RoutedEventArgs e) =>
-        Host.MeetingSummaryEgMDownloadButton_Click(sender, e);
-
-    private void MeetingSummaryEgMCancelButton_Click(object sender, RoutedEventArgs e) =>
-        Host.MeetingSummaryEgMCancelButton_Click(sender, e);
-
-    private void MeetingSummaryEgMRemoveButton_Click(object sender, RoutedEventArgs e) =>
-        Host.MeetingSummaryEgMRemoveButton_Click(sender, e);
-
-    private void MeetingSummaryField_LostFocus(object sender, RoutedEventArgs e)
-    {
-        Host.MeetingSummaryField_LostFocus(sender, e);
-        Host.RefreshMeetingSummaryCardFromControls();
-    }
 
     private void MeetingTranscriptEngineChangeButton_Click(object sender, RoutedEventArgs e) =>
         Host.MeetingTranscriptEngineChangeButton_Click(sender, e);

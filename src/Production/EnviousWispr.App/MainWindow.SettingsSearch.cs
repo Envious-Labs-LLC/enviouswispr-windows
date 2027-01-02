@@ -525,9 +525,13 @@ public sealed partial class MainWindow
             return null;
         }
 
-        var match = scopeRoot is Pages.SettingsPageView settingsPageView
-            ? settingsPageView.FindNamedInLoadedSections(elementName)
-            : scopeRoot.FindName(elementName);
+        var match = scopeRoot switch
+        {
+            Pages.SettingsPageView settingsPageView => settingsPageView.FindNamedInLoadedSections(elementName),
+            // The Summaries tab has names of its own.
+            Pages.MeetingsPageView meetings => meetings.FindName(elementName) ?? meetings.MeetingsPanelSummaries.FindName(elementName),
+            _ => scopeRoot.FindName(elementName),
+        };
         if (match is FrameworkElement found &&
             IsElementVisibleInTree(found, scopeRoot))
         {

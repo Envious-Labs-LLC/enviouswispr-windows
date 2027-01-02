@@ -3,6 +3,17 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:EnviousWispr.App.Controls">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="BrandProviderEgMTileBrush" Color="#131019" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="BrandProviderEgMTileBrush" Color="#131019" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="BrandProviderEgMTileBrush" Color="{ThemeResource SystemColorWindowColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
     <!-- The window rounds every control by 9, which turns a 20px tick box into a circle that reads as a radio button. -->
     <Style TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
         <Setter Property="CornerRadius" Value="{ThemeResource BrandCheckBoxRadius}" />
@@ -29,6 +40,23 @@
     <Style x:Key="BrandIconTileStyle" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource BrandAccentLightBrush}" />
         <Setter Property="CornerRadius" Value="{ThemeResource BrandSectionRadius}" />
+    </Style>
+    <!-- The logo of an AI service on its tile, and the same tile when that service is the chosen one. -->
+    <Style x:Key="BrandProviderTileStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource BrandAccentLightBrush}" />
+    </Style>
+    <Style x:Key="BrandProviderTileSelectedStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource BrandAccentBrush}" />
+    </Style>
+    <!-- The lips keep their dark tile in both themes, as on the Mac. -->
+    <Style x:Key="BrandProviderEgMTileStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource BrandProviderEgMTileBrush}" />
+    </Style>
+    <Style x:Key="BrandProviderMarkStyle" TargetType="Path">
+        <Setter Property="Fill" Value="{ThemeResource BrandTextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="BrandProviderMarkSelectedStyle" TargetType="Path">
+        <Setter Property="Fill" Value="{ThemeResource BrandOnAccentBrush}" />
     </Style>
     <Style x:Key="BrandHeaderCardStyle" TargetType="Border" BasedOn="{StaticResource BrandSectionCardStyle}">
         <Setter Property="Padding" Value="20" />

@@ -286,14 +286,13 @@ public sealed class MeetingSummaryFailureTests
     }
 
     [Theory]
-    [InlineData("MeetingSummaryModelBox")]
     [InlineData("MeetingSummaryOllamaEndpointBox")]
     [InlineData("MeetingSummaryUserNameBox")]
     [InlineData("MeetingSummaryUserContextBox")]
     public void ASettingsBoxTakesNoMoreThanIsSaved(string boxName)
     {
         var page = XDocument.Load(Path.Combine(
-            RepositoryRoot(), "src", "Production", "EnviousWispr.App", "Pages", "MeetingsPageView.xaml"));
+            RepositoryRoot(), "src", "Production", "EnviousWispr.App", "Pages", "MeetingSummariesView.xaml"));
         var box = page.Descendants().Single(element =>
             element.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == boxName));
         var limit = (int?)box.Attribute("MaxLength");
@@ -307,7 +306,6 @@ public sealed class MeetingSummaryFailureTests
     {
         var meetings = boxName switch
         {
-            "MeetingSummaryModelBox" => new MeetingPreferences(SummaryModelId: value),
             "MeetingSummaryOllamaEndpointBox" => new MeetingPreferences(SummaryOllamaEndpoint: value),
             "MeetingSummaryUserNameBox" => new MeetingPreferences(SummaryUserName: value),
             _ => new MeetingPreferences(SummaryUserContext: value),

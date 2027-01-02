@@ -115,7 +115,7 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         var root = FindRepositoryRoot();
         var appRoot = Path.Combine(root, "src", "Production", "EnviousWispr.App");
         var meetingsXamlPath = Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml");
-        var meetingsDoc = XDocument.Load(meetingsXamlPath);
+        var meetingsDoc = AppXamlSources.LoadMeetingsPageDocument(root);
         var navCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.Navigation.cs"));
         var engineCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingEngine.cs"));
         var callsCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingCalls.cs"));
@@ -185,6 +185,8 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
                      Path.Combine(appRoot, "Pages", "SnippetsPageView.xaml.cs"),
                      Path.Combine(appRoot, "MainWindow.Snippets.cs"),
                      meetingsXamlPath,
+                     Path.Combine(appRoot, "Pages", "MeetingSummariesView.xaml"),
+                     Path.Combine(appRoot, "MainWindow.MeetingSummaries.cs"),
                      Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml.cs"),
                      Path.Combine(appRoot, "MainWindow.Meetings.cs"),
                      Path.Combine(appRoot, "MainWindow.MeetingCalls.cs"),

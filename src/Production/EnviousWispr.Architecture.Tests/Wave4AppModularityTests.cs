@@ -62,7 +62,7 @@ public sealed class Wave4AppModularityTests
         "MainWindow.MeetingCalls.cs",
         "MainWindow.MeetingEgM.cs",
         "MainWindow.MeetingEngine.cs",
-        "MainWindow.MeetingPage.cs", "MainWindow.MeetingSummary.cs",
+        "MainWindow.MeetingPage.cs", "MainWindow.MeetingSummaries.cs", "MainWindow.MeetingSummary.cs",
         "MainWindow.Meetings.cs",
         "MainWindow.NoteApps.cs",
         "MainWindow.NotionSetup.cs",

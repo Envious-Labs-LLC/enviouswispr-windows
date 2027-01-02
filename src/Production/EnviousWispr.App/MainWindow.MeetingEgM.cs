@@ -24,8 +24,8 @@ public sealed partial class MainWindow
     /// <summary>Refreshes local EG-M disk and memory eligibility state from the app host.</summary>
     public Func<Task>? RefreshEgMInventoryRequested { get; set; }
 
-    private TextBlock? MeetingSummaryEgMDetailText => _meetingsPageView?.MeetingSummaryEgMDetailText;
-    private TextBlock? MeetingSummaryEgMNoticeText => _meetingsPageView?.MeetingSummaryEgMNoticeText;
+    private TextBlock? MeetingSummaryEgMDetailText => _meetingsPageView?.MeetingsPanelSummaries.MeetingSummaryEgMDetailText;
+    private TextBlock? MeetingSummaryEgMNoticeText => _meetingsPageView?.MeetingsPanelSummaries.MeetingSummaryEgMNoticeText;
 
     /// <summary>The person asked to download the local EG-M meeting summary model.</summary>
     public event Action? EgMModelDownloadRequested;
@@ -44,8 +44,7 @@ public sealed partial class MainWindow
         _lastEgMInventoryRefreshUtc = DateTimeOffset.UtcNow;
         _isOtherModelDownloadForEgM = otherDownloadInFlight;
         _isRemovingEgM = false;
-        RefreshMeetingEgMCard();
-        RefreshMeetingsSummarySettingsCard();
+        RenderMeetingSummaries();
         RefreshActiveMeetingDetailSummaryCard();
     }
 
@@ -83,8 +82,7 @@ public sealed partial class MainWindow
         };
         _hasEgMInventorySnapshot = true;
         _isOtherModelDownloadForEgM = false;
-        RefreshMeetingEgMCard();
-        RefreshMeetingsSummarySettingsCard();
+        RenderMeetingSummaries();
         RefreshActiveMeetingDetailSummaryCard();
     }
 
@@ -142,41 +140,16 @@ public sealed partial class MainWindow
             BundleSizeText: MeetingEgMCardPresentation.DefaultBundleSizeLabel);
     }
 
-    private PolishProvider SelectedMeetingSummaryProvider()
+    internal void RefreshMeetingEgMCard()
     {
-        if (_meetingsPageView is { } view && view.MeetingSummaryProviderComboBox.SelectedIndex >= 0)
-        {
-            return MeetingSummaryEngineCatalog.ProviderForIndex(view.MeetingSummaryProviderComboBox.SelectedIndex);
-        }
-
-        return (_meetingHost?.GetRuntimeSnapshot().Preferences ?? _settings.Preferences.EffectiveMeetings).SummaryProvider;
-    }
-
-    private void RefreshMeetingsSummarySettingsCard()
-    {
-        if (_shuttingDownProductWindows || _isUpdatingMeetingControls || _meetingsPageView is not { } view)
-        {
-            return;
-        }
-
-        var basePrefs = _meetingHost?.GetRuntimeSnapshot().Preferences ?? _settings.Preferences.EffectiveMeetings;
-        var prefs = CaptureSummaryFieldsFromView(view)(basePrefs);
-        ApplyMeetingSummarySettingsCard(prefs);
-    }
-
-    internal void RefreshMeetingEgMCard(PolishProvider? selectedProviderOverride = null)
-    {
-        var view = _meetingsPageView;
+        var view = _meetingsPageView?.MeetingsPanelSummaries;
         if (view is null)
         {
             return;
         }
 
         var state = CurrentEgMModelState();
-        var selectedProvider = selectedProviderOverride ?? SelectedMeetingSummaryProvider();
-        var showCard = selectedProvider == PolishProvider.EgM ||
-            (!state.IsRamSupported && _isMeetingSummaryChoicesOpen);
-        if (!showCard)
+        if (SavedMeetingPreferences().SummaryProvider != PolishProvider.EgM)
         {
             view.MeetingSummaryEgMCard.Visibility = Visibility.Collapsed;
             return;
@@ -244,58 +217,7 @@ public sealed partial class MainWindow
         }
     }
 
-    internal void MeetingSummaryProviderComboBox_DropDownOpened(object sender, object e)
-    {
-        var view = _meetingsPageView;
-        if (view is null || _shuttingDownProductWindows)
-        {
-            return;
-        }
-
-        var egmIndex = MeetingSummaryEngineCatalog.IndexFor(PolishProvider.EgM);
-        var ramSupported = CurrentEgMModelState().IsRamSupported;
-        if (view.MeetingSummaryProviderComboBox.ContainerFromIndex(egmIndex) is ComboBoxItem item)
-        {
-            item.IsEnabled = ramSupported;
-        }
-    }
-
-    private bool TryRejectUnsupportedEgMSelection(PolishProvider selectedProvider)
-    {
-        if (selectedProvider != PolishProvider.EgM ||
-            CurrentEgMModelState().IsRamSupported ||
-            _meetingsPageView is not { } view ||
-            _meetingHost is null)
-        {
-            return false;
-        }
-
-        var saved = _meetingHost.GetRuntimeSnapshot().Preferences;
-        var revertProvider = saved.SummaryProvider == PolishProvider.EgM
-            ? PolishProvider.None
-            : saved.SummaryProvider;
-        _isUpdatingMeetingControls = true;
-        try
-        {
-            view.MeetingSummaryProviderComboBox.SelectedIndex =
-                MeetingSummaryEngineCatalog.IndexFor(revertProvider);
-            ShowSavedSetting(
-                view.MeetingSummaryModelBox,
-                revertProvider == saved.SummaryProvider
-                    ? saved.SummaryModelId
-                    : saved.RememberedSummaryModel(revertProvider));
-            UpdateSummaryEngineFieldVisibility(revertProvider);
-        }
-        finally
-        {
-            _isUpdatingMeetingControls = false;
-        }
-
-        ShowEgMNotice(Loc.T("Requires 16 GB memory on this PC. Choose another summary engine."));
-        RefreshMeetingEgMCard(revertProvider);
-        ApplyMeetingSummarySettingsCard(saved with { SummaryProvider = revertProvider });
-        return true;
-    }
+    private bool IsEgMBlockedByMemory() => !CurrentEgMModelState().IsRamSupported;
 
     internal void MeetingSummaryEgMDownloadButton_Click(object sender, RoutedEventArgs e)
     {
@@ -305,7 +227,7 @@ public sealed partial class MainWindow
         }
 
         ShowEgMNotice(string.Empty);
-        if (!CurrentEgMModelState().IsRamSupported)
+        if (IsEgMBlockedByMemory())
         {
             ShowEgMNotice(Loc.T("Requires 16 GB memory"));
             RefreshMeetingEgMCard();

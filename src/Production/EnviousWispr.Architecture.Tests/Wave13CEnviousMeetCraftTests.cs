@@ -27,40 +27,28 @@ public sealed class Wave13CEnviousMeetCraftTests
     ];
 
     [Fact]
-    public void SettingsSummaryCardPresentationCoversNoneNeedsSetupReadyAndOpenClosedButtonText()
+    public void SettingsSummaryCardPresentationCoversNoneNeedsSetupAndReady()
     {
         var noneClosed = MeetingSummaryCardPresentation.DescribeSettings(
             new MeetingSummaryReadinessContext(
                 SummaryProvider: PolishProvider.None,
                 SummaryModelId: null,
                 IsOllamaEndpointValid: false,
-                HasCloudCredential: false),
-            isExpanded: false);
+                HasCloudCredential: false));
 
         Assert.Equal(MeetingSummaryCardState.None, noneClosed.State);
         Assert.Equal("No summary engine chosen", noneClosed.EngineTitle);
-        Assert.Equal("Off", noneClosed.StatusBadgeText);
+        Assert.Equal(string.Empty, noneClosed.StatusBadgeText);
         Assert.Equal("BrandNeutralChipStyle", noneClosed.ChipStyleKey);
         Assert.Equal("BrandNeutralChipTextStyle", noneClosed.ChipTextStyleKey);
-        Assert.Equal("Change", noneClosed.ChangeButtonText);
         Assert.False(noneClosed.ShowCredentialLink);
-
-        var noneOpen = MeetingSummaryCardPresentation.DescribeSettings(
-            new MeetingSummaryReadinessContext(
-                SummaryProvider: PolishProvider.None,
-                SummaryModelId: null,
-                IsOllamaEndpointValid: false,
-                HasCloudCredential: false),
-            isExpanded: true);
-        Assert.Equal("Done", noneOpen.ChangeButtonText);
 
         var egOne = MeetingSummaryCardPresentation.DescribeSettings(
             new MeetingSummaryReadinessContext(
                 SummaryProvider: PolishProvider.EgOne,
                 SummaryModelId: null,
                 IsOllamaEndpointValid: false,
-                HasCloudCredential: false),
-            isExpanded: false);
+                HasCloudCredential: false));
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, egOne.State);
         Assert.Equal("Needs setup", egOne.StatusBadgeText);
         Assert.Equal("BrandWarningChipStyle", egOne.ChipStyleKey);
@@ -73,12 +61,11 @@ public sealed class Wave13CEnviousMeetCraftTests
                     SummaryProvider: provider,
                     SummaryModelId: null,
                     IsOllamaEndpointValid: false,
-                    HasCloudCredential: false),
-                isExpanded: false);
+                    HasCloudCredential: false));
             Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, missingKey.State);
-            Assert.Equal("Needs key", missingKey.StatusBadgeText);
+            Assert.Equal("Key needed", missingKey.StatusBadgeText);
             Assert.Equal("BrandWarningChipStyle", missingKey.ChipStyleKey);
-            Assert.True(missingKey.ShowCredentialLink);
+            Assert.False(missingKey.ShowCredentialLink);
             Assert.Contains(PolishProviderCopy.DisplayName(provider), missingKey.DetailText, StringComparison.Ordinal);
 
             var rejectedKey = MeetingSummaryCardPresentation.DescribeSettings(
@@ -87,23 +74,21 @@ public sealed class Wave13CEnviousMeetCraftTests
                     SummaryModelId: null,
                     IsOllamaEndpointValid: false,
                     HasCloudCredential: true,
-                    IsCloudKeyRejected: true),
-                isExpanded: false);
+                    IsCloudKeyRejected: true));
             Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, rejectedKey.State);
             Assert.Equal("Key rejected", rejectedKey.StatusBadgeText);
             Assert.Equal("BrandErrorChipStyle", rejectedKey.ChipStyleKey);
-            Assert.True(rejectedKey.ShowCredentialLink);
+            Assert.False(rejectedKey.ShowCredentialLink);
 
             var ready = MeetingSummaryCardPresentation.DescribeSettings(
                 new MeetingSummaryReadinessContext(
                     SummaryProvider: provider,
                     SummaryModelId: null,
                     IsOllamaEndpointValid: false,
-                    HasCloudCredential: true),
-                isExpanded: false);
+                    HasCloudCredential: true));
             Assert.Equal(MeetingSummaryCardState.Ready, ready.State);
-            Assert.Equal("Ready", ready.StatusBadgeText);
-            Assert.Equal("BrandSuccessChipStyle", ready.ChipStyleKey);
+            Assert.Equal("Key saved", ready.StatusBadgeText);
+            Assert.Equal("BrandNeutralChipStyle", ready.ChipStyleKey);
             Assert.False(ready.ShowCredentialLink);
         }
 
@@ -114,8 +99,7 @@ public sealed class Wave13CEnviousMeetCraftTests
                 IsOllamaEndpointValid: false,
                 HasCloudCredential: false,
                 OpenAiAuthMode: OpenAiAuthMode.ChatGptPlan,
-                ChatGptSession: ChatGptSessionSnapshot.Empty),
-            isExpanded: false);
+                ChatGptSession: ChatGptSessionSnapshot.Empty));
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, chatGptNotSignedIn.State);
         Assert.Equal("Sign in", chatGptNotSignedIn.StatusBadgeText);
         Assert.True(chatGptNotSignedIn.ShowCredentialLink);
@@ -129,8 +113,7 @@ public sealed class Wave13CEnviousMeetCraftTests
                 OpenAiAuthMode: OpenAiAuthMode.ChatGptPlan,
                 ChatGptSession: new ChatGptSessionSnapshot(
                     ChatGptSessionStatus.Ready,
-                    Block: ChatGptPlanBlock.LimitReached)),
-            isExpanded: false);
+                    Block: ChatGptPlanBlock.LimitReached)));
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, chatGptLimitReached.State);
         Assert.Equal("Limit reached", chatGptLimitReached.StatusBadgeText);
         Assert.True(chatGptLimitReached.ShowCredentialLink);
@@ -146,8 +129,7 @@ public sealed class Wave13CEnviousMeetCraftTests
                     ChatGptSessionStatus.Ready,
                     Email: "user@example.com",
                     PlanType: "Plus",
-                    Block: null)),
-            isExpanded: false);
+                    Block: null)));
         Assert.Equal(MeetingSummaryCardState.Ready, chatGptReady.State);
         Assert.Equal("Ready", chatGptReady.StatusBadgeText);
         Assert.False(chatGptReady.ShowCredentialLink);
@@ -158,42 +140,41 @@ public sealed class Wave13CEnviousMeetCraftTests
                 SummaryProvider: PolishProvider.Ollama,
                 SummaryModelId: "llama3.2",
                 IsOllamaEndpointValid: false,
-                HasCloudCredential: false),
-            isExpanded: false);
+                HasCloudCredential: false));
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, ollamaInvalidEndpoint.State);
-        Assert.Equal("Needs setup", ollamaInvalidEndpoint.StatusBadgeText);
+        Assert.Equal("Error", ollamaInvalidEndpoint.StatusBadgeText);
 
         var ollamaMissingModel = MeetingSummaryCardPresentation.DescribeSettings(
             new MeetingSummaryReadinessContext(
                 SummaryProvider: PolishProvider.Ollama,
                 SummaryModelId: null,
                 IsOllamaEndpointValid: true,
-                HasCloudCredential: false),
-            isExpanded: false);
+                HasCloudCredential: false,
+                Ollama: new MeetingSummaryOllamaState(OllamaServerState.Ready)));
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, ollamaMissingModel.State);
-        Assert.Equal("Needs model", ollamaMissingModel.StatusBadgeText);
+        Assert.Equal("No model", ollamaMissingModel.StatusBadgeText);
 
         var ollamaUnsupported = MeetingSummaryCardPresentation.DescribeSettings(
             new MeetingSummaryReadinessContext(
                 SummaryProvider: PolishProvider.Ollama,
                 SummaryModelId: "s1-mini",
                 IsOllamaEndpointValid: true,
-                HasCloudCredential: false),
-            isExpanded: false);
+                HasCloudCredential: false,
+                Ollama: new MeetingSummaryOllamaState(OllamaServerState.Ready)));
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, ollamaUnsupported.State);
-        Assert.Equal("Unsupported", ollamaUnsupported.StatusBadgeText);
+        Assert.Equal("No model", ollamaUnsupported.StatusBadgeText);
 
         var ollamaConfigured = MeetingSummaryCardPresentation.DescribeSettings(
             new MeetingSummaryReadinessContext(
                 SummaryProvider: PolishProvider.Ollama,
                 SummaryModelId: "llama3.2",
                 IsOllamaEndpointValid: true,
-                HasCloudCredential: false),
-            isExpanded: false);
+                HasCloudCredential: false,
+                Ollama: new MeetingSummaryOllamaState(OllamaServerState.Ready, IsModelListed: true)));
         Assert.Equal(MeetingSummaryCardState.Ready, ollamaConfigured.State);
-        Assert.Equal("Configured", ollamaConfigured.StatusBadgeText);
-        Assert.Equal("BrandNeutralChipStyle", ollamaConfigured.ChipStyleKey);
-        Assert.Equal("BrandNeutralChipTextStyle", ollamaConfigured.ChipTextStyleKey);
+        Assert.Equal("Installed", ollamaConfigured.StatusBadgeText);
+        Assert.Equal("BrandSuccessChipStyle", ollamaConfigured.ChipStyleKey);
+        Assert.Equal("BrandSuccessChipTextStyle", ollamaConfigured.ChipTextStyleKey);
         Assert.StartsWith("Model: llama3.2. Local models stay on this PC", ollamaConfigured.DetailText, StringComparison.Ordinal);
     }
 
@@ -270,8 +251,8 @@ public sealed class Wave13CEnviousMeetCraftTests
         Assert.Equal("Write summary", missingAnthropicKey.ButtonText);
         Assert.Equal("Add an API key for Anthropic to write summaries.", missingAnthropicKey.ExplanationText);
         Assert.True(missingAnthropicKey.ShowSettingsAction);
-        Assert.Equal("AI Polish settings", missingAnthropicKey.SettingsActionText);
-        Assert.Equal(MeetingSummarySettingsTarget.AiPolishSettings, missingAnthropicKey.SettingsTarget);
+        Assert.Equal("EnviousMeet settings", missingAnthropicKey.SettingsActionText);
+        Assert.Equal(MeetingSummarySettingsTarget.MeetingsSummarySettings, missingAnthropicKey.SettingsTarget);
 
         var ollamaNeedsModel = MeetingSummaryCardPresentation.DescribeDetail(
             MeetingLifecycleState.Ready,
@@ -320,6 +301,9 @@ public sealed class Wave13CEnviousMeetCraftTests
         var detailXamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "MeetingDetailView.xaml");
         var detailCsPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "MeetingDetailView.xaml.cs");
         var mainMeetingsCsPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Meetings.cs");
+        var summariesXamlPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "MeetingSummariesView.xaml");
+        var summariesCsPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "Pages", "MeetingSummariesView.xaml.cs");
+        var mainSummariesCsPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.MeetingSummaries.cs");
         var mainEngineCsPath = Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.MeetingEngine.cs");
 
         foreach (var path in new[]
@@ -327,6 +311,9 @@ public sealed class Wave13CEnviousMeetCraftTests
                      presentationPath,
                      meetingsXamlPath,
                      meetingsCsPath,
+                     summariesXamlPath,
+                     summariesCsPath,
+                     mainSummariesCsPath,
                      detailXamlPath,
                      detailCsPath,
                      mainEngineCsPath,
@@ -337,7 +324,7 @@ public sealed class Wave13CEnviousMeetCraftTests
             Assert.DoesNotContain('\u2013', text);
         }
 
-        var meetingsDoc = XDocument.Load(meetingsXamlPath);
+        var meetingsDoc = AppXamlSources.LoadMeetingsPageDocument(root);
         var meetingsNamed = meetingsDoc.Descendants()
             .Where(e => e.Attribute(XamlNamespace + "Name") is not null)
             .ToDictionary(e => (string)e.Attribute(XamlNamespace + "Name")!, e => e, StringComparer.Ordinal);
@@ -347,7 +334,8 @@ public sealed class Wave13CEnviousMeetCraftTests
         Assert.True(meetingsNamed.TryGetValue("MeetingSummaryCurrentEngineText", out _));
         Assert.True(meetingsNamed.TryGetValue("MeetingSummaryCurrentDetailText", out _));
         Assert.True(meetingsNamed.TryGetValue("MeetingSummaryCredentialLinkButton", out var credLink));
-        Assert.Equal("Collapsed", (string?)credLink.Attribute("Visibility"));
+        Assert.Equal("Collapsed", (string?)meetingsNamed["MeetingSummaryPlanRow"].Attribute("Visibility"));
+        Assert.Contains(credLink, meetingsNamed["MeetingSummaryPlanRow"].Descendants());
         Assert.Equal("{StaticResource BrandHyperlinkButtonStyle}", (string?)credLink.Attribute("Style"));
         Assert.True(meetingsNamed.TryGetValue("MeetingSummaryStatusChip", out var statusChip));
         Assert.Equal("{StaticResource BrandNeutralChipStyle}", (string?)statusChip.Attribute("Style"));
@@ -362,12 +350,14 @@ public sealed class Wave13CEnviousMeetCraftTests
             .Select(e => (string?)e.Attribute(XamlNamespace + "Name"))
             .Where(n => n is not null)
             .ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("MeetingSummaryProviderComboBox", choicesDescendants);
-        Assert.Contains("MeetingSummaryModelRow", choicesDescendants);
-        Assert.Contains("MeetingSummaryOllamaEndpointRow", choicesDescendants);
+        Assert.Contains("MeetingSummaryEngineCards", choicesDescendants);
+        Assert.Contains("MeetingSummaryKeepEngineButton", choicesDescendants);
 
-        // About you controls stay preserved outside the collapsed summary engine choices panel.
-        Assert.True(meetingsNamed.TryGetValue("MeetingSummaryAboutYouDisabledNote", out _));
+        // What the chosen engine needs, and About you, stay on the page while the engine list is closed.
+        Assert.DoesNotContain("MeetingSummaryKeyView", choicesDescendants);
+        Assert.DoesNotContain("MeetingSummaryModelRow", choicesDescendants);
+        Assert.DoesNotContain("MeetingSummaryOllamaEndpointRow", choicesDescendants);
+        Assert.DoesNotContain("MeetingSummaryOllamaPanel", choicesDescendants);
         Assert.True(meetingsNamed.TryGetValue("MeetingSummaryAboutYouFieldsPanel", out _));
         Assert.True(meetingsNamed.TryGetValue("MeetingSummaryUserNameBox", out _));
         Assert.True(meetingsNamed.TryGetValue("MeetingSummaryUserContextBox", out _));
@@ -398,8 +388,7 @@ public sealed class Wave13CEnviousMeetCraftTests
         Assert.Equal("MeetingSummarySettingsLinkButton_Click", (string?)linkBtn.Attribute("Click"));
 
         var meetingsCs = File.ReadAllText(meetingsCsPath);
-        Assert.Contains("MeetingSummaryChangeButton_Click", meetingsCs, StringComparison.Ordinal);
-        Assert.Contains("RefreshMeetingSummaryCardFromControls", meetingsCs, StringComparison.Ordinal);
+        Assert.Contains("MeetingSummaryChangeButton_Click", File.ReadAllText(summariesCsPath), StringComparison.Ordinal);
         Assert.Contains("ResetMeetingSummaryChoicesDisclosure", meetingsCs, StringComparison.Ordinal);
 
         var detailCs = File.ReadAllText(detailCsPath);
@@ -408,27 +397,23 @@ public sealed class Wave13CEnviousMeetCraftTests
 
         var mainMeetingsCs = File.ReadAllText(mainMeetingsCsPath);
         Assert.Contains("RefreshActiveMeetingDetailSummaryCard()", mainMeetingsCs, StringComparison.Ordinal);
-        var captureCallIndex = mainMeetingsCs.IndexOf(
-            "var applyFields = CaptureSummaryFieldsFromView(view);",
-            StringComparison.Ordinal);
-        var saveCallIndex = mainMeetingsCs.IndexOf(
-            "SaveMeetingPreferencesAsync(applyFields)",
-            StringComparison.Ordinal);
-        Assert.True(captureCallIndex >= 0 && saveCallIndex > captureCallIndex);
         Assert.DoesNotContain("MeetingGenerateSummaryButton.IsEnabled = true", mainMeetingsCs, StringComparison.Ordinal);
 
         var engineCs = File.ReadAllText(mainEngineCsPath);
-        Assert.Contains("MeetingSummaryCardPresentation.DescribeSettings", engineCs, StringComparison.Ordinal);
+        var summariesCs = File.ReadAllText(mainSummariesCsPath);
+        Assert.Contains("MeetingSummaryCardPresentation.DescribeSettings", summariesCs, StringComparison.Ordinal);
         Assert.Contains("MeetingSummaryCardPresentation.DescribeDetail", engineCs, StringComparison.Ordinal);
         Assert.Contains("OpenPage(\"meetings\")", engineCs, StringComparison.Ordinal);
         Assert.Contains("OpenPage(\"settings-ai-polish\")", engineCs, StringComparison.Ordinal);
         Assert.Contains("detail.Record.Id != _activeDetailMeetingId", engineCs, StringComparison.Ordinal);
-        var mutatorStart = engineCs.IndexOf("return preferences => preferences with", StringComparison.Ordinal);
+        var mutatorStart = summariesCs.IndexOf("return preferences => preferences with", StringComparison.Ordinal);
         Assert.True(mutatorStart >= 0);
-        var mutatorEnd = engineCs.IndexOf("};", mutatorStart, StringComparison.Ordinal);
+        var mutatorEnd = summariesCs.IndexOf("};", mutatorStart, StringComparison.Ordinal);
         Assert.True(mutatorEnd > mutatorStart);
-        var mutatorBody = engineCs[mutatorStart..mutatorEnd];
-        Assert.Contains("SummaryProvider = provider", mutatorBody, StringComparison.Ordinal);
+        var mutatorBody = summariesCs[mutatorStart..mutatorEnd];
+        // A name or an address leaves the engine and its model alone.
+        Assert.DoesNotContain("SummaryProvider", mutatorBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("SummaryModelId", mutatorBody, StringComparison.Ordinal);
         Assert.Contains("SummaryUserContext = userContext", mutatorBody, StringComparison.Ordinal);
         Assert.DoesNotContain("view.", mutatorBody, StringComparison.Ordinal);
         Assert.DoesNotContain("_pendingMeetingSummaryScroll", engineCs, StringComparison.Ordinal);

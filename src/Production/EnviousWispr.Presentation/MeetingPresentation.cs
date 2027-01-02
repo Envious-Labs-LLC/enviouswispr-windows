@@ -315,41 +315,134 @@ public static class MeetingDictationPolicy
         isMeetingRecording && (preferences?.PauseDictationDuringMeetings ?? false);
 }
 
-public sealed record MeetingSummaryEngineChoice(PolishProvider Provider, string Label);
+/// <param name="Group">Where the engine runs, as the page says it.</param>
+public sealed record MeetingSummaryEngineChoice(PolishProvider Provider, string Name, string Group);
 
+/// <summary>The engines offered for meeting summaries, in the Mac's order.</summary>
 public static class MeetingSummaryEngineCatalog
 {
     public static IReadOnlyList<MeetingSummaryEngineChoice> Choices =>
     [
-        new(PolishProvider.None, Loc.T("Off")),
-        new(PolishProvider.EgM, Loc.T("EG-M (built-in on this PC)")),
-        new(PolishProvider.OpenAI, "OpenAI"),
-        new(PolishProvider.Anthropic, "Anthropic (Claude)"),
-        new(PolishProvider.Gemini, "Google Gemini"),
-        new(PolishProvider.Ollama, Loc.T("Ollama (local or cloud)")),
+        new(PolishProvider.EgM, EgMModelCatalog.DisplayName, Loc.T("On this PC")),
+        new(PolishProvider.Ollama, "Ollama", Loc.T("Your own setup")),
+        new(PolishProvider.OpenAI, "OpenAI", Loc.T("Cloud")),
+        new(PolishProvider.Gemini, "Google Gemini", Loc.T("Cloud")),
+        new(PolishProvider.Anthropic, "Claude", Loc.T("Cloud")),
     ];
 
-    public static int IndexFor(PolishProvider provider)
+    public static MeetingSummaryEngineChoice? Find(PolishProvider provider) =>
+        Choices.FirstOrDefault(choice => choice.Provider == provider);
+
+    /// <summary>The preferences once this engine is chosen: with the model last used with it, never another engine's (#700).</summary>
+    public static MeetingPreferences Choose(MeetingPreferences preferences, PolishProvider provider)
     {
-        for (var i = 0; i < Choices.Count; i++)
+        ArgumentNullException.ThrowIfNull(preferences);
+        return provider == preferences.SummaryProvider
+            ? preferences
+            : preferences with { SummaryProvider = provider, SummaryModelId = preferences.RememberedSummaryModel(provider) };
+    }
+
+    /// <summary>The page on which a service hands out keys, or null for an engine without one.</summary>
+    public static Uri? KeyPage(PolishProvider provider) => provider switch
+    {
+        PolishProvider.OpenAI => new Uri("https://platform.openai.com/api-keys"),
+        PolishProvider.Gemini => new Uri("https://aistudio.google.com/apikey"),
+        PolishProvider.Anthropic => new Uri("https://platform.claude.com/settings/keys"),
+        _ => null,
+    };
+}
+
+/// <summary>The models the Summaries tab offers, and the one it picks by itself. An empty id is the service's own default.</summary>
+public static class MeetingSummaryModelChoices
+{
+    public static IReadOnlyList<string> Build(PolishProvider provider, IReadOnlyList<string> listed, string? saved)
+    {
+        ArgumentNullException.ThrowIfNull(listed);
+        var ids = new List<string>();
+        if (provider != PolishProvider.Ollama)
         {
-            if (Choices[i].Provider == provider)
+            // Ollama has no default: a summary names the model it uses.
+            ids.Add(string.Empty);
+        }
+
+        ids.AddRange(provider == PolishProvider.Ollama
+            ? listed.Where(id => !MeetingSummaryCardPresentation.IsSmallDictationOnlyModel(id))
+            : listed);
+        if (!string.IsNullOrWhiteSpace(saved) && !ids.Exists(id => Same(provider, id, saved)))
+        {
+            ids.Add(saved.Trim());
+        }
+
+        return ids;
+    }
+
+    /// <summary>Where the saved model stands among the choices, or -1.</summary>
+    public static int IndexOf(PolishProvider provider, IReadOnlyList<string> choices, string? saved)
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        for (var i = 0; i < choices.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(saved) ? choices[i].Length == 0 : Same(provider, choices[i], saved))
             {
                 return i;
             }
         }
 
-        return 0;
+        return -1;
     }
 
-    public static PolishProvider ProviderForIndex(int index) =>
-        index >= 0 && index < Choices.Count
-            ? Choices[index].Provider
-            : PolishProvider.None;
+    /// <summary>
+    /// The Ollama model to save after a look: null to leave the saved one alone, empty when it was removed and nothing
+    /// takes its place. A hosted model is taken only when the person has just added it.
+    /// </summary>
+    public static string? OllamaPick(PolishModelDiscovery discovery, OllamaModelChange? change, string? saved)
+    {
+        ArgumentNullException.ThrowIfNull(discovery);
+        var removed = change is { Removed: true } && OllamaModelCatalog.SameModel(change.Changed, saved);
+        if (!string.IsNullOrWhiteSpace(saved) && !removed)
+        {
+            return null;
+        }
+
+        var usable = discovery.ModelIds.Where(id => !MeetingSummaryCardPresentation.IsSmallDictationOnlyModel(id)).ToArray();
+        var fetched = change is { Downloaded: true }
+            ? Array.Find(usable, id => OllamaModelCatalog.SameModel(id, change.Changed))
+            : null;
+        return fetched ??
+            Array.Find(usable, id =>
+                discovery.RemoteModelIds?.Any(remote => OllamaModelCatalog.SameModel(remote, id)) != true &&
+                !OllamaModelCatalog.LooksLikeHostedCloudModel(id)) ??
+            (removed ? string.Empty : null);
+    }
+
+    private static bool Same(PolishProvider provider, string left, string right) => provider == PolishProvider.Ollama
+        ? OllamaModelCatalog.SameModel(left, right)
+        : string.Equals(left, right.Trim(), StringComparison.OrdinalIgnoreCase);
 }
 
 public static class MeetingSummaryCopy
 {
+    /// <summary>The line under the key field: whether a key is stored, and what the service said about it.</summary>
+    public static string KeyState(
+        PolishProvider provider,
+        ApiKeyReadStatus status,
+        bool rejected,
+        MeetingSummaryKeyHealth health,
+        bool listingDenied)
+    {
+        var name = PolishProviderCopy.DisplayName(provider);
+        return status switch
+        {
+            ApiKeyReadStatus.Missing => Loc.Format("Add an API key for {0} to write summaries.", name),
+            ApiKeyReadStatus.Found when rejected => Loc.Format("Replace your rejected {0} API key to write summaries.", name),
+            ApiKeyReadStatus.Found when listingDenied =>
+                Loc.Format("The saved {0} key cannot list models. Summaries can still use the default model.", name),
+            ApiKeyReadStatus.Found when health == MeetingSummaryKeyHealth.CouldNotCheck =>
+                Loc.Format("EnviousWispr could not reach {0} to check the saved key. Check your connection and refresh the models.", name),
+            _ => PolishProviderCopy.CloudKeyStatus(provider, status),
+        };
+    }
+
     public static string NothingToSummarize => Loc.T("Nothing to summarize");
 
     public static string KeepNewLabel => Loc.T("Keep new");
@@ -420,12 +513,6 @@ public static class MeetingMuteCopy
         MeetingMuteFollowState.CannotSee => CallMuteUnavailable,
         _ => null,
     };
-}
-
-public static class MeetingStorageCopy
-{
-    public static string AboutYouDisabledNote =>
-        Loc.T("Choose a summary provider above to include your name and role in summaries.");
 }
 
 public sealed record MeetingTranscriptEngineChoiceItem(
@@ -724,9 +811,30 @@ public sealed record MeetingSummaryReadinessContext(
     OpenAiAuthMode OpenAiAuthMode = OpenAiAuthMode.ApiKey,
     ChatGptSessionSnapshot? ChatGptSession = null,
     bool ChatGptStorageUnreadable = false,
-    EgMModelState? EgMState = null);
+    EgMModelState? EgMState = null,
+    bool IsCredentialStoreUnreadable = false,
+    MeetingSummaryKeyHealth KeyHealth = MeetingSummaryKeyHealth.NotChecked,
+    MeetingSummaryOllamaState? Ollama = null);
 
-/// <summary>Presentation state for the closed/open AI Summary engine card in EnviousMeet settings.</summary>
+/// <summary>What the service last said about the stored key.</summary>
+public enum MeetingSummaryKeyHealth
+{
+    NotChecked,
+    Checking,
+    Accepted,
+    Rejected,
+    CouldNotCheck,
+}
+
+/// <summary>What the last look at Ollama found.</summary>
+/// <param name="IsModelListed">Whether Ollama has the chosen model; null while its list has not been read.</param>
+public sealed record MeetingSummaryOllamaState(
+    OllamaServerState? Server,
+    bool IsOllamaMissing = false,
+    bool IsDownloading = false,
+    bool? IsModelListed = null);
+
+/// <summary>Presentation state for the AI Summary engine card in EnviousMeet settings.</summary>
 public sealed record MeetingSummarySettingsCardModel(
     MeetingSummaryCardState State,
     string EngineTitle,
@@ -734,8 +842,6 @@ public sealed record MeetingSummarySettingsCardModel(
     string StatusBadgeText,
     string ChipStyleKey,
     string ChipTextStyleKey,
-    string ChangeButtonText,
-    string ChangeButtonAccessibleName,
     bool ShowCredentialLink,
     string CredentialLinkText);
 
@@ -758,10 +864,6 @@ public static class MeetingSummaryCardPresentation
     public static string ReadyHintText =>
         Loc.T("Generate a structured overview with key points, decisions, and action items.");
 
-    public static string ChangeButtonClosedText => Loc.T("Change");
-
-    public static string ChangeButtonOpenText => Loc.T("Done");
-
     public static MeetingSummaryCardState ResolveState(MeetingSummaryReadinessContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -769,22 +871,20 @@ public static class MeetingSummaryCardPresentation
     }
 
     public static MeetingSummarySettingsCardModel DescribeSettings(
-        MeetingSummaryReadinessContext context,
-        bool isExpanded)
+        MeetingSummaryReadinessContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var providerEval = EvaluateProviderReadiness(context);
         var showCredentialLink = providerEval.State == MeetingSummaryCardState.SelectedNeedsSetup &&
             providerEval.SettingsTarget == MeetingSummarySettingsTarget.AiPolishSettings;
+        var (word, tone) = DescribeState(context);
         return new MeetingSummarySettingsCardModel(
             State: providerEval.State,
             EngineTitle: providerEval.EngineTitle,
             DetailText: providerEval.SettingsDetailText,
-            StatusBadgeText: providerEval.StatusBadgeText,
-            ChipStyleKey: providerEval.ChipStyleKey,
-            ChipTextStyleKey: providerEval.ChipTextStyleKey,
-            ChangeButtonText: isExpanded ? ChangeButtonOpenText : ChangeButtonClosedText,
-            ChangeButtonAccessibleName: isExpanded ? Loc.T("Done changing summary engine") : Loc.T("Change summary engine"),
+            StatusBadgeText: word,
+            ChipStyleKey: $"Brand{tone}ChipStyle",
+            ChipTextStyleKey: $"Brand{tone}ChipTextStyle",
             ShowCredentialLink: showCredentialLink,
             CredentialLinkText: Loc.T("Open AI Polish settings"));
     }
@@ -882,6 +982,74 @@ public static class MeetingSummaryCardPresentation
             SettingsTarget: MeetingSummarySettingsTarget.None);
     }
 
+    /// <summary>The one word on the engine's chip, and the name of its tone in the theme.</summary>
+    private static (string Word, string Tone) DescribeState(MeetingSummaryReadinessContext context) => context.SummaryProvider switch
+    {
+        PolishProvider.None => (string.Empty, "Neutral"),
+        PolishProvider.EgM => DescribeEgMState(context.EgMState),
+        PolishProvider.Ollama => DescribeOllamaState(context),
+        PolishProvider.OpenAI when context.OpenAiAuthMode == OpenAiAuthMode.ChatGptPlan => DescribePlanState(context),
+        PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini => DescribeKeyState(context),
+        _ => (Loc.T("Needs setup"), "Warning"),
+    };
+
+    private static (string Word, string Tone) DescribeEgMState(EgMModelState? state) => state switch
+    {
+        null or { DeliveryStage: SpeechModelDelivery.Unknown } => (Loc.T("Checking"), "Neutral"),
+        { IsRamSupported: false } => (Loc.T("Unavailable"), "Warning"),
+        { DeliveryStage: SpeechModelDelivery.Downloading } => (Loc.T("Downloading"), "Neutral"),
+        { DeliveryStage: SpeechModelDelivery.Activating } => (Loc.T("Verifying"), "Neutral"),
+        { IsInstalled: true, HasServerExecutable: true } => (Loc.T("Installed"), "Success"),
+        { IsInstalled: true } or { DeliveryStage: SpeechModelDelivery.Failed } => (Loc.T("Needs attention"), "Error"),
+        { DeliveryStage: SpeechModelDelivery.CannotDownload } or { HasBundledManifest: false } => (Loc.T("Unavailable"), "Neutral"),
+        _ => (Loc.T("Not installed"), "Warning"),
+    };
+
+    private static (string Word, string Tone) DescribeOllamaState(MeetingSummaryReadinessContext context)
+    {
+        if (!context.IsOllamaEndpointValid)
+        {
+            return (Loc.T("Error"), "Error");
+        }
+
+        return context.Ollama switch
+        {
+            null or { Server: null or OllamaServerState.Starting } => (Loc.T("Checking"), "Neutral"),
+            { Server: OllamaServerState.NotListening, IsOllamaMissing: true } => (Loc.T("Not installed"), "Warning"),
+            { Server: OllamaServerState.NotListening } => (Loc.T("Not running"), "Warning"),
+            { Server: OllamaServerState.NotResponding or OllamaServerState.EndpointInvalid } => (Loc.T("Error"), "Error"),
+            { IsDownloading: true } => (Loc.T("Downloading"), "Neutral"),
+            _ when string.IsNullOrWhiteSpace(context.SummaryModelId) ||
+                context.Ollama.IsModelListed == false ||
+                context.Ollama.Server == OllamaServerState.NoModels ||
+                IsSmallDictationOnlyModel(context.SummaryModelId) => (Loc.T("No model"), "Warning"),
+            // A hosted model is set up, but it is not on this PC.
+            _ when OllamaModelCatalog.LooksLikeHostedCloudModel(context.SummaryModelId) => (Loc.T("Ready"), "Success"),
+            _ => (Loc.T("Installed"), "Success"),
+        };
+    }
+
+    private static (string Word, string Tone) DescribePlanState(MeetingSummaryReadinessContext context) =>
+        ChatGptSignInPresentation.IsPlanReady(context.ChatGptSession, context.ChatGptStorageUnreadable)
+            ? (Loc.T("Ready"), "Success")
+            : context.ChatGptSession?.Block switch
+            {
+                ChatGptPlanBlock.LimitReached => (Loc.T("Limit reached"), "Warning"),
+                ChatGptPlanBlock.NotEligible or ChatGptPlanBlock.PlanUseDisabled => (Loc.T("Needs setup"), "Warning"),
+                _ => (Loc.T("Sign in"), "Warning"),
+            };
+
+    private static (string Word, string Tone) DescribeKeyState(MeetingSummaryReadinessContext context) => context switch
+    {
+        { IsCredentialStoreUnreadable: true } => (Loc.T("Could not check"), "Error"),
+        { HasCloudCredential: false } => (Loc.T("Key needed"), "Warning"),
+        { IsCloudKeyRejected: true } or { KeyHealth: MeetingSummaryKeyHealth.Rejected } => (Loc.T("Key rejected"), "Error"),
+        { KeyHealth: MeetingSummaryKeyHealth.Checking } => (Loc.T("Checking"), "Neutral"),
+        { KeyHealth: MeetingSummaryKeyHealth.Accepted } => (Loc.T("Key valid"), "Success"),
+        { KeyHealth: MeetingSummaryKeyHealth.CouldNotCheck } => (Loc.T("Could not check"), "Warning"),
+        _ => (Loc.T("Key saved"), "Neutral"),
+    };
+
     private static ProviderReadinessEvaluation EvaluateProviderReadiness(MeetingSummaryReadinessContext context)
     {
         switch (context.SummaryProvider)
@@ -894,9 +1062,6 @@ public static class MeetingSummaryCardPresentation
                     State: MeetingSummaryCardState.SelectedNeedsSetup,
                     EngineTitle: "EG-1",
                     SettingsDetailText: Loc.T("EG-1 cannot write meeting summaries. Choose another provider."),
-                    StatusBadgeText: Loc.T("Needs setup"),
-                    ChipStyleKey: "BrandWarningChipStyle",
-                    ChipTextStyleKey: "BrandWarningChipTextStyle",
                     DetailExplanation: Loc.T("EG-1 cannot write meeting summaries. Choose another AI Summary provider in EnviousMeet settings."),
                     SettingsActionText: Loc.T("EnviousMeet settings"),
                     SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -918,9 +1083,6 @@ public static class MeetingSummaryCardPresentation
                     State: MeetingSummaryCardState.None,
                     EngineTitle: Loc.T("No summary engine chosen"),
                     SettingsDetailText: Loc.T("Choose an engine when you are ready. Meetings are not summarized until then."),
-                    StatusBadgeText: Loc.T("Off"),
-                    ChipStyleKey: "BrandNeutralChipStyle",
-                    ChipTextStyleKey: "BrandNeutralChipTextStyle",
                     DetailExplanation: Loc.T("Choose an AI Summary provider in EnviousMeet settings."),
                     SettingsActionText: Loc.T("EnviousMeet settings"),
                     SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -939,9 +1101,6 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: EgMModelCatalog.DisplayName,
                 SettingsDetailText: Loc.T("Download EG-M (~6.5 GB) to summarize meetings locally on this PC."),
-                StatusBadgeText: Loc.T("Needs setup"),
-                ChipStyleKey: "BrandWarningChipStyle",
-                ChipTextStyleKey: "BrandWarningChipTextStyle",
                 DetailExplanation: Loc.T("Set up EG-M in EnviousMeet settings to write local summaries."),
                 SettingsActionText: enMeetSettings,
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -953,9 +1112,6 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: EgMModelCatalog.DisplayName,
                 SettingsDetailText: Loc.T("Requires 16 GB memory on this PC. Choose another summary engine."),
-                StatusBadgeText: Loc.T("Unavailable"),
-                ChipStyleKey: "BrandWarningChipStyle",
-                ChipTextStyleKey: "BrandWarningChipTextStyle",
                 DetailExplanation: Loc.T("Requires 16 GB memory on this PC. Choose another AI Summary provider in EnviousMeet settings."),
                 SettingsActionText: enMeetSettings,
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -972,9 +1128,6 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: EgMModelCatalog.DisplayName,
                 SettingsDetailText: detail,
-                StatusBadgeText: Loc.T("Downloading..."),
-                ChipStyleKey: "BrandAccentChipStyle",
-                ChipTextStyleKey: "BrandAccentChipTextStyle",
                 DetailExplanation: Loc.T("EG-M is still downloading. Wait for it to finish or choose another summary engine in EnviousMeet settings."),
                 SettingsActionText: enMeetSettings,
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -989,9 +1142,6 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: EgMModelCatalog.DisplayName,
                 SettingsDetailText: detail,
-                StatusBadgeText: Loc.T("Activating..."),
-                ChipStyleKey: "BrandAccentChipStyle",
-                ChipTextStyleKey: "BrandAccentChipTextStyle",
                 DetailExplanation: Loc.T("EG-M is finishing setup on this PC. Try again in a moment."),
                 SettingsActionText: enMeetSettings,
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -1003,9 +1153,6 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.Ready,
                 EngineTitle: EgMModelCatalog.DisplayName,
                 SettingsDetailText: Loc.T("Summarizes meetings on this PC with EG-M."),
-                StatusBadgeText: Loc.T("Ready"),
-                ChipStyleKey: "BrandSuccessChipStyle",
-                ChipTextStyleKey: "BrandSuccessChipTextStyle",
                 DetailExplanation: string.Empty,
                 SettingsActionText: string.Empty,
                 SettingsTarget: MeetingSummarySettingsTarget.None);
@@ -1017,9 +1164,6 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: EgMModelCatalog.DisplayName,
                 SettingsDetailText: Loc.T("EG-M model files are installed, but the local summary runtime was not found."),
-                StatusBadgeText: Loc.T("Needs setup"),
-                ChipStyleKey: "BrandWarningChipStyle",
-                ChipTextStyleKey: "BrandWarningChipTextStyle",
                 DetailExplanation: Loc.T("EG-M model files are present on this PC, but the local summary runtime is missing. Reinstall EnviousWispr or choose another summary engine in EnviousMeet settings."),
                 SettingsActionText: enMeetSettings,
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -1034,9 +1178,6 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: EgMModelCatalog.DisplayName,
                 SettingsDetailText: detail,
-                StatusBadgeText: Loc.T("Download failed"),
-                ChipStyleKey: "BrandErrorChipStyle",
-                ChipTextStyleKey: "BrandErrorChipTextStyle",
                 DetailExplanation: Loc.T("EG-M could not finish downloading. Open EnviousMeet settings to retry or choose another summary engine."),
                 SettingsActionText: enMeetSettings,
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -1051,9 +1192,6 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: EgMModelCatalog.DisplayName,
                 SettingsDetailText: detail,
-                StatusBadgeText: Loc.T("Needs setup"),
-                ChipStyleKey: "BrandWarningChipStyle",
-                ChipTextStyleKey: "BrandWarningChipTextStyle",
                 DetailExplanation: Loc.T("Download EG-M in EnviousMeet settings to write local summaries."),
                 SettingsActionText: enMeetSettings,
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -1068,9 +1206,6 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: EgMModelCatalog.DisplayName,
                 SettingsDetailText: detail,
-                StatusBadgeText: Loc.T("Unavailable"),
-                ChipStyleKey: "BrandNeutralChipStyle",
-                ChipTextStyleKey: "BrandNeutralChipTextStyle",
                 DetailExplanation: Loc.T("EG-M is not available in this build. Choose another AI Summary provider in EnviousMeet settings."),
                 SettingsActionText: enMeetSettings,
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -1083,9 +1218,6 @@ public static class MeetingSummaryCardPresentation
             State: MeetingSummaryCardState.SelectedNeedsSetup,
             EngineTitle: EgMModelCatalog.DisplayName,
             SettingsDetailText: missingDetail,
-            StatusBadgeText: Loc.T("Needs setup"),
-            ChipStyleKey: "BrandWarningChipStyle",
-            ChipTextStyleKey: "BrandWarningChipTextStyle",
             DetailExplanation: Loc.T("Download EG-M in EnviousMeet settings to write local summaries."),
             SettingsActionText: enMeetSettings,
             SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -1100,41 +1232,29 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.Ready,
                 EngineTitle: "OpenAI",
                 SettingsDetailText: FormatModelSummary(context.SummaryModelId, PolishProvider.OpenAI, isChatGptPlan: true),
-                StatusBadgeText: Loc.T("Ready"),
-                ChipStyleKey: "BrandSuccessChipStyle",
-                ChipTextStyleKey: "BrandSuccessChipTextStyle",
                 DetailExplanation: string.Empty,
                 SettingsActionText: string.Empty,
                 SettingsTarget: MeetingSummarySettingsTarget.None);
         }
 
         var block = context.ChatGptSession?.Block;
-        var (badge, explanation) = block switch
+        var explanation = block switch
         {
-            ChatGptPlanBlock.LimitReached => (
-                Loc.T("Limit reached"),
-                Loc.T("Your ChatGPT plan reached its usage limit. Switch to an API key in AI Polish settings or choose another provider.")),
-            ChatGptPlanBlock.NotEligible => (
-                Loc.T("Needs setup"),
-                Loc.T("Your ChatGPT plan cannot be used for summaries. Switch to an API key in AI Polish settings or choose another provider.")),
-            ChatGptPlanBlock.PlanUseDisabled => (
-                Loc.T("Needs setup"),
-                Loc.T("Turn on ChatGPT plan use in AI Polish settings to write summaries.")),
-            _ when context.ChatGptSession?.Status == ChatGptSessionStatus.SignedOutByServer => (
-                Loc.T("Sign in"),
-                Loc.T("Sign in with ChatGPT again in AI Polish settings to write summaries.")),
-            _ => (
-                Loc.T("Sign in"),
-                Loc.T("Sign in with ChatGPT in AI Polish settings to write summaries.")),
+            ChatGptPlanBlock.LimitReached =>
+                Loc.T("Your ChatGPT plan reached its usage limit. Switch to an API key in AI Polish settings or choose another provider."),
+            ChatGptPlanBlock.NotEligible =>
+                Loc.T("Your ChatGPT plan cannot be used for summaries. Switch to an API key in AI Polish settings or choose another provider."),
+            ChatGptPlanBlock.PlanUseDisabled =>
+                Loc.T("Turn on ChatGPT plan use in AI Polish settings to write summaries."),
+            _ when context.ChatGptSession?.Status == ChatGptSessionStatus.SignedOutByServer =>
+                Loc.T("Sign in with ChatGPT again in AI Polish settings to write summaries."),
+            _ => Loc.T("Sign in with ChatGPT in AI Polish settings to write summaries."),
         };
 
         return new ProviderReadinessEvaluation(
             State: MeetingSummaryCardState.SelectedNeedsSetup,
             EngineTitle: "OpenAI",
             SettingsDetailText: explanation,
-            StatusBadgeText: badge,
-            ChipStyleKey: "BrandWarningChipStyle",
-            ChipTextStyleKey: "BrandWarningChipTextStyle",
             DetailExplanation: explanation,
             SettingsActionText: Loc.T("AI Polish settings"),
             SettingsTarget: MeetingSummarySettingsTarget.AiPolishSettings);
@@ -1143,46 +1263,37 @@ public static class MeetingSummaryCardPresentation
     private static ProviderReadinessEvaluation EvaluateApiKeyCloudSummaryProvider(
         MeetingSummaryReadinessContext context)
     {
-        var catalogTitle = CatalogLabelFor(context.SummaryProvider);
+        var catalogTitle = MeetingSummaryEngineCatalog.Find(context.SummaryProvider)!.Name;
         var shortName = PolishProviderCopy.DisplayName(context.SummaryProvider);
 
         if (!context.HasCloudCredential)
         {
-            var missingDetail = Loc.Format("Add an API key for {0} in AI Polish settings to write summaries.", shortName);
+            var missingDetail = Loc.Format("Add an API key for {0} to write summaries.", shortName);
             return new ProviderReadinessEvaluation(
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: catalogTitle,
                 SettingsDetailText: missingDetail,
-                StatusBadgeText: Loc.T("Needs key"),
-                ChipStyleKey: "BrandWarningChipStyle",
-                ChipTextStyleKey: "BrandWarningChipTextStyle",
-                DetailExplanation: Loc.Format("Add an API key for {0} to write summaries.", shortName),
-                SettingsActionText: Loc.T("AI Polish settings"),
-                SettingsTarget: MeetingSummarySettingsTarget.AiPolishSettings);
+                DetailExplanation: missingDetail,
+                SettingsActionText: Loc.T("EnviousMeet settings"),
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
         }
 
         if (context.IsCloudKeyRejected)
         {
-            var rejectedDetail = Loc.Format("Replace your rejected {0} API key in AI Polish settings.", shortName);
+            var rejectedDetail = Loc.Format("Replace your rejected {0} API key to write summaries.", shortName);
             return new ProviderReadinessEvaluation(
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: catalogTitle,
                 SettingsDetailText: rejectedDetail,
-                StatusBadgeText: Loc.T("Key rejected"),
-                ChipStyleKey: "BrandErrorChipStyle",
-                ChipTextStyleKey: "BrandErrorChipTextStyle",
-                DetailExplanation: Loc.Format("Replace your rejected {0} API key in AI Polish settings to write summaries.", shortName),
-                SettingsActionText: Loc.T("AI Polish settings"),
-                SettingsTarget: MeetingSummarySettingsTarget.AiPolishSettings);
+                DetailExplanation: rejectedDetail,
+                SettingsActionText: Loc.T("EnviousMeet settings"),
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
         }
 
         return new ProviderReadinessEvaluation(
             State: MeetingSummaryCardState.Ready,
             EngineTitle: catalogTitle,
             SettingsDetailText: FormatModelSummary(context.SummaryModelId, context.SummaryProvider, isChatGptPlan: false),
-            StatusBadgeText: Loc.T("Ready"),
-            ChipStyleKey: "BrandSuccessChipStyle",
-            ChipTextStyleKey: "BrandSuccessChipTextStyle",
             DetailExplanation: string.Empty,
             SettingsActionText: string.Empty,
             SettingsTarget: MeetingSummarySettingsTarget.None);
@@ -1191,7 +1302,7 @@ public static class MeetingSummaryCardPresentation
     private static ProviderReadinessEvaluation EvaluateOllamaSummaryProvider(
         MeetingSummaryReadinessContext context)
     {
-        const string engineTitle = "Ollama (local or cloud)";
+        const string engineTitle = "Ollama";
 
         if (!context.IsOllamaEndpointValid)
         {
@@ -1199,9 +1310,6 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: engineTitle,
                 SettingsDetailText: Loc.T("Enter a valid local Ollama endpoint URL."),
-                StatusBadgeText: Loc.T("Needs setup"),
-                ChipStyleKey: "BrandWarningChipStyle",
-                ChipTextStyleKey: "BrandWarningChipTextStyle",
                 DetailExplanation: Loc.T("Enter a valid local Ollama endpoint in EnviousMeet settings."),
                 SettingsActionText: Loc.T("EnviousMeet settings"),
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -1212,11 +1320,8 @@ public static class MeetingSummaryCardPresentation
             return new ProviderReadinessEvaluation(
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: engineTitle,
-                SettingsDetailText: Loc.T("Enter an Ollama model ID to write summaries."),
-                StatusBadgeText: Loc.T("Needs model"),
-                ChipStyleKey: "BrandWarningChipStyle",
-                ChipTextStyleKey: "BrandWarningChipTextStyle",
-                DetailExplanation: Loc.T("Add an Ollama model ID in EnviousMeet settings to write summaries."),
+                SettingsDetailText: Loc.T("Choose an Ollama model to write summaries."),
+                DetailExplanation: Loc.T("Choose an Ollama model in EnviousMeet settings to write summaries."),
                 SettingsActionText: Loc.T("EnviousMeet settings"),
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
         }
@@ -1227,9 +1332,6 @@ public static class MeetingSummaryCardPresentation
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: engineTitle,
                 SettingsDetailText: Loc.T("This model is too small to summarize meetings. Choose another model."),
-                StatusBadgeText: Loc.T("Unsupported"),
-                ChipStyleKey: "BrandWarningChipStyle",
-                ChipTextStyleKey: "BrandWarningChipTextStyle",
                 DetailExplanation: Loc.T("The selected Ollama model is too small to summarize meetings. Choose another model in EnviousMeet settings."),
                 SettingsActionText: Loc.T("EnviousMeet settings"),
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -1239,25 +1341,9 @@ public static class MeetingSummaryCardPresentation
             State: MeetingSummaryCardState.Ready,
             EngineTitle: engineTitle,
             SettingsDetailText: Loc.Format("Model: {0}. Local models stay on this PC; hosted models send the transcript, your notes and meeting details to Ollama's servers.", context.SummaryModelId.Trim()),
-            StatusBadgeText: Loc.T("Configured"),
-            ChipStyleKey: "BrandNeutralChipStyle",
-            ChipTextStyleKey: "BrandNeutralChipTextStyle",
             DetailExplanation: string.Empty,
             SettingsActionText: string.Empty,
             SettingsTarget: MeetingSummarySettingsTarget.None);
-    }
-
-    private static string CatalogLabelFor(PolishProvider provider)
-    {
-        foreach (var choice in MeetingSummaryEngineCatalog.Choices)
-        {
-            if (choice.Provider == provider)
-            {
-                return choice.Label;
-            }
-        }
-
-        return PolishProviderCopy.DisplayName(provider);
     }
 
     private static string FormatModelSummary(string? modelId, PolishProvider provider, bool isChatGptPlan)
@@ -1275,7 +1361,8 @@ public static class MeetingSummaryCardPresentation
             : Loc.Format("Model: {0}", formatted);
     }
 
-    private static bool IsSmallDictationOnlyModel(string modelId)
+    /// <summary>EG-1 and S1-mini clean up dictations and cannot write a summary, so the page never offers them.</summary>
+    public static bool IsSmallDictationOnlyModel(string modelId)
     {
         var lower = modelId.Trim().ToLowerInvariant();
         return lower.StartsWith("eg-1", StringComparison.Ordinal) ||
@@ -1287,9 +1374,6 @@ public static class MeetingSummaryCardPresentation
         MeetingSummaryCardState State,
         string EngineTitle,
         string SettingsDetailText,
-        string StatusBadgeText,
-        string ChipStyleKey,
-        string ChipTextStyleKey,
         string DetailExplanation,
         string SettingsActionText,
         MeetingSummarySettingsTarget SettingsTarget);

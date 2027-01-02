@@ -11,11 +11,11 @@ public sealed class EgMAppWiringTests
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     [Fact]
-    public void MeetingsPageViewIncludesEgMCardInsideSummaryChoicesPanelWithBrandTokensAndZeroDashes()
+    public void SummariesTabIncludesEgMCardOutsideTheEngineListWithBrandTokensAndZeroDashes()
     {
         var root = FindRepositoryRoot();
         var appRoot = Path.Combine(root, "src", "Production", "EnviousWispr.App");
-        var meetingsXamlPath = Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml");
+        var meetingsXamlPath = Path.Combine(appRoot, "Pages", "MeetingSummariesView.xaml");
         var meetingsXaml = File.ReadAllText(meetingsXamlPath);
         Assert.DoesNotContain('\u2014', meetingsXaml);
         Assert.DoesNotContain('\u2013', meetingsXaml);
@@ -28,7 +28,9 @@ public sealed class EgMAppWiringTests
         Assert.True(named.TryGetValue("MeetingSummaryChoicesPanel", out var choicesPanel));
         Assert.True(named.TryGetValue("MeetingSummaryEgMCard", out var egmCard));
         Assert.Equal("Collapsed", (string?)egmCard.Attribute("Visibility"));
-        Assert.Contains(egmCard, choicesPanel.Descendants());
+        // Always on the page for the chosen engine, not behind Change.
+        Assert.DoesNotContain(egmCard, choicesPanel.Descendants());
+        Assert.Contains(egmCard, named["MeetingSummarySetupPanel"].Descendants());
 
         foreach (var controlName in new[]
                  {
@@ -47,7 +49,7 @@ public sealed class EgMAppWiringTests
                      "MeetingSummaryEgMNoticeText",
                  })
         {
-            Assert.True(named.ContainsKey(controlName), $"Missing control '{controlName}' in MeetingsPageView.xaml.");
+            Assert.True(named.ContainsKey(controlName), $"Missing control '{controlName}' in MeetingSummariesView.xaml.");
         }
 
         // EG-M must never appear in dictation AI Polish UI.
@@ -73,6 +75,7 @@ public sealed class EgMAppWiringTests
         var mainEgM = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingEgM.cs"));
         var mainMeetings = File.ReadAllText(Path.Combine(appRoot, "MainWindow.Meetings.cs"));
         var mainEngine = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingEngine.cs"));
+        var mainSummaries = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingSummaries.cs"));
         var mainSummary = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingSummary.cs"));
 
         foreach (var content in new[]
@@ -81,6 +84,7 @@ public sealed class EgMAppWiringTests
                      mainEgM,
                      mainMeetings,
                      mainEngine,
+                     mainSummaries,
                      mainSummary,
                  })
         {
@@ -122,14 +126,14 @@ public sealed class EgMAppWiringTests
         Assert.Contains("OnEgMModelDownloadRequested", appXaml, StringComparison.Ordinal);
 
         // WinUI binding, model-row hiding for EG-M, and RAM rejection.
-        Assert.Contains("provider != PolishProvider.EgM", mainMeetings, StringComparison.Ordinal);
-        Assert.Contains("TryRejectUnsupportedEgMSelection", mainMeetings, StringComparison.Ordinal);
+        Assert.Contains("provider != PolishProvider.EgM", mainSummaries, StringComparison.Ordinal);
+        Assert.Contains("TryRejectUnsupportedEgMSelection", mainSummaries, StringComparison.Ordinal);
         Assert.Contains("MeetingEgMCardPresentation.Describe(", mainEgM, StringComparison.Ordinal);
         Assert.Contains("MeetingEgMCardPresentation.DescribeRemovalDialog(", mainEgM, StringComparison.Ordinal);
         Assert.Contains("CancelProvider(PolishProvider.EgM)", mainEgM, StringComparison.Ordinal);
         Assert.Contains("SetEgMOtherDownloadInFlight", mainEgM, StringComparison.Ordinal);
         Assert.DoesNotContain("_meetingSummaries.CancelAll()", mainEgM, StringComparison.Ordinal);
-        Assert.Contains("EgMState: CurrentEgMModelState()", mainEngine, StringComparison.Ordinal);
+        Assert.Contains("EgMState: CurrentEgMModelState()", mainSummaries, StringComparison.Ordinal);
 
         // Line ceilings.
         Assert.True(File.ReadAllLines(Path.Combine(appRoot, "MainWindow.Meetings.cs")).Length <= 910);
@@ -167,8 +171,7 @@ public sealed class EgMAppWiringTests
                     SummaryModelId: null,
                     IsOllamaEndpointValid: false,
                     HasCloudCredential: false,
-                    EgMState: state),
-                isExpanded: true);
+                    EgMState: state));
             Assert.Equal("Unavailable", settingsCard.StatusBadgeText);
             Assert.Contains("Requires 16 GB memory", settingsCard.DetailText, StringComparison.Ordinal);
         }

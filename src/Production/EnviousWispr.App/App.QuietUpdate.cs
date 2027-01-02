@@ -347,7 +347,8 @@ public partial class App
         _modelDownload is not null ||
         _modelDelivery is { IsCompleted: false } ||
         _onboardingDelivery is { IsCompleted: false } ||
-        _presentation?.Ollama?.Changing == true;
+        _presentation?.Ollama?.Changing == true ||
+        _presentation?.SummaryOllama?.Changing == true;
 
     /// <summary>Offers the version openly from now on. The offer stays, so the Install button works at once.</summary>
     private async Task GiveUpQuietUpdateAsync(DirectUpdateService update, DirectUpdateOffer offer, AutomaticUpdateEnd reason)

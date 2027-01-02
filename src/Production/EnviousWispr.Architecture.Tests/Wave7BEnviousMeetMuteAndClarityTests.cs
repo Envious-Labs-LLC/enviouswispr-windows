@@ -580,10 +580,8 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Contains("Text=\"Meetings stay until you delete them.", xamlText, StringComparison.Ordinal);
         Assert.DoesNotContain('\u2014', MeetingMuteCopy.FollowSwitchDescription);
         Assert.DoesNotContain('\u2013', MeetingMuteCopy.FollowSwitchDescription);
-        Assert.DoesNotContain('\u2014', MeetingStorageCopy.AboutYouDisabledNote);
-        Assert.DoesNotContain('\u2013', MeetingStorageCopy.AboutYouDisabledNote);
 
-        var doc = XDocument.Load(xamlPath);
+        var doc = AppXamlSources.LoadMeetingsPageDocument(root);
         var named = doc.Descendants()
             .Where(e => e.Attribute(XamlNamespace + "Name") is not null)
             .ToDictionary(e => (string)e.Attribute(XamlNamespace + "Name")!, e => e, StringComparer.Ordinal);
@@ -611,9 +609,9 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         // Meetings are deleted in History, which "View recordings" opens; Recordings settings lists none.
         Assert.False(named.ContainsKey("ManageMeetingStorageButton"));
 
-        Assert.True(named.TryGetValue("MeetingSummaryAboutYouDisabledNote", out var aboutDisabled));
-        Assert.Equal("Collapsed", (string?)aboutDisabled.Attribute("Visibility"));
+        // About you is always shown, whether or not a summary engine is chosen.
         Assert.True(named.TryGetValue("MeetingSummaryAboutYouFieldsPanel", out var aboutFields));
+        Assert.Null(aboutFields.Attribute("Visibility"));
         var fieldNames = aboutFields.Descendants()
             .Select(e => (string?)e.Attribute(XamlNamespace + "Name"))
             .Where(n => n is not null)
@@ -625,7 +623,6 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         var meetingCallsUiText = File.ReadAllText(meetingCallsUiPath);
         Assert.Contains("SetLiveText(MeetingMuteStatusText", meetingCallsUiText, StringComparison.Ordinal);
         Assert.Contains("SetLiveVisibility(MeetingMuteStatusText", meetingCallsUiText, StringComparison.Ordinal);
-        Assert.Contains("PolishProvider.None", meetingCallsUiText, StringComparison.Ordinal);
     }
 
     private static async Task WithTempDirAsync(Func<string, Task> action)
