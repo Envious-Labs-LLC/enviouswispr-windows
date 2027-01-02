@@ -417,7 +417,7 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
         }
 
         Assert.Equal(
-            ["7 GetHierarchy", "9 OpenHierarchy", "11 CreateNewPage", "14 GetPageContent", "15 UpdatePageContent", "18 NavigateTo", "22 GetHyperlinkToObject"],
+            ["7 GetHierarchy", "9 OpenHierarchy", "10 DeleteHierarchy", "11 CreateNewPage", "14 GetPageContent", "15 UpdatePageContent", "18 NavigateTo", "22 GetHyperlinkToObject"],
             places);
         Assert.Equal(new Guid("452AC71A-B655-4967-A208-A4CC39DD7949"), typeof(IOneNoteCom).GUID);
     }
@@ -455,7 +455,7 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
         [
             () => app.Hierarchy(string.Empty, OneNoteScope.Pages), () => app.Hierarchy("id", OneNoteScope.Pages),
             () => app.Page("id"), () => app.NewPage("id"), () => app.UpdatePage("<x/>"), () => app.Link("id"),
-            () => app.Show("id"), () => app.OpenNotebook(_root),
+            () => app.Show("id"), () => app.OpenNotebook(_root), () => app.DeletePage("id"),
         ];
         Assert.All(calls, call => Assert.Throws<InvalidOperationException>(call));
 
@@ -472,6 +472,55 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
         Assert.Null(typeof(OneNoteSetup).Assembly.GetType("EnviousWispr.Core.NoteApps.OneNoteUatNotebook"));
     }
 #endif
+
+    // The user can take a page back into OneNote's recycle bin, and a page they wrote anything on stays.
+    [Fact]
+    public async Task APageIsRemovedOnlyWhileItIsAsWeLeftIt()
+    {
+        await Send();
+        var page = Assert.Single(_oneNote.Pages);
+        async Task<NoteSendOutcome> RemovedWith(Action change, Action undo)
+        {
+            change();
+            var result = await _service.RemoveAsync(_id);
+            undo();
+            return result.Outcome;
+        }
+
+        var theirs = new XElement(One + "Outline", new XAttribute("objectID", "theirs"), Line("their words"));
+        var drawing = new XElement(One + "InkDrawing");
+        var title = page.Xml.Root!.Element(One + "Title")!.Descendants(One + "T").Single();
+        var text = page.Box.Descendants(One + "T").Last();
+        var (ours, words) = (title.Value, text.Value);
+        Assert.Equal(NoteSendOutcome.Conflict, await RemovedWith(() => page.Xml.Root.Add(theirs), theirs.Remove));
+        Assert.Equal(NoteSendOutcome.Conflict, await RemovedWith(() => page.Xml.Root.Add(drawing), drawing.Remove));
+        Assert.Equal(NoteSendOutcome.Conflict, await RemovedWith(() => title.Value = "Theirs", () => title.Value = ours));
+        Assert.Equal(NoteSendOutcome.Conflict, await RemovedWith(() => text.Value = "changed", () => text.Value = words));
+        Assert.DoesNotContain("DeletePage", _oneNote.Calls);
+
+        var under = _oneNote.Copy(page);
+        under.Level = 2;
+        Assert.Equal(NoteSendReason.HasOtherPages, (await _service.RemoveAsync(_id)).Reason);
+        under.Deleted = true;
+
+        Assert.True((await _service.RemoveAsync(_id)).Succeeded);
+        Assert.True(page.Deleted);
+        Assert.Equal((NotePageStatus.NotSent, null), await State());
+        Assert.True(Record().Removed);
+    }
+
+    // The user's client page goes to the client's section, and the section they set up stays set up.
+    [Fact]
+    public async Task ASectionForOneNoteLeavesTheSavedOneAlone()
+    {
+        var saved = _destination.ReadSetup().Setup;
+        var calls = (await _destination.ListSectionsAsync()).Sections!.First(each => each.SectionName == "Group / Calls");
+
+        Assert.Equal("Group / Calls", (await _service.SendAsync(new(_id, Place: OneNoteDestination.PlaceOf(calls)))).Folder);
+
+        Assert.Equal(_oneNote.NotebookPath + @"\Group\Calls.one", Assert.Single(_oneNote.Sent));
+        Assert.Equal(saved, _destination.ReadSetup().Setup);
+    }
 
     private Task<NoteSendResult> Send() => _service.SendAsync(new(_id));
 
@@ -510,6 +559,9 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
         public List<string> Calls { get; } = [];
 
         public List<string> Shown { get; } = [];
+
+        /// <summary>The path of the section each new page was made in.</summary>
+        public List<string> Sent { get; } = [];
 
         public bool Installed { get; set; } = true;
 
@@ -636,6 +688,8 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
 
             public bool Deleted { get; set; }
 
+            public int Level { get; set; } = 1;
+
             public string Id => owner.Id("page" + number);
 
             public string Link => $"onenote:///C:%5Cnotebooks#Title&section-id={{S}}&page-id={{P{number}}}&end";
@@ -648,7 +702,7 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
             public string Title => Xml.Root!.Element(One + "Title")!.Descendants(One + "T").Single().Value;
 
             public XElement Listed => new(
-                One + "Page", new XAttribute("ID", Id), Xml.Root!.Elements(One + "Meta"));
+                One + "Page", new XAttribute("ID", Id), new XAttribute("pageLevel", Level), Xml.Root!.Elements(One + "Meta"));
 
             // Read back with the language noted on a line, as OneNote does.
             public string Read(string language)
@@ -681,6 +735,7 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
             public string NewPage(string sectionId)
             {
                 owner.Do("NewPage");
+                owner.Sent.Add(sectionId == owner.Id("Calls") ? owner.NotebookPath + @"\Group\Calls.one" : owner.SectionPath);
                 return owner.Add(new XDocument(new XElement(One + "Page"))).Id;
             }
 
@@ -693,6 +748,12 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
                     owner.FailAfter = null;
                     throw fail.Error;
                 }
+            }
+
+            public void DeletePage(string pageId)
+            {
+                owner.Do("DeletePage");
+                owner.Find(pageId).Deleted = true;
             }
 
             public string Link(string pageId)

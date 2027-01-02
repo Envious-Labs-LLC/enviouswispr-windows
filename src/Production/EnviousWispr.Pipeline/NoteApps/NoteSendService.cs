@@ -67,8 +67,12 @@ public sealed class NoteSendService
     }
 
     /// <param name="Counted">False when nothing was tried, so the usage count says nothing.</param>
-    private sealed record Attempt(NoteSendResult Result, bool Counted = true)
+    /// <param name="Withdrawn">Nothing was written, because it was no longer allowed.</param>
+    private sealed record Attempt(NoteSendResult Result, bool Counted = true, bool Withdrawn = false)
     {
+        public static Attempt NotAllowed { get; } =
+            new(NoteResults.Failure(NoteSendReason.WriteFailed), Counted: false, Withdrawn: true);
+
         public static Attempt Failed(NoteSendReason reason, string? folder = null) =>
             new(NoteResults.Failure(reason, folder));
     }
@@ -76,27 +80,61 @@ public sealed class NoteSendService
     public Task<NotePageState> GetStateAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
         Task.Run(() => StateAsync(meetingId, cancellationToken), cancellationToken);
 
-    public Task<NoteSendResult> SendAsync(NoteSendRequest request, CancellationToken cancellationToken = default)
+    internal NoteApp App => _destination.App;
+
+    internal NoteTarget? Target() => _destination.Target();
+
+    internal NoteSendReason? Unavailable(NoteClientPlace place) => _destination.Unavailable(place);
+
+    internal bool TryReadSent(string meetingDirectory, out SentNote sent) => _records.TryRead(meetingDirectory, out sent);
+
+    public async Task<NoteSendResult> SendAsync(NoteSendRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return AttemptAsync(
-            request.MeetingId, isUpdate: false, () => SendNowAsync(request, cancellationToken), cancellationToken);
+        return (await AttemptAsync(
+            request.MeetingId, isUpdate: false, () => SendNowAsync(request, null, cancellationToken), cancellationToken)
+            .ConfigureAwait(false)).Result;
     }
+
+    /// <summary>
+    /// A send nobody clicked. <paramref name="isAllowed"/> is asked again right before the note is written, on a
+    /// background thread. Null: it said no, or the meeting is being deleted, and nothing was written.
+    /// </summary>
+    internal async Task<NoteSendResult?> SendByItselfAsync(NoteSendRequest request, Func<bool> isAllowed)
+    {
+        var attempt = await AttemptAsync(
+            request.MeetingId,
+            isUpdate: false,
+            async () => isAllowed()
+                ? await SendNowAsync(request, isAllowed, CancellationToken.None).ConfigureAwait(false)
+                : Attempt.NotAllowed,
+            CancellationToken.None).ConfigureAwait(false);
+        return attempt.Withdrawn ? null : attempt.Result;
+    }
+
+    /// <summary>
+    /// Takes the sent note out of its app again, into the app's trash or the Recycle Bin, and the meeting is then
+    /// never sent by itself. A note changed in the app since is a conflict and stays. It is not counted.
+    /// </summary>
+    public async Task<NoteSendResult> RemoveAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
+        (await AttemptAsync(
+            meetingId, isUpdate: false, () => RemoveNowAsync(meetingId, cancellationToken), cancellationToken)
+            .ConfigureAwait(false)).Result;
 
     /// <summary>
     /// Writes the meeting's new text into the note that was sent. A note edited in the app is left alone and reported
     /// as a conflict unless <paramref name="replaceEdits"/>; then its old text is kept in the Recycle Bin first.
     /// </summary>
-    public Task<NoteSendResult> UpdateAsync(
+    public async Task<NoteSendResult> UpdateAsync(
         Guid meetingId,
         bool replaceEdits,
         bool withoutTranscript = false,
         CancellationToken cancellationToken = default) =>
-        AttemptAsync(
+        (await AttemptAsync(
             meetingId,
             isUpdate: true,
             () => UpdateNowAsync(meetingId, replaceEdits, withoutTranscript, cancellationToken),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false)).Result;
 
     /// <summary>
     /// Shows the sent note in its app, for an app whose notes have no address to open. Nothing is written or
@@ -187,7 +225,7 @@ public sealed class NoteSendService
     }
 
     // One thing at a time for each meeting. Null, with nothing run, while the meeting is held.
-    private Task<T>? InLaneAsync<T>(Guid meetingId, Func<Task<T>> work, CancellationToken cancellationToken)
+    internal Task<T>? InLaneAsync<T>(Guid meetingId, Func<Task<T>> work, CancellationToken cancellationToken)
     {
         var done = new TaskCompletionSource();
         Task before;
@@ -218,11 +256,10 @@ public sealed class NoteSendService
             CancellationToken.None);
     }
 
-    private async Task<NoteSendResult> AttemptAsync(
+    private async Task<Attempt> AttemptAsync(
         Guid meetingId, bool isUpdate, Func<Task<Attempt>> work, CancellationToken cancellationToken)
     {
-        var refused = NoteResults.Failure(NoteSendReason.WriteFailed);
-        Task<NoteSendResult>? lane;
+        Task<Attempt>? lane;
         lock (_sync)
         {
             lane = InLaneAsync(
@@ -232,7 +269,7 @@ public sealed class NoteSendService
                     // Asked for before a hold, reached after it: the hold wins.
                     if (IsHeld(meetingId))
                     {
-                        return refused;
+                        return Attempt.NotAllowed;
                     }
 
                     var attempt = await work().ConfigureAwait(false);
@@ -241,7 +278,7 @@ public sealed class NoteSendService
                         Count(isUpdate, attempt.Result);
                     }
 
-                    return attempt.Result;
+                    return attempt;
                 },
                 cancellationToken);
             if (lane is not null)
@@ -252,7 +289,7 @@ public sealed class NoteSendService
 
         if (lane is null)
         {
-            return refused;
+            return Attempt.NotAllowed;
         }
 
         try
@@ -426,9 +463,15 @@ public sealed class NoteSendService
         return moved;
     }
 
-    private async Task<Attempt> SendNowAsync(NoteSendRequest request, CancellationToken cancellationToken)
+    private async Task<Attempt> SendNowAsync(
+        NoteSendRequest request, Func<bool>? isAllowed, CancellationToken cancellationToken)
     {
         var id = request.MeetingId;
+        if (request.Place is { } asked && asked.App != _destination.App)
+        {
+            return Attempt.Failed(NoteSendReason.NotSetUp);
+        }
+
         if (HasLateWrite(id))
         {
             return Attempt.Failed(NoteSendReason.Unsure);
@@ -515,7 +558,7 @@ public sealed class NoteSendService
             return Attempt.Failed(NoteSendReason.WriteFailed, place.Folder);
         }
 
-        return await WriteAsync(id, meeting.Directory, sent, draft!.Write).ConfigureAwait(false);
+        return await WriteAsync(id, meeting.Directory, sent, draft!.Write, isAllowed).ConfigureAwait(false);
     }
 
     private async Task<Attempt> UpdateNowAsync(
@@ -578,7 +621,50 @@ public sealed class NoteSendService
             return Attempt.Failed(NoteSendReason.WriteFailed, place.Folder);
         }
 
-        return await WriteAsync(meetingId, meeting.Directory, sent, draft!.Write).ConfigureAwait(false);
+        return await WriteAsync(meetingId, meeting.Directory, sent, draft!.Write, isAllowed: null).ConfigureAwait(false);
+    }
+
+    private async Task<Attempt> RemoveNowAsync(Guid meetingId, CancellationToken cancellationToken)
+    {
+        if (HasLateWrite(meetingId))
+        {
+            return Uncounted(NoteSendReason.Unsure);
+        }
+
+        if (await LoadAsync(meetingId, cancellationToken).ConfigureAwait(false) is not { } meeting)
+        {
+            return Uncounted(NoteSendReason.NoteMissing);
+        }
+
+        if (!_records.TryRead(meeting.Directory, out var sent))
+        {
+            return Uncounted(NoteSendReason.NewerVersion);
+        }
+
+        if (sent.Pending is { Absent: false })
+        {
+            sent = await SettleAsync(meetingId, meeting.Directory, sent, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (sent.Pending is { Absent: false } || !sent.HasNote)
+        {
+            return Uncounted(sent.Pending is { Absent: false } ? NoteSendReason.Unsure : NoteSendReason.NoteMissing);
+        }
+
+        var (written, _) = await RunAsync(
+            meetingId, mayWrite => _destination.RemoveAsync(sent, mayWrite), isAllowed: null).ConfigureAwait(false);
+        var folder = written.Result.Folder ?? _destination.FolderName(sent);
+        if (!written.Result.Succeeded)
+        {
+            return new(written.Result with { Folder = folder }, Counted: false);
+        }
+
+        return _records.TryWrite(meeting.Directory, new(Removed: true))
+            ? new(written.Result with { Folder = folder }, Counted: false)
+            : Uncounted(NoteSendReason.RecordNotSaved, folder);
+
+        static Attempt Uncounted(NoteSendReason reason, string? folder = null) =>
+            new(NoteResults.Failure(reason, folder), Counted: false);
     }
 
     private static PendingNote Pending(Guid noteId, NoteDraft draft, MeetingNoteSource source, NoteParts parts) => new(
@@ -592,19 +678,30 @@ public sealed class NoteSendService
         ShownFolder: draft.ShownFolder,
         ShownHome: draft.ShownHome);
 
-    // Runs a write that the record already calls pending, then writes down how it ended. Past the limit it is
-    // TimedOut when nothing was written yet (and now nothing will be), else Unsure.
-    private async Task<Attempt> WriteAsync(
-        Guid meetingId, string directory, SentNote sent, Func<Func<bool>, Task<NoteWritten>> write)
+    // Runs one change in the app, no longer than the limit. Past it, it is TimedOut when nothing was written yet (and
+    // now nothing will be), else Unsure and unanswered.
+    private async Task<(NoteWritten Written, bool Withdrawn)> RunAsync(
+        Guid meetingId, Func<Func<bool>, Task<NoteWritten>> write, Func<bool>? isAllowed)
     {
         const int Looking = 0, Writing = 1, GivenUp = 2;
         var stage = Looking;
+        var withdrawn = false;
+        bool MayWrite()
+        {
+            if (isAllowed?.Invoke() == false)
+            {
+                Volatile.Write(ref withdrawn, true);
+                return false;
+            }
+
+            return Interlocked.CompareExchange(ref stage, Writing, Looking) == Looking;
+        }
+
         var work = Task.Run(async () =>
         {
             try
             {
-                return await write(() => Interlocked.CompareExchange(ref stage, Writing, Looking) == Looking)
-                    .ConfigureAwait(false);
+                return await write(MayWrite).ConfigureAwait(false);
             }
             catch (Exception)
             {
@@ -616,30 +713,52 @@ public sealed class NoteSendService
             }
         });
         var (finished, written) = await WithinAsync(work, DiskLimit, CancellationToken.None).ConfigureAwait(false);
-        var mayStillArrive = written?.Unanswered == true;
-        var result = written?.Result;
-        if (!finished)
+        if (finished)
         {
-            mayStillArrive = Interlocked.CompareExchange(ref stage, GivenUp, Looking) != Looking;
-            result = NoteResults.Failure(mayStillArrive ? NoteSendReason.Unsure : NoteSendReason.TimedOut);
-            if (mayStillArrive)
+            return (written!, Volatile.Read(ref withdrawn));
+        }
+
+        var mayStillArrive = Interlocked.CompareExchange(ref stage, GivenUp, Looking) != Looking;
+        if (mayStillArrive)
+        {
+            lock (_sync)
             {
-                lock (_sync)
-                {
-                    _lateWrites[meetingId] = work;
-                }
+                _lateWrites[meetingId] = work;
             }
         }
 
+        return (
+            new(
+                NoteResults.Failure(mayStillArrive ? NoteSendReason.Unsure : NoteSendReason.TimedOut),
+                Unanswered: mayStillArrive),
+            Volatile.Read(ref withdrawn));
+    }
+
+    // Runs a write that the record already calls pending, then writes down how it ended.
+    private async Task<Attempt> WriteAsync(
+        Guid meetingId,
+        string directory,
+        SentNote sent,
+        Func<Func<bool>, Task<NoteWritten>> write,
+        Func<bool>? isAllowed)
+    {
+        var (written, withdrawn) = await RunAsync(meetingId, write, isAllowed).ConfigureAwait(false);
+        if (withdrawn)
+        {
+            _ = _records.TryWrite(directory, sent with { Pending = null });
+            return Attempt.NotAllowed;
+        }
+
+        var result = written.Result;
         var pending = sent.Pending!;
         // The destination's own name stands: it may name something else than the folder, such as a workspace.
-        var folder = result!.Folder ?? (result.FilePath is { } address
+        var folder = result.Folder ?? (result.FilePath is { } address
             ? _destination.FolderName(SentNote.Arrived(pending, address, _time.GetUtcNow()))
             : pending.ShownFolder ?? pending.Folder);
         result = result with { Folder = folder };
         if (result.Succeeded)
         {
-            var arrived = pending with { FileHash = written?.Hash ?? pending.FileHash };
+            var arrived = pending with { FileHash = written.Hash ?? pending.FileHash };
             return new(_records.TryWrite(
                 directory, SentNote.Arrived(arrived, result.FilePath!, _time.GetUtcNow()))
                     ? result
@@ -649,7 +768,7 @@ public sealed class NoteSendService
         // Only a write that may still arrive keeps its mark. A conflict is for the person to answer, not a failure.
         _ = _records.TryWrite(directory, sent with
         {
-            Pending = mayStillArrive ? pending : null,
+            Pending = written.Unanswered ? pending : null,
             // A missing or unreadable sign-in is a fact about the sign-in, not about this meeting's note.
             Problem = result.Reason is { } reason and not (NoteSendReason.SignedOut or NoteSendReason.SignInUnreadable)
                 ? new(reason, folder, SecondCopy: sent.HasNote && pending.NoteId != sent.NoteId)

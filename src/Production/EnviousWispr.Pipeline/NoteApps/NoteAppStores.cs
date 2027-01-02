@@ -27,6 +27,7 @@ internal sealed record NoteProblem(NoteSendReason Reason, string Folder, bool Se
 
 /// <summary>What one meeting's record says about its note in one app.</summary>
 /// <remarks>The names are Obsidian's. Another app keeps its own place, note address and text hash in them.</remarks>
+/// <param name="Removed">The person took the note out again, so this meeting is never sent by itself.</param>
 internal sealed record SentNote(
     Guid NoteId = default,
     string? VaultPath = null,
@@ -39,7 +40,8 @@ internal sealed record SentNote(
     NoteProblem? Problem = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownFolder = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownHome = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownHome = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Removed = false)
 {
     [JsonIgnore]
     public bool HasNote => NoteId != Guid.Empty && VaultPath is not null && FilePath is not null && FileHash is not null;
@@ -47,6 +49,26 @@ internal sealed record SentNote(
     public static SentNote Arrived(PendingNote write, string path, DateTimeOffset now) =>
         new(write.NoteId, write.VaultPath, path, write.FileHash, write.SourceHash, write.Parts, now,
             Title: write.Title, ShownFolder: write.ShownFolder, ShownHome: write.ShownHome);
+}
+
+/// <summary>The summary a meeting had when it was first looked at, and what that was written from.</summary>
+/// <param name="Summary">A hash of it, without the ticks of its action items.</param>
+/// <param name="Basis">A hash of the transcript and the notes at that time.</param>
+internal sealed record NoteSeenSummary(string Summary, string Basis);
+
+/// <summary>What a meeting's record says about sending it by itself.</summary>
+/// <param name="Route">Where it goes: saved before the first write, and no later try goes anywhere else.</param>
+/// <param name="StoppedFor">Why it is never tried again by itself. Null: nothing stopped it.</param>
+/// <param name="Reason">What was in the way at the app when it was stopped.</param>
+internal sealed record NoteAutoRecord(
+    NoteAutoRoute? Route = null,
+    NoteAutoWait? StoppedFor = null,
+    NoteSendReason? Reason = null,
+    NoteSeenSummary? Seen = null)
+{
+    // A file can leave any of them out.
+    [JsonIgnore]
+    public bool IsWhole => Route is null or { Place.IsWhole: true, Parts: not null };
 }
 
 internal static class NoteAppJson
@@ -327,15 +349,22 @@ internal sealed class NoteAppsSetupStore(string dataDirectory)
     }
 }
 
-/// <summary>One app's record file in a meeting's folder. It never makes that folder.</summary>
-internal sealed class SentNoteStore(NoteRecordFile file)
+/// <summary>One app's record file in a meeting's folder.</summary>
+internal sealed class SentNoteStore(NoteRecordFile file) : MeetingNoteStore<SentNote>(file, new());
+
+/// <summary><c>auto-send.json</c> in a meeting's folder.</summary>
+internal sealed class NoteAutoStore() : MeetingNoteStore<NoteAutoRecord>(new("auto-send.json", "automatic"), new());
+
+/// <summary>One record in a file of its own in a meeting's folder. It never makes that folder.</summary>
+internal abstract class MeetingNoteStore<T>(NoteRecordFile file, T empty)
+    where T : class
 {
     private const int FormatVersion = 1;
 
     /// <summary>False when a newer version wrote it or it cannot be read: then nothing is sent or written.</summary>
-    public bool TryRead(string meetingDirectory, out SentNote note)
+    public bool TryRead(string meetingDirectory, out T note)
     {
-        note = new();
+        note = empty;
         try
         {
             var json = File.ReadAllText(Path.Combine(meetingDirectory, file.FileName));
@@ -349,7 +378,7 @@ internal sealed class SentNoteStore(NoteRecordFile file)
                 return true;
             }
 
-            if (NoteAppJson.TryParse<SentNote>(held.ToJsonString()) is not { } read)
+            if (NoteAppJson.TryParse<T>(held.ToJsonString()) is not { } read)
             {
                 return false;
             }
@@ -367,7 +396,7 @@ internal sealed class SentNoteStore(NoteRecordFile file)
         }
     }
 
-    public bool TryWrite(string meetingDirectory, SentNote note)
+    public bool TryWrite(string meetingDirectory, T note)
     {
         try
         {

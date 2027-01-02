@@ -288,6 +288,66 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
         Assert.Equal(Path.Combine(_vault, "Work", "Notes", "2026-12-23 Pricing review.md"), made.FilePath);
     }
 
+    // The user's next note still goes to the folder they set up, after one went to a client's folder.
+    [Fact]
+    public async Task AFolderForOneNoteLeavesTheSavedOneAlone()
+    {
+        Directory.CreateDirectory(Path.Combine(_vault, "Clients", "Acme"));
+        var place = _obsidian.PlaceOf("Clients/Acme")!;
+
+        var sent = await _service.SendAsync(new(_id, KeepAsDefault: false, Place: place, Parts: new(true, false, false)));
+        Assert.Equal(Path.Combine(_vault, "Clients", "Acme", "2026-12-23 Pricing review.md"), sent.FilePath);
+        Assert.DoesNotContain("my note", await File.ReadAllTextAsync(sent.FilePath!), StringComparison.Ordinal);
+        Assert.True((await _service.SendAsync(new(_id, "Clients/Acme", Again: true, KeepAsDefault: false))).Succeeded);
+
+        Assert.Equal(new(true, NoteParts.Default, _vault, "Meetings"), _obsidian.ReadSetup().Setup.Obsidian);
+        Assert.Equal(
+            NoteSendReason.NotSetUp,
+            (await _service.SendAsync(new(_id, Again: true, Place: place with { App = NoteApp.Notion }))).Reason);
+    }
+
+    // The user can take a note back: a copy is in the Recycle Bin, and words they added in Obsidian stay.
+    [Fact]
+    public async Task ANoteIsRemovedOnlyWhileItIsAsWeLeftIt()
+    {
+        await Send();
+        var written = await File.ReadAllTextAsync(FirstNote);
+        await File.AppendAllTextAsync(FirstNote, "mine");
+        Assert.Equal(NoteSendOutcome.Conflict, (await _service.RemoveAsync(_id)).Outcome);
+        Assert.EndsWith("mine", await File.ReadAllTextAsync(FirstNote), StringComparison.Ordinal);
+
+        await File.WriteAllTextAsync(FirstNote, written);
+        _recycle = _ => false;
+        Assert.Equal(NoteSendReason.WriteFailed, (await _service.RemoveAsync(_id)).Reason);
+        Assert.True(File.Exists(FirstNote));
+
+        // Saved in Obsidian while the copy was being made.
+        _recycle = path =>
+        {
+            File.AppendAllText(path, "late");
+            return true;
+        };
+        Assert.Equal(NoteSendOutcome.Conflict, (await _service.RemoveAsync(_id)).Outcome);
+        Assert.EndsWith("late", await File.ReadAllTextAsync(FirstNote), StringComparison.Ordinal);
+
+        await File.WriteAllTextAsync(FirstNote, written);
+        string? copied = null;
+        _recycle = path =>
+        {
+            copied = File.ReadAllText(path);
+            return true;
+        };
+        Assert.Equal((NoteSendOutcome.Done, "Meetings"), ((await _service.RemoveAsync(_id)) is var done ? (done.Outcome, done.Folder) : default));
+        Assert.Equal(written, copied);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_vault, "Meetings")));
+        Assert.Equal((NotePageStatus.NotSent, false), ((await _service.GetStateAsync(_id)) is var state ? (state.Status, state.HasNote) : default));
+        Assert.True(Record().Removed);
+        Assert.Single(_events);
+
+        Assert.Equal(NoteSendReason.NoteMissing, (await _service.RemoveAsync(_id)).Reason);
+        Assert.True((await Send()).Succeeded);
+    }
+
     [Theory]
     [InlineData("../outside")]
     [InlineData("a/../../outside")]
@@ -641,6 +701,10 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
             inner.LookForAsync(pending, sent, updating);
 
         public Task<string?> FollowAsync(SentNote sent) => inner.FollowAsync(sent);
+
+        public NoteSendReason? Unavailable(NoteClientPlace place) => inner.Unavailable(place);
+
+        public Task<NoteWritten> RemoveAsync(SentNote sent, Func<bool> mayWrite) => inner.RemoveAsync(sent, mayWrite);
     }
 
     internal sealed class HandClock : TimeProvider

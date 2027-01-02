@@ -5,8 +5,8 @@ namespace EnviousWispr.Pipeline.NoteApps;
 /// <summary>Where an app's record of its note lives in a meeting's folder. Each app has its own file.</summary>
 internal sealed record NoteRecordFile(string FileName, string Key);
 
-/// <summary>Whether the app is on and which parts of a meeting go into its note.</summary>
-internal sealed record NoteTarget(bool IsOn, NoteParts Parts);
+/// <summary>Whether the app is on, which parts of a meeting go into its note, and the place saved as its own.</summary>
+internal sealed record NoteTarget(bool IsOn, NoteParts Parts, NoteClientPlace Place);
 
 /// <summary>Where one note is to go.</summary>
 /// <param name="Folder">The folder or page as a person reads it; a failure names it.</param>
@@ -64,6 +64,12 @@ internal interface INoteDestination
     /// <summary>Null: never set up.</summary>
     NoteTarget? Target();
 
+    /// <summary>
+    /// Why no note could go to this place now, from what this PC knows: nothing is asked of the app. Null: nothing is
+    /// known to be in the way.
+    /// </summary>
+    NoteSendReason? Unavailable(NoteClientPlace place);
+
     /// <summary>The folder or page the sent note is in, as the page names it.</summary>
     string FolderName(SentNote sent);
 
@@ -78,4 +84,10 @@ internal interface INoteDestination
 
     /// <summary>Where the sent note is now, reading only. Null: not found.</summary>
     Task<string?> FollowAsync(SentNote sent);
+
+    /// <summary>
+    /// Puts the sent note in the app's own trash, or the Recycle Bin, if it is still as we left it. A changed one is a
+    /// conflict and stays. <paramref name="mayWrite"/> is asked as for a write.
+    /// </summary>
+    Task<NoteWritten> RemoveAsync(SentNote sent, Func<bool> mayWrite);
 }

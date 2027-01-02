@@ -165,21 +165,9 @@ internal static class ObsidianNoteFiles
 
             Directory.CreateDirectory(target);
             temporary = WriteTemporary(target, bytes);
-            for (var number = 1; number <= LastNumber; number++)
-            {
-                var path = Path.Combine(target, number == 1 ? $"{fileName}.md" : $"{fileName} {number}.md");
-                try
-                {
-                    File.Move(temporary, path, overwrite: false);
-                    return new(NoteSendOutcome.Done, FilePath: path);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && Path.Exists(path))
-                {
-                    // The name is taken: try the next.
-                }
-            }
-
-            return NoteResults.Failure(NoteSendReason.WriteFailed);
+            return MoveToFreeName(temporary, target, fileName) is { } path
+                ? new(NoteSendOutcome.Done, FilePath: path)
+                : NoteResults.Failure(NoteSendReason.WriteFailed);
         }
         catch (Exception exception) when (NoteResults.IsDiskError(exception))
         {
@@ -250,6 +238,96 @@ internal static class ObsidianNoteFiles
         {
             Delete(temporary);
         }
+    }
+
+    /// <summary>
+    /// Takes our note out of the vault once a copy of it is in the Recycle Bin. <paramref name="writtenHash"/> is the
+    /// file as we left it: anything else was changed by the person, and stays.
+    /// </summary>
+    public static NoteSendResult Remove(
+        string vaultPath,
+        string folder,
+        string knownPath,
+        Guid id,
+        string writtenHash,
+        Func<string, bool> recycle,
+        Func<bool> mayWrite)
+    {
+        try
+        {
+            var search = Find(vaultPath, folder, id, knownPath);
+            if (search.Path is not { } path)
+            {
+                return NoteResults.Failure(search.Problem ?? NoteSendReason.NoteMissing);
+            }
+
+            var conflict = new NoteSendResult(NoteSendOutcome.Conflict, FilePath: path);
+            if (Hash(File.ReadAllBytes(path)) != writtenHash)
+            {
+                return conflict;
+            }
+
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+            {
+                return NoteResults.Failure(NoteSendReason.NoteLocked);
+            }
+
+            if (!mayWrite())
+            {
+                return NoteResults.Failure(NoteSendReason.TimedOut);
+            }
+
+            if (!Recycled(recycle, path))
+            {
+                return NoteResults.Failure(NoteSendReason.WriteFailed);
+            }
+
+            // It comes aside and is looked at once more, so an edit saved after the last look is put back.
+            var directory = Path.GetDirectoryName(path)!;
+            var aside = Path.Combine(directory, $".enviousmeet-{Guid.NewGuid():N}.tmp");
+            File.Move(path, aside);
+            try
+            {
+                if (Hash(File.ReadAllBytes(aside)) != writtenHash)
+                {
+                    return conflict;
+                }
+
+                File.Delete(aside);
+                return new(NoteSendOutcome.Done);
+            }
+            finally
+            {
+                if (File.Exists(aside))
+                {
+                    _ = MoveToFreeName(aside, directory, Path.GetFileNameWithoutExtension(path));
+                }
+            }
+        }
+        catch (Exception exception) when (NoteResults.IsDiskError(exception))
+        {
+            return NoteResults.Failure(ReasonFor(exception, NoteSendReason.NoteLocked));
+        }
+    }
+
+    // Never replaces a file. Null: every name tried is taken.
+    private static string? MoveToFreeName(string from, string directory, string fileName)
+    {
+        for (var number = 1; number <= LastNumber; number++)
+        {
+            var path = Path.Combine(directory, number == 1 ? $"{fileName}.md" : $"{fileName} {number}.md");
+            try
+            {
+                File.Move(from, path, overwrite: false);
+                return path;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && Path.Exists(path))
+            {
+                // The name is taken: try the next.
+            }
+        }
+
+        return null;
     }
 
     // Puts the new note where the old one is. What was there comes aside and is looked at, so an edit saved after the

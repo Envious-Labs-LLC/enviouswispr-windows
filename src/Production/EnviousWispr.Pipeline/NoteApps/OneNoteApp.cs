@@ -16,6 +16,9 @@ internal interface IOneNoteApp : IDisposable
 
     void UpdatePage(string xml);
 
+    /// <summary>Puts a page in its notebook's recycle bin.</summary>
+    void DeletePage(string pageId);
+
     /// <summary>OneNote's own link to a page.</summary>
     string Link(string pageId);
 
@@ -161,6 +164,8 @@ internal sealed class WindowsOneNoteApp : IOneNoteApp
     // No expected time: OneNote's own check is not reliable, so the caller compares the text just before.
     public void UpdatePage(string xml) => _com.UpdatePageContent(xml, DateTime.MinValue, Schema2013, false);
 
+    public void DeletePage(string pageId) => _com.DeleteHierarchy(pageId, DateTime.MinValue, false);
+
     public string Link(string pageId)
     {
         _com.GetHyperlinkToObject(pageId, string.Empty, out var link);
@@ -210,14 +215,17 @@ internal interface IOneNoteCom
         [MarshalAs(UnmanagedType.BStr)] out string id,
         int createIfMissing);
 
-    void _VtblGap2_1();
+    void DeleteHierarchy(
+        [MarshalAs(UnmanagedType.BStr)] string id,
+        DateTime expectedLastModified,
+        [MarshalAs(UnmanagedType.VariantBool)] bool deletePermanently);
 
     void CreateNewPage(
         [MarshalAs(UnmanagedType.BStr)] string sectionId,
         [MarshalAs(UnmanagedType.BStr)] out string pageId,
         int style);
 
-    void _VtblGap3_2();
+    void _VtblGap2_2();
 
     void GetPageContent(
         [MarshalAs(UnmanagedType.BStr)] string pageId,
@@ -231,14 +239,14 @@ internal interface IOneNoteCom
         int schema,
         [MarshalAs(UnmanagedType.VariantBool)] bool force);
 
-    void _VtblGap4_2();
+    void _VtblGap3_2();
 
     void NavigateTo(
         [MarshalAs(UnmanagedType.BStr)] string pageId,
         [MarshalAs(UnmanagedType.BStr)] string objectId,
         [MarshalAs(UnmanagedType.VariantBool)] bool newWindow);
 
-    void _VtblGap5_3();
+    void _VtblGap4_3();
 
     void GetHyperlinkToObject(
         [MarshalAs(UnmanagedType.BStr)] string id,
@@ -272,6 +280,8 @@ internal sealed class TestNotebookOneNoteApp(IOneNoteApp inner, string folder) :
         _ = Notebook;
         inner.UpdatePage(xml);
     }
+
+    public void DeletePage(string pageId) => inner.DeletePage(Inside(pageId));
 
     public string Link(string pageId) => inner.Link(Inside(pageId));
 
