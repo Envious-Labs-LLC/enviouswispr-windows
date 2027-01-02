@@ -123,10 +123,10 @@ public sealed class RainbowLipsGlideMemory
 public static class RainbowLipsMotion
 {
     public const double CanvasSize = 256.0;
-    public const double OriginOffsetX = 8.0;
+    public const double OriginOffsetX = 6.0;
     public const double OriginOffsetY = 13.0;
-    public const double BarWidth = 14.0;
-    public const double BarCornerRadius = 5.0;
+    public const double BarWidth = 18.0;
+    public const double BarCornerRadius = 6.0;
     public const int HalfBarCount = 9;
     public const int BarCount = 18;
 
@@ -181,28 +181,28 @@ public static class RainbowLipsMotion
 
     public static IReadOnlyList<RainbowLipsBarSpec> UpperBars { get; } =
     [
-        new(0, 16.0, 84.2, BarWidth, 20.0, 0.92, true, "BrandSpectrumRedBrush"),
-        new(1, 40.0, 65.75, BarWidth, 32.0, 0.92, true, "BrandSpectrumOrangeBrush"),
-        new(2, 64.0, 43.36, BarWidth, 48.0, 0.92, true, "BrandSpectrumGoldBrush"),
-        new(3, 88.0, 63.04, BarWidth, 36.0, 0.92, true, "BrandSpectrumLimeBrush"),
-        new(4, 112.0, 81.43, BarWidth, 24.0, 0.92, true, "BrandSpectrumSpringBrush"),
-        new(5, 136.0, 63.04, BarWidth, 36.0, 0.92, true, "BrandSpectrumCyanBrush"),
-        new(6, 160.0, 43.36, BarWidth, 48.0, 0.92, true, "BrandSpectrumBlueBrush"),
-        new(7, 184.0, 65.75, BarWidth, 32.0, 0.92, true, "BrandSpectrumRoyalBrush"),
-        new(8, 208.0, 84.2, BarWidth, 20.0, 0.92, true, "BrandSpectrumVioletBrush"),
+        new(0, 16.0, 89.0, BarWidth, 20.0, 1.0, true, "BrandSpectrumRedBrush"),
+        new(1, 40.0, 70.55, BarWidth, 32.0, 1.0, true, "BrandSpectrumOrangeBrush"),
+        new(2, 64.0, 48.16, BarWidth, 48.0, 1.0, true, "BrandSpectrumGoldBrush"),
+        new(3, 88.0, 67.84, BarWidth, 36.0, 1.0, true, "BrandSpectrumLimeBrush"),
+        new(4, 112.0, 86.23, BarWidth, 24.0, 1.0, true, "BrandSpectrumSpringBrush"),
+        new(5, 136.0, 67.84, BarWidth, 36.0, 1.0, true, "BrandSpectrumCyanBrush"),
+        new(6, 160.0, 48.16, BarWidth, 48.0, 1.0, true, "BrandSpectrumBlueBrush"),
+        new(7, 184.0, 70.55, BarWidth, 32.0, 1.0, true, "BrandSpectrumRoyalBrush"),
+        new(8, 208.0, 89.0, BarWidth, 20.0, 1.0, true, "BrandSpectrumVioletBrush"),
     ];
 
     public static IReadOnlyList<RainbowLipsBarSpec> LowerBars { get; } =
     [
-        new(0, 16.0, 125.8, BarWidth, 20.0, 0.88, false, "BrandSpectrumRoyalBrush"),
-        new(1, 40.0, 119.35, BarWidth, 36.0, 0.88, false, "BrandSpectrumBlueBrush"),
-        new(2, 64.0, 112.96, BarWidth, 48.0, 0.88, false, "BrandSpectrumCyanBrush"),
-        new(3, 88.0, 120.64, BarWidth, 60.0, 0.88, false, "BrandSpectrumSpringBrush"),
-        new(4, 112.0, 127.03, BarWidth, 68.0, 0.88, false, "BrandSpectrumLimeBrush"),
-        new(5, 136.0, 120.64, BarWidth, 60.0, 0.88, false, "BrandSpectrumGoldBrush"),
-        new(6, 160.0, 112.96, BarWidth, 48.0, 0.88, false, "BrandSpectrumOrangeBrush"),
-        new(7, 184.0, 119.35, BarWidth, 36.0, 0.88, false, "BrandSpectrumRedBrush"),
-        new(8, 208.0, 125.8, BarWidth, 20.0, 0.88, false, "BrandSpectrumVioletBrush"),
+        new(0, 16.0, 121.0, BarWidth, 20.0, 1.0, false, "BrandSpectrumRoyalBrush"),
+        new(1, 40.0, 114.55, BarWidth, 36.0, 1.0, false, "BrandSpectrumBlueBrush"),
+        new(2, 64.0, 108.16, BarWidth, 48.0, 1.0, false, "BrandSpectrumCyanBrush"),
+        new(3, 88.0, 115.84, BarWidth, 60.0, 1.0, false, "BrandSpectrumSpringBrush"),
+        new(4, 112.0, 122.23, BarWidth, 68.0, 1.0, false, "BrandSpectrumLimeBrush"),
+        new(5, 136.0, 115.84, BarWidth, 60.0, 1.0, false, "BrandSpectrumGoldBrush"),
+        new(6, 160.0, 108.16, BarWidth, 48.0, 1.0, false, "BrandSpectrumOrangeBrush"),
+        new(7, 184.0, 114.55, BarWidth, 36.0, 1.0, false, "BrandSpectrumRedBrush"),
+        new(8, 208.0, 121.0, BarWidth, 20.0, 1.0, false, "BrandSpectrumVioletBrush"),
     ];
 
     public static IReadOnlyList<RainbowLipsBarSpec> AllBars { get; } = [.. UpperBars, .. LowerBars];
