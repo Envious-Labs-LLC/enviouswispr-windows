@@ -70,10 +70,12 @@ public sealed record NoteClientMatch(
             }
         }
 
-        // A caller with a full name of their own can be somebody else than the one typed.
+        // A caller with a full name of their own can be somebody else than the one typed. So can a name that the call
+        // itself lists as another caller: then two people were on the call.
         return found is [{ Number: { } callerNumber } caller, { Name: { } voice, Number: null }] &&
             (caller.Name is null || !IsFullName(caller.Name)) &&
-            others.Select(Plain).Contains(voice, StringComparer.OrdinalIgnoreCase)
+            others.Select(Plain).Contains(voice, StringComparer.OrdinalIgnoreCase) &&
+            !(record.CallParties ?? []).Select(party => Plain(party.Name)).Contains(voice, StringComparer.OrdinalIgnoreCase)
                 ? [new(voice, callerNumber)]
                 : found;
     }

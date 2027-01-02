@@ -83,6 +83,9 @@ public sealed class NoteClientTests : IDisposable
         Assert.Equal(NoteClientMatchKind.ClientAndOthers, Match(Call(null, "Alex Rivera", "Sam Stone"), acme).Kind);
         // The phone already says who called, so the typed name is somebody else beside them.
         Assert.Equal(NoteClientMatchKind.ClientAndOthers, Match(Call("Kim Lee", "Alex Rivera"), acme).Kind);
+        // The call lists the typed name as a second caller: a call for two never goes to one client by itself.
+        var conference = Call(null, "Alex Rivera") with { CallParties = [new(null, "+1 (415) 555-0100"), new("Alex Rivera", null)] };
+        Assert.Equal(NoteClientMatchKind.ClientAndOthers, Match(conference, acme).Kind);
     }
 
     [Theory]
