@@ -37,6 +37,7 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
     {
         ArgumentNullException.ThrowIfNull(notes);
         InitializeComponent();
+        Title = Loc.T("EnviousWispr meeting recording"); // screen readers say it
         InterfaceLanguageStartup.Mark(MeetingOverlaySurface);
         _notes = notes;
         _win32Host = new OverlayWin32Host(this, AppWindow, MeetingOverlayHost);

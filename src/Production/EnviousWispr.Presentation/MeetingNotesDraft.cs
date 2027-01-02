@@ -65,9 +65,8 @@ public sealed class MeetingNotesDraft(
     public Task<MeetingPageSave> FlushAsync(Guid meetingId) =>
         _open.TryGetValue(meetingId, out var notes) ? FlushAsync(notes) : Task.FromResult(MeetingPageSave.Nothing);
 
-    /// <summary>A meeting whose typed notes the disk refused; null when every save worked.</summary>
-    public Guid? RefusedMeetingId =>
-        _open.Values.FirstOrDefault(notes => notes.Status == MeetingNotesStatus.Refused)?.MeetingId;
+    /// <summary>A meeting whose typed notes are not on the disk: refused, or still being written.</summary>
+    public Guid? UnsavedMeetingId => _open.Values.FirstOrDefault(notes => notes.Text != notes.OnDisk)?.MeetingId;
 
     /// <summary>The last attempt before the app leaves. False when some notes are still not on the disk.</summary>
     public async Task<bool> FlushAllAsync()

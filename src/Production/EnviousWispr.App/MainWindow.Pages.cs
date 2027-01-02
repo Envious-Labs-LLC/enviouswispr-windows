@@ -503,7 +503,7 @@ public sealed partial class MainWindow
         MeetingNotes?.FlushAllAsync() ?? Task.CompletedTask);
 
     private string? WordsLostByLeaving() =>
-        FileWordsLostByLeaving() ?? (MeetingNotes?.RefusedMeetingId is null ? null : QuitQuestion.MeetingNotesWarning);
+        FileWordsLostByLeaving() ?? (MeetingNotes?.UnsavedMeetingId is null ? null : QuitQuestion.MeetingNotesWarning);
 
     private string? FileWordsLostByLeaving() => QuitQuestion.WouldLose(
         _transcribeFileSaveGuard,
@@ -531,7 +531,7 @@ public sealed partial class MainWindow
         if (answer == ContentDialogResult.None)
         {
             // Staying: the words are on that page.
-            if (FileWordsLostByLeaving() is null && MeetingNotes?.RefusedMeetingId is { } meetingId)
+            if (FileWordsLostByLeaving() is null && MeetingNotes?.UnsavedMeetingId is { } meetingId)
             {
                 _ = OpenMeetingDetailAsync(meetingId);
             }

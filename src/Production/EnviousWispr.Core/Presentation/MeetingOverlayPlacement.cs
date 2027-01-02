@@ -60,9 +60,10 @@ public static class MeetingOverlayPlacement
 
         if (remembered is { } place)
         {
+            // Displays with different scales can both hold the pill. The card then decides, whichever shape is shown.
             var display = displays.MinBy(candidate => (
                 DistanceFromMiddle(At(place, deciding, candidate), candidate.WorkArea),
-                DistanceFromMiddle(At(place, shape, candidate), candidate.WorkArea)));
+                DistanceFromMiddle(At(place, MeetingOverlayShape.Notes, candidate), candidate.WorkArea)));
             return Clamp(At(place, shape, display), display.WorkArea);
         }
 
