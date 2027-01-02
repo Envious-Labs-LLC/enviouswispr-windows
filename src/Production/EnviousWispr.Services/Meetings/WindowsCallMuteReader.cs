@@ -204,18 +204,24 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     /// </summary>
     public async Task<bool> ShowsLeaveButtonAsync(
         DetectedCallSignal call,
+        CancellationToken cancellationToken = default) =>
+        await ReadLeaveButtonAsync(call, cancellationToken).ConfigureAwait(false) == true;
+
+    /// <summary>The same with its doubt: false only when windows were read and none shows it, null when that cannot be told.</summary>
+    public async Task<bool?> ReadLeaveButtonAsync(
+        DetectedCallSignal call,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
         if (!OperatingSystem.IsWindows() || Interlocked.CompareExchange(ref _buttonReadInFlight, 1, 0) != 0)
         {
-            return false;
+            return null;
         }
 
-        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            var found = false;
+            bool? found = null;
             try
             {
                 // A Teams page can be a call by its address alone, with no window title that says so. Only then is
@@ -231,7 +237,8 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
                     own.All(window => CallAppCatalog.ClassifyBrowserWindowTitle(window.Title) is null)
                         ? own.Select(window => window.Hwnd)
                         : FindMatchingCallWindowHandles(call);
-                found = windows.Any(window => HasLeaveButton(window, call.AppName));
+                var asked = windows.ToList();
+                found = asked.Count == 0 ? null : asked.Any(window => HasLeaveButton(window, call.AppName));
             }
             catch
             {
@@ -255,7 +262,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         }
         catch (Exception exception) when (exception is TimeoutException or OperationCanceledException)
         {
-            return false;
+            return null;
         }
     }
 
