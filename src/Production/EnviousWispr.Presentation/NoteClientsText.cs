@@ -183,11 +183,19 @@ public static class NoteAutoText
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(stateOf);
         ArgumentNullException.ThrowIfNull(triedByHand);
+        // What turned it off is on again, and the meeting still stays stopped.
+        if ((state.Wait == NoteAutoWait.AppOff && AppOf(state) is { } off && stateOf(off)?.IsOn == true) ||
+            state is { Wait: NoteAutoWait.ClientSwitchedOff, Client.AutomaticSince: not null })
+        {
+            state = state with { Wait = NoteAutoWait.Stopped, Reason = null };
+        }
+
         var app = state.Place?.App;
         var status = app is { } to ? stateOf(to)?.Status : null;
-        // The app says that it is sending, and where a write nobody began by itself was left open.
-        if ((app is { } tried && triedByHand(tried)) || status == NotePageStatus.Sending ||
-            (state.Wait == NoteAutoWait.Unsure && status != NotePageStatus.Failed))
+        // Without a reason it is not our own write that was left open, and the app it was for says so.
+        var appSaysIt = state.Wait == NoteAutoWait.Unsure &&
+            (state.Reason is null || status is not (NotePageStatus.Failed or NotePageStatus.NotSent));
+        if ((app is { } tried && triedByHand(tried)) || status == NotePageStatus.Sending || appSaysIt)
         {
             return (null, null);
         }
@@ -279,17 +287,14 @@ public static class NoteAutoText
                     "These notes go to the {0} workspace in Notion. Sign in there to send them.",
                     MeetingNoteAppsText.Notion.Workspace(place?.HomeName))
                 : MeetingNoteAppsText.Failed(to, state.Reason, isUpdate: false, place?.FolderName, place?.HomeName).Text;
-            var goesLater = state.NextTryAt > now;
-            if (goesLater)
+            if (state.NextTryAt > now)
             {
                 text = $"{text} {Loc.Format("We try again at {0}.", state.NextTryAt!.Value.ToLocalTime().ToString("t", Loc.Dates))}";
             }
 
             var act = Act(to);
-            return new(
-                NoteLineKind.Warning,
-                text,
-                [.. act is null ? [] : new[] { act }, .. goesLater || state.Wait == NoteAutoWait.AppNotReady ? [stop] : Array.Empty<NoteLineButton>()]);
+            // Also with no time to name: the next start or a changed setup tries again.
+            return new(NoteLineKind.Warning, text, act is null ? [stop] : [act, stop]);
         }
 
         NoteLineButton? Act(NoteApp to) => state.Reason switch

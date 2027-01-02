@@ -163,12 +163,12 @@ public partial class App
         _noteClients = new NoteClientStore(_dataDirectory);
         _noteAuto = new NoteAutoSender(new NoteAutoSendEnvironment(
             _meetingStore,
-            [_noteSendService, _notionSendService, _oneNoteSendService],
+            (NoteSendService[])[_noteSendService, _notionSendService, _oneNoteSendService],
             _noteClients,
             // Before there is a window, nobody has typed anything.
             NotesAreSaved: id => _window?.MeetingNotes?.IsSaved(id) ?? true,
             OwnNames: () => _settings.Preferences.EffectiveMeetings.SummaryUserName is { } name &&
-                !string.IsNullOrWhiteSpace(name) ? [name] : []));
+                !string.IsNullOrWhiteSpace(name) ? (string[])[name] : []));
         // The transcript, the title and a speaker's name all raise this one.
         _meetingCoordinator.MeetingUpdated += updated => WakeNoteSends(updated);
         _meetingUiHost = new WindowsMeetingUiHost(this);

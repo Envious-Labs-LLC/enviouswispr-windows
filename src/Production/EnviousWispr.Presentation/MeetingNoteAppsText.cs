@@ -414,6 +414,29 @@ public static class MeetingNoteAppsText
     public static IReadOnlyList<string> FolderChoices(string savedFolder, IReadOnlyList<string>? folders) =>
         [savedFolder, .. (folders ?? []).Where(folder => !string.Equals(folder, savedFolder, StringComparison.OrdinalIgnoreCase))];
 
+    /// <summary>The send dialog's places: the one to start with first, then the others of the vault that is set up.</summary>
+    /// <param name="start">Null: there is none. A client's can be in another vault, and then its label names the vault.</param>
+    /// <param name="inVault">The places in the vault that is set up, its own first.</param>
+    public static IReadOnlyList<(NoteClientPlace Place, string Label)> PlaceChoices(
+        NoteClientPlace? start, IReadOnlyList<NoteClientPlace> inVault)
+    {
+        ArgumentNullException.ThrowIfNull(inVault);
+        static bool Same(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
+        var choices = inVault.Select(place => (place, NoteClientsText.PlaceName(place)));
+        if (start is null)
+        {
+            return [.. choices];
+        }
+
+        var name = NoteClientsText.PlaceName(start);
+        var isElsewhere = start.Folder.Length > 0 && inVault.Any(place => !Same(place.Home, start.Home));
+        return
+        [
+            (start, isElsewhere ? $"{name} ({start.HomeName})" : name),
+            .. choices.Where(choice => !Same(choice.place.Home, start.Home) || !Same(choice.place.Folder, start.Folder)),
+        ];
+    }
+
     public static string SetupDescription(ObsidianSetup setup)
     {
         ArgumentNullException.ThrowIfNull(setup);

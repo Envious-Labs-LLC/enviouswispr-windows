@@ -9,7 +9,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
-using Words = EnviousWispr.Presentation.NoteClientsText;
 
 namespace EnviousWispr.App;
 
@@ -338,31 +337,30 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = false,
         };
-        NoteClientPlace?[] places = [];
+        IReadOnlyList<(NoteClientPlace Place, string Label)> places = [];
 
         async Task FillAsync()
         {
             var read = await obsidian.ListFoldersAsync(setup.VaultPath).ConfigureAwait(true);
             // A client's folder can be in another vault than the one that is set up now; it is offered all the same.
-            places = MeetingNoteAppsText.FolderChoices(start?.Folder ?? setup.Folder, read)
-                .Select((folder, index) => index == 0 && start is not null ? start : obsidian.PlaceOf(folder))
-                .Where(place => place is not null)
-                .ToArray();
-            list.ItemsSource = places.Select(place => Words.PlaceName(place!)).ToArray();
+            places = MeetingNoteAppsText.PlaceChoices(
+                start,
+                MeetingNoteAppsText.FolderChoices(setup.Folder, read).Select(obsidian.PlaceOf).OfType<NoteClientPlace>().ToArray());
+            list.ItemsSource = places.Select(place => place.Label).ToArray();
             list.SelectedIndex = 0;
             if (read is null)
             {
                 SetLiveRegion(problem, MeetingNoteAppsText.FoldersUnreadable, Visibility.Visible);
             }
 
-            dialog.IsPrimaryButtonEnabled = places.Length > 0;
+            dialog.IsPrimaryButtonEnabled = places.Count > 0;
         }
 
         _ = RunNoteClickAsync(FillAsync, MeetingNoteAppsText.NotSent(NoteApp.Obsidian));
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary &&
             !_shuttingDownProductWindows && list.SelectedIndex >= 0)
         {
-            var ask = NoteAsk.To(id, places[list.SelectedIndex], match, remember?.IsChecked == true, again);
+            var ask = NoteAsk.To(id, places[list.SelectedIndex].Place, match, remember?.IsChecked == true, again);
             await AttemptNoteAsync(id, NoteApp.Obsidian, ask).ConfigureAwait(true);
         }
     }

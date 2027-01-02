@@ -37,7 +37,7 @@ public sealed class NoteAutoWireTests
             [NoteAutoWait.AlreadySent] = null, // the app's own line says it
             [NoteAutoWait.Stopped] = [NoteLineAction.SendNotes],
             [NoteAutoWait.Unsure] = [NoteLineAction.SendAgainThere],
-            [NoteAutoWait.Failed] = [NoteLineAction.TryAgainThere],
+            [NoteAutoWait.Failed] = [NoteLineAction.TryAgainThere, NoteLineAction.DoNotSend],
             [NoteAutoWait.RouteChanged] = [NoteLineAction.SendNotes],
             [NoteAutoWait.RecordUnreadable] = [NoteLineAction.SendNotes],
         };
@@ -75,12 +75,12 @@ public sealed class NoteAutoWireTests
         NoteLineAction[] Of(NoteSendReason reason, NoteApp app, NoteClient? client = null) => NoteAutoText.Line(
             new(NoteAutoWait.Failed, reason, Place with { App = app }, client), true, Now)!
             .Buttons.Select(button => button.Action).ToArray();
-        Assert.Equal([NoteLineAction.SignIn], Of(NoteSendReason.SignedOut, NoteApp.Notion));
-        Assert.Equal([NoteLineAction.CreateFolderThere], Of(NoteSendReason.FolderMissing, NoteApp.Obsidian));
-        Assert.Equal([NoteLineAction.ChoosePage], Of(NoteSendReason.FolderMissing, NoteApp.Notion));
-        Assert.Equal([NoteLineAction.EditClients], Of(NoteSendReason.FolderMissing, NoteApp.Notion, Alex));
-        Assert.Equal([NoteLineAction.SendThereWithoutTranscript], Of(NoteSendReason.TooLong, NoteApp.Notion));
-        Assert.Empty(Of(NoteSendReason.NotAllowed, NoteApp.Notion));
+        Assert.Equal([NoteLineAction.SignIn, NoteLineAction.DoNotSend], Of(NoteSendReason.SignedOut, NoteApp.Notion));
+        Assert.Equal([NoteLineAction.CreateFolderThere, NoteLineAction.DoNotSend], Of(NoteSendReason.FolderMissing, NoteApp.Obsidian));
+        Assert.Equal([NoteLineAction.ChoosePage, NoteLineAction.DoNotSend], Of(NoteSendReason.FolderMissing, NoteApp.Notion));
+        Assert.Equal([NoteLineAction.EditClients, NoteLineAction.DoNotSend], Of(NoteSendReason.FolderMissing, NoteApp.Notion, Alex));
+        Assert.Equal([NoteLineAction.SendThereWithoutTranscript, NoteLineAction.DoNotSend], Of(NoteSendReason.TooLong, NoteApp.Notion));
+        Assert.Equal([NoteLineAction.DoNotSend], Of(NoteSendReason.NotAllowed, NoteApp.Notion));
 
         var later = State(NoteAutoWait.Failed, NoteSendReason.TimedOut) with { NextTryAt = Now.AddMinutes(5) };
         Assert.Contains("We try again at", NoteAutoText.Line(later, true, Now)!.Text, StringComparison.Ordinal);
@@ -110,6 +110,56 @@ public sealed class NoteAutoWireTests
         Assert.Equal(
             there with { WithoutTranscript = true }, NoteAsk.There(NoteLineAction.SendThereWithoutTranscript, id, Place)!.Send);
         Assert.Null(NoteAsk.There(NoteLineAction.SendNotes, id, Place));
+    }
+
+    // When this fails, the page says that something is off which the person turned on again.
+    [Theory]
+    [InlineData(NoteAutoWait.AppOff)]
+    [InlineData(NoteAutoWait.ClientSwitchedOff)]
+    public void WhatWasTurnedOnAgainIsNotCalledOff(NoteAutoWait wait)
+    {
+        NoteLine Shown(bool isOn) => NoteAutoText.Shown(
+            State(wait) with { Client = Alex with { AutomaticSince = isOn ? Now : null } },
+            isAnythingAutomatic: true,
+            Now,
+            _ => new(NotePageStatus.NotSent, isOn, CanSend: true, HasNote: false),
+            _ => false).Line!;
+
+        Assert.Contains("off", Shown(isOn: false).Text, StringComparison.Ordinal);
+        Assert.Equal("This meeting is no longer sent by itself.", Shown(isOn: true).Text);
+        Assert.Equal(NoteLineAction.SendNotes, Assert.Single(Shown(isOn: true).Buttons).Action);
+    }
+
+    // When this fails, a meeting that is never sent shows nothing, or two lines speak of one note.
+    [Fact]
+    public void AnUnconfirmedNoteIsSaidOnce()
+    {
+        NoteLine? Line(NotePageStatus? status, NoteSendReason? reason = NoteSendReason.Unsure) => NoteAutoText.Shown(
+            State(NoteAutoWait.Unsure, reason),
+            isAnythingAutomatic: true,
+            Now,
+            _ => status is { } known ? new(known, IsOn: true, CanSend: true, HasNote: false) : null,
+            _ => false).Line;
+
+        Assert.Equal(NoteLineAction.SendAgainThere, Assert.Single(Line(NotePageStatus.NotSent)!.Buttons).Action);
+        Assert.Null(Line(null));
+        Assert.Null(Line(NotePageStatus.Sending));
+        Assert.Null(Line(NotePageStatus.Sent));
+        Assert.Null(Line(NotePageStatus.NotSent, reason: null)); // the write left open is in another app
+    }
+
+    // When this fails, the Send dialog hides a folder, or two vaults' folders look the same.
+    [Fact]
+    public void AClientsPlaceHidesNoFolderOfTheVaultInUse()
+    {
+        static NoteClientPlace In(string vault, string folder) => new(NoteApp.Obsidian, vault, vault, folder, folder);
+        static string[] Labels(NoteClientPlace? start, params string[] folders) =>
+            MeetingNoteAppsText.PlaceChoices(start, folders.Select(folder => In("Home", folder)).ToArray())
+                .Select(choice => choice.Label).ToArray();
+
+        Assert.Equal(["Meetings (Work)", "Meetings", "Calls"], Labels(In("Work", "Meetings"), "Meetings", "Calls"));
+        Assert.Equal(["Clients/Alex", "Meetings", "Calls"], Labels(In("Home", "Clients/Alex"), "Meetings", "Calls", "clients/alex"));
+        Assert.Equal(["Meetings", "Calls"], Labels(null, "Meetings", "Calls"));
     }
 
     // When this fails, a person's future notes go out though they never ticked it, or not though they did.
