@@ -159,7 +159,8 @@ public partial class App
         }
 
         if (snapshot.State is MeetingMuteFollowState.Muted or MeetingMuteFollowState.Unmuted &&
-            _callDetector?.LatestSignal is { } call && (call.IsBrowser || call.IsTeamsApp))
+            _callDetector?.LatestSignal is { } call && (call.IsBrowser || call.IsTeamsApp) &&
+            call.AppName == snapshot.AppName)
         {
             _callWithReadControls = call;
         }
@@ -641,10 +642,10 @@ public partial class App
             }
 
             // Muting can let go of the microphone too. Only a call whose buttons were read before and whose leave
-            // button is gone now is over; otherwise a late word may be somebody in the call, and it is kept.
+            // button is now seen to be gone is over; otherwise a late word may be somebody in the call: it is kept.
             if (micReleasedAtUtc is not null &&
                 (_callWithReadControls is not { } call || _callMuteReader is not { } reader ||
-                 await reader.ShowsLeaveButtonAsync(call, cancellationToken).ConfigureAwait(false)))
+                 await reader.ReadLeaveButtonAsync(call, cancellationToken).ConfigureAwait(false) != false))
             {
                 micReleasedAtUtc = null;
             }
