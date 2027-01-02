@@ -45,7 +45,7 @@ public sealed class ObsidianDestination : INoteDestination
 
     /// <summary>
     /// Turns Obsidian on with this vault and these parts. The folder chosen before is kept only in the vault it was
-    /// chosen in. False when it was not saved.
+    /// chosen in, and the time it was turned on while it stays on. False when it was not saved.
     /// </summary>
     public bool SaveObsidian(string vaultPath, NoteParts parts)
     {
@@ -54,7 +54,8 @@ public sealed class ObsidianDestination : INoteDestination
             string.Equals(current.VaultPath, vaultPath, StringComparison.OrdinalIgnoreCase)
                 ? current.Folder
                 : ObsidianSetup.DefaultFolder;
-        return SaveSetup(setup with { Obsidian = new(true, parts, vaultPath, folder) });
+        var since = setup.Obsidian is { IsOn: true } on ? on.OnSince : _time.GetUtcNow();
+        return SaveSetup(setup with { Obsidian = new(true, parts, vaultPath, folder, since) });
     }
 
     /// <summary>False when it was not saved.</summary>
@@ -112,7 +113,7 @@ public sealed class ObsidianDestination : INoteDestination
 
     NoteTarget? INoteDestination.Target() =>
         _setup.Read().Setup.Obsidian is { } setup
-            ? new(setup.IsOn, setup.Parts, PlaceOf(setup, setup.Folder))
+            ? new(setup.IsOn, setup.Parts, PlaceOf(setup, setup.Folder), setup.OnSince)
             : null;
 
     // Whether the vault is there is found out by the send, which has a limit for a disk that does not answer.

@@ -33,6 +33,7 @@ public sealed record NoteClientMatch(
 
     /// <summary>
     /// Everybody but the user that the meeting names: its callers, the call page, and the names typed for its voices.
+    /// One caller known by a number and one name typed for a voice are the same person.
     /// </summary>
     /// <param name="ownNames">What the user is called; the call page can show them too.</param>
     public static IReadOnlyList<NotePerson> People(
@@ -41,10 +42,11 @@ public sealed record NoteClientMatch(
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(ownNames);
         var typed = record.SpeakerNames ?? new Dictionary<int, string>();
+        var others = typed.Where(name => name.Key != MeetingSpeakerLabel.You).Select(name => name.Value).ToArray();
         var own = ownNames.Append(typed.GetValueOrDefault(MeetingSpeakerLabel.You)).Select(Plain).ToArray();
         var people = (record.CallParties ?? []).Select(party => new NotePerson(party.Name, party.Number))
             .Concat((callPageNames ?? [])
-                .Concat(typed.Where(name => name.Key != MeetingSpeakerLabel.You).Select(name => name.Value))
+                .Concat(others)
                 .Concat(record.UnplacedSpeakerNames ?? [])
                 .Select(name => new NotePerson(name)));
         var found = new List<NotePerson>();
@@ -68,7 +70,12 @@ public sealed record NoteClientMatch(
             }
         }
 
-        return found;
+        // A caller with a full name of their own can be somebody else than the one typed.
+        return found is [{ Number: { } callerNumber } caller, { Name: { } voice, Number: null }] &&
+            (caller.Name is null || !IsFullName(caller.Name)) &&
+            others.Select(Plain).Contains(voice, StringComparer.OrdinalIgnoreCase)
+                ? [new(voice, callerNumber)]
+                : found;
     }
 
     /// <summary>

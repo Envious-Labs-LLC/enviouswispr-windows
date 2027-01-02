@@ -436,6 +436,42 @@ public sealed class MeetingSpeakerTests : IDisposable
         Assert.True(after.SpeakerRevision > after.SummarySpeakerRevision);
     }
 
+    // What the user types while a summary is being written is not in it, and the meeting knows that.
+    [Fact]
+    public async Task ASummaryKeepsWhichNotesItWasWrittenFrom()
+    {
+        await using var coordinator = Coordinator(new Detector().RunAsync);
+        var meeting = await SeedDividedAsync();
+        // As an earlier version wrote it.
+        Assert.DoesNotContain(
+            "SummaryNotesRevision",
+            await File.ReadAllTextAsync(Path.Combine(_store.GetMeetingDirectory(meeting.Id), MeetingStore.RecordFileName)),
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Null((await _store.TryGetAsync(meeting.Id))!.SummaryNotesRevision);
+        var writer = new SummaryProvider();
+        var summaries = new MeetingSummaryService(
+            _store,
+            () => new MeetingPreferences(PolishProvider.OpenAI, "gpt-4o"),
+            _ => writer,
+            coordinator.ApplySummaryHeaderAsync);
+
+        var writing = summaries.GenerateSummaryAsync(meeting.Id);
+        await writer.Entered.Task;
+        var newer = await _store.SaveNotesAsync(meeting.Id, "typed meanwhile");
+        writer.Release.SetResult();
+        Assert.True((await writing).Succeeded);
+        Assert.Equal((newer, newer - 1), await Revisions());
+
+        // A second one knows the notes, and counts only once the person keeps it.
+        Assert.True((await summaries.GenerateSummaryAsync(meeting.Id)).RequiresCompareConfirmation);
+        Assert.Equal((newer, newer - 1), await Revisions());
+        Assert.True(await summaries.AcceptCandidateAsync(meeting.Id));
+        Assert.Equal((newer, newer), await Revisions());
+
+        async Task<(int, int?)> Revisions() =>
+            (await _store.TryGetAsync(meeting.Id))! is var now ? (now.NotesRevision, now.SummaryNotesRevision) : default;
+    }
+
     private static SpeakerSegment[] TwoVoices() => [new(1, 0, 3_050), new(2, 3_150, 6_000)];
 
     [Fact]

@@ -205,13 +205,18 @@ public sealed class NotionDestination : INoteDestination
         }
     }
 
-    /// <summary>Turns Notion on with this page and these parts. False when it was not saved.</summary>
+    /// <summary>
+    /// Turns Notion on with this page and these parts. While it stays on, also through a new sign-in, it keeps the time
+    /// it was turned on. False when it was not saved.
+    /// </summary>
     public bool SaveNotion(NotionPage page, NoteParts parts)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(parts);
         return PlaceOf(page) is { } place &&
-            _setup.Save(new(true, parts, place.Home, place.HomeName, place.Folder, place.FolderName));
+            _setup.Save(new(
+                true, parts, place.Home, place.HomeName, place.Folder, place.FolderName,
+                _setup.Read().Setup is { IsOn: true } on ? on.OnSince : _time.GetUtcNow()));
     }
 
     /// <summary>
@@ -253,7 +258,7 @@ public sealed class NotionDestination : INoteDestination
     NoteTarget? INoteDestination.Target() =>
         _setup.Read().Setup is { } setup
             ? new(setup.IsOn, setup.Parts, new(
-                NoteApp.Notion, setup.WorkspaceId, setup.WorkspaceName, setup.PageId, setup.PageName))
+                NoteApp.Notion, setup.WorkspaceId, setup.WorkspaceName, setup.PageId, setup.PageName), setup.OnSince)
             : null;
 
     NoteSendReason? INoteDestination.Unavailable(NoteClientPlace place)

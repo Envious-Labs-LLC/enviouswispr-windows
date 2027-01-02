@@ -522,7 +522,7 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
         Assert.Equal(made, again);
         Assert.Equal(1, _notion.Count("notion-create-pages"));
         Assert.True(_destination.SaveNotion(made, NoteParts.Default));
-        Assert.Equal(new NotionSetup(true, NoteParts.Default, "w", "Acme", made.Id, "Meetings"), _destination.ReadSetup().Setup);
+        Assert.Equal(new NotionSetup(true, NoteParts.Default, "w", "Acme", made.Id, "Meetings", _clock.GetUtcNow()), _destination.ReadSetup().Setup);
 
         _notion.Fail("notion-update-page", Fault.Tool("""{"code":"restricted_resource"}"""));
         Assert.Equal(new NotionPageMade(null, NoteSendReason.PlaceReadOnly), await _destination.UsePageAsync(under));
@@ -745,6 +745,34 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
         Assert.True((await _service.RemoveAsync(_id)).Succeeded);
         Assert.Null(_notion.ChildOf(Parent));
         Assert.True(Record().Removed);
+    }
+
+    // Turning Notion off and on leaves earlier meetings alone; a new sign-in or another page does not.
+    [Fact]
+    public async Task TheTimeNotionWasTurnedOnChangesOnlyWithTheSwitch()
+    {
+        DateTimeOffset? Since() => _destination.ReadSetup().Setup!.OnSince;
+        bool Save() => _destination.SaveNotion(new(Parent, "Meetings", null), NoteParts.Default);
+        var first = _clock.GetUtcNow();
+        await SignedInAndSetUp();
+        _clock.Advance(TimeSpan.FromHours(1));
+        await _destination.SignOutAsync();
+        await SignIn();
+        Assert.True(Save());
+        Assert.Equal(first, Since());
+
+        Assert.True(_destination.TurnOffNotion());
+        Assert.True(Save());
+        Assert.Equal(_clock.GetUtcNow(), Since());
+
+        // As the released version saves it: it stays on, with no time made up for it.
+        await File.WriteAllTextAsync(
+            Path.Combine(_root, "notion.json"),
+            $$$"""{"formatVersion":1,"notion":{"isOn":true,"parts":{"summary":true,"ownNotes":true,"transcript":false},"workspaceId":"w","workspaceName":"Acme","pageId":"{{{Parent}}}","pageName":"Meetings"}}""");
+        Assert.Equal(new(new(true, NoteParts.Default, "w", "Acme", Parent, "Meetings"), NoteAppsStoreState.Ready), _destination.ReadSetup());
+        Assert.True(Save());
+        Assert.Null(Since());
+        Assert.DoesNotContain("onSince", await File.ReadAllTextAsync(Path.Combine(_root, "notion.json")), StringComparison.Ordinal);
     }
 
     // The user's client note goes under the client's page, and the page they set up stays set up.

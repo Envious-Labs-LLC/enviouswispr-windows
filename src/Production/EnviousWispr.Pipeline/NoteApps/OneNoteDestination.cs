@@ -84,13 +84,17 @@ public sealed class OneNoteDestination : INoteDestination
         }
     }
 
-    /// <summary>Turns OneNote on with this section and these parts. False when it was not saved.</summary>
+    /// <summary>
+    /// Turns OneNote on with this section and these parts. While it stays on it keeps the time it was turned on. False
+    /// when it was not saved.
+    /// </summary>
     public bool SaveOneNote(OneNoteSection section, NoteParts parts)
     {
         ArgumentNullException.ThrowIfNull(section);
         ArgumentNullException.ThrowIfNull(parts);
         return _setup.Save(new(
-            true, parts, section.NotebookPath, section.NotebookName, section.SectionPath, section.SectionName));
+            true, parts, section.NotebookPath, section.NotebookName, section.SectionPath, section.SectionName,
+            _setup.Read().Setup is { IsOn: true } on ? on.OnSince : _time.GetUtcNow()));
     }
 
     /// <summary>A section as the place for one client or one note.</summary>
@@ -139,7 +143,7 @@ public sealed class OneNoteDestination : INoteDestination
     NoteTarget? INoteDestination.Target() =>
         _setup.Read().Setup is { } setup
             ? new(setup.IsOn, setup.Parts, new(
-                NoteApp.OneNote, setup.NotebookPath, setup.NotebookName, setup.SectionPath, setup.SectionName))
+                NoteApp.OneNote, setup.NotebookPath, setup.NotebookName, setup.SectionPath, setup.SectionName), setup.OnSince)
             : null;
 
     NoteSendReason? INoteDestination.Unavailable(NoteClientPlace place) =>

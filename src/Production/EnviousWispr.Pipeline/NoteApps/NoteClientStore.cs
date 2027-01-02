@@ -144,12 +144,18 @@ public sealed class NoteClientStore
         Change(setup => setup with { Clients = setup.Clients.Where(client => client.Id != clientId).ToArray() });
 
     /// <summary>
-    /// Sends the meetings that match no client to this app, from now on. Null turns it off. False when it was not saved.
+    /// Sends the meetings that match no client to this app, from the time this was turned on: another app keeps that
+    /// time. Null turns it off. False when it was not saved.
     /// </summary>
     public bool SetEveryoneElse(NoteApp? app) =>
         Change(setup => setup.EveryoneElse?.App == app
             ? setup
-            : setup with { EveryoneElse = app is { } chosen ? new(chosen, _time.GetUtcNow()) : null });
+            : setup with
+            {
+                EveryoneElse = app is { } chosen
+                    ? new(chosen, setup.EveryoneElse?.AutomaticSince ?? _time.GetUtcNow())
+                    : null,
+            });
 
     private bool ChangeClient(Guid clientId, Func<NoteClient, NoteClient> change) =>
         Change(setup => setup.Clients.Any(client => client.Id == clientId)

@@ -6,7 +6,8 @@ namespace EnviousWispr.Pipeline.NoteApps;
 internal sealed record NoteRecordFile(string FileName, string Key);
 
 /// <summary>Whether the app is on, which parts of a meeting go into its note, and the place saved as its own.</summary>
-internal sealed record NoteTarget(bool IsOn, NoteParts Parts, NoteClientPlace Place);
+/// <param name="OnSince">When it was last turned on. Null: that is not known.</param>
+internal sealed record NoteTarget(bool IsOn, NoteParts Parts, NoteClientPlace Place, DateTimeOffset? OnSince);
 
 /// <summary>Where one note is to go.</summary>
 /// <param name="Folder">The folder or page as a person reads it; a failure names it.</param>

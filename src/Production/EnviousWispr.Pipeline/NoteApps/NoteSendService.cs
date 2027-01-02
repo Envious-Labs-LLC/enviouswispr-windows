@@ -98,7 +98,8 @@ public sealed class NoteSendService
 
     /// <summary>
     /// A send nobody clicked. <paramref name="isAllowed"/> is asked again right before the note is written, on a
-    /// background thread. Null: it said no, or the meeting is being deleted, and nothing was written.
+    /// background thread. A write whose answer is lost is looked for once before this answers. Null: it said no, or the
+    /// meeting is being deleted, and nothing was written.
     /// </summary>
     internal async Task<NoteSendResult?> SendByItselfAsync(NoteSendRequest request, Func<bool> isAllowed)
     {
@@ -114,7 +115,8 @@ public sealed class NoteSendService
 
     /// <summary>
     /// Takes the sent note out of its app again, into the app's trash or the Recycle Bin, and the meeting is then
-    /// never sent by itself. A note changed in the app since is a conflict and stays. It is not counted.
+    /// never sent by itself. A note that is already gone there counts as taken out. One changed in the app since is a
+    /// conflict and stays. It is not counted.
     /// </summary>
     public async Task<NoteSendResult> RemoveAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
         (await AttemptAsync(
@@ -222,6 +224,20 @@ public sealed class NoteSendService
         {
             return _lateWrites.TryGetValue(meetingId, out var write) && !write.IsCompleted;
         }
+    }
+
+    // Waits for a write that ran past its limit, no longer than once more that limit. False: it is still running.
+    private async Task<bool> LateWriteEndedAsync(Guid meetingId)
+    {
+        Task late;
+        lock (_sync)
+        {
+            late = _lateWrites.GetValueOrDefault(meetingId, Task.CompletedTask);
+        }
+
+        return (await WithinAsync(
+            late.ContinueWith(_ => true, TaskScheduler.Default), DiskLimit, CancellationToken.None)
+            .ConfigureAwait(false)).Finished;
     }
 
     // One thing at a time for each meeting. Null, with nothing run, while the meeting is held.
@@ -472,7 +488,8 @@ public sealed class NoteSendService
             return Attempt.Failed(NoteSendReason.NotSetUp);
         }
 
-        if (HasLateWrite(id))
+        // A click gets its answer at once; a send nobody waits for lets that write end first.
+        if (HasLateWrite(id) && (isAllowed is null || !await LateWriteEndedAsync(id).ConfigureAwait(false)))
         {
             return Attempt.Failed(NoteSendReason.Unsure);
         }
@@ -558,7 +575,27 @@ public sealed class NoteSendService
             return Attempt.Failed(NoteSendReason.WriteFailed, place.Folder);
         }
 
-        return await WriteAsync(id, meeting.Directory, sent, draft!.Write, isAllowed).ConfigureAwait(false);
+        var attempt = await WriteAsync(id, meeting.Directory, sent, draft!.Write, isAllowed).ConfigureAwait(false);
+        return isAllowed is not null && attempt.Result.Outcome == NoteSendOutcome.Unsure
+            ? await LookOnceAsync(id, meeting.Directory, attempt).ConfigureAwait(false)
+            : attempt;
+    }
+
+    // Nobody is there to be asked about a lost answer, so the place it was written to is looked at once. Proven not to
+    // be there, it is a failure that can be tried again under the same id.
+    private async Task<Attempt> LookOnceAsync(Guid meetingId, string directory, Attempt unsure)
+    {
+        if (IsHeld(meetingId) || !await LateWriteEndedAsync(meetingId).ConfigureAwait(false) ||
+            !_records.TryRead(directory, out var sent) || sent.Pending is null)
+        {
+            return unsure;
+        }
+
+        sent = await SettleAsync(meetingId, directory, sent, CancellationToken.None).ConfigureAwait(false);
+        return sent.HasNote
+                ? new(new NoteSendResult(NoteSendOutcome.Done, FilePath: sent.FilePath, Folder: unsure.Result.Folder))
+            : sent.Pending is { Absent: true } ? Attempt.Failed(NoteSendReason.WriteFailed, unsure.Result.Folder)
+            : unsure;
     }
 
     private async Task<Attempt> UpdateNowAsync(
@@ -654,13 +691,13 @@ public sealed class NoteSendService
         var (written, _) = await RunAsync(
             meetingId, mayWrite => _destination.RemoveAsync(sent, mayWrite), isAllowed: null).ConfigureAwait(false);
         var folder = written.Result.Folder ?? _destination.FolderName(sent);
-        if (!written.Result.Succeeded)
+        if (!written.Result.Succeeded && written.Result.Reason != NoteSendReason.NoteMissing)
         {
             return new(written.Result with { Folder = folder }, Counted: false);
         }
 
         return _records.TryWrite(meeting.Directory, new(Removed: true))
-            ? new(written.Result with { Folder = folder }, Counted: false)
+            ? new(new NoteSendResult(NoteSendOutcome.Done, Folder: folder), Counted: false)
             : Uncounted(NoteSendReason.RecordNotSaved, folder);
 
         static Attempt Uncounted(NoteSendReason reason, string? folder = null) =>

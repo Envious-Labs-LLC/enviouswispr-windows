@@ -193,7 +193,9 @@ public sealed record MeetingSummaryCandidate(
     string? ProposedTitle,
     DateTimeOffset GeneratedAtUtc,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpeakerRevision = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProposedSubtitle = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProposedSubtitle = null,
+    // Which change of the notes it was written from. Null: an earlier version wrote it.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NotesRevision = null);
 
 /// <summary>
 /// The pieces of a meeting already written out, by segment file and position, so that a pass cut short goes on
@@ -291,7 +293,9 @@ public sealed record MeetingRecord(
     // Why the last summary of this meeting was not written, so the meeting still says so after a restart.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MeetingSummaryFailureReason? SummaryFailure = null,
     // The service that try went to, so the reason still names it after another one is chosen.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PolishProvider? SummaryFailureProvider = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PolishProvider? SummaryFailureProvider = null,
+    // The NotesRevision the summary was written from. Null: not known, as on a meeting from an earlier version.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SummaryNotesRevision = null)
 {
     public const int CurrentFormatVersion = 1;
 

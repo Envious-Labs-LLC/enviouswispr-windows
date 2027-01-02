@@ -16,11 +16,11 @@ public enum NoteAutoWait
     /// <summary>Somebody is in it who is not known to belong to the client.</summary>
     OthersPresent,
 
-    /// <summary>The names the call page showed went with the audio, so who was there cannot be told.</summary>
+    /// <summary>The names the call page showed went with the audio or cannot be read, so who was there cannot be told.</summary>
     PeopleNotKnown,
     InterviewTitle,
 
-    /// <summary>It started before the switch was turned on.</summary>
+    /// <summary>It started before the switch was turned on, or ended before its app was.</summary>
     BeforeSwitch,
     TooOld,
 
@@ -73,18 +73,29 @@ public sealed record NoteAutoRoute(NoteClientPlace Place, NoteParts Parts, Guid?
 
 /// <summary>One notes app, as it stands now.</summary>
 /// <param name="Place">The place saved as the app's own.</param>
+/// <param name="OnSince">When the app was last turned on. Null: that is not known.</param>
 /// <param name="Unavailable">Why the app could not take a note for a place now. Null: nothing is known to be in the way.</param>
 public sealed record NoteAppFacts(
-    bool IsOn, NoteParts Parts, NoteClientPlace Place, Func<NoteClientPlace, NoteSendReason?> Unavailable);
+    bool IsOn,
+    NoteParts Parts,
+    NoteClientPlace Place,
+    DateTimeOffset? OnSince,
+    Func<NoteClientPlace, NoteSendReason?> Unavailable)
+{
+    /// <summary>A meeting that had ended when the app was turned on is not sent by itself, as one that waited was cancelled.</summary>
+    public static bool IsTooEarly(DateTimeOffset endedAt, DateTimeOffset? onSince) => endedAt <= onSince;
+}
 
 /// <summary>Everything the decision is made from.</summary>
-/// <param name="PeopleMayBeMissing">Names that were known are gone with the audio.</param>
+/// <param name="EndedAt">When it ended; its start when that is not known.</param>
+/// <param name="PeopleMayBeMissing">Names that were known are gone with the audio, or cannot be read.</param>
 /// <param name="AppOf">Null for an app that was never set up or whose setup cannot be read.</param>
 /// <param name="Begun">The route saved by an earlier try.</param>
 /// <param name="Earlier">What already happened to this meeting that ends it.</param>
 public sealed record NoteAutoFacts(
     DateTimeOffset Now,
     DateTimeOffset StartedAt,
+    DateTimeOffset EndedAt,
     string? Title,
     NoteClientsRead Clients,
     NoteClientMatch Match,
@@ -182,6 +193,11 @@ public sealed record NoteAutoSendDecision(
         if (!app.IsOn)
         {
             return Waits(NoteAutoWait.AppOff);
+        }
+
+        if (NoteAppFacts.IsTooEarly(facts.EndedAt, app.OnSince))
+        {
+            return Waits(NoteAutoWait.BeforeSwitch);
         }
 
         if (!facts.TranscriptIsFinal)

@@ -124,11 +124,13 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
         Assert.True(_obsidian.TurnOffObsidian());
         Assert.False(_obsidian.ReadSetup().Setup.Obsidian!.IsOn);
         Assert.True(_obsidian.SaveObsidian(_vault, NoteParts.Default));
+        var since = _obsidian.ReadSetup().Setup.Obsidian!.OnSince;
+        Assert.NotNull(since);
         Assert.Equal((true, "Calls"), (_obsidian.ReadSetup().Setup.Obsidian!.IsOn, _obsidian.ReadSetup().Setup.Obsidian!.Folder));
         Assert.Equal(_vault, (await _obsidian.FindVaultsAsync(_vault)).Offer);
 
         Assert.True(_obsidian.SaveObsidian(Vault("Other"), NoteParts.Default));
-        Assert.Equal("Meetings", _obsidian.ReadSetup().Setup.Obsidian!.Folder);
+        Assert.Equal(("Meetings", since), (_obsidian.ReadSetup().Setup.Obsidian!.Folder, _obsidian.ReadSetup().Setup.Obsidian!.OnSince));
         Assert.Null((await _obsidian.FindVaultsAsync(Path.Combine(_root, "gone"))).Offer);
     }
 
@@ -346,6 +348,20 @@ public sealed class MeetingNoteSendTests : IAsyncLifetime, IDisposable
 
         Assert.Equal(NoteSendReason.NoteMissing, (await _service.RemoveAsync(_id)).Reason);
         Assert.True((await Send()).Succeeded);
+    }
+
+    // The user deleted the note in Obsidian first: taking it back then works, and the meeting no longer shows as sent.
+    [Fact]
+    public async Task TakingBackANoteThatIsAlreadyGoneWorks()
+    {
+        await Send();
+        File.Delete(FirstNote);
+
+        var removed = await _service.RemoveAsync(_id);
+
+        Assert.Equal((NoteSendOutcome.Done, null, "Meetings"), (removed.Outcome, removed.Reason, removed.Folder));
+        Assert.Equal((NotePageStatus.NotSent, false), ((await _service.GetStateAsync(_id)) is var state ? (state.Status, state.HasNote) : default));
+        Assert.True(Record().Removed);
     }
 
     [Theory]

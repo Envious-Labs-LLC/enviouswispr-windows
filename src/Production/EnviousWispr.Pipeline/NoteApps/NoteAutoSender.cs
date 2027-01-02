@@ -29,6 +29,9 @@ public sealed class NoteAutoSender : IDisposable
     private static readonly TimeSpan[] RetryAfter =
         [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30)];
 
+    // The name MeetingStore gives it; this project does not see that one.
+    private const string CallNamesFile = "call-speakers.json";
+
     private readonly NoteAutoSendEnvironment _environment;
     private readonly TimeProvider _time;
     private readonly NoteAutoStore _records = new();
@@ -38,6 +41,7 @@ public sealed class NoteAutoSender : IDisposable
     private readonly HashSet<Guid> _changed = [];
     private readonly HashSet<Guid> _stopped = [];
     private readonly Dictionary<Guid, Wait> _waits = [];
+    private readonly Dictionary<Guid, (NoteAutoWait Wait, NoteSendReason? Reason)> _told = [];
     private Task _sweep = Task.CompletedTask;
     private bool _sweeping;
     private bool _lookAtAll;
@@ -70,7 +74,9 @@ public sealed class NoteAutoSender : IDisposable
         NoteAutoRecord Record,
         NoteAutoSendDecision Decision);
 
-    /// <summary>What a meeting's page shows changed. Raised on a background thread.</summary>
+    /// <summary>
+    /// What a meeting's page shows changed: every new reason is told once. Raised on a background thread.
+    /// </summary>
     public event Action<Guid>? StateChanged;
 
     /// <summary>Ends when nothing is being looked at or sent.</summary>
@@ -125,7 +131,7 @@ public sealed class NoteAutoSender : IDisposable
                 return decision.Wait is { } reason
                     ? new NoteAutoState(
                         reason,
-                        decision.Reason ?? (reason == look.Record.StoppedFor ? look.Record.Reason : null),
+                        ReasonOf(look, reason),
                         place,
                         decision.Client,
                         reason == NoteAutoWait.AppNotReady ? wait?.Next : null)
@@ -144,12 +150,15 @@ public sealed class NoteAutoSender : IDisposable
             {
                 try
                 {
-                    return await _environment.Meetings.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false) is { } meeting
-                        ? MatchOf(
-                            meeting,
-                            await CallNamesAsync(meetingId, cancellationToken).ConfigureAwait(false),
-                            _environment.Clients.Read().Setup)
-                        : new(NoteClientMatchKind.NoClient);
+                    if (await _environment.Meetings.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false) is not { } meeting)
+                    {
+                        return new(NoteClientMatchKind.NoClient);
+                    }
+
+                    var (names, isUnreadable) = await CallNamesAsync(meetingId, cancellationToken).ConfigureAwait(false);
+                    var match = MatchOf(meeting, names, _environment.Clients.Read().Setup);
+                    // Somebody who cannot be read may have been there, so nobody is the only other person.
+                    return isUnreadable ? match with { OfferName = null, OfferNumber = null } : match;
                 }
                 catch (Exception exception) when (NoteResults.IsDiskError(exception))
                 {
@@ -178,7 +187,7 @@ public sealed class NoteAutoSender : IDisposable
                 () => _records.TryRead(directory, out var record) &&
                     _records.TryWrite(directory, record with { StoppedFor = NoteAutoWait.Stopped, Reason = null }))
                 .ConfigureAwait(false);
-            Tell(meetingId);
+            TellReason(meetingId, NoteAutoWait.Stopped, null);
             return saved;
         });
     }
@@ -256,11 +265,15 @@ public sealed class NoteAutoSender : IDisposable
             {
                 if (_environment.Clients.Read() is { State: not NoteAppsStoreState.Unreadable, Setup.IsAnythingAutomatic: false })
                 {
+                    Guid[] shown;
                     lock (_gate)
                     {
+                        shown = _waits.Keys.Union(_told.Keys).ToArray();
                         _waits.Clear();
+                        _told.Clear();
                     }
 
+                    Array.ForEach(shown, Tell);
                     continue;
                 }
 
@@ -318,6 +331,7 @@ public sealed class NoteAutoSender : IDisposable
         if (await LookAsync(id, CancellationToken.None).ConfigureAwait(false) is not { } look)
         {
             Forget(id);
+            _ = ForgetTold(id);
             return;
         }
 
@@ -327,13 +341,22 @@ public sealed class NoteAutoSender : IDisposable
             return;
         }
 
+        var wasHeld = ForgetTold(id);
+        bool isNotDue;
         lock (_gate)
         {
             // Another change of a meeting whose next try is not due yet.
-            if (_waits.TryGetValue(id, out var waiting) && !(waiting.Next <= _time.GetUtcNow()))
+            isNotDue = _waits.TryGetValue(id, out var waiting) && !(waiting.Next <= _time.GetUtcNow());
+        }
+
+        if (isNotDue)
+        {
+            if (wasHeld)
             {
-                return;
+                Tell(id);
             }
+
+            return;
         }
 
         var route = look.Decision.Route!;
@@ -353,7 +376,7 @@ public sealed class NoteAutoSender : IDisposable
 
         var request = new NoteSendRequest(id, KeepAsDefault: false, Place: route.Place, Parts: route.Parts);
         var result = await service.SendByItselfAsync(
-            request, () => IsStillAllowed(id, look.Meeting.CreatedAtUtc, route)).ConfigureAwait(false);
+            request, () => IsStillAllowed(look.Meeting, route)).ConfigureAwait(false);
         if (result is null)
         {
             // A switch went off on the way. If it is not that, the next try finds out.
@@ -373,21 +396,21 @@ public sealed class NoteAutoSender : IDisposable
         if (result.Succeeded)
         {
             Forget(id);
+            TellReason(id, NoteAutoWait.AlreadySent, null);
         }
         else if (CanPass(result.Reason))
         {
             TryLater(id, result.Reason!.Value);
+            Tell(id);
         }
         else
         {
             Forget(id);
-            var isUnsure = result.Outcome == NoteSendOutcome.Unsure;
-            await StopForAsync(
-                id, look.Directory, record, isUnsure ? NoteAutoWait.Unsure : NoteAutoWait.Failed, result.Reason)
-                .ConfigureAwait(false);
+            // The send has already looked for a note whose answer was lost.
+            var stopped = result.Outcome == NoteSendOutcome.Unsure ? NoteAutoWait.Unsure : NoteAutoWait.Failed;
+            await StopForAsync(id, look.Directory, record, stopped, result.Reason).ConfigureAwait(false);
+            TellReason(id, stopped, result.Reason);
         }
-
-        Tell(id);
     }
 
     private async Task HoldAsync(Guid id, Look look, NoteAutoWait wait)
@@ -403,7 +426,6 @@ public sealed class NoteAutoSender : IDisposable
             if (!isWaiting)
             {
                 TryLater(id, look.Decision.Reason ?? NoteSendReason.NotSetUp);
-                Tell(id);
             }
         }
         else
@@ -415,20 +437,24 @@ public sealed class NoteAutoSender : IDisposable
         {
             // Turning the switch on again later does not bring it back.
             await StopForAsync(id, look.Directory, look.Record, wait, null).ConfigureAwait(false);
-            Tell(id);
         }
         else if (look.Record != look.Saved)
         {
             _ = await WriteAsync(id, look.Directory, look.Record).ConfigureAwait(false);
         }
+
+        TellReason(id, wait, ReasonOf(look, wait));
     }
 
+    private static NoteSendReason? ReasonOf(Look look, NoteAutoWait wait) =>
+        look.Decision.Reason ?? (wait == look.Record.StoppedFor ? look.Record.Reason : null);
+
     // Asked right before a write, on whichever thread writes: the switch and the app are read again.
-    private bool IsStillAllowed(Guid id, DateTimeOffset startedAt, NoteAutoRoute route)
+    private bool IsStillAllowed(MeetingRecord meeting, NoteAutoRoute route)
     {
         lock (_gate)
         {
-            if (_disposed || _stopped.Contains(id))
+            if (_disposed || _stopped.Contains(meeting.Id))
             {
                 return false;
             }
@@ -438,10 +464,13 @@ public sealed class NoteAutoSender : IDisposable
         var since = route.ClientId is { } clientId
             ? clients.Setup.Clients.FirstOrDefault(client => client.Id == clientId)?.AutomaticSince
             : clients.Setup.EveryoneElse?.AutomaticSince;
-        return clients.State != NoteAppsStoreState.Unreadable && startedAt > since &&
-            _time.GetUtcNow() - startedAt < NoteAutoSendDecision.LongestAgo &&
-            ServiceOf(route.Place.App)?.Target()?.IsOn == true;
+        return clients.State != NoteAppsStoreState.Unreadable && meeting.CreatedAtUtc > since &&
+            _time.GetUtcNow() - meeting.CreatedAtUtc < NoteAutoSendDecision.LongestAgo &&
+            ServiceOf(route.Place.App)?.Target() is { IsOn: true } app &&
+            !NoteAppFacts.IsTooEarly(EndOf(meeting), app.OnSince);
     }
+
+    private static DateTimeOffset EndOf(MeetingRecord meeting) => meeting.EndedAtUtc ?? meeting.CreatedAtUtc;
 
     private async Task<Look?> LookAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -485,16 +514,17 @@ public sealed class NoteAutoSender : IDisposable
                 record = saved with { Seen = seen };
             }
 
-            summaryState = meeting.SpeakerRevision == meeting.SummarySpeakerRevision && record.Seen == seen
+            summaryState = meeting.SpeakerRevision == meeting.SummarySpeakerRevision &&
+                (meeting.SummaryNotesRevision ?? meeting.NotesRevision) == meeting.NotesRevision && record.Seen == seen
                 ? NoteSummaryState.Current
                 : NoteSummaryState.OutOfDate;
         }
 
         var clients = _environment.Clients.Read();
-        var callNames = await CallNamesAsync(id, cancellationToken).ConfigureAwait(false);
+        var (callNames, isUnreadable) = await CallNamesAsync(id, cancellationToken).ConfigureAwait(false);
         // The names on the call page go with the audio. Who it was with was settled when the route was saved.
-        var namesAreGone = callNames is null && !meeting.AudioKept;
-        var match = namesAreGone && saved.Route is { } begun
+        var namesAreMissing = isUnreadable || (callNames is null && !meeting.AudioKept);
+        var match = namesAreMissing && saved.Route is { } begun
             ? clients.Setup.Clients.FirstOrDefault(client => client.Id == begun.ClientId) is { } known
                 ? new(NoteClientMatchKind.OneClient, known)
                 : new(NoteClientMatchKind.NoClient)
@@ -502,10 +532,11 @@ public sealed class NoteAutoSender : IDisposable
         var decision = NoteAutoSendDecision.For(new(
             _time.GetUtcNow(),
             meeting.CreatedAtUtc,
+            EndOf(meeting),
             meeting.Title,
             clients,
             match,
-            PeopleMayBeMissing: namesAreGone && saved.Route is null,
+            PeopleMayBeMissing: namesAreMissing && saved.Route is null,
             FactsOf,
             isFinal,
             notesAreSaved,
@@ -553,7 +584,7 @@ public sealed class NoteAutoSender : IDisposable
 
     private NoteAppFacts? FactsOf(NoteApp app) =>
         ServiceOf(app) is { } service && service.Target() is { } target
-            ? new(target.IsOn, target.Parts, target.Place, service.Unavailable)
+            ? new(target.IsOn, target.Parts, target.Place, target.OnSince, service.Unavailable)
             : null;
 
     private NoteSendService? ServiceOf(NoteApp app) =>
@@ -562,8 +593,14 @@ public sealed class NoteAutoSender : IDisposable
     private NoteClientMatch MatchOf(MeetingRecord meeting, IReadOnlyList<string>? callNames, NoteClientsSetup setup) =>
         NoteClientMatch.Of(NoteClientMatch.People(meeting, callNames, _environment.OwnNames()), setup.Clients);
 
-    private async Task<IReadOnlyList<string>?> CallNamesAsync(Guid id, CancellationToken cancellationToken) =>
-        (await _environment.Meetings.LoadCallSpeakersAsync(id, cancellationToken).ConfigureAwait(false))?.Names;
+    // The store answers null both for no names and for names it cannot read. Only the second leaves a file.
+    private async Task<(IReadOnlyList<string>? Names, bool IsUnreadable)> CallNamesAsync(
+        Guid id, CancellationToken cancellationToken)
+    {
+        var store = _environment.Meetings;
+        var names = (await store.LoadCallSpeakersAsync(id, cancellationToken).ConfigureAwait(false))?.Names;
+        return (names, names is null && File.Exists(Path.Combine(store.GetMeetingDirectory(id), CallNamesFile)));
+    }
 
     private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
@@ -588,6 +625,15 @@ public sealed class NoteAutoSender : IDisposable
         lock (_gate)
         {
             _ = _waits.Remove(id);
+        }
+    }
+
+    // False: it was not held for a reason the page was told.
+    private bool ForgetTold(Guid id)
+    {
+        lock (_gate)
+        {
+            return _told.Remove(id);
         }
     }
 
@@ -621,6 +667,22 @@ public sealed class NoteAutoSender : IDisposable
         _environment.Services is [var first, ..] &&
         first.InLaneAsync(id, () => Task.FromResult(work()), CancellationToken.None) is { } lane &&
         await lane.ConfigureAwait(false);
+
+    // Says nothing when the page was last told the same.
+    private void TellReason(Guid id, NoteAutoWait wait, NoteSendReason? reason)
+    {
+        lock (_gate)
+        {
+            if (_told.TryGetValue(id, out var told) && told == (wait, reason))
+            {
+                return;
+            }
+
+            _told[id] = (wait, reason);
+        }
+
+        Tell(id);
+    }
 
     private void Tell(Guid id)
     {

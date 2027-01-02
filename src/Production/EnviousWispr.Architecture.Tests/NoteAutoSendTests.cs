@@ -59,12 +59,12 @@ public sealed class NoteAutoSendTests : IDisposable
         var client = new NoteClient(Guid.NewGuid(), Alex, [Alex], [], AlexPlace, now.AddHours(-2));
         var everyone = new NoteEveryoneElse(NoteApp.Notion, now.AddHours(-2));
         var own = AlexPlace with { Folder = "Meetings" };
-        NoteAppFacts App(bool isOn = true, NoteSendReason? blocked = null) =>
-            new(isOn, NoteParts.Default, own, _ => blocked);
+        NoteAppFacts App(bool isOn = true, NoteSendReason? blocked = null, DateTimeOffset? since = null) =>
+            new(isOn, NoteParts.Default, own, since, _ => blocked);
         NoteClientsRead Setup(NoteClient? saved, NoteEveryoneElse? rule = null) =>
             new(new(saved is null ? [] : [saved], rule), NoteAppsStoreState.Ready);
         var good = new NoteAutoFacts(
-            now, now.AddHours(-1), "Pricing review", Setup(client), new(NoteClientMatchKind.OneClient, client),
+            now, now.AddHours(-1), now.AddMinutes(-30), "Pricing review", Setup(client), new(NoteClientMatchKind.OneClient, client),
             PeopleMayBeMissing: false, _ => App(), TranscriptIsFinal: true, NotesAreSaved: true,
             NoteSummaryState.Current, _ => true);
         var route = new NoteAutoRoute(AlexPlace, NoteParts.Default, client.Id);
@@ -92,6 +92,7 @@ public sealed class NoteAutoSendTests : IDisposable
             (good with { StartedAt = now.AddHours(-2) }, NoteAutoWait.BeforeSwitch),
             (good with { StartedAt = now.AddDays(-7), Match = new(NoteClientMatchKind.OneClient, client with { AutomaticSince = now.AddDays(-30) }) }, NoteAutoWait.TooOld),
             (good with { AppOf = _ => App(isOn: false) }, NoteAutoWait.AppOff),
+            (good with { AppOf = _ => App(since: now.AddMinutes(-30)) }, NoteAutoWait.BeforeSwitch),
             (good with { AppOf = _ => null }, NoteAutoWait.AppNotReady),
             (good with { AppOf = _ => App(blocked: NoteSendReason.SignedOut) }, NoteAutoWait.AppNotReady),
             (good with { TranscriptIsFinal = false }, NoteAutoWait.TranscriptNotFinal),
@@ -104,6 +105,8 @@ public sealed class NoteAutoSendTests : IDisposable
             (good with { Earlier = NoteAutoWait.AlreadySent }, NoteAutoWait.AlreadySent),
         ];
         Assert.All(stopped, each => Assert.Equal(each.Wait, NoteAutoSendDecision.For(each.Facts).Wait));
+        // The app may be turned on during the meeting: only one that had ended by then is left alone.
+        Assert.Null(NoteAutoSendDecision.For(good with { AppOf = _ => App(since: now.AddMinutes(-31)) }).Wait);
         // A note without the summary does not wait for one.
         Assert.Null(NoteAutoSendDecision.For(good with
         {
@@ -152,6 +155,8 @@ public sealed class NoteAutoSendTests : IDisposable
         Assert.Equal(NoteAutoWait.TranscriptNotFinal, await With(finished with { SpeakerState = MeetingSpeakerState.Pending }));
         Assert.Equal(NoteAutoWait.SummaryNotWritten, await With(finished with { SummaryPending = true }));
         Assert.Equal(NoteAutoWait.SummaryOutOfDate, await With(finished with { SpeakerRevision = 1 }));
+        // The notes were changed while the summary was being written, before anything here had looked.
+        Assert.Equal(NoteAutoWait.SummaryOutOfDate, await With(finished with { SummaryNotesRevision = finished.NotesRevision - 1 }));
         _notesAreSaved = false;
         Assert.Equal(NoteAutoWait.NotesNotSaved, await With(finished));
         _notesAreSaved = true;
@@ -227,6 +232,7 @@ public sealed class NoteAutoSendTests : IDisposable
     [Theory]
     [InlineData("client")]
     [InlineData("app")]
+    [InlineData("app off and on at once")]
     [InlineData("meeting")]
     [InlineData("removed client")]
     public async Task TurningItOffCancelsWhatWaits(string what)
@@ -249,6 +255,9 @@ public sealed class NoteAutoSendTests : IDisposable
                 _obsidian.IsOn = false;
                 await Wake();
                 _obsidian.IsOn = true;
+                break;
+            case "app off and on at once":
+                _obsidian.OnSince = _clock.GetUtcNow().AddMinutes(1);
                 break;
             case "meeting":
                 Assert.True(await _run.Sender.StopAsync(id));
@@ -334,6 +343,65 @@ public sealed class NoteAutoSendTests : IDisposable
 
         Assert.Equal(("Clients/Alex", id), Assert.Single(_obsidian.Notes).Of);
         Assert.Equal(NoteAutoWait.AlreadySent, (await State(id)).Wait);
+    }
+
+    // The answer to a write is lost while the app runs on. The user has one note, or reads that it is not sure.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ALostAnswerIsLookedForOnceBeforeItIsUnsure(bool arrived, bool cannotLook)
+    {
+        _ = await On();
+        (_obsidian.LosesAnswerAfterWriting, _obsidian.CannotLook) = (arrived, cannotLook);
+        var id = await Meeting(Alex);
+
+        await Wake(id);
+        Assert.Equal(
+            (cannotLook ? NoteAutoWait.Unsure : arrived ? NoteAutoWait.AlreadySent : NoteAutoWait.Failed, arrived ? 1 : 0),
+            ((await State(id)).Wait, _obsidian.Notes.Count));
+        await Advance(TimeSpan.FromMinutes(1));
+        await Wake();
+
+        Assert.Equal(("Clients/Alex", id), Assert.Single(_obsidian.Notes).Of);
+        Assert.Equal(arrived ? 1 : 2, _obsidian.Tries);
+    }
+
+    // The user's page is told each new reason, and is not drawn again for the same one.
+    [Fact]
+    public async Task EveryNewReasonIsToldOnce()
+    {
+        _ = await On();
+        var id = await Meeting(Alex);
+        var told = new List<NoteAutoWait?>();
+        _run.Sender.StateChanged += changed => told.Add(_run.Sender.GetStateAsync(changed).GetAwaiter().GetResult().Wait);
+        _notesAreSaved = false;
+        await Wake(id);
+        await Wake(id);
+        _notesAreSaved = true;
+        await _meetings.SaveRecordAsync((await _meetings.TryGetAsync(id))! with { SummaryPending = true });
+        await Wake(id);
+        await Wake();
+
+        Assert.Equal([NoteAutoWait.NotesNotSaved, NoteAutoWait.SummaryNotWritten], told);
+    }
+
+    // The user's note goes to nobody's folder on a list of people that could not be read.
+    [Fact]
+    public async Task NamesThatCannotBeReadAreNotAnEmptyCall()
+    {
+        _ = await On();
+        Assert.True(_clients.SetEveryoneElse(NoteApp.Obsidian));
+        await Idle();
+        var id = await Meeting("Sam Stone");
+        Assert.Equal("Sam Stone", (await _run.Sender.FindClientAsync(id)).OfferName);
+        await File.WriteAllTextAsync(Path.Combine(_meetings.GetMeetingDirectory(id), MeetingStore.CallSpeakersFileName), "{damaged");
+
+        await Wake();
+
+        Assert.Empty(_obsidian.Notes);
+        Assert.Equal(NoteAutoWait.PeopleNotKnown, (await State(id)).Wait);
+        Assert.Null((await _run.Sender.FindClientAsync(id)).OfferName);
     }
 
     // The user takes a note back and it stays away; one they edited is left alone.
@@ -458,6 +526,11 @@ public sealed class NoteAutoSendTests : IDisposable
 
         public NoteSendReason? Blocked { get; set; }
 
+        public DateTimeOffset? OnSince { get; set; }
+
+        /// <summary>The answer to the next write is lost: after the note is there, or before. Null: it is not lost.</summary>
+        public bool? LosesAnswerAfterWriting { get; set; }
+
         public bool CannotLook { get; set; }
 
         public bool Edited { get; set; }
@@ -470,7 +543,7 @@ public sealed class NoteAutoSendTests : IDisposable
 
         public Held Hold(bool afterWrite = false) => _held = new(afterWrite);
 
-        public NoteTarget? Target() => new(IsOn, NoteParts.Default, new(app, "home", "Home", "Meetings", "Meetings"));
+        public NoteTarget? Target() => new(IsOn, NoteParts.Default, new(app, "home", "Home", "Meetings", "Meetings"), OnSince);
 
         public NoteSendReason? Unavailable(NoteClientPlace place) => Blocked;
 
@@ -528,7 +601,18 @@ public sealed class NoteAutoSendTests : IDisposable
                 return new(NoteResults.Failure(reason));
             }
 
-            Notes.Add(note);
+            var lost = LosesAnswerAfterWriting;
+            LosesAnswerAfterWriting = null;
+            if (lost != false)
+            {
+                Notes.Add(note);
+            }
+
+            if (lost is not null)
+            {
+                return new(NoteResults.Failure(NoteSendReason.Unsure), Unanswered: true);
+            }
+
             if (held is { AfterWrite: true })
             {
                 held.Entered.SetResult();

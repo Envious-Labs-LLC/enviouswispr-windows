@@ -63,6 +63,28 @@ public sealed class NoteClientTests : IDisposable
         Assert.Equal([new(null, "4155550100")], NoteClientMatch.People(record with { CallParties = null, SpeakerNames = null }, ["+1 415 555 0100"], []));
     }
 
+    // The user types who a caller without a name was: that is one person, and the next call from the number is theirs.
+    [Fact]
+    public void OneNumberAndOneTypedNameAreOnePerson()
+    {
+        MeetingRecord Call(string? caller, params string[] typed) =>
+            MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), _clock.GetUtcNow(), FinalAsrEngine.Parakeet) with
+            {
+                CallParties = [new(caller, "+1 (415) 555-0100")],
+                SpeakerNames = typed.Index().ToDictionary(name => name.Index + 1, name => name.Item),
+            };
+        NoteClientMatch Match(MeetingRecord call, params NoteClient[] clients) =>
+            NoteClientMatch.Of(NoteClientMatch.People(call, null, []), clients);
+        var acme = Client("Acme Corp", "4155550100");
+
+        var offer = Match(Call(null, "Alex Rivera"));
+        Assert.Equal(("Alex Rivera", "4155550100"), (offer.OfferName, offer.OfferNumber));
+        Assert.Equal((NoteClientMatchKind.OneClient, acme), (Match(Call(null, "Alex Rivera"), acme) is var one ? (one.Kind, one.Client) : default));
+        Assert.Equal(NoteClientMatchKind.ClientAndOthers, Match(Call(null, "Alex Rivera", "Sam Stone"), acme).Kind);
+        // The phone already says who called, so the typed name is somebody else beside them.
+        Assert.Equal(NoteClientMatchKind.ClientAndOthers, Match(Call("Kim Lee", "Alex Rivera"), acme).Kind);
+    }
+
     [Theory]
     [InlineData("Interview with Alex", true)]
     [InlineData("2. vorstellungsgesprach", true)]
@@ -108,6 +130,21 @@ public sealed class NoteClientTests : IDisposable
         Assert.True(_store.Remove(alex.Id));
         Assert.False(_store.Rename(alex.Id, "Acme"));
         Assert.Equal((0, null, NoteAppsStoreState.Ready), State());
+    }
+
+    // The user picks another app for everyone else, and the meetings since they turned it on still go.
+    [Fact]
+    public void AnotherAppForEveryoneElseKeepsItsStart()
+    {
+        var since = _clock.GetUtcNow();
+        Assert.True(_store.SetEveryoneElse(NoteApp.Obsidian));
+        _clock.Advance(TimeSpan.FromHours(1));
+        Assert.True(_store.SetEveryoneElse(NoteApp.Notion));
+        Assert.Equal(new(NoteApp.Notion, since), State().Item2);
+
+        Assert.True(_store.SetEveryoneElse(null));
+        Assert.True(_store.SetEveryoneElse(NoteApp.Notion));
+        Assert.Equal(new(NoteApp.Notion, _clock.GetUtcNow()), State().Item2);
     }
 
     // The user loses no client to a file that is busy, damaged or from a newer version.

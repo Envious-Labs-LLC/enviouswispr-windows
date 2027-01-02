@@ -520,6 +520,13 @@ public sealed class MeetingOneNoteTests : IAsyncLifetime, IDisposable
 
         Assert.Equal(_oneNote.NotebookPath + @"\Group\Calls.one", Assert.Single(_oneNote.Sent));
         Assert.Equal(saved, _destination.ReadSetup().Setup);
+
+        // Another section while it is on is not turning it on; off and on is.
+        Assert.True(_destination.SaveOneNote(calls, NoteParts.Default));
+        Assert.Equal(saved!.OnSince, _destination.ReadSetup().Setup!.OnSince);
+        Assert.True(_destination.TurnOffOneNote());
+        Assert.True(_destination.SaveOneNote(calls, NoteParts.Default));
+        Assert.True(_destination.ReadSetup().Setup!.OnSince > saved.OnSince);
     }
 
     private Task<NoteSendResult> Send() => _service.SendAsync(new(_id));

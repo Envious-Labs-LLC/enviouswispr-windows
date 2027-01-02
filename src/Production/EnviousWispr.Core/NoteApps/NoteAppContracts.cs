@@ -18,7 +18,14 @@ public sealed record NoteParts(bool Summary, bool OwnNotes, bool Transcript)
 
 /// <param name="VaultPath">The full path of the vault's folder.</param>
 /// <param name="Folder">The folder inside the vault, with "/" between levels. Empty is the vault itself.</param>
-public sealed record ObsidianSetup(bool IsOn, NoteParts Parts, string VaultPath, string Folder)
+/// <param name="OnSince">When it was last turned on. Null: a version that did not keep this turned it on.</param>
+public sealed record ObsidianSetup(
+    bool IsOn,
+    NoteParts Parts,
+    string VaultPath,
+    string Folder,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DateTimeOffset? OnSince = null)
 {
     public const string DefaultFolder = "Meetings";
 
@@ -48,13 +55,16 @@ public sealed record NoteAppsSetupRead(NoteAppsSetup Setup, NoteAppsStoreState S
 
 /// <param name="WorkspaceId">The workspace the page is in. Nothing is sent while signed in to another one.</param>
 /// <param name="PageId">The page meeting notes go under.</param>
+/// <param name="OnSince">When it was last turned on. Null: a version that did not keep this turned it on.</param>
 public sealed record NotionSetup(
     bool IsOn,
     NoteParts Parts,
     string WorkspaceId,
     string WorkspaceName,
     string PageId,
-    string PageName);
+    string PageName,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DateTimeOffset? OnSince = null);
 
 /// <param name="Setup">Null: Notion was never set up, or the file cannot be read.</param>
 public sealed record NotionSetupRead(NotionSetup? Setup, NoteAppsStoreState State);
@@ -103,13 +113,16 @@ public enum NotionSignInOutcome
 }
 
 /// <summary>The section meeting notes go into. Paths stay the same across a reopen; OneNote's ids do not.</summary>
+/// <param name="OnSince">When it was last turned on. Null: a version that did not keep this turned it on.</param>
 public sealed record OneNoteSetup(
     bool IsOn,
     NoteParts Parts,
     string NotebookPath,
     string NotebookName,
     string SectionPath,
-    string SectionName);
+    string SectionName,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DateTimeOffset? OnSince = null);
 
 /// <param name="Setup">Null: OneNote was never set up, or the file cannot be read.</param>
 public sealed record OneNoteSetupRead(OneNoteSetup? Setup, NoteAppsStoreState State);
