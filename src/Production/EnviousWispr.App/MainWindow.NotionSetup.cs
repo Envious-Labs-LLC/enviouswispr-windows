@@ -43,13 +43,13 @@ public sealed partial class MainWindow
         }
     }
 
-    private NoteAppsStoreState RefreshNotionCard(MeetingsPageView view)
+    private NoteAppsStoreState RefreshNotionCard(NoteAppsView view)
     {
         var read = NotionSetupNow();
         var on = read.Setup is { IsOn: true } setup ? setup : null;
         view.NoteAppsNotionOnText.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible;
-        view.NoteAppsNotionStatusText.Text = on is null ? string.Empty : MeetingNoteAppsText.NotionDescription(on);
-        view.NoteAppsNotionStatusText.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible;
+        view.NoteAppsNotionStatusText.Text =
+            on is null ? Words.SignInFirst : MeetingNoteAppsText.NotionDescription(on);
         view.NoteAppsNotionHelpText.Text = Words.Help;
         view.NoteAppsNotionButton.Content = on is null ? Loc.T("Set up") : Loc.T("Change");
         view.NoteAppsNotionButton.IsEnabled = Notion is not null && read.State != NoteAppsStoreState.NewerVersion;
@@ -59,7 +59,7 @@ public sealed partial class MainWindow
     }
 
     // What the sign-in adds to a card that is on: why nothing can be sent, or that it ends soon.
-    private async Task ShowNotionSignInAsync(MeetingsPageView view, NotionSetup? on)
+    private async Task ShowNotionSignInAsync(NoteAppsView view, NotionSetup? on)
     {
         var version = ++_notionCardVersion;
         NotionAccount? account = null;
@@ -181,6 +181,7 @@ public sealed partial class MainWindow
         private readonly MainWindow _window;
         private readonly NotionDestination _notion;
         private readonly NotionSetup? _saved;
+        private readonly bool _pageOnly;
         private readonly ContentDialog _dialog;
 
         private readonly TextBlock _workspaceName = NoteText(string.Empty, "BrandDayTitleStyle");
@@ -249,9 +250,11 @@ public sealed partial class MainWindow
         private bool _rowGone;
         private bool _parked;
 
+        /// <param name="pageOnly">Only the page list, for one client: the setup is neither shown nor changed.</param>
         public NotionSetupDialog(
-            MainWindow window, NotionDestination notion, NotionSetup? saved, NotionAccount account)
+            MainWindow window, NotionDestination notion, NotionSetup? saved, NotionAccount account, bool pageOnly = false)
         {
+            _pageOnly = _picking = _reading = pageOnly;
             _window = window;
             _notion = notion;
             _saved = saved;
@@ -338,7 +341,8 @@ public sealed partial class MainWindow
             // Cancel and Escape on the page list go back to the setup.
             _dialog.Closing += (_, args) =>
             {
-                if (_picking && args.Result == ContentDialogResult.None && !_window._shuttingDownProductWindows)
+                if (_picking && args.Result == ContentDialogResult.None && !_window._shuttingDownProductWindows &&
+                    !(_pageOnly && !_making))
                 {
                     args.Cancel = true;
                     if (!_making)
@@ -352,6 +356,11 @@ public sealed partial class MainWindow
         }
 
         public NotionPage? Page { get; private set; }
+
+        /// <summary>The page chosen in this dialog. Null: none was.</summary>
+        public NotionPage? Picked { get; private set; }
+
+        public bool IsSignedIn => _signedIn;
 
         public NoteParts Parts =>
             new(_summary.IsChecked == true, _ownNotes.IsChecked == true, _transcript.IsChecked == true);
@@ -604,6 +613,12 @@ public sealed partial class MainWindow
         {
             _picking = false;
             _question++;
+            if (_pageOnly)
+            {
+                _dialog.Hide();
+                return;
+            }
+
             Draw();
             _window.DispatcherQueue.TryEnqueue(() => _choosePage.Focus(FocusState.Programmatic));
         }
@@ -712,7 +727,7 @@ public sealed partial class MainWindow
 
             if (made.Page is { } page)
             {
-                Page = page with { Under = page.Under ?? under.Title };
+                Page = Picked = page with { Under = page.Under ?? under.Title };
                 _pageWorkspaceId = _workspaceId;
                 ClosePicker();
                 return;

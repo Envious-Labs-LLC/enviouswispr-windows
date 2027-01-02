@@ -55,6 +55,9 @@ public interface IMeetingUiHost
     /// <summary>OneNote's setup and sections; its notes are sent through <see cref="OneNoteSend"/>.</summary>
     NoteApps.OneNoteDestination? OneNote { get; }
 
+    /// <summary>The saved clients and the rule for everyone else. The app has this one only.</summary>
+    NoteApps.NoteClientStore? NoteClients { get; }
+
     event Action? StateChanged;
 
     /// <summary>"12 of 60 minutes" of this meeting's transcription or speaker step, while it is the one running.</summary>

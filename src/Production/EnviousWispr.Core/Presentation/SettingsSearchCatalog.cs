@@ -697,6 +697,8 @@ public static class SettingsSearchCatalog
         new("meetings.note-apps", "Note Apps", "Note Apps · EnviousMeet", "meetings", "note-apps", "NoteAppsObsidianButton", "MeetingsPage", "send meeting notes to a notes app obsidian vault notion page"),
         new("meetings.obsidian", "Obsidian", "Note Apps · EnviousMeet", "meetings", "note-apps", "NoteAppsObsidianButton", "MeetingsPage", "obsidian vault folder markdown send meeting note"),
         new("meetings.notion", "Notion", "Note Apps · EnviousMeet", "meetings", "note-apps", "NoteAppsNotionButton", "MeetingsPage", "notion page workspace sign in send meeting note"),
+        new("meetings.note-clients", "Clients", "Note Apps · EnviousMeet", "meetings", "note-apps", "NoteClientsCard", "MeetingsPage", "client person company folder send future meetings automatically"),
+        new("meetings.note-everyone-else", "Everyone else", "Note Apps · EnviousMeet", "meetings", "note-apps", "NoteEveryoneElseRow", "MeetingsPage", "other meetings no client unknown people send notes automatically"),
         new("meetings.permissions", "Meeting permissions & privacy", "Permissions · EnviousMeet", "meetings", "permissions", "MeetingsPermissionsHelpButton", "MeetingsPage", "microphone wasapi loopback call audio privacy permissions"),
 
         // AI Polish

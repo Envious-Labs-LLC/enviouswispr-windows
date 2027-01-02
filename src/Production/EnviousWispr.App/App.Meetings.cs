@@ -44,6 +44,7 @@ public partial class App
     private NotionDestination? _notion;
     private NoteSendService? _oneNoteSendService;
     private OneNoteDestination? _oneNote;
+    private NoteClientStore? _noteClients;
     private WindowsMeetingUiHost? _meetingUiHost;
     private System.Threading.Timer? _trayMeetingTimer;
     private readonly object _meetingHealthGate = new();
@@ -158,6 +159,7 @@ public partial class App
         _notionSendService = new NoteSendService(noteOptions, _notion);
         _oneNote = new OneNoteDestination(_dataDirectory);
         _oneNoteSendService = new NoteSendService(noteOptions, _oneNote);
+        _noteClients = new NoteClientStore(_dataDirectory);
         _meetingUiHost = new WindowsMeetingUiHost(this);
         _meetingCoordinator.StateChanged += OnAppMeetingStateChanged;
         _meetingCoordinator.HistorySaveRefused += OnMeetingHistorySaveRefused;
@@ -1345,6 +1347,7 @@ public partial class App
         public NotionDestination? Notion => _app._notion;
         public NoteSendService? OneNoteSend => _app._oneNoteSendService;
         public OneNoteDestination? OneNote => _app._oneNote;
+        public NoteClientStore? NoteClients => _app._noteClients;
 
         public WindowsMeetingUiHost(App app)
         {

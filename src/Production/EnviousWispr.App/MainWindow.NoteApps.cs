@@ -40,7 +40,7 @@ public sealed partial class MainWindow
 
     private OneNoteDestination? OneNote => _meetingHost?.OneNote;
 
-    private TextBlock? NoteAppsProblemText => _meetingsPageView?.NoteAppsProblemText;
+    private TextBlock? NoteAppsProblemText => _meetingsPageView?.NoteApps.NoteAppsProblemText;
 
     private bool IsNoteSending(Guid id, NoteApp app) =>
         _noteAttempts.TryGetValue((id, app), out var attempt) && attempt.Result is null;
@@ -397,7 +397,7 @@ public sealed partial class MainWindow
 
     private void RefreshNoteAppsTab()
     {
-        if (_meetingsPageView is not { } view || NoteAppsProblemText is null || Obsidian is not { } obsidian)
+        if (_meetingsPageView?.NoteApps is not { } view || NoteAppsProblemText is null || Obsidian is not { } obsidian)
         {
             return;
         }
@@ -405,8 +405,8 @@ public sealed partial class MainWindow
         var read = obsidian.ReadSetup();
         var on = read.Setup.Obsidian is { IsOn: true } setup ? setup : null;
         view.NoteAppsObsidianOnText.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible;
-        view.NoteAppsObsidianStatusText.Text = on is null ? string.Empty : MeetingNoteAppsText.SetupDescription(on);
-        view.NoteAppsObsidianStatusText.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible;
+        view.NoteAppsObsidianStatusText.Text =
+            on is null ? MeetingNoteAppsText.ChooseVaultFirst : MeetingNoteAppsText.SetupDescription(on);
         view.NoteAppsObsidianButton.Content = on is null ? Loc.T("Set up") : Loc.T("Change");
         view.NoteAppsObsidianButton.IsEnabled = read.State != NoteAppsStoreState.NewerVersion;
         AutomationProperties.SetName(view.NoteAppsObsidianButton, on is null ? Loc.T("Set up Obsidian") : Loc.T("Change Obsidian"));
@@ -420,6 +420,8 @@ public sealed partial class MainWindow
             NoteAppsProblemText,
             problem ?? string.Empty,
             problem is null ? Visibility.Collapsed : Visibility.Visible);
+        // A client's line says where the notes go and whether that app is on.
+        RefreshNoteClients(view);
     }
 
     private async Task ShowObsidianSetupAsync()

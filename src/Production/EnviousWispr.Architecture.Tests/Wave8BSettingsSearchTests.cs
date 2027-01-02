@@ -118,7 +118,10 @@ public sealed class Wave8BSettingsSearchTests
         {
             ["MainWindow.xaml"] = LoadNamedElements(Path.Combine(appRoot, "MainWindow.xaml")),
             ["Pages/SettingsPageView.xaml"] = LoadSettingsNamedElements(appRoot),
-            ["Pages/MeetingsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml")),
+            // FindNamed looks inside the Note Apps tab too.
+            ["Pages/MeetingsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml"))
+                .Union(LoadNamedElements(Path.Combine(appRoot, "Pages", "NoteAppsView.xaml")))
+                .ToHashSet(StringComparer.Ordinal),
             ["Pages/DictionaryPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "DictionaryPageView.xaml")),
             ["Pages/SnippetsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "SnippetsPageView.xaml")),
             ["Pages/WhatsNewPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "WhatsNewPageView.xaml")),
@@ -189,6 +192,8 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("blocked words", "Blocked words", "dictionary", "learn-from", "ManageBlockedWordsButton");
         AssertTopHit("manage storage", "Recorded meetings", "meetings", "general", "MeetingRecordingsHelpButton");
         AssertTopHit("only my voice", "Record only my voice", "meetings", "general", "RecordOnlyMyVoiceRow");
+        AssertTopHit("clients", "Clients", "meetings", "note-apps", "NoteClientsCard");
+        AssertTopHit("everyone else", "Everyone else", "meetings", "note-apps", "NoteEveryoneElseRow");
         AssertTopHit("live preview while recording", "Show Live Preview while recording", "meetings", "models", "LiveWordsDuringMeetingsToggle");
         AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "updates-licenses", "InstallUpdatesAutomaticallyToggle");
         AssertTopHit("input channel", "Microphone input channel", "settings-dictation", "microphone", "MicrophoneInputChannelRow");
