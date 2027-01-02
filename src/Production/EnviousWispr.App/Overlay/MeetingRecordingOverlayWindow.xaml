@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="EnviousWispr.App.Overlay.MeetingRecordingOverlayWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:EnviousWispr.App.Localization">
+    <!--
+        What floats on the screen while a meeting is recorded: a small pill, or a card with the notes. The window is
+        transparent and as large as the shape plus its shadow (OverlayWin32Host.MoveAndResizeFree).
+    -->
+    <Grid x:Name="MeetingOverlayHost">
+        <Grid x:Name="MeetingOverlayPlate" HorizontalAlignment="Center" VerticalAlignment="Top">
+            <Border x:Name="MeetingOverlayShadow" AutomationProperties.AccessibilityView="Raw" IsHitTestVisible="False" />
+            <Border
+                x:Name="MeetingOverlaySurface"
+                PointerPressed="Surface_PointerPressed"
+                PointerMoved="Surface_PointerMoved"
+                PointerReleased="Surface_PointerReleased"
+                PointerCaptureLost="Surface_PointerReleased"
+                Style="{StaticResource PillCardSurfaceStyle}">
+                <Border x:Name="MeetingOverlayEdge" BorderThickness="1" Style="{StaticResource PillCardEdgeStyle}">
+                    <Grid>
+                        <Grid x:Name="MeetingOverlayPill" Padding="14,0,10,0" ColumnSpacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                <Border Width="8" Height="8" AutomationProperties.AccessibilityView="Raw" Background="{ThemeResource PillDistressRedBrush}" CornerRadius="4" VerticalAlignment="Center" />
+                                <TextBlock x:Name="MeetingOverlayPillTime" FontSize="14" FontWeight="SemiBold" Style="{StaticResource PillCardTitleTextStyle}" Text="00:00" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Button
+                                x:Name="MeetingOverlayNotesButton"
+                                Grid.Column="1"
+                                Width="28"
+                                Height="28"
+                                Padding="0"
+                                AllowFocusOnInteraction="False"
+                                AutomationProperties.Name="{l:T Text='Notes'}"
+                                Click="NotesButton_Click"
+                                Style="{StaticResource PillCardLinkButtonStyle}"
+                                ToolTipService.ToolTip="{l:T Text='Notes'}">
+                                <FontIcon FontSize="14" Glyph="&#xE70B;" />
+                            </Button>
+                            <Button
+                                x:Name="MeetingOverlayPillStopButton"
+                                Grid.Column="2"
+                                Width="28"
+                                Height="28"
+                                Padding="0"
+                                AllowFocusOnInteraction="False"
+                                AutomationProperties.Name="{l:T Text='Stop recording'}"
+                                Click="StopButton_Click"
+                                Style="{StaticResource PillCardLinkButtonStyle}"
+                                ToolTipService.ToolTip="{l:T Text='Stop recording'}">
+                                <Border Width="11" Height="11" Background="{ThemeResource PillDistressRedBrush}" CornerRadius="2" />
+                            </Button>
+                            <Button
+                                x:Name="MeetingOverlayPillHideButton"
+                                Grid.Column="3"
+                                Width="28"
+                                Height="28"
+                                Padding="0"
+                                AllowFocusOnInteraction="False"
+                                AutomationProperties.Name="{l:T Text='Hide overlay'}"
+                                Click="HideButton_Click"
+                                Style="{StaticResource PillCardLinkButtonStyle}"
+                                ToolTipService.ToolTip="{l:T Text='Hide overlay'}">
+                                <FontIcon FontSize="12" Glyph="&#xE711;" />
+                            </Button>
+                        </Grid>
+
+                        <Grid x:Name="MeetingOverlayCard" Padding="12,8,12,10" RowSpacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                                    <Border Width="8" Height="8" AutomationProperties.AccessibilityView="Raw" Background="{ThemeResource PillDistressRedBrush}" CornerRadius="4" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="MeetingOverlayCardTime" FontSize="14" FontWeight="SemiBold" Style="{StaticResource PillCardTitleTextStyle}" Text="00:00" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Button
+                                    x:Name="MeetingOverlayCollapseButton"
+                                    Grid.Column="1"
+                                    Width="28"
+                                    Height="28"
+                                    Padding="0"
+                                    AllowFocusOnInteraction="False"
+                                    AutomationProperties.Name="{l:T Text='Collapse to pill'}"
+                                    Click="CollapseButton_Click"
+                                    Style="{StaticResource PillCardLinkButtonStyle}"
+                                    ToolTipService.ToolTip="{l:T Text='Collapse to pill'}">
+                                    <FontIcon FontSize="14" Glyph="&#xE73F;" />
+                                </Button>
+                                <Button
+                                    x:Name="MeetingOverlayHistoryButton"
+                                    Grid.Column="2"
+                                    Width="28"
+                                    Height="28"
+                                    Padding="0"
+                                    AllowFocusOnInteraction="False"
+                                    AutomationProperties.Name="{l:T Text='Open in History'}"
+                                    Click="HistoryButton_Click"
+                                    Style="{StaticResource PillCardLinkButtonStyle}"
+                                    ToolTipService.ToolTip="{l:T Text='Open in History'}">
+                                    <FontIcon FontSize="14" Glyph="&#xE81C;" />
+                                </Button>
+                                <Button
+                                    x:Name="MeetingOverlayCardStopButton"
+                                    Grid.Column="3"
+                                    Width="28"
+                                    Height="28"
+                                    Padding="0"
+                                    AllowFocusOnInteraction="False"
+                                    AutomationProperties.Name="{l:T Text='Stop recording'}"
+                                    Click="StopButton_Click"
+                                    Style="{StaticResource PillCardLinkButtonStyle}"
+                                    ToolTipService.ToolTip="{l:T Text='Stop recording'}">
+                                    <Border Width="11" Height="11" Background="{ThemeResource PillDistressRedBrush}" CornerRadius="2" />
+                                </Button>
+                                <Button
+                                    x:Name="MeetingOverlayCardHideButton"
+                                    Grid.Column="4"
+                                    Width="28"
+                                    Height="28"
+                                    Padding="0"
+                                    AllowFocusOnInteraction="False"
+                                    AutomationProperties.Name="{l:T Text='Hide overlay'}"
+                                    Click="HideButton_Click"
+                                    Style="{StaticResource PillCardLinkButtonStyle}"
+                                    ToolTipService.ToolTip="{l:T Text='Hide overlay'}">
+                                    <FontIcon FontSize="12" Glyph="&#xE711;" />
+                                </Button>
+                            </Grid>
+                            <TextBox
+                                x:Name="MeetingOverlayNotesBox"
+                                Grid.Row="1"
+                                VerticalAlignment="Stretch"
+                                AcceptsReturn="True"
+                                AutomationProperties.Name="{l:T Text='Meeting notes'}"
+                                IsEnabled="False"
+                                PlaceholderText="{l:T Text='Type your notes.'}"
+                                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                TextChanged="NotesBox_TextChanged"
+                                TextWrapping="Wrap" />
+                            <Grid Grid.Row="2" MinHeight="20" ColumnSpacing="{StaticResource BrandSpacingS}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="MeetingOverlayNotesStatus" AutomationProperties.LiveSetting="Polite" FontSize="14" Style="{StaticResource PillCardFooterTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <Button
+                                    x:Name="MeetingOverlayTryAgainButton"
+                                    Grid.Column="1"
+                                    AllowFocusOnInteraction="False"
+                                    Click="TryAgainButton_Click"
+                                    Content="{l:T Text='Try again'}"
+                                    FontSize="14"
+                                    Style="{StaticResource PillCardLinkButtonStyle}"
+                                    VerticalAlignment="Center"
+                                    Visibility="Collapsed" />
+                            </Grid>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

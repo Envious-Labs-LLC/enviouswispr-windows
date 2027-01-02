@@ -482,7 +482,7 @@ public sealed partial class MainWindow
         MeetingDetailView view,
         MeetingDetailSnapshot detail)
     {
-        var effectiveNotes = _meetingEdits is { NotesReadable: true } edits && edits.ShownId == detail.Record.Id
+        var effectiveNotes = _meetingNotesEditor is { Status: not MeetingNotesStatus.Unreadable } notes && notes.MeetingId == detail.Record.Id
             ? view.MeetingDetailNotesBox.Text
             : detail.Notes ?? string.Empty;
         var hasExistingSummary = !string.IsNullOrWhiteSpace(detail.Summary);

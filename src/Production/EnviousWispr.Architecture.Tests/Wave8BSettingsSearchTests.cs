@@ -188,6 +188,9 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("ollama models", "Ollama models", "settings-ai-polish", null, "OllamaModelsRow");
         AssertTopHit("blocked words", "Blocked words", "dictionary", "learn-from", "ManageBlockedWordsButton");
         AssertTopHit("manage storage", "Recorded meetings", "meetings", "general", "MeetingRecordingsHelpButton");
+        AssertTopHit("overlay", "Live recording overlay", "meetings", "general", "LiveRecordingOverlayRow");
+        AssertTopHit("stealth", "Live recording overlay", "meetings", "general", "LiveRecordingOverlayRow");
+        AssertTopHit("floating pill", "Live recording overlay", "meetings", "general", "LiveRecordingOverlayRow");
         AssertTopHit("only my voice", "Record only my voice", "meetings", "general", "RecordOnlyMyVoiceRow");
         AssertTopHit("live preview while recording", "Show Live Preview while recording", "meetings", "models", "LiveWordsDuringMeetingsToggle");
         AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "updates-licenses", "InstallUpdatesAutomaticallyToggle");

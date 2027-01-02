@@ -77,6 +77,9 @@ public interface IMeetingUiHost
     /// <summary>What the meeting was about, in one line; null where there is none.</summary>
     Task<string?> LoadSummaryLineAsync(Guid meetingId, CancellationToken cancellationToken = default);
 
+    /// <summary>The saved notes, empty when there are none, null when they could not be read.</summary>
+    Task<string?> LoadNotesAsync(Guid meetingId, CancellationToken cancellationToken = default);
+
     Task<int> SaveNotesAsync(Guid meetingId, string notes, CancellationToken cancellationToken = default);
 
     Task<bool> RenameMeetingAsync(Guid meetingId, string? newTitle, CancellationToken cancellationToken = default);

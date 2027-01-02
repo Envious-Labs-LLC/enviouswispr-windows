@@ -28,6 +28,8 @@ internal sealed class OverlayWin32Host : IDisposable
     private const uint WmNcDestroy = 0x0082;
     private const uint WmEraseBkgnd = 0x0014;
     private const uint WmMouseActivate = 0x0021;
+    private const uint WmDisplayChange = 0x007E;
+    private const uint MonitorInfoPrimary = 1;
     private const nint MaNoActivate = 3;
     private const int GwlExStyle = -20;
     private const nint WsExNoActivate = 0x08000000;
@@ -91,6 +93,8 @@ internal sealed class OverlayWin32Host : IDisposable
     private const nint HwndTopmost = -1;
 
     private uint? _dragPointer;
+    private nint _keyboardFrom;
+    private OverlayRect _freePill;
     private PointInt32 _dragFromWindow;
     private NativePoint _dragFromCursor;
     private bool _disposed;
@@ -167,6 +171,13 @@ internal sealed class OverlayWin32Host : IDisposable
 
     public bool DraggedThisPresentation { get; private set; }
 
+    /// <summary>A display came, went or changed its work area. Raised inside a window message: answer it later.</summary>
+    public event Action? DisplaysChanged;
+
+    /// <summary>Top left of the pill on the screen, for a window placed with <see cref="MoveAndResizeFree"/>.</summary>
+    public OverlayPosition FreeOrigin =>
+        new(_appWindow.Position.X + _freePill.Left, _appWindow.Position.Y + _freePill.Top);
+
     public bool AnimationsEnabled => _animationsEnabledCache ??= QueryAnimationsEnabled();
 
     public void InvalidateAnimationsCache() => _animationsEnabledCache = null;
@@ -227,6 +238,95 @@ internal sealed class OverlayWin32Host : IDisposable
         }
 
         ApplyShape(OverlayHostGeometry.WindowShape(pill, _rasterScale));
+    }
+
+    /// <summary>
+    /// The same for a window with a place of its own anywhere on the screen. The window is only as large as the
+    /// pill and its shadow, so Windows scales it for the display the pill is on.
+    /// </summary>
+    /// <param name="origin">Top left of the pill in screen pixels; null leaves the window where it is.</param>
+    public void MoveAndResizeFree(int width, int height, double cornerRadius, double scale, OverlayPosition? origin)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(scale);
+        _logicalWidth = width;
+        _logicalHeight = height;
+        _cornerRadius = cornerRadius;
+        if (Math.Abs(scale - _rasterScale) >= 0.001)
+        {
+            _rasterScale = scale;
+            _hasShape = false;
+        }
+
+        _hostWidth = (int)Math.Ceiling((width + (OverlayHostGeometry.ShadowMargin * 2)) * scale);
+        _hostHeight = (int)Math.Ceiling((height + (OverlayHostGeometry.ShadowMargin * 2)) * scale);
+        _freePill = OverlayHostGeometry.PillRect(_hostWidth, _hostHeight, width, height, scale, bottom: false);
+        var target = origin ?? default;
+        _ = SetWindowPos(
+            _windowHandle,
+            nint.Zero,
+            target.X - _freePill.Left,
+            target.Y - _freePill.Top,
+            _hostWidth,
+            _hostHeight,
+            SwpNoActivate | SwpNoZOrder | (origin is null ? SwpNoMove : 0));
+        ApplyShape(OverlayHostGeometry.WindowShape(_freePill, scale));
+    }
+
+    public static IReadOnlyList<MeetingOverlayDisplay> Displays()
+    {
+        var displays = new List<MeetingOverlayDisplay>();
+        _ = EnumDisplayMonitors(
+            nint.Zero,
+            nint.Zero,
+            (nint monitor, nint deviceContext, ref NativeRect area, nint data) =>
+            {
+                var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+                if (GetMonitorInfo(monitor, ref info))
+                {
+                    var scale = GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 && dpi > 0 ? dpi / 96d : 1d;
+                    displays.Add(new MeetingOverlayDisplay(
+                        new DisplayWorkArea(
+                            info.WorkArea.Left, info.WorkArea.Top, info.WorkArea.Right, info.WorkArea.Bottom),
+                        scale,
+                        (info.Flags & MonitorInfoPrimary) != 0));
+                }
+
+                return true;
+            },
+            nint.Zero);
+        return displays.ToArray();
+    }
+
+    /// <summary>
+    /// Gives this window the keyboard because the person clicked into its text. Nothing else does: every click
+    /// still leaves the program in front as it is (<see cref="WmMouseActivate"/>).
+    /// </summary>
+    public void TakeKeyboard()
+    {
+        var front = GetForegroundWindow();
+        if (front != _windowHandle)
+        {
+            _keyboardFrom = front;
+            _ = SetForegroundWindow(_windowHandle);
+        }
+    }
+
+    /// <summary>
+    /// Call before the text goes away: a concealed window that still had the keyboard would swallow the typing.
+    /// </summary>
+    public void ReturnKeyboard()
+    {
+        if (GetForegroundWindow() != _windowHandle)
+        {
+            return;
+        }
+
+        if (_keyboardFrom == nint.Zero || IsIconic(_keyboardFrom) || !SetForegroundWindow(_keyboardFrom))
+        {
+            // That program is gone. Hiding the window makes Windows choose the next one.
+            _shown = false;
+            _appWindow.Hide();
+        }
     }
 
     private static bool NeedsWindowGeometryUpdate(uint flags) =>
@@ -588,6 +688,11 @@ internal sealed class OverlayWin32Host : IDisposable
             _animationsEnabledCache = null;
         }
 
+        if (uMsg is WmDisplayChange or WmSettingChange)
+        {
+            DisplaysChanged?.Invoke();
+        }
+
         if (uMsg == WmNcDestroy && _subclassProc is not null)
         {
             _ = RemoveWindowSubclass(hWnd, _subclassProc, uIdSubclass);
@@ -673,6 +778,23 @@ internal sealed class OverlayWin32Host : IDisposable
 
     [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(nint windowHandle);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(nint windowHandle);
+
+    private delegate bool MonitorEnumProc(nint monitor, nint deviceContext, ref NativeRect area, nint data);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumDisplayMonitors(nint deviceContext, nint clip, MonitorEnumProc callback, nint data);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(nint monitor, int dpiType, out uint dpiX, out uint dpiY);
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint windowHandle);
