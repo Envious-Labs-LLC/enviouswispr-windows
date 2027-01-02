@@ -231,6 +231,27 @@ public sealed class NoteAppsPageTests : IDisposable
         Assert.DoesNotContain("SaveOneNote", code, StringComparison.Ordinal);
     }
 
+    // Without these a press of a switch, Save or Remove does nothing, or a switch shows a choice that was not saved.
+    [Theory]
+    [InlineData("NoteClientsChanged(store.SetAutomatic(client.Id, toggle.IsOn));")]
+    [InlineData("NoteClientsChanged(store.SetEveryoneElse(null));")]
+    [InlineData("NoteClientsChanged(store.SetEveryoneElse(choices[0]));")]
+    [InlineData("_noteClientNotSaved = !store.SetEveryoneElse(choices[list.SelectedIndex]);")]
+    [InlineData("NoteClientsChanged(store.Remove(id));")]
+    [InlineData("(name == client.Name || store.Rename(id, name)) &&")]
+    [InlineData("(place == client.Place || store.MoveTo(id, place)));")]
+    [InlineData("row.Switch.IsOn = client.IsAutomatic;")]
+    [InlineData("view.NoteEveryoneElseToggle.IsOn = card.EveryoneElse.IsAutomatic;")]
+    [InlineData("view.NoteEveryoneElseToggle.IsEnabled = card.EveryoneElse.CanSwitch;")]
+    public void TheTabSavesEachChoiceAndDrawsItsSwitchesFromWhatIsSaved(string line)
+    {
+        // Whole lines, so one that is commented out does not count.
+        var lines = File.ReadAllLines(
+            Path.Combine(RepositoryRoot(), "src", "Production", "EnviousWispr.App", "MainWindow.NoteClients.cs"));
+
+        Assert.Single(lines, each => each.Trim() == line);
+    }
+
     private static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
