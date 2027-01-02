@@ -77,8 +77,14 @@ public sealed class NoteAutoWireTests
             .Buttons.Select(button => button.Action).ToArray();
         Assert.Equal([NoteLineAction.SignIn, NoteLineAction.DoNotSend], Of(NoteSendReason.SignedOut, NoteApp.Notion));
         Assert.Equal([NoteLineAction.CreateFolderThere, NoteLineAction.DoNotSend], Of(NoteSendReason.FolderMissing, NoteApp.Obsidian));
-        Assert.Equal([NoteLineAction.ChoosePage, NoteLineAction.DoNotSend], Of(NoteSendReason.FolderMissing, NoteApp.Notion));
-        Assert.Equal([NoteLineAction.EditClients, NoteLineAction.DoNotSend], Of(NoteSendReason.FolderMissing, NoteApp.Notion, Alex));
+        Assert.Equal([NoteLineAction.ChoosePage, NoteLineAction.SendNotes, NoteLineAction.DoNotSend], Of(NoteSendReason.FolderMissing, NoteApp.Notion));
+        Assert.Equal(
+            [NoteLineAction.EditClients, NoteLineAction.SendNotes, NoteLineAction.DoNotSend],
+            Of(NoteSendReason.FolderMissing, NoteApp.OneNote, Alex));
+        Assert.Equal(
+            [NoteLineAction.ChooseVault, NoteLineAction.SendNotes, NoteLineAction.DoNotSend],
+            Of(NoteSendReason.VaultMissing, NoteApp.Obsidian));
+        Assert.Equal([NoteLineAction.ChooseFolder, NoteLineAction.DoNotSend], Of(NoteSendReason.PlaceReadOnly, NoteApp.Obsidian));
         Assert.Equal([NoteLineAction.SendThereWithoutTranscript, NoteLineAction.DoNotSend], Of(NoteSendReason.TooLong, NoteApp.Notion));
         Assert.Equal([NoteLineAction.DoNotSend], Of(NoteSendReason.NotAllowed, NoteApp.Notion));
 
@@ -128,6 +134,30 @@ public sealed class NoteAutoWireTests
         Assert.Contains("off", Shown(isOn: false).Text, StringComparison.Ordinal);
         Assert.Equal("This meeting is no longer sent by itself.", Shown(isOn: true).Text);
         Assert.Equal(NoteLineAction.SendNotes, Assert.Single(Shown(isOn: true).Buttons).Action);
+    }
+
+    // When this fails, the page names a client that was removed as an empty word.
+    [Fact]
+    public void ARemovedClientIsNotNamed()
+    {
+        var line = NoteAutoText.Shown(
+            State(NoteAutoWait.ClientSwitchedOff) with { Client = null }, true, Now, _ => null, _ => false).Line!;
+        Assert.Equal("This meeting is no longer sent by itself.", line.Text);
+    }
+
+    // When this fails, a button pressed after a restart writes the note into a folder of the same name in another vault.
+    [Fact]
+    public void AfterARestartANoteGoesOnlyWhereItWasMeantToGo()
+    {
+        var id = Guid.NewGuid();
+        var again = new NoteAsk(new NoteSendRequest(id, Place.Folder, KeepAsDefault: false));
+        var create = new NoteAsk(again.Send! with { CreateFolder = true });
+        Assert.Null(NoteAsk.At(again, NoteApp.Obsidian, Place));
+        Assert.Null(NoteAsk.At(create, NoteApp.Obsidian, Place with { Folder = "Other" }));
+        Assert.Equal(
+            new NoteSendRequest(id, CreateFolder: true, KeepAsDefault: false, Place: Place),
+            NoteAsk.At(create, NoteApp.Obsidian, Place)!.Send);
+        Assert.Equal(Place, NoteAsk.At(again, NoteApp.Notion, Place)!.Send!.Place);
     }
 
     // When this fails, a meeting that is never sent shows nothing, or two lines speak of one note.

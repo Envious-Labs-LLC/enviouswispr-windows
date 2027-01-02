@@ -210,11 +210,27 @@ public sealed partial class MainWindow
                 () => SendToNotionPageAsync(id),
             NoteLineAction.TryAgain when last is null && ask is { Send.Again: false } && app == NoteApp.OneNote =>
                 () => SendToOneNoteSectionAsync(id),
+            _ when last is null && ask?.Send is not null => () => SendWhereItWasMeantAsync(id, app, ask),
             _ => () => ask is null ? Task.CompletedTask : AttemptNoteAsync(id, app, ask),
         };
         _ = RunNoteClickAsync(
             press,
             action == NoteLineAction.Open ? MeetingNoteAppsText.NoteNotFound(app) : MeetingNoteAppsText.NotSent(app));
+    }
+
+    // After a restart only the name of the folder is known, and another vault can have one of that name: the folder is
+    // asked for again, unless it is the one a send starts at. The other apps have no place but that one.
+    private async Task SendWhereItWasMeantAsync(Guid id, NoteApp app, NoteAsk ask)
+    {
+        var (_, start) = await NoteSendStartAsync(id, app).ConfigureAwait(true);
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        await (NoteAsk.At(ask, app, start) is { } there
+            ? AttemptNoteAsync(id, app, there)
+            : SendToChosenFolderAsync(id, ask.Send?.Again == true)).ConfigureAwait(true);
     }
 
     // The note in the app stays as it is; the line goes back to what the record says.

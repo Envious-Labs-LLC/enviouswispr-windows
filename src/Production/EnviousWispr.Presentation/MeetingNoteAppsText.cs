@@ -79,6 +79,15 @@ public sealed record NoteAsk(
         };
     }
 
+    /// <summary>The same send to the place a send starts at. Null: that may not be where it was meant to go.</summary>
+    public static NoteAsk? At(NoteAsk ask, NoteApp app, NoteClientPlace? start)
+    {
+        ArgumentNullException.ThrowIfNull(ask);
+        return ask.Send is { } send && (app != NoteApp.Obsidian || (send.CreateFolder && send.Folder == start?.Folder))
+            ? ask with { Send = send with { Folder = null, Place = start } }
+            : null;
+    }
+
     /// <summary>Whether a send from here makes a second copy, also after the window has forgotten what it asked.</summary>
     public static bool IsSecondCopy(NoteAsk? last, NotePageState? state) =>
         last?.Send?.Again == true || state?.FailedSecondCopy == true;

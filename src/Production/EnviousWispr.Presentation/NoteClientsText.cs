@@ -183,9 +183,9 @@ public static class NoteAutoText
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(stateOf);
         ArgumentNullException.ThrowIfNull(triedByHand);
-        // What turned it off is on again, and the meeting still stays stopped.
+        // What turned it off is on again or the client is gone, and the meeting still stays stopped.
         if ((state.Wait == NoteAutoWait.AppOff && AppOf(state) is { } off && stateOf(off)?.IsOn == true) ||
-            state is { Wait: NoteAutoWait.ClientSwitchedOff, Client.AutomaticSince: not null })
+            (state.Wait == NoteAutoWait.ClientSwitchedOff && state.Client is null or { AutomaticSince: not null }))
         {
             state = state with { Wait = NoteAutoWait.Stopped, Reason = null };
         }
@@ -292,17 +292,18 @@ public static class NoteAutoText
                 text = $"{text} {Loc.Format("We try again at {0}.", state.NextTryAt!.Value.ToLocalTime().ToString("t", Loc.Dates))}";
             }
 
-            var act = Act(to);
+            NoteLineButton[] acts = state.Reason is NoteSendReason.PlaceReadOnly or NoteSendReason.VaultMissing ||
+                (state.Reason == NoteSendReason.FolderMissing && to != NoteApp.Obsidian)
+                ? AnotherPlace(to)
+                : Act(to) is { } act ? [act] : [];
             // Also with no time to name: the next start or a changed setup tries again.
-            return new(NoteLineKind.Warning, text, act is null ? [stop] : [act, stop]);
+            return new(NoteLineKind.Warning, text, [.. acts, stop]);
         }
 
         NoteLineButton? Act(NoteApp to) => state.Reason switch
         {
             NoteSendReason.SignedOut or NoteSendReason.OtherWorkspace => new(Loc.T("Sign in"), NoteLineAction.SignIn),
-            NoteSendReason.FolderMissing when to == NoteApp.Obsidian => new(Loc.T("Create it"), NoteLineAction.CreateFolderThere),
-            NoteSendReason.FolderMissing when to == NoteApp.Notion => AnotherPlace(to),
-            NoteSendReason.PlaceReadOnly => AnotherPlace(to),
+            NoteSendReason.FolderMissing => new(Loc.T("Create it"), NoteLineAction.CreateFolderThere),
             NoteSendReason.TooLong => new(Loc.T("Send without transcript"), NoteLineAction.SendThereWithoutTranscript),
             NoteSendReason.Unsure or NoteSendReason.RecordNotSaved => new(Loc.T("Send again"), NoteLineAction.SendAgainThere),
             NoteSendReason.AppMissing => sendNotes,
@@ -310,14 +311,18 @@ public static class NoteAutoText
             _ => new(Loc.T("Try again"), NoteLineAction.TryAgainThere),
         };
 
-        // A client's place is changed at the client, anybody else's at the app.
-        NoteLineButton AnotherPlace(NoteApp to) => state.Client is not null
-            ? new(NoteClientsText.EditTitle, NoteLineAction.EditClients)
+        // A client's place is changed at the client, anybody else's at the app. This meeting keeps the place it was
+        // meant for, so only a send by hand brings it to the new one.
+        NoteLineButton[] AnotherPlace(NoteApp to) => state.Client is not null
+            ? [new(NoteClientsText.EditTitle, NoteLineAction.EditClients), sendNotes]
             : to switch
             {
-                NoteApp.Notion => new(Loc.T("Choose page…"), NoteLineAction.ChoosePage),
-                NoteApp.OneNote => new(Loc.T("Choose section…"), NoteLineAction.ChooseSection),
-                _ => new(Loc.T("Choose folder…"), NoteLineAction.ChooseFolder),
+                NoteApp.Notion => [new(Loc.T("Choose page…"), NoteLineAction.ChoosePage), sendNotes],
+                NoteApp.OneNote => [new(Loc.T("Choose section…"), NoteLineAction.ChooseSection), sendNotes],
+                _ when state.Reason == NoteSendReason.VaultMissing =>
+                    [new(Loc.T("Choose vault…"), NoteLineAction.ChooseVault), sendNotes],
+                // This one sends by hand itself.
+                _ => [new(Loc.T("Choose folder…"), NoteLineAction.ChooseFolder)],
             };
     }
 }
