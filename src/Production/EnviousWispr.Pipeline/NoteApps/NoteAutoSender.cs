@@ -379,13 +379,25 @@ public sealed class NoteAutoSender : IDisposable
             request, () => IsStillAllowed(look, route)).ConfigureAwait(false);
         if (result is null)
         {
+            bool hasChanged;
             lock (_gate)
             {
-                if (_changed.Contains(id))
+                hasChanged = _changed.Contains(id);
+            }
+
+            if (hasChanged)
+            {
+                // The meeting changed on the way, and this sweep looks at it again at once. Nothing was written, so a
+                // route that this try saved does not hold it to whom it was with before.
+                if (look.Saved.Route is null)
                 {
-                    // The meeting changed on the way: this sweep looks at it again at once.
-                    return;
+                    _ = await InLaneAsync(
+                        id,
+                        () => _records.TryRead(look.Directory, out var now) &&
+                            _records.TryWrite(look.Directory, now with { Route = null })).ConfigureAwait(false);
                 }
+
+                return;
             }
 
             // A switch went off on the way. If it is not that, the next try finds out.

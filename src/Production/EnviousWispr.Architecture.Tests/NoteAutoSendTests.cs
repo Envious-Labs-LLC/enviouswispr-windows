@@ -298,24 +298,25 @@ public sealed class NoteAutoSendTests : IDisposable
         Assert.Equal(NotePageStatus.NotSent, (await _run.Obsidian.GetStateAsync(id)).Status);
     }
 
-    // The user corrects who was there while the app is still being reached: nothing goes to the first client.
+    // The user corrects who was there while the app is still being reached: the note goes to that client only.
     [Fact]
     public async Task AMeetingThatChangesOnTheWayIsLookedAtAgain()
     {
         _ = await On();
+        _ = _clients.Save("Sam Stone", null, AlexPlace with { Folder = "Clients/Sam", FolderName = "Clients/Sam" }, automatic: true)!;
+        await Idle();
         var held = _obsidian.Hold();
         var id = await Meeting(Alex);
         var sending = _run.Sender.WakeAsync(id);
         await held.Entered.Task.WaitAsync(RealLimit);
 
-        await _meetings.SaveRecordAsync((await _meetings.TryGetAsync(id))! with { CallParties = [new("Somebody Else", null)] });
+        await _meetings.SaveRecordAsync((await _meetings.TryGetAsync(id))! with { CallParties = [new("Sam Stone", null)] });
         _ = _run.Sender.WakeAsync(id);
         held.Release.SetResult();
         await sending.WaitAsync(RealLimit);
         await Idle();
 
-        Assert.Empty(_obsidian.Notes);
-        Assert.Equal(1, _obsidian.Tries);
+        Assert.Equal(("Clients/Sam", id), Assert.Single(_obsidian.Notes).Of);
     }
 
     // The user clicks Send to another app while this one is still being reached: there is one note, theirs.
