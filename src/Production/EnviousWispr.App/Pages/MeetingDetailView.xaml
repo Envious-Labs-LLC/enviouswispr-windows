@@ -149,6 +149,17 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Live words of this meeting, until its transcript replaces them -->
+                <Border x:Name="MeetingDetailLiveWordsCard" x:FieldModifier="internal" Padding="20" Style="{StaticResource BrandSettingsCardStyle}" Visibility="Collapsed">
+                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                        <TextBlock Style="{StaticResource BrandRowTitleStyle}" Text="{l:T Text='Live words transcript'}" />
+                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Live words only, not the saved transcript'}" TextWrapping="Wrap" />
+                        <ScrollViewer x:Name="MeetingDetailLiveWordsScroll" x:FieldModifier="internal" MaxHeight="420" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="MeetingDetailLiveWordsText" x:FieldModifier="internal" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
+
                 <!-- AI Summary section -->
                 <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
                     <StackPanel Spacing="{StaticResource BrandSpacingM}">
