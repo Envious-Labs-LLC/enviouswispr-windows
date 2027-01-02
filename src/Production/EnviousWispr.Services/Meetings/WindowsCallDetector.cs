@@ -35,6 +35,7 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
 
     private readonly Func<IReadOnlyList<EnumeratedWindowInfo>> _enumerateWindows;
     private readonly Func<IntPtr, long, CancellationToken, string?> _extractUrl;
+    private readonly Func<IntPtr, string, bool?> _showsSlackHuddle;
     private readonly int _totalUrlProbeBudgetMs;
     private readonly int _perWindowUrlProbeBudgetMs;
     private int _activeUiaProbes;
@@ -48,8 +49,10 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
         Func<IReadOnlyList<EnumeratedWindowInfo>>? enumerateWindows = null,
         Func<IntPtr, long, CancellationToken, string?>? extractUrl = null,
         int totalUrlProbeBudgetMs = TotalUrlProbeBudgetMs,
-        int perWindowUrlProbeBudgetMs = PerWindowUrlProbeBudgetMs)
+        int perWindowUrlProbeBudgetMs = PerWindowUrlProbeBudgetMs,
+        Func<IntPtr, string, bool?>? showsSlackHuddle = null)
     {
+        _showsSlackHuddle = showsSlackHuddle ?? SlackHuddlePage.Shared.Shows;
         _enumerateWindows = enumerateWindows ?? EnumerateNativeVisibleWindows;
         _extractUrl = extractUrl ?? TryExtractBrowserUrlBounded;
         _totalUrlProbeBudgetMs = Math.Max(1, totalUrlProbeBudgetMs);
@@ -103,7 +106,11 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
                 url = ExtractUrlWithExternalTimeout(candidate.Hwnd, windowDeadlineTicks, cancellationToken);
             }
 
-            windows.Add(new OpenWindowInfo(candidate.Pid, candidate.ProcessName, candidate.Title, url));
+            var huddle = browserCaptureNames.Contains(CallAppCatalog.NormalizeProcessName(candidate.ProcessName)) &&
+                         CallAppCatalog.MayBeSlackHuddleWindow(candidate.Title) &&
+                         !IsHungAppWindow(candidate.Hwnd) &&
+                         _showsSlackHuddle(candidate.Hwnd, candidate.Title) == true;
+            windows.Add(new OpenWindowInfo(candidate.Pid, candidate.ProcessName, candidate.Title, url, huddle));
         }
 
         return windows;

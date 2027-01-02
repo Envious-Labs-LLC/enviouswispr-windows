@@ -42,6 +42,15 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         "Desative meu áudio", "Выключить мой звук", "Inaktivera mitt ljud", "Sesimi kapat", "Tắt tiếng âm thanh của tôi",
     ];
 
+    // The user's own mute button on each service's web page, in the words read live. Anything else records.
+    private static readonly Dictionary<string, (string[] Muted, string[] Unmuted)> BrowserMuteLabels =
+        new(StringComparer.Ordinal)
+        {
+            ["Google Meet"] = (["turn on microphone"], ["turn off microphone"]),
+            ["Zoom"] = (["unmute my microphone", "unmute my audio"], ["mute my microphone", "mute my audio"]),
+            ["Slack"] = (["unmute microphone"], ["mute microphone"]),
+        };
+
     private readonly ICaptureSessionSource _captureSource;
     private readonly ICaptureSessionMuteProbe? _captureMuteProbe;
     private readonly TimeProvider _timeProvider;
@@ -49,6 +58,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private readonly Func<IntPtr, bool, CallSelfMuteState>? _inspectWindow;
     private readonly TimeSpan _readBudget;
     private readonly ZoomAppMuteButton? _zoomApp;
+    private readonly Func<IntPtr, string, bool?> _showsSlackHuddle;
     private int _zoomReadInFlight;
     private int _staReadInFlight;
     private int _buttonReadInFlight;
@@ -71,8 +81,10 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         Func<IReadOnlyList<WindowsVisibleWindowSource.EnumeratedWindowInfo>>? visibleWindows,
         Func<IntPtr, bool, CallSelfMuteState>? inspectWindow,
         TimeSpan? readBudget = null,
-        IZoomWindows? zoomWindows = null)
+        IZoomWindows? zoomWindows = null,
+        Func<IntPtr, string, bool?>? showsSlackHuddle = null)
     {
+        _showsSlackHuddle = showsSlackHuddle ?? SlackHuddlePage.Shared.Shows;
         _captureSource = captureSource ?? throw new ArgumentNullException(nameof(captureSource));
         _captureMuteProbe = captureMuteProbe;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -282,7 +294,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             .Select(button => button.Current.Name)
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .ToList();
-        return names.Any(IsBrowserLeaveCallLabel) && !names.Any(IsBrowserPreJoinLabel);
+        return names.Any(name => IsBrowserLeaveCallLabel(name, appName)) && !names.Any(IsBrowserPreJoinLabel);
     }
 
     public static bool TryReadUatOverride(
@@ -423,7 +435,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
                 {
                     hasPreJoinControl = true;
                 }
-                else if (IsBrowserLeaveCallLabel(label))
+                else if (IsBrowserLeaveCallLabel(label, appName: null))
                 {
                     hasActiveLeaveControl = true;
                 }
@@ -452,9 +464,15 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         return foundState;
     }
 
-    private static bool IsBrowserLeaveCallLabel(string label)
+    private static bool IsBrowserLeaveCallLabel(string label, string? appName)
     {
         var normalized = StripTrailingShortcutHint(label);
+        // The host of a Zoom meeting has "End" where everyone else has "Leave".
+        if (appName == "Zoom" && EqualsAny(normalized, "end"))
+        {
+            return true;
+        }
+
         return EqualsAny(
             normalized,
             "leave",
@@ -624,6 +642,8 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
                 ? _inspectWindow(hwnd, activeCall.IsBrowser)
                 : (activeCall.IsTeamsApp ? ReadTeamsAppButton(hwnd)
                     : activeCall.IsBrowser && activeCall.AppName == "Microsoft Teams" ? ReadTeamsBrowserButton(hwnd)
+                    : activeCall.IsBrowser && BrowserMuteLabels.ContainsKey(activeCall.AppName)
+                        ? ReadBrowserPageButton(hwnd, activeCall.AppName)
                     : null) ??
                   InspectSingleWindowBfs(hwnd, activeCall.IsBrowser, deadlineTicks, cancellationToken);
             if (windowState == CallSelfMuteState.Unknown)
@@ -704,6 +724,64 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         }
     }
 
+    /// <summary>
+    /// What the mute button of a joined Meet, Zoom or Slack call in a browser says. Their pages keep it deeper than
+    /// the walk goes, so the whole page is searched, as the Mac app does for Meet: only the service's own words
+    /// count, and only on a single button.
+    /// </summary>
+    private static CallSelfMuteState ReadBrowserPageButton(IntPtr hwnd, string appName)
+    {
+        try
+        {
+            var request = new CacheRequest();
+            request.Add(AutomationElement.NameProperty);
+            var buttons = new OrCondition(
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox));
+            List<string> names;
+            using (request.Activate())
+            {
+                names = AutomationElement.FromHandle(hwnd)
+                    .FindAll(TreeScope.Descendants, buttons)
+                    .Cast<AutomationElement>()
+                    .Select(element => element.Cached.Name)
+                    .ToList();
+            }
+
+            return EvaluateBrowserPage(appName, names);
+        }
+        catch (Exception exception) when (exception is ElementNotAvailableException or InvalidOperationException or COMException)
+        {
+            return CallSelfMuteState.Unknown;
+        }
+    }
+
+    /// <summary>The same decision over the names of a page's buttons.</summary>
+    internal static CallSelfMuteState EvaluateBrowserPage(string appName, IReadOnlyList<string> buttonNames)
+    {
+        if (!BrowserMuteLabels.TryGetValue(appName, out var labels))
+        {
+            return CallSelfMuteState.Unknown;
+        }
+
+        var names = buttonNames.Where(name => !string.IsNullOrWhiteSpace(name)).ToList();
+        if (names.Any(IsBrowserPreJoinLabel) || !names.Any(name => IsBrowserLeaveCallLabel(name, appName)))
+        {
+            return CallSelfMuteState.Unknown;
+        }
+
+        var own = names
+            .Select(StripTrailingShortcutHint)
+            .Where(name => EqualsAny(name, labels.Muted) || EqualsAny(name, labels.Unmuted))
+            .ToList();
+        if (own.Count != 1)
+        {
+            return CallSelfMuteState.Unknown;
+        }
+
+        return EqualsAny(own[0], labels.Muted) ? CallSelfMuteState.Muted : CallSelfMuteState.Unmuted;
+    }
+
     private static CallSelfMuteState InspectSingleWindowBfs(
         IntPtr hwnd,
         bool isBrowserWindow,
@@ -777,12 +855,18 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         if (activeCall.IsBrowser)
         {
             // Other windows of the browser do not matter; a second window that looks like a call does.
+            // A Slack huddle's window has no word of a huddle in its title, so its page is asked. One that cannot
+            // be ruled out counts: beside another call it may be the one the person is speaking in.
             var calls = windows
                 .Where(window => string.Equals(
                     CallAppCatalog.NormalizeProcessName(window.ProcessName),
                     activeCall.ProcessName,
                     StringComparison.OrdinalIgnoreCase))
-                .Select(window => (window.Hwnd, app: CallAppCatalog.ClassifyBrowserWindowTitle(window.Title)))
+                .Select(window => (window.Hwnd, app: CallAppCatalog.ClassifyBrowserWindowTitle(window.Title) ??
+                    (CallAppCatalog.MayBeSlackHuddleWindow(window.Title) &&
+                     _showsSlackHuddle(window.Hwnd, window.Title) != false
+                        ? "Slack"
+                        : null)))
                 .Where(window => window.app is not null)
                 .ToList();
             return calls.Count == 1 &&

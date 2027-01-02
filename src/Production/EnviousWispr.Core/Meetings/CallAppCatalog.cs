@@ -16,7 +16,8 @@ public sealed record OpenWindowInfo(
     int ProcessId,
     string ProcessName,
     string Title,
-    string? Url = null);
+    string? Url = null,
+    bool ShowsSlackHuddle = false); // The page shows the button that leaves a Slack huddle.
 
 public sealed record DetectedCallSignal(
     string AppName,
@@ -219,6 +220,18 @@ public static class CallAppCatalog
     public static string? ClassifyBrowserWindowTitle(string? title) =>
         ClassifyBrowserWindowTitleCore(title)?.AppName;
 
+    /// <summary>
+    /// A browser window Slack may have a huddle in: its title ends in "- Slack", before whatever the browser adds.
+    /// The title alone proves nothing, as every Slack page has it.
+    /// </summary>
+    public static bool MayBeSlackHuddleWindow(string? title)
+    {
+        var trimmed = title?.Trim() ?? string.Empty;
+        return trimmed.EndsWith(" - Slack", StringComparison.Ordinal) ||
+               trimmed.Contains(" - Slack - ", StringComparison.Ordinal) ||
+               trimmed.Contains(" - Slack " + (char)0x2014, StringComparison.Ordinal); // Firefox puts a long dash next.
+    }
+
     public static BrowserCallMatch? ClassifyCallingSiteUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url) ||
@@ -238,6 +251,12 @@ public static class CallAppCatalog
     public static BrowserCallMatch? ClassifyBrowserWindow(OpenWindowInfo window)
     {
         ArgumentNullException.ThrowIfNull(window);
+        // Slack on the web puts a huddle in a blank pop-up named after the channel, with no word of a huddle.
+        if (window.ShowsSlackHuddle)
+        {
+            return new BrowserCallMatch("Slack", IsDefiniteInCallView: true);
+        }
+
         if (!string.IsNullOrWhiteSpace(window.Url))
         {
             if (ClassifyCallingSiteUrl(window.Url) is { } callingSiteMatch)

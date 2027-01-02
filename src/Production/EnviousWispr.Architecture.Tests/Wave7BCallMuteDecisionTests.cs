@@ -175,6 +175,8 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
                 .Select((w, i) => new WindowsVisibleWindowSource.EnumeratedWindowInfo(i + 1, 100 + Array.IndexOf(onMicrophone, w.Program), w.Program, w.Title))
                 .ToList(),
             inspectWindow: (hwnd, _) => windows[(int)hwnd - 1].Button,
+            // A Slack page shows the leave button when its stand-in window has a button to read.
+            showsSlackHuddle: (hwnd, _) => windows[(int)hwnd - 1].Button != CallSelfMuteState.Unknown,
             // The decision is under test, not the live time limit, which a busy machine can overrun.
             readBudget: TimeSpan.FromSeconds(30));
         return (await reader.ReadSelfMuteAsync(call)).State;
