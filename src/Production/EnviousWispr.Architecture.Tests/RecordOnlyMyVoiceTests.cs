@@ -202,8 +202,8 @@ public sealed class RecordOnlyMyVoiceTests
 
         string[] general =
         [
-            "MeetingsViewHistoryButton", "CallDetectionAskButton", "RecordOnlyMyVoiceSwitch",
-            "PauseDictationDuringMeetingsToggle", "FollowCallMuteSwitch", "MeetingsRecordingNotice",
+            "MeetingsViewHistoryButton", "CallDetectionAskButton", "LiveRecordingOverlayRow",
+            "RecordOnlyMyVoiceSwitch", "PauseDictationDuringMeetingsToggle", "FollowCallMuteSwitch", "MeetingsRecordingNotice",
         ];
         Assert.Equal(general, Names("MeetingsPanelGeneral", [.. general, "LiveWordsDuringMeetingsToggle"]));
         Assert.Single(

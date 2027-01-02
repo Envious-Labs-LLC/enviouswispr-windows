@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Presentation;
 
 namespace EnviousWispr.Core.Settings;
 
@@ -159,6 +160,33 @@ public sealed class LivePreviewEngineChoiceJsonConverter : JsonConverter<LivePre
     {
         ArgumentNullException.ThrowIfNull(writer);
         writer.WriteStringValue(LivePreviewEngineChoices.ToPersistedValue(value));
+    }
+}
+
+/// <summary>A mode this version does not know is shown as Max Stealth; the settings it came with are kept.</summary>
+public sealed class MeetingOverlayModeJsonConverter : JsonConverter<MeetingOverlayMode>
+{
+    public override MeetingOverlayMode Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
+    {
+        if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
+        {
+            reader.Skip();
+        }
+
+        return reader.TokenType == JsonTokenType.String &&
+            Enum.TryParse<MeetingOverlayMode>(reader.GetString(), ignoreCase: true, out var mode) &&
+            Enum.IsDefined(mode)
+                ? mode
+                : MeetingOverlayMode.MaxStealth;
+    }
+
+    public override void Write(Utf8JsonWriter writer, MeetingOverlayMode value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteStringValue(value.ToString());
     }
 }
 
@@ -672,7 +700,12 @@ public sealed record MeetingPreferences(
     [property: JsonConverter(typeof(MeetingLiveWordsEngineJsonConverter))]
     LivePreviewEngineChoice? LiveWordsEngine = null,
     [property: JsonConverter(typeof(MeetingLiveWordsLanguageJsonConverter))]
-    string? LiveWordsLanguageCode = null)
+    string? LiveWordsLanguageCode = null,
+    // What floats on the screen while a meeting is recorded.
+    [property: JsonConverter(typeof(MeetingOverlayModeJsonConverter))]
+    MeetingOverlayMode RecordingOverlayMode = MeetingOverlayMode.MaxStealth,
+    // Where the person put it, in this PC's screen pixels, so it stays out of a profile. Null: the start place.
+    MeetingOverlayPlace? RecordingOverlayPlace = null)
 {
     [JsonIgnore]
     public IReadOnlyList<string> EffectiveCallAppsOff => CallAppsOff ?? [];

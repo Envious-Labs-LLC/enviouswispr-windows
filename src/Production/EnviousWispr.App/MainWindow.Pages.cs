@@ -491,12 +491,19 @@ public sealed partial class MainWindow
 
     private readonly QuitQuestion _quitQuestion = new();
 
-    /// <summary>Whether leaving now would lose a file's words, with History read again.</summary>
+    /// <summary>Whether leaving now would lose a file's words or meeting notes, with both looked at again.</summary>
     internal async Task<bool> FileWordsAtRiskAsync()
     {
-        await RefreshAndApplyTranscribeFileHistoryNoticeAsync().ConfigureAwait(true);
-        return FileWordsLostByLeaving() is not null;
+        await SaveWordsBeforeLeavingAsync().ConfigureAwait(true);
+        return WordsLostByLeaving() is not null;
     }
+
+    private Task SaveWordsBeforeLeavingAsync() => Task.WhenAll(
+        RefreshAndApplyTranscribeFileHistoryNoticeAsync(),
+        MeetingNotes?.FlushAllAsync() ?? Task.CompletedTask);
+
+    private string? WordsLostByLeaving() =>
+        FileWordsLostByLeaving() ?? (MeetingNotes?.UnsavedMeetingId is null ? null : QuitQuestion.MeetingNotesWarning);
 
     private string? FileWordsLostByLeaving() => QuitQuestion.WouldLose(
         _transcribeFileSaveGuard,
@@ -506,9 +513,9 @@ public sealed partial class MainWindow
 
     /// <summary>Whether the app may leave now: at once when nothing would be lost, else when the person says so.</summary>
     internal Task<bool> MayLeaveFileWordsAsync() => _quitQuestion.MayQuitAsync(
-        RefreshAndApplyTranscribeFileHistoryNoticeAsync,
+        SaveWordsBeforeLeavingAsync,
         Task.Delay(TimeSpan.FromSeconds(2)),
-        FileWordsLostByLeaving,
+        WordsLostByLeaving,
         AskToQuitAsync);
 
     private async Task<bool?> AskToQuitAsync(string warning)
@@ -519,12 +526,22 @@ public sealed partial class MainWindow
             return null;
         }
 
+        // Read before the question: the save may finish while it is open.
+        var aboutNotes = warning == QuitQuestion.MeetingNotesWarning;
+        var unsavedMeeting = aboutNotes ? MeetingNotes?.UnsavedMeetingId : null;
         var answer = await TryShowContentDialogAsync(
             BuildLosingWordsDialog(xamlRoot, QuitQuestion.Title, warning, QuitQuestion.ConfirmLabel)).ConfigureAwait(true);
         if (answer == ContentDialogResult.None)
         {
             // Staying: the words are on that page.
-            OpenPage("settings-transcribe-file");
+            if (unsavedMeeting is { } meetingId)
+            {
+                _ = OpenMeetingDetailAsync(meetingId);
+            }
+            else if (!aboutNotes)
+            {
+                OpenPage("settings-transcribe-file");
+            }
         }
 
         return answer is null ? null : answer == ContentDialogResult.Primary;

@@ -42,6 +42,7 @@ public sealed partial class MainWindow
         }
 
         UpdateCallDetectionControls(snapshot.Preferences.CallDetectionMode);
+        ShowRecordingOverlayMode(snapshot.Preferences.RecordingOverlayMode);
         ShowCallApps(view, snapshot.Preferences);
         SyncFollowCallMuteSwitch(view, snapshot.Preferences.FollowCallMuteInMeetings);
         RefreshMeetingMuteStatusBadge(view, snapshot);
@@ -177,6 +178,32 @@ public sealed partial class MainWindow
             _ => Loc.T("Manual recording only. Microphone activity in call apps is not monitored."),
         };
         view.CallDetectionModeHintText.Text = modeHint;
+    }
+
+    private void ShowRecordingOverlayMode(MeetingOverlayMode mode)
+    {
+        if (_meetingsPageView is { } view)
+        {
+            ApplySegmentButtonState(view.RecordingOverlayMaxStealthButton, mode == MeetingOverlayMode.MaxStealth);
+            ApplySegmentButtonState(view.RecordingOverlayFloatingPillButton, mode == MeetingOverlayMode.FloatingPill);
+            ApplySegmentButtonState(view.RecordingOverlayNotesButton, mode == MeetingOverlayMode.NotesOverlay);
+        }
+    }
+
+    internal async Task SaveRecordingOverlayModeAsync(MeetingOverlayMode mode)
+    {
+        if (_isUpdatingMeetingControls || _meetingHost is null || _shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        ShowRecordingOverlayMode(mode);
+        await _meetingHost.SaveMeetingPreferencesAsync(p => p with { RecordingOverlayMode = mode })
+            .ConfigureAwait(true);
+        if (_meetingHost is { } host && !_shuttingDownProductWindows)
+        {
+            ShowRecordingOverlayMode(host.GetRuntimeSnapshot().Preferences.RecordingOverlayMode); // a refused save
+        }
     }
 
     private void RefreshMeetingLiveWordsPanel(MeetingRuntimeSnapshot? snapshot = null)

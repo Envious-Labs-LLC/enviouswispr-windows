@@ -816,6 +816,7 @@ public partial class App
         AnnounceMeetingCaptureHealth();
         UpdateTrayMeetingState();
         OnMeetingStateChangedForCallsAndLiveWords();
+        RefreshMeetingOverlay();
     }
 
     /// <summary>Says once, in the pill and as a Windows notice, what a meeting stops or starts recording, or cannot do.</summary>
@@ -906,6 +907,8 @@ public partial class App
                     catch (ObjectDisposedException)
                     {
                     }
+
+                    ShowMeetingOverlayTime();
                 },
                 null,
                 TimeSpan.FromSeconds(1),
@@ -1318,6 +1321,7 @@ public partial class App
             {
                 _settings = presentation.Settings.Current;
                 _meetingLiveWordsController?.NotifyPreferencesChanged();
+                RefreshMeetingOverlay();
                 if (wroteByItself && !_settings.Preferences.EffectiveMeetings.WriteSummaryWhenMeetingEnds &&
                     _autoSummaries is { } queue)
                 {
@@ -1417,16 +1421,7 @@ public partial class App
                 return null;
             }
 
-            string? notes;
-            try
-            {
-                notes = await store.LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            {
-                notes = null;
-            }
-
+            var notes = await LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false);
             var summary = await store.LoadSummaryAsync(meetingId, cancellationToken).ConfigureAwait(false);
             var candidate = await store.LoadSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
             var callLog = await store.LoadCallSpeakersAsync(meetingId, cancellationToken).ConfigureAwait(false);
@@ -1438,6 +1433,20 @@ public partial class App
             _app._meetingStore is { } store
                 ? store.LoadSummaryLineAsync(meetingId, cancellationToken)
                 : Task.FromResult<string?>(null);
+
+        public async Task<string?> LoadNotesAsync(Guid meetingId, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return _app._meetingStore is { } store
+                    ? await store.LoadNotesAsync(meetingId, cancellationToken).ConfigureAwait(false)
+                    : null;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                return null;
+            }
+        }
 
         public Task<int> SaveNotesAsync(Guid meetingId, string notes, CancellationToken cancellationToken = default) =>
             _app._meetingStore is { } store

@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -87,6 +88,15 @@ public sealed partial class MeetingsPageView : UserControl
 
     private void CallDetectionAutoStartButton_Click(object sender, RoutedEventArgs e) =>
         Host.CallDetectionAutoStartButton_Click(sender, e);
+
+    private void RecordingOverlayMaxStealthButton_Click(object sender, RoutedEventArgs e) =>
+        _ = Host.SaveRecordingOverlayModeAsync(MeetingOverlayMode.MaxStealth);
+
+    private void RecordingOverlayFloatingPillButton_Click(object sender, RoutedEventArgs e) =>
+        _ = Host.SaveRecordingOverlayModeAsync(MeetingOverlayMode.FloatingPill);
+
+    private void RecordingOverlayNotesButton_Click(object sender, RoutedEventArgs e) =>
+        _ = Host.SaveRecordingOverlayModeAsync(MeetingOverlayMode.NotesOverlay);
 
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) =>
         Host.SettingRow_Tapped(sender, e);
