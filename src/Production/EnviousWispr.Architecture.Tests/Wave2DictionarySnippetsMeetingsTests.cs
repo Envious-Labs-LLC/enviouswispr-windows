@@ -13,7 +13,7 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
     private static readonly string[] ExpectedDictionaryTabTags = ["your-words", "packs", "learn-from", "quick-add"];
     private static readonly string[] ExpectedDictionaryTabLabels = ["{l:T Text='Your Words'}", "{l:T Text='Vocabulary Packs'}", "{l:T Text='Learn from...'}", "{l:T Text='Quick Add'}"];
     private static readonly string[] ExpectedMeetingTabTags = ["general", "models", "summaries", "call-apps", "note-apps", "permissions"];
-    private static readonly string[] ExpectedMeetingTabLabels = ["{l:T Text='General'}", "{l:T Text='Models'}", "{l:T Text='Summaries'}", "{l:T Text='Call Apps'}", "{l:T Text='Note Apps'}", "{l:T Text='Permissions'}"];
+    private static readonly string[] ExpectedMeetingTabLabels = ["{l:T Text='General'}", "{l:T Text='Transcription'}", "{l:T Text='Summaries'}", "{l:T Text='Call Apps'}", "{l:T Text='Note Apps'}", "{l:T Text='Permissions'}"];
     private static readonly string[] ExpectedQuickAddAlias = ["envy wisper"];
     private static readonly string[] ExpectedMergedAliases = ["nvs wispr", "envy wisper"];
     private static readonly string[] ExpectedBuiltinAlias = ["air podz"];

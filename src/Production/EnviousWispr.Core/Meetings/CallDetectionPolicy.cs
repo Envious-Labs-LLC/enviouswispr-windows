@@ -73,6 +73,19 @@ public sealed class CallDetectionPolicy
     private bool _countdownStartedByMicRelease;
     private int _lastCountdownSeconds = -1;
 
+    /// <summary>
+    /// Whether the quiet check may count the recording as silent. Never for one that records only the person's
+    /// voice: somebody listening to a long call is quiet, and the call cannot be heard.
+    /// </summary>
+    public static bool HasRecentAudio(bool recordsOnlyMyVoice, bool heardAudio) => recordsOnlyMyVoice || heardAudio;
+
+    /// <summary>
+    /// When call sound was last heard, for the hold after the microphone is released. A recording of only the
+    /// person's voice cannot hear the call, so its released microphone is held for the whole <see cref="CallSoundHoldCap"/>.
+    /// </summary>
+    public static DateTimeOffset? CallSoundHeardAt(bool recordsOnlyMyVoice, DateTimeOffset nowUtc, DateTimeOffset? heardAtUtc) =>
+        recordsOnlyMyVoice ? nowUtc : heardAtUtc;
+
     public bool IsAskPromptVisible => _askPromptVisible;
 
     public bool IsEndCountdownActive => _countdownStartedAtUtc.HasValue;

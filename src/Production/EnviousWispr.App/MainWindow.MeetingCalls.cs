@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     private MeetingMuteFollowSnapshot? _meetingMuteFollowSnapshot;
     private bool _hasUatMeetingMuteOverride;
 
-    /// <summary>Notifies the background mute-follow coordinator immediately when the user toggles Follow call mute.</summary>
+    /// <summary>Notifies the background mute-follow coordinator immediately when "Leave my voice out when I'm muted" changes.</summary>
     public Action? NotifyMeetingMuteFollowPreferencesChanged { get; set; }
 
     private void OnMeetingHostLiveWordsUpdated() =>
@@ -219,7 +219,7 @@ public sealed partial class MainWindow
         var liveText = _meetingHost.GetLiveWordsText();
         view.MeetingsLiveWordsText.Text = string.IsNullOrWhiteSpace(liveText)
             ? (current.IsLiveWordsAvailable
-                ? Loc.T("Listening for speech from your mic and call audio...")
+                ? MeetingCaptureCopy.ListeningForWords(current.CallSoundWanted)
                 : Loc.T("Live words require a local Live Preview model in Dictation Settings, Live Preview. Audio is still saved and transcribed when you stop."))
             : liveText;
         if (view.MeetingsLiveWordsScroll.XamlRoot is not null)
@@ -443,10 +443,14 @@ public sealed partial class MainWindow
 
     private void RefreshMeetingsPermissionsUi()
     {
-        if (_meetingsPageView is not { } view
-            || _latestMicrophoneReadiness is not { } readiness
-            || MeetingsPermissionMicText is null)
+        if (_meetingsPageView is not { } view || MeetingsPermissionMicText is null)
         {
+            return;
+        }
+
+        if (_latestMicrophoneReadiness is not { } readiness)
+        {
+            SetLiveRegion(MeetingsPermissionMicText, Loc.T("Checking..."), Visibility.Visible);
             return;
         }
 
@@ -456,7 +460,7 @@ public sealed partial class MainWindow
         // The badge says it all while the microphone works; words only when something needs doing.
         SetLiveRegion(
             MeetingsPermissionMicText,
-            rowState.StatusText,
+            MeetingCaptureCopy.MicrophoneStatus(readiness, _latestMicrophoneConsent),
             rowState.ShowAllowedBadge && readiness.IsReady ? Visibility.Collapsed : Visibility.Visible);
         view.MeetingsPermissionMicAllowedBadge.Visibility = rowState.ShowAllowedBadge
             ? Visibility.Visible

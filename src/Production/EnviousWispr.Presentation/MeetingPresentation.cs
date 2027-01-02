@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.History;
@@ -192,6 +193,31 @@ public static class MeetingCaptureCopy
     public static string NotInHistory =>
         Loc.T("This meeting could not be saved to History. Copy its text before you leave its page.");
 
+    /// <summary>The line under "Recording meeting...": the call is named only while its sound is recorded.</summary>
+    public static string RecordingSubtitle(bool callSoundWanted) => callSoundWanted
+        ? Loc.T("Capturing microphone and system playback tracks locally. Stop anytime from History or the tray icon.")
+        : Loc.T("Only your microphone is recorded. Stop anytime from History or the tray icon.");
+
+    /// <summary>What the live words say before the first word is heard.</summary>
+    public static string ListeningForWords(bool callSoundWanted) => callSoundWanted
+        ? Loc.T("Listening for speech from your mic and call audio...")
+        : Loc.T("Listening for speech from your mic...");
+
+    /// <summary>The microphone line on EnviousMeet's Permissions tab: what the problem means for a meeting.</summary>
+    public static string MicrophoneStatus(MicrophoneReadiness readiness, MicrophoneConsent consent)
+    {
+        ArgumentNullException.ThrowIfNull(readiness);
+        if (consent == MicrophoneConsent.Blocked)
+        {
+            return Loc.T("Windows is blocking microphone access for desktop apps, so EnviousMeet cannot record your voice. Turn it on in microphone privacy settings.");
+        }
+
+        // The shared line for a list that failed speaks of dictation.
+        return readiness == MicrophoneReadinessReport.For(consent, defaultDeviceName: null, enumerationFailed: true)
+            ? Loc.T("Windows could not list microphones, so EnviousMeet may not be able to record your voice.")
+            : readiness.Sentence;
+    }
+
     public static string SubtitleWhileWarning => Loc.T("Stop anytime from History or the tray icon.");
 
     /// <summary>Said as a meeting starts with no speech engine to write it out with afterwards.</summary>
@@ -375,14 +401,14 @@ public static class MeetingSummaryCopy
 
 public static class MeetingMuteCopy
 {
-    public static string FollowSwitchTitle => Loc.T("Follow call mute");
+    public static string FollowSwitchTitle => Loc.T("Leave my voice out when I'm muted");
 
     public static string FollowSwitchDescription =>
         Loc.T("Pause microphone recording on your voice track while you are muted in a call app. Leaves system audio and your Windows microphone mute untouched.");
 
     public static string MicMutedViaCall => Loc.T("Mic muted via call");
 
-    public static string FollowingCallMute => Loc.T("Following call mute");
+    public static string FollowingCallMute => Loc.T("Leaving your voice out when you're muted");
 
     public static string CallMuteUnavailable =>
         Loc.T("EnviousMeet can't see your mute button, so your voice is being recorded.");
