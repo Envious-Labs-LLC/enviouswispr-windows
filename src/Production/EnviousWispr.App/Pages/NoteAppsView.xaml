@@ -152,7 +152,7 @@
                                         <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
                                         <Button.Flyout>
                                             <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
-                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Notes of meetings with no client go there by themselves, also when we do not know who was in the meeting. Interviews, and clients whose switch is off, still wait for your click.'}" TextWrapping="Wrap" />
+                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Notes of meetings with no client go there by themselves. Interviews, clients whose switch is off, and meetings where we can no longer check who was there still wait for your click.'}" TextWrapping="Wrap" />
                                             </Flyout>
                                         </Button.Flyout>
                                     </Button>

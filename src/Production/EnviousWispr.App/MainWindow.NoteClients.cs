@@ -593,7 +593,8 @@ public sealed partial class MainWindow
             {
                 if (notion.PlaceOf(page) is { } place)
                 {
-                    edit.Places[NoteApp.Notion] = place;
+                    // Every client's own page is called Meetings, so it goes by the name of the page that was picked.
+                    edit.Places[NoteApp.Notion] = place with { FolderName = page.Under ?? place.FolderName };
                 }
                 else
                 {

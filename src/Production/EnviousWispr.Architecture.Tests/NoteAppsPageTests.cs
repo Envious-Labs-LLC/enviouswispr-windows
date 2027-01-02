@@ -243,6 +243,9 @@ public sealed class NoteAppsPageTests : IDisposable
     [InlineData("row.Switch.IsOn = client.IsAutomatic;")]
     [InlineData("view.NoteEveryoneElseToggle.IsOn = card.EveryoneElse.IsAutomatic;")]
     [InlineData("view.NoteEveryoneElseToggle.IsEnabled = card.EveryoneElse.CanSwitch;")]
+    [InlineData("_noteClientNotSaved = !saved;")]
+    [InlineData("RefreshNoteClients(page.NoteApps);")]
+    [InlineData("edit.Places[NoteApp.Notion] = place with { FolderName = page.Under ?? place.FolderName };")]
     public void TheTabSavesEachChoiceAndDrawsItsSwitchesFromWhatIsSaved(string line)
     {
         // Whole lines, so one that is commented out does not count.
