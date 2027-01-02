@@ -14,6 +14,7 @@ public sealed partial class MeetingsPageView : UserControl
         ArgumentNullException.ThrowIfNull(host);
         Host = host;
         InitializeComponent();
+        MeetingsPanelModels.Attach(host);
         MeetingsPanelSummaries.Host = host;
         Visibility = MeetingsPage.Visibility;
         _visibilityCallbackToken = MeetingsPage.RegisterPropertyChangedCallback(
@@ -33,6 +34,12 @@ public sealed partial class MeetingsPageView : UserControl
     }
 
     internal MainWindow Host { get; }
+
+    internal ToggleSwitch LiveWordsDuringMeetingsToggle => MeetingsPanelModels.LiveWordsDuringMeetingsToggle;
+
+    /// <summary>A named control of this page. Some tabs keep names of their own, which this looks through too.</summary>
+    internal object? FindNamed(string name) =>
+        FindName(name) ?? MeetingsPanelModels.FindName(name) ?? MeetingsPanelSummaries.FindName(name);
 
     internal void Detach()
     {
@@ -71,8 +78,6 @@ public sealed partial class MeetingsPageView : UserControl
     private void PauseDictationDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e) =>
         Host.PauseDictationDuringMeetingsToggle_Toggled(sender, e);
 
-    private void LiveWordsDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e) =>
-        Host.LiveWordsDuringMeetingsToggle_Toggled(sender, e);
 
     private void CallDetectionOffButton_Click(object sender, RoutedEventArgs e) =>
         Host.CallDetectionOffButton_Click(sender, e);
@@ -95,9 +100,4 @@ public sealed partial class MeetingsPageView : UserControl
     private void AddCallAppButton_Click(object sender, RoutedEventArgs e) =>
         Host.AddCallAppButton_Click(sender, e);
 
-    private void MeetingTranscriptEngineChangeButton_Click(object sender, RoutedEventArgs e) =>
-        Host.MeetingTranscriptEngineChangeButton_Click(sender, e);
-
-    private void MeetingTranscriptLanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        Host.MeetingTranscriptLanguageComboBox_SelectionChanged(sender, e);
 }

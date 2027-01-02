@@ -515,12 +515,6 @@ public static class MeetingMuteCopy
     };
 }
 
-public sealed record MeetingTranscriptEngineChoiceItem(
-    string? EngineId,
-    string Label,
-    FinalAsrEngine EffectiveEngine,
-    bool IsInstalled,
-    bool MatchesDictation);
 
 public sealed record MeetingTranscriptLanguageChoiceItem(
     string? LanguageCode,
@@ -537,9 +531,6 @@ public sealed record MeetingTranscribeAgainChoiceItem(
 /// <summary>Headless view-model options for EnviousMeet transcript engine &amp; language selection.</summary>
 public static class MeetingTranscriptEngineOptions
 {
-    public static string MidMeetingLockHelperText =>
-        Loc.T("Finish the current meeting before changing the transcript engine or language.");
-
     public static FinalAsrEngine ResolveEffectiveEngineForSettings(
         MeetingPreferences preferences,
         FinalAsrEngine dictationEngine)
@@ -548,70 +539,12 @@ public static class MeetingTranscriptEngineOptions
         return MeetingTranscriptEngineCatalog.ResolveRequestedEngine(preferences.TranscriptEngineId, dictationEngine);
     }
 
-    public static IReadOnlyList<MeetingTranscriptEngineChoiceItem> BuildEngineOptions(
-        FinalAsrEngine dictationEngine,
-        IReadOnlyCollection<FinalAsrEngine> installedEngines)
-    {
-        var items = new List<MeetingTranscriptEngineChoiceItem>(MeetingTranscriptEngineCatalog.AllEngines.Count + 1)
-        {
-            new(
-                null,
-                Loc.T("Match dictation engine"),
-                dictationEngine,
-                installedEngines.Contains(dictationEngine),
-                MatchesDictation: true),
-        };
-
-        foreach (var engine in MeetingTranscriptEngineCatalog.AllEngines)
-        {
-            var installed = installedEngines.Contains(engine);
-            var displayName = MeetingTranscriptEngineCatalog.DisplayNameForEngine(engine);
-            var label = installed ? displayName : Loc.Format("{0} (Not installed)", displayName);
-            items.Add(new MeetingTranscriptEngineChoiceItem(
-                FinalAsrEngineChoices.ToPersistedValue(engine),
-                label,
-                engine,
-                installed,
-                MatchesDictation: false));
-        }
-
-        return items;
-    }
-
-    public static int IndexForEngineSelection(
-        IReadOnlyList<MeetingTranscriptEngineChoiceItem> items,
-        string? configuredEngineId)
-    {
-        ArgumentNullException.ThrowIfNull(items);
-        var normalized = MeetingTranscriptEngineCatalog.NormalizePreferenceEngineId(configuredEngineId);
-        if (normalized is null)
-        {
-            return 0;
-        }
-
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (string.Equals(items[i].EngineId, normalized, StringComparison.OrdinalIgnoreCase))
-            {
-                return i;
-            }
-        }
-
-        return 0;
-    }
-
     public static string FormatEngineHelperText(
         MeetingPreferences preferences,
         FinalAsrEngine dictationEngine,
-        IReadOnlyCollection<FinalAsrEngine> installedEngines,
-        bool isLockedMidMeeting)
+        IReadOnlyCollection<FinalAsrEngine> installedEngines)
     {
         ArgumentNullException.ThrowIfNull(preferences);
-        if (isLockedMidMeeting)
-        {
-            return MidMeetingLockHelperText;
-        }
-
         var normalizedId = MeetingTranscriptEngineCatalog.NormalizePreferenceEngineId(preferences.TranscriptEngineId);
         var dictationName = MeetingTranscriptEngineCatalog.DisplayNameForEngine(dictationEngine);
         if (normalizedId is null)
@@ -625,7 +558,7 @@ public static class MeetingTranscriptEngineOptions
         {
             return requestedEngine != dictationEngine
                 ? Loc.Format("{0} is not installed on this PC yet. Meetings will use {1} until downloaded.", requestedName, dictationName)
-                : Loc.Format("{0} is not installed on this PC yet. Download it in Dictation Settings, Engine, to transcribe meetings.", requestedName);
+                : Loc.Format("{0} is not installed on this PC yet. Download it here to transcribe meetings.", requestedName);
         }
 
         return Loc.Format("Always transcribes finished meetings with {0}. Live dictation keeps priority.", requestedName);
@@ -636,7 +569,7 @@ public static class MeetingTranscriptEngineOptions
         var items = new List<MeetingTranscriptLanguageChoiceItem>
         {
             new(null, Loc.T("Match dictation")),
-            new(LanguageCatalog.AutomaticCode, Loc.T("Automatic (detect)")),
+            new(LanguageCatalog.AutomaticCode, Loc.T("Automatic")),
         };
 
         var seenCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -755,6 +688,156 @@ public static class MeetingTranscriptEngineOptions
         }
 
         return items;
+    }
+}
+
+public enum MeetingModelAction
+{
+    None = 0,
+    Download = 1,
+    Cancel = 2,
+    TryAgain = 3,
+}
+
+/// <summary>The chip and the button beside a model on the EnviousMeet Transcription tab.</summary>
+public sealed record MeetingModelStatus(
+    string Text,
+    string ChipStyleKey,
+    string ChipTextStyleKey,
+    MeetingModelAction Action = MeetingModelAction.None,
+    double? DownloadPercent = null)
+{
+    public string? ActionText => Action switch
+    {
+        MeetingModelAction.Download => Loc.T("Download"),
+        MeetingModelAction.Cancel => Loc.T("Cancel"),
+        MeetingModelAction.TryAgain => Loc.T("Try again"),
+        _ => null,
+    };
+}
+
+/// <summary>What the EnviousMeet Transcription tab says about its models.</summary>
+public static class MeetingTranscriptionTab
+{
+    public const string WhisperSmallName = "Whisper Small";
+
+    public static string LiveEngineName(LivePreviewEngineChoice engine) =>
+        engine == LivePreviewEngineChoice.Whisper ? WhisperSmallName : TranscriptionEngineNames.Parakeet;
+
+    /// <summary>EnviousMeet's own choice, or dictation's while it has none.</summary>
+    public static LivePreviewEngineChoice EffectiveLiveEngine(
+        MeetingPreferences preferences,
+        LivePreviewEngineChoice dictationEngine)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        return preferences.LiveWordsEngine ?? dictationEngine;
+    }
+
+    /// <summary>EnviousMeet's own live words language, or dictation's while it has none.</summary>
+    public static string EffectiveLiveLanguage(MeetingPreferences preferences, string dictationLanguage)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        return preferences.LiveWordsLanguageCode ?? dictationLanguage;
+    }
+
+    /// <summary>A usable model says so even while a newer copy of it downloads.</summary>
+    public static MeetingModelStatus DescribeModel(
+        bool installed,
+        SpeechModelDelivery stage,
+        double? percent,
+        bool canDownload,
+        string installedText)
+    {
+        if (installed)
+        {
+            return Chip(installedText, "Success");
+        }
+
+        return stage switch
+        {
+            SpeechModelDelivery.Downloading => Chip(
+                percent is { } done
+                    ? Loc.Format("Downloading {0}%", Math.Clamp((int)Math.Floor(done), 0, 100))
+                    : Loc.T("Downloading..."),
+                "Accent",
+                MeetingModelAction.Cancel) with { DownloadPercent = percent ?? 0 },
+            SpeechModelDelivery.Activating => Chip(Loc.T("Starting..."), "Accent"),
+            SpeechModelDelivery.Unknown => Chip(Loc.T("Checking..."), "Neutral"),
+            SpeechModelDelivery.CannotDownload => Chip(Loc.T("Unavailable"), "Error"),
+            _ when !canDownload => Chip(Loc.T("Unavailable"), "Error"),
+            SpeechModelDelivery.Failed => Chip(Loc.T("Download failed"), "Error", MeetingModelAction.TryAgain),
+            _ => Chip(Loc.T("Needs a download"), "Warning", MeetingModelAction.Download),
+        };
+    }
+
+    public static MeetingModelStatus DescribeSpeakerLabels(bool available) => available
+        ? Chip(Loc.T("Ready"), "Success")
+        : Chip(Loc.T("Not available"), "Neutral");
+
+    private static MeetingModelStatus Chip(string text, string kind, MeetingModelAction action = MeetingModelAction.None) =>
+        new(text, $"Brand{kind}ChipStyle", $"Brand{kind}ChipTextStyle", action);
+
+    /// <summary>Which engine shows words until the wanted one is ready, or null when nothing stands in.</summary>
+    public static string? StandInText(LivePreviewEngineChoice wanted, bool parakeetInstalled, bool whisperInstalled)
+    {
+        var (wantedInstalled, other, otherInstalled) = wanted == LivePreviewEngineChoice.Whisper
+            ? (whisperInstalled, LivePreviewEngineChoice.Parakeet, parakeetInstalled)
+            : (parakeetInstalled, LivePreviewEngineChoice.Whisper, whisperInstalled);
+        if (wantedInstalled)
+        {
+            return null;
+        }
+
+        return otherInstalled
+            ? Loc.Format("{0} shows live words until {1} is ready.", LiveEngineName(other), LiveEngineName(wanted))
+            : Loc.T("Live words start when this model is on your PC. Meetings are still saved and transcribed.");
+    }
+
+    public static IReadOnlyList<MeetingTranscriptLanguageChoiceItem> BuildLiveLanguageOptions(LivePreviewEngineChoice engine) =>
+        MeetingTranscriptEngineOptions.BuildLanguageOptions(SpeechEngineFor(engine));
+
+    /// <summary>A language the new engine does not know goes back to following dictation, as it does for the transcript.</summary>
+    public static string? KeepLanguage(string? languageCode, LivePreviewEngineChoice engine) =>
+        languageCode is null ||
+        languageCode == LanguageCatalog.AutomaticCode ||
+        LanguageCatalog.IsSupported(SpeechEngineFor(engine), languageCode)
+            ? languageCode
+            : null;
+
+    private static FinalAsrEngine SpeechEngineFor(LivePreviewEngineChoice engine) =>
+        engine == LivePreviewEngineChoice.Whisper ? FinalAsrEngine.Whisper : FinalAsrEngine.Parakeet;
+
+    /// <summary>What EnviousMeet loses when a model goes, or null when it does not use it.</summary>
+    /// <param name="removed">The speech model, or null for the small Whisper model of Live Preview.</param>
+    public static string? RemovalNote(
+        MeetingPreferences preferences,
+        LivePreviewEngineChoice dictationPreviewEngine,
+        bool parakeetInstalled,
+        bool whisperPreviewInstalled,
+        FinalAsrEngine? removed)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        var notes = new List<string>(2);
+        if (removed is { } engine &&
+            MeetingTranscriptEngineCatalog.TryParseEngine(preferences.TranscriptEngineId, out var transcriptEngine) &&
+            transcriptEngine == engine)
+        {
+            notes.Add(Loc.T("EnviousMeet uses it for meeting transcripts. After you remove it, meetings use another speech model on this PC if there is one."));
+        }
+
+        var wanted = EffectiveLiveEngine(preferences, dictationPreviewEngine);
+        var running = wanted == LivePreviewEngineChoice.Whisper
+            ? whisperPreviewInstalled ? LivePreviewEngineChoice.Whisper : LivePreviewEngineChoice.Parakeet
+            : parakeetInstalled ? LivePreviewEngineChoice.Parakeet : LivePreviewEngineChoice.Whisper;
+        var losesLiveWords = running == LivePreviewEngineChoice.Whisper
+            ? removed is null
+            : removed == FinalAsrEngine.Parakeet;
+        if (preferences.LiveWordsEnabled && losesLiveWords)
+        {
+            notes.Add(Loc.T("EnviousMeet uses it for live words during a call. After you remove it, live words use the other Live Preview model if it is on this PC."));
+        }
+
+        return notes.Count == 0 ? null : string.Join(' ', notes);
     }
 }
 

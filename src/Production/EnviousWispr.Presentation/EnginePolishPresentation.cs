@@ -493,6 +493,13 @@ public static class EnginePolishPresentation
         };
     }
 
+    /// <summary>For a model dictation does not use and EnviousMeet does: <paramref name="meetingNote"/> is the whole reason to ask.</summary>
+    public static SpeechEngineRemovalConfirmation DescribeMeetingModelRemovalDialog(FinalAsrEngine engine, string meetingNote) => new(
+        Title: Loc.Format("Remove {0} model?", SpeechModels.For(engine).Name),
+        Message: meetingNote,
+        ConfirmButtonText: Loc.T("Remove model"),
+        CancelButtonText: Loc.T("Keep model"));
+
     /// <summary>For a model taking dictation although another one is chosen.</summary>
     public static SpeechEngineRemovalConfirmation DescribeRunningModelRemovalDialog(FinalAsrEngine engine)
     {

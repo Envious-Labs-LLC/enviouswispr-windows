@@ -427,6 +427,7 @@ public sealed class Wave8BSettingsSearchTests
     {
         var names = LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml"));
         names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingSummariesView.xaml")));
+        names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingTranscriptionView.xaml")));
         return names;
     }
 

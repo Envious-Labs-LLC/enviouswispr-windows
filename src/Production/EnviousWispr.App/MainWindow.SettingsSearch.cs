@@ -528,8 +528,7 @@ public sealed partial class MainWindow
         var match = scopeRoot switch
         {
             Pages.SettingsPageView settingsPageView => settingsPageView.FindNamedInLoadedSections(elementName),
-            // The Summaries tab has names of its own.
-            Pages.MeetingsPageView meetings => meetings.FindName(elementName) ?? meetings.MeetingsPanelSummaries.FindName(elementName),
+            Pages.MeetingsPageView meetings => meetings.FindNamed(elementName),
             _ => scopeRoot.FindName(elementName),
         };
         if (match is FrameworkElement found &&

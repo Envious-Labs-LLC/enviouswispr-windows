@@ -156,18 +156,23 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         Assert.NotNull(activeBanner);
         Assert.Equal("Collapsed", (string?)activeBanner!.Attribute("Visibility"));
 
-        var helpButtons = meetingsDoc.Descendants(PresentationNamespace + "Button")
+        // The Transcription tab has its own file.
+        var meetingsPage = new XElement(
+            "page",
+            meetingsDoc.Root,
+            XDocument.Load(Path.Combine(Path.GetDirectoryName(meetingsXamlPath)!, "MeetingTranscriptionView.xaml")).Root);
+        var helpButtons = meetingsPage.Descendants(PresentationNamespace + "Button")
             .Where(b => (string?)b.Attribute("Style") == "{StaticResource BrandHelpButtonStyle}")
             .ToArray();
         Assert.True(helpButtons.Length >= 10, $"Expected consistent ? help buttons across EnviousMeet, found {helpButtons.Length}.");
 
-        var accentIcons = meetingsDoc.Descendants(PresentationNamespace + "FontIcon")
+        var accentIcons = meetingsPage.Descendants(PresentationNamespace + "FontIcon")
             .Where(i => (string?)i.Attribute("Foreground") == "{ThemeResource BrandAccentBrush}" &&
                 (string?)i.Attribute("Width") == "{StaticResource BrandRowIconColumnWidth}")
             .ToArray();
         Assert.True(accentIcons.Length >= 12, $"Expected consistent BrandAccentBrush row icons, found {accentIcons.Length}.");
 
-        var dividers = meetingsDoc.Descendants(PresentationNamespace + "Border")
+        var dividers = meetingsPage.Descendants(PresentationNamespace + "Border")
             .Where(b => (string?)b.Attribute("Height") == "1" &&
                 (string?)b.Attribute("Background") == "{ThemeResource BrandDividerBrush}")
             .ToArray();

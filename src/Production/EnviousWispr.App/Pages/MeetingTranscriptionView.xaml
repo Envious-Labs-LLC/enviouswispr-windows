@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Pages.MeetingTranscriptionView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:EnviousWispr.App.Controls"
+    xmlns:settings="using:EnviousWispr.App.Pages.Settings"
+    xmlns:l="using:EnviousWispr.App.Localization">
+    <StackPanel Spacing="{StaticResource BrandSpacingL}">
+        <StackPanel Spacing="{StaticResource BrandSpacingS}">
+            <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="{l:T Text='DURING THE CALL'}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" HorizontalAlignment="Right" HorizontalTextAlignment="Right" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Live words only, not the saved transcript'}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </Grid>
+            <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
+                <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                    <controls:SettingRow Background="{ThemeResource BrandHitTestBrush}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped" ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Center" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                            <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LiveWordsDuringMeetingsLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Show Live Preview while recording'}" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Show Live Preview while recording'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                    <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                    <Button.Flyout>
+                                        <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                            <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Streams a rolling transcript while recording using your local preview model. Turns off automatically during live dictation.'}" TextWrapping="Wrap" />
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                        <ToggleSwitch x:Name="LiveWordsDuringMeetingsToggle" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.LabeledBy="{x:Bind LiveWordsDuringMeetingsLabel, Mode=OneTime}" Toggled="LiveWordsDuringMeetingsToggle_Toggled" Style="{StaticResource BrandToggleSwitchStyle}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" />
+                    </controls:SettingRow>
+
+                    <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+
+                    <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8BD;" AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                            <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="MeetingLiveWordsEngineLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Live Preview engine'}" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Live Preview engine'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                    <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                    <Button.Flyout>
+                                        <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                            <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='The model that shows words while a meeting records. Your choice here is for EnviousMeet only. Dictation keeps its own.'}" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="MeetingLiveWordsEngineHelperText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </Grid>
+                            <TextBlock x:Name="MeetingLiveWordsEngineValueText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            <!-- Only when there is something to know: another engine stands in, a download waits or it failed. -->
+                            <TextBlock x:Name="MeetingLiveWordsNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                            <Border x:Name="MeetingLiveWordsChip" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">
+                                <TextBlock x:Name="MeetingLiveWordsChipText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="{l:T Text='Checking...'}" />
+                            </Border>
+                            <Button x:Name="MeetingLiveWordsActionButton" x:FieldModifier="internal" Click="MeetingLiveWordsActionButton_Click" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Button x:Name="MeetingLiveWordsEngineChangeButton" x:FieldModifier="internal" Content="{l:T Text='Change'}" Click="MeetingLiveWordsEngineChangeButton_Click" AutomationProperties.Name="{l:T Text='Change Live Preview engine'}" AutomationProperties.HelpText="{l:T Text='Show or hide Live Preview engine choices.'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </controls:SettingRow>
+
+                    <ProgressBar x:Name="MeetingLiveWordsProgress" x:FieldModifier="internal" Margin="{StaticResource BrandRowTextIndent}" AutomationProperties.Name="{l:T Text='Live Preview model download'}" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentBrush}" Maximum="100" Visibility="Collapsed" />
+
+                    <StackPanel x:Name="MeetingLiveWordsEngineChoicePanel" x:FieldModifier="internal" Margin="{StaticResource BrandRowTextIndent}" Spacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
+                        <RadioButton x:Name="MeetingLiveWordsMatchChoice" x:FieldModifier="internal" GroupName="MeetingLiveWordsEngine" Checked="LiveWordsEngineChoice_Checked" />
+                        <RadioButton x:Name="MeetingLiveWordsParakeetChoice" x:FieldModifier="internal" GroupName="MeetingLiveWordsEngine" Checked="LiveWordsEngineChoice_Checked" />
+                        <RadioButton x:Name="MeetingLiveWordsWhisperChoice" x:FieldModifier="internal" GroupName="MeetingLiveWordsEngine" Checked="LiveWordsEngineChoice_Checked" />
+                    </StackPanel>
+
+                    <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+
+                    <controls:SettingRow x:Name="MeetingLiveWordsLanguageRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8D2;" AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                            <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="MeetingLiveWordsLanguageLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Live Preview language'}" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Live Preview language'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                    <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                    <Button.Flyout>
+                                        <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                            <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='The language Live Preview listens for during a meeting. The saved transcript has its own language below.'}" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="MeetingLiveWordsLanguageHelperText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                        <ComboBox x:Name="MeetingLiveWordsLanguageComboBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingLiveWordsLanguageLabel, Mode=OneTime}" SelectionChanged="MeetingLiveWordsLanguageComboBox_SelectionChanged" VerticalAlignment="Center" ItemTemplate="{StaticResource BrandLanguageNameItemTemplate}" />
+                    </controls:SettingRow>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <StackPanel Spacing="{StaticResource BrandSpacingS}">
+            <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="{l:T Text='AFTER THE CALL'}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" HorizontalAlignment="Right" HorizontalTextAlignment="Right" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Changes apply to new meetings'}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </Grid>
+            <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
+                <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                    <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8BD;" AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                            <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="MeetingTranscriptEngineLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Transcript engine'}" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Transcript engine'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                    <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                    <Button.Flyout>
+                                        <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                            <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Choose whether meetings follow your active dictation engine or use another local model. Choosing one here never changes dictation.'}" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="MeetingTranscriptEngineHelperText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Meeting audio is transcribed offline on this PC after your recording stops, so your calls never leave your device for transcription.'}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </Grid>
+                            <TextBlock x:Name="MeetingTranscriptEngineValueText" x:FieldModifier="internal" Style="{StaticResource BrandRowTitleStyle}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="MeetingTranscriptEngineStrengthText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="MeetingTranscriptEngineMatchText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Match dictation engine'}" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <!-- Only when there is something to know: the engine is not on this PC, a download waits or it failed. -->
+                            <TextBlock x:Name="MeetingTranscriptEngineProblemText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                            <Border x:Name="MeetingTranscriptEngineChip" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Center">
+                                <TextBlock x:Name="MeetingTranscriptEngineChipText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" Text="{l:T Text='Checking...'}" />
+                            </Border>
+                            <Button x:Name="MeetingTranscriptEngineActionButton" x:FieldModifier="internal" Click="MeetingTranscriptEngineActionButton_Click" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Button x:Name="MeetingTranscriptEngineChangeButton" x:FieldModifier="internal" Content="{l:T Text='Change'}" Click="MeetingTranscriptEngineChangeButton_Click" AutomationProperties.Name="{l:T Text='Change transcript engine'}" AutomationProperties.HelpText="{l:T Text='Show or hide transcript engine choices.'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </controls:SettingRow>
+
+                    <ProgressBar x:Name="MeetingTranscriptEngineProgress" x:FieldModifier="internal" Margin="{StaticResource BrandRowTextIndent}" AutomationProperties.Name="{l:T Text='Transcript model download'}" Background="{ThemeResource BrandDividerBrush}" Foreground="{ThemeResource BrandAccentBrush}" Maximum="100" Visibility="Collapsed" />
+
+                    <StackPanel x:Name="MeetingTranscriptEngineChoicePanel" x:FieldModifier="internal" Margin="{StaticResource BrandRowTextIndent}" Spacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
+                        <RadioButton x:Name="MeetingMatchDictationChoice" x:FieldModifier="internal" Content="{l:T Text='Match dictation engine'}" GroupName="MeetingTranscriptionEngine" Checked="MeetingMatchDictationChoice_Checked" />
+                        <settings:SpeechModelRowView x:Name="MeetingParakeetModelRow" x:FieldModifier="internal" GroupName="MeetingTranscriptionEngine" />
+                        <settings:SpeechModelRowView x:Name="MeetingCohereLargeModelRow" x:FieldModifier="internal" GroupName="MeetingTranscriptionEngine" />
+                        <settings:SpeechModelRowView x:Name="MeetingCohereSmallModelRow" x:FieldModifier="internal" GroupName="MeetingTranscriptionEngine" />
+                        <settings:SpeechModelRowView x:Name="MeetingWhisperModelRow" x:FieldModifier="internal" GroupName="MeetingTranscriptionEngine" />
+                    </StackPanel>
+
+                    <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+
+                    <controls:SettingRow x:Name="MeetingTranscriptLanguageRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8D2;" AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                            <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="MeetingTranscriptLanguageLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Transcript language'}" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Transcript language'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                    <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                    <Button.Flyout>
+                                        <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                            <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Language used when transcribing recorded meetings. Whisper models transcribe any supported language.'}" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="MeetingTranscriptLanguageHelperText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                        <ComboBox x:Name="MeetingTranscriptLanguageComboBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingTranscriptLanguageLabel, Mode=OneTime}" SelectionChanged="MeetingTranscriptLanguageComboBox_SelectionChanged" VerticalAlignment="Center" ItemTemplate="{StaticResource BrandLanguageNameItemTemplate}" />
+                    </controls:SettingRow>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <StackPanel Spacing="{StaticResource BrandSpacingS}">
+            <TextBlock AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BrandSubsectionEyebrowStyle}" Text="{l:T Text='WHO SAID WHAT'}" />
+            <Border Padding="20" Style="{StaticResource BrandSettingsCardStyle}">
+                <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                    <controls:SettingRow x:Name="MeetingSpeakerLabelsRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Center" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                            <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="MeetingSpeakerLabelsLabel" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Speaker labels'}" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Speaker labels'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                    <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                    <Button.Flyout>
+                                        <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                            <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Voices are told apart after the call. Names come from the call app when it shows them.'}" TextWrapping="Wrap" />
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                        <Border Grid.Column="2" x:Name="MeetingSpeakerLabelsChip" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipStyle}" VerticalAlignment="Center">
+                            <TextBlock x:Name="MeetingSpeakerLabelsChipText" x:FieldModifier="internal" Style="{StaticResource BrandSuccessChipTextStyle}" Text="{l:T Text='Ready'}" />
+                        </Border>
+                    </controls:SettingRow>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </StackPanel>
+</UserControl>
