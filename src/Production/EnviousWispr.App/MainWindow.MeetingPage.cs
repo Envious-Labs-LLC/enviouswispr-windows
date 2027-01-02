@@ -74,7 +74,6 @@ public sealed partial class MainWindow
         view.MeetingNotesSavedText.Text = string.Empty;
         view.MeetingDetailLiveWordsCard.Visibility = Visibility.Collapsed;
         view.MeetingDetailLiveWordsText.Text = string.Empty;
-        view.MeetingDetailTranscriptText.Visibility = Visibility.Visible;
         view.MeetingDetailStatusChip.Visibility = Visibility.Collapsed;
         view.MeetingDetailTrackWarningText.Visibility = Visibility.Collapsed;
         view.MeetingDetailPlaybackRow.Visibility = Visibility.Collapsed;

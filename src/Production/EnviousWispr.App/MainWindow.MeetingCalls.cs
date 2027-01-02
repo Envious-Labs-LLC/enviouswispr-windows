@@ -248,11 +248,6 @@ public sealed partial class MainWindow
             record, _meetingHost.LiveWordsMeetingId, current.Preferences.LiveWordsEnabled, words);
         var shown = show != MeetingLiveWordsShow.Hidden;
         view.MeetingDetailLiveWordsCard.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        // "Recording meeting..." says nothing beside the words themselves.
-        view.MeetingDetailTranscriptText.Visibility =
-            shown && record.State is MeetingLifecycleState.Recording or MeetingLifecycleState.Stopping
-                ? Visibility.Collapsed
-                : Visibility.Visible;
         if (shown)
         {
             ApplyMeetingChipStyle(
