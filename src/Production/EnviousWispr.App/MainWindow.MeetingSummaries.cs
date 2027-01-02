@@ -14,6 +14,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.System;
 
 namespace EnviousWispr.App;
@@ -240,10 +241,25 @@ public sealed partial class MainWindow
 
     internal void MeetingSummarySection_Tapped(object sender, TappedRoutedEventArgs e)
     {
-        if (!_isMeetingSummaryChoicesOpen && !IsTapFromNestedActionButton(e.OriginalSource))
+        // A click in the list may just have closed it, and its tap still arrives here: that one never opens the list again.
+        if (!IsTapFromNestedActionButton(e.OriginalSource) && !IsTapFromSummaryChoices(e.OriginalSource))
         {
             OpenMeetingSummaryChoices();
         }
+    }
+
+    private bool IsTapFromSummaryChoices(object? originalSource)
+    {
+        var choices = MeetingSummaries?.MeetingSummaryChoicesPanel;
+        for (var current = originalSource as DependencyObject; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, choices))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal void MeetingSummaryChangeButton_Click(object sender, RoutedEventArgs e) => OpenMeetingSummaryChoices();

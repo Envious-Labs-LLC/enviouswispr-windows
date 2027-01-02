@@ -127,14 +127,30 @@ public sealed class MeetingSummariesTabTests
     {
         // A source wiring check only: the press itself is seen in the running app.
         var code = File.ReadAllText(Path.Combine(AppDirectory(), "MainWindow.MeetingSummaries.cs"));
-        var start = code.IndexOf("Task ChooseSummaryEngineAsync(", StringComparison.Ordinal);
-        Assert.True(start >= 0);
-        var end = code.IndexOf("\n    }\n", start, StringComparison.Ordinal);
-        var body = code[start..end];
+        var body = Method(code, "Task ChooseSummaryEngineAsync(");
         var save = body.IndexOf("MeetingSummaryEngineCatalog.Choose(p, provider)", StringComparison.Ordinal);
         Assert.True(save >= 0);
         Assert.Contains("CloseMeetingSummaryChoices();", body[save..], StringComparison.Ordinal);
         Assert.Contains("_isMeetingSummaryChoicesOpen = false", body, StringComparison.Ordinal);
+
+        // The list stands inside the card that opens it on a tap. The tap of the click that closed the list reaches the
+        // card too, so a tap from anywhere in the list must not open it again.
+        var view = XDocument.Load(Path.Combine(AppDirectory(), "Pages", "MeetingSummariesView.xaml"));
+        var card = Named(view, "MeetingSummarySection");
+        var choices = Named(view, "MeetingSummaryChoicesPanel");
+        Assert.Equal("MeetingSummarySection_Tapped", (string?)card.Attribute("Tapped"));
+        Assert.Contains(choices, card.Descendants());
+        Assert.Contains(Named(view, "MeetingSummaryEngineCards"), choices.Descendants());
+        Assert.Contains(Named(view, "MeetingSummaryKeepEngineButton"), choices.Descendants());
+
+        var tapped = Method(code, "void MeetingSummarySection_Tapped(");
+        var guard = tapped.IndexOf("&& !IsTapFromSummaryChoices(e.OriginalSource))", StringComparison.Ordinal);
+        Assert.True(guard >= 0);
+        Assert.DoesNotContain("OpenMeetingSummaryChoices();", tapped[..guard], StringComparison.Ordinal);
+        Assert.Contains("OpenMeetingSummaryChoices();", tapped[guard..], StringComparison.Ordinal);
+        var fromList = Method(code, "bool IsTapFromSummaryChoices(");
+        Assert.Contains("MeetingSummaries?.MeetingSummaryChoicesPanel;", fromList, StringComparison.Ordinal);
+        Assert.Contains("VisualTreeHelper.GetParent(current)", fromList, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -167,6 +183,13 @@ public sealed class MeetingSummariesTabTests
 
     private static MeetingSummarySettingsCardModel Describe(MeetingSummaryReadinessContext context) =>
         MeetingSummaryCardPresentation.DescribeSettings(context);
+
+    private static string Method(string code, string signature)
+    {
+        var start = code.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(start >= 0, signature);
+        return code[start..code.IndexOf("\n    }\n", start, StringComparison.Ordinal)];
+    }
 
     private static XElement Named(XDocument view, string name) =>
         Assert.Single(view.Descendants(), element => (string?)element.Attribute(X + "Name") == name);
