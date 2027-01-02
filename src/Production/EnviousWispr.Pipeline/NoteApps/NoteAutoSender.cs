@@ -376,9 +376,18 @@ public sealed class NoteAutoSender : IDisposable
 
         var request = new NoteSendRequest(id, KeepAsDefault: false, Place: route.Place, Parts: route.Parts);
         var result = await service.SendByItselfAsync(
-            request, () => IsStillAllowed(look.Meeting, route)).ConfigureAwait(false);
+            request, () => IsStillAllowed(look, route)).ConfigureAwait(false);
         if (result is null)
         {
+            lock (_gate)
+            {
+                if (_changed.Contains(id))
+                {
+                    // The meeting changed on the way: this sweep looks at it again at once.
+                    return;
+                }
+            }
+
             // A switch went off on the way. If it is not that, the next try finds out.
             var now = await LookAsync(id, CancellationToken.None).ConfigureAwait(false);
             if (now?.Decision.Wait is { } since)
@@ -449,15 +458,25 @@ public sealed class NoteAutoSender : IDisposable
     private static NoteSendReason? ReasonOf(Look look, NoteAutoWait wait) =>
         look.Decision.Reason ?? (wait == look.Record.StoppedFor ? look.Record.Reason : null);
 
-    // Asked right before a write, on whichever thread writes: the switch and the app are read again.
-    private bool IsStillAllowed(MeetingRecord meeting, NoteAutoRoute route)
+    // Asked right before a write, on whichever thread writes: the switch and the app are read again. A meeting that
+    // changed since it was looked at can be with somebody else now, and one the person sends to another app is theirs.
+    private bool IsStillAllowed(Look look, NoteAutoRoute route)
     {
+        var meeting = look.Meeting;
         lock (_gate)
         {
-            if (_disposed || _stopped.Contains(meeting.Id))
+            if (_disposed || _stopped.Contains(meeting.Id) || _changed.Contains(meeting.Id))
             {
                 return false;
             }
+        }
+
+        if (!_environment.NotesAreSaved(meeting.Id) || _environment.Services.Any(service =>
+            service.App != route.Place.App && (service.IsBusy(meeting.Id) ||
+                !service.TryReadSent(look.Directory, out var sent) ||
+                sent.HasNote || sent.Removed || sent.Pending is { Absent: false })))
+        {
+            return false;
         }
 
         var clients = _environment.Clients.Read();
@@ -509,8 +528,10 @@ public sealed class NoteAutoSender : IDisposable
         }
         else
         {
+            // With what it was written from: a summary written again can have the same words.
             var seen = new NoteSeenSummary(
-                Hash(MeetingActionItems.WithoutMarks(summary)), Hash(meeting.TranscriptText + "\0" + notes));
+                Hash($"{meeting.SummaryNotesRevision}/{meeting.SummarySpeakerRevision}\0{MeetingActionItems.WithoutMarks(summary)}"),
+                Hash(meeting.TranscriptText + "\0" + notes));
             if (isReadable && isFinal && notesAreSaved && saved.Seen?.Summary != seen.Summary)
             {
                 record = saved with { Seen = seen };

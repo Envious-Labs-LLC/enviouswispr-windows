@@ -28,7 +28,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" AutomationProperties.AccessibilityView="Raw" />
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8B7;" AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
                                 <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Obsidian" VerticalAlignment="Center" />

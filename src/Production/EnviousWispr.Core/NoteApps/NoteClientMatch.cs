@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Text;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Speakers;
 
 namespace EnviousWispr.Core.NoteApps;
 
-/// <summary>Somebody else in a meeting, as far as it is known.</summary>
+/// <summary>Somebody else in a meeting, as far as it is known. Neither: a voice was heard and nothing says whose.</summary>
 public sealed record NotePerson(string? Name, string? Number = null);
 
 public enum NoteClientMatchKind
@@ -72,12 +73,31 @@ public sealed record NoteClientMatch(
 
         // A caller with a full name of their own can be somebody else than the one typed. So can a name that the call
         // itself lists as another caller: then two people were on the call.
-        return found is [{ Number: { } callerNumber } caller, { Name: { } voice, Number: null }] &&
+        var known = found is [{ Number: { } callerNumber } caller, { Name: { } voice, Number: null }] &&
             (caller.Name is null || !IsFullName(caller.Name)) &&
             others.Select(Plain).Contains(voice, StringComparer.OrdinalIgnoreCase) &&
             !(record.CallParties ?? []).Select(party => Plain(party.Name)).Contains(voice, StringComparer.OrdinalIgnoreCase)
                 ? [new(voice, callerNumber)]
                 : found;
+        return HasUnknownVoice(record, callPageNames, own) ? [.. known, new(null)] : known;
+    }
+
+    // Only the names typed for the voices say who was there, and one voice has none. The side that was told apart can
+    // be the microphone's: then one of its voices is the user's own.
+    private static bool HasUnknownVoice(MeetingRecord record, IReadOnlyList<string>? callPageNames, string[] own)
+    {
+        if (callPageNames is { Count: > 0 } || record.CallParties is { Count: > 0 })
+        {
+            return false;
+        }
+
+        var heard = record.Turns.Where(turn => turn.Voice is > SpeakerTurn.Both).ToArray();
+        string TypedFor(int voice) => Plain(record.SpeakerNames?.GetValueOrDefault(voice));
+        var unnamed = heard.Select(turn => turn.Voice!.Value).Distinct().Count(voice => TypedFor(voice).Length == 0);
+        var userIsUnnamed = heard.Any(turn => turn.Track == MeetingTrackKind.Microphone) &&
+            !heard.Any(turn => own.Contains(TypedFor(turn.Voice!.Value), StringComparer.OrdinalIgnoreCase) &&
+                TypedFor(turn.Voice!.Value).Length > 0);
+        return unnamed > (userIsUnnamed ? 1 : 0);
     }
 
     /// <summary>
@@ -101,7 +121,7 @@ public sealed record NoteClientMatch(
                 client);
         }
 
-        return people is [{ Name: { } name } only] && IsFullName(name)
+        return people.Where(person => person != new NotePerson(null)).ToArray() is [{ Name: { } name } only] && IsFullName(name)
             ? new(NoteClientMatchKind.NoClient, OfferName: name, OfferNumber: only.Number)
             : new(NoteClientMatchKind.NoClient);
     }

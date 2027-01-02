@@ -52,7 +52,7 @@ internal sealed record SentNote(
 }
 
 /// <summary>The summary a meeting had when it was first looked at, and what that was written from.</summary>
-/// <param name="Summary">A hash of it, without the ticks of its action items.</param>
+/// <param name="Summary">A hash of it, without the ticks of its action items, and of the changes it was written from.</param>
 /// <param name="Basis">A hash of the transcript and the notes at that time.</param>
 internal sealed record NoteSeenSummary(string Summary, string Basis);
 

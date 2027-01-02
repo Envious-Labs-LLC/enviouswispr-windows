@@ -298,6 +298,80 @@ public sealed class NoteAutoSendTests : IDisposable
         Assert.Equal(NotePageStatus.NotSent, (await _run.Obsidian.GetStateAsync(id)).Status);
     }
 
+    // The user corrects who was there while the app is still being reached: nothing goes to the first client.
+    [Fact]
+    public async Task AMeetingThatChangesOnTheWayIsLookedAtAgain()
+    {
+        _ = await On();
+        var held = _obsidian.Hold();
+        var id = await Meeting(Alex);
+        var sending = _run.Sender.WakeAsync(id);
+        await held.Entered.Task.WaitAsync(RealLimit);
+
+        await _meetings.SaveRecordAsync((await _meetings.TryGetAsync(id))! with { CallParties = [new("Somebody Else", null)] });
+        _ = _run.Sender.WakeAsync(id);
+        held.Release.SetResult();
+        await sending.WaitAsync(RealLimit);
+        await Idle();
+
+        Assert.Empty(_obsidian.Notes);
+        Assert.Equal(1, _obsidian.Tries);
+    }
+
+    // The user clicks Send to another app while this one is still being reached: there is one note, theirs.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AClickForAnotherAppComesFirst(bool isStillSending)
+    {
+        _ = await On();
+        var held = _obsidian.Hold();
+        var id = await Meeting(Alex);
+        var sending = _run.Sender.WakeAsync(id);
+        await held.Entered.Task.WaitAsync(RealLimit);
+
+        var clicked = _notion.Hold();
+        var byHand = _run.Notion.SendAsync(new(id));
+        await clicked.Entered.Task.WaitAsync(RealLimit);
+        if (!isStillSending)
+        {
+            clicked.Release.SetResult();
+            Assert.True((await byHand.WaitAsync(RealLimit)).Succeeded);
+        }
+
+        held.Release.SetResult();
+        await sending.WaitAsync(RealLimit);
+        if (isStillSending)
+        {
+            clicked.Release.SetResult();
+            Assert.True((await byHand.WaitAsync(RealLimit)).Succeeded);
+        }
+
+        Assert.Empty(_obsidian.Notes);
+        Assert.Single(_notion.Notes);
+    }
+
+    // The user writes the summary again after changing the notes and gets the same words: it is current, and sent.
+    [Fact]
+    public async Task ASummaryWrittenAgainWithTheSameWordsIsCurrent()
+    {
+        _ = await On();
+        _obsidian.Blocked = NoteSendReason.SignedOut;
+        var id = await Meeting(Alex);
+        await Wake(id);
+        _obsidian.Blocked = null;
+        await _meetings.SaveNotesAsync(id, "said after the summary");
+        var changed = (await _meetings.TryGetAsync(id))! with { NotesRevision = 7 };
+        await _meetings.SaveRecordAsync(changed);
+        await Wake();
+        Assert.Equal(NoteAutoWait.SummaryOutOfDate, (await State(id)).Wait);
+
+        await _meetings.SaveRecordAsync(changed with { SummaryNotesRevision = 7 });
+        await Wake();
+
+        Assert.Single(_obsidian.Notes);
+    }
+
     // The user stops a meeting that is on its way, and the next start of the app still knows it.
     [Fact]
     public async Task AStopWhileItIsBeingSentLasts()

@@ -86,6 +86,15 @@ public sealed class NoteSendService
 
     internal NoteSendReason? Unavailable(NoteClientPlace place) => _destination.Unavailable(place);
 
+    /// <summary>A send, an update or a removal of this meeting runs or waits for its turn.</summary>
+    internal bool IsBusy(Guid meetingId)
+    {
+        lock (_sync)
+        {
+            return _sending.Contains(meetingId);
+        }
+    }
+
     internal bool TryReadSent(string meetingDirectory, out SentNote sent) => _records.TryRead(meetingDirectory, out sent);
 
     public async Task<NoteSendResult> SendAsync(NoteSendRequest request, CancellationToken cancellationToken = default)

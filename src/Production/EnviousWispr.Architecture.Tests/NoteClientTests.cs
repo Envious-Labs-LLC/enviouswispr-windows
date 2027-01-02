@@ -88,6 +88,32 @@ public sealed class NoteClientTests : IDisposable
         Assert.Equal(NoteClientMatchKind.ClientAndOthers, Match(conference, acme).Kind);
     }
 
+    // A call with a voice nobody named goes to no client by itself: the second person may not belong to them.
+    [Fact]
+    public void AVoiceWithoutANameIsSomebodyElse()
+    {
+        MeetingRecord Talk(MeetingTrackKind track, int voices, params string[] typed) =>
+            MeetingRecord.CreateNew(Guid.NewGuid(), Guid.NewGuid(), _clock.GetUtcNow(), FinalAsrEngine.Parakeet) with
+            {
+                Turns = Enumerable.Range(0, voices + 1)
+                    .Select(voice => new MeetingTranscriptTurn(Guid.NewGuid(), track, voice, voice + 1, "words", Voice: voice)).ToArray(),
+                SpeakerNames = typed.Index().ToDictionary(name => name.Index + 1, name => name.Item),
+            };
+        var acme = Client("Alex Rivera", "4155550100");
+        NoteClientMatchKind Match(MeetingRecord talk, params string[] callPage) =>
+            NoteClientMatch.Of(NoteClientMatch.People(talk, callPage, ["Me Myself"]), [acme]).Kind;
+
+        Assert.Equal(NoteClientMatchKind.OneClient, Match(Talk(MeetingTrackKind.System, 1, "Alex Rivera")));
+        Assert.Equal(NoteClientMatchKind.ClientAndOthers, Match(Talk(MeetingTrackKind.System, 2, "Alex Rivera")));
+        Assert.Equal(NoteClientMatchKind.NoClient, Match(Talk(MeetingTrackKind.System, 2)));
+        // The call page lists everybody.
+        Assert.Equal(NoteClientMatchKind.OneClient, Match(Talk(MeetingTrackKind.System, 2, "Alex Rivera"), "Alex Rivera"));
+        // In one room, one of the voices is the user's.
+        Assert.Equal(NoteClientMatchKind.OneClient, Match(Talk(MeetingTrackKind.Microphone, 2, "Alex Rivera")));
+        Assert.Equal(NoteClientMatchKind.ClientAndOthers, Match(Talk(MeetingTrackKind.Microphone, 3, "Alex Rivera")));
+        Assert.Equal(NoteClientMatchKind.ClientAndOthers, Match(Talk(MeetingTrackKind.Microphone, 3, "Alex Rivera", "me myself")));
+    }
+
     [Theory]
     [InlineData("Interview with Alex", true)]
     [InlineData("2. vorstellungsgesprach", true)]
