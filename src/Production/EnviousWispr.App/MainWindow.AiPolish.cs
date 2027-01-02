@@ -60,6 +60,18 @@ public sealed class SelectableChoiceOption : INotifyPropertyChanged
 
     public string? BadgeText { get; }
 
+    /// <summary>The AI service whose logo the card shows; null where the choice is not a service with a logo.</summary>
+    public PolishProvider? Logo { get; init; }
+
+    public PolishProvider LogoOrNone => Logo ?? PolishProvider.None;
+
+    public Visibility LogoVisibility => Logo is null ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>Stands where the logo would, for our own models and for None.</summary>
+    public string Glyph { get; init; } = string.Empty;
+
+    public Visibility GlyphVisibility => Logo is null ? Visibility.Visible : Visibility.Collapsed;
+
     public Visibility BadgeVisibility =>
         string.IsNullOrWhiteSpace(BadgeText) ? Visibility.Collapsed : Visibility.Visible;
 
@@ -115,13 +127,13 @@ public sealed partial class MainWindow
     // and the second instance would otherwise be a defect nobody wrote.
     private readonly SelectableChoiceOption[] PolishProviderChoices =
     [
-        new(Loc.T("None", "polish provider"), Loc.T("Basic cleanup only.")),
-        new("EG-1", Loc.T("Polishes on this PC with our own Envious Grammar model."), Loc.T("Recommended")),
-        new("S1-mini", Loc.T("Small model by Superwhisper, on this PC and happiest in English.")),
-        new("Ollama", Loc.T("Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers.")),
-        new("OpenAI", Loc.T("Sends transcript text directly to your OpenAI account.")),
-        new("Anthropic", Loc.T("Sends transcript text directly to your Anthropic account.")),
-        new("Gemini", Loc.T("Sends transcript text directly to your Google Gemini account.")),
+        new(Loc.T("None", "polish provider"), Loc.T("Basic cleanup only.")) { Glyph = "\uE711" },
+        new("EG-1", Loc.T("Polishes on this PC with our own Envious Grammar model."), Loc.T("Recommended")) { Glyph = "\uE70F" },
+        new("S1-mini", Loc.T("Small model by Superwhisper, on this PC and happiest in English.")) { Glyph = "\uE8D2" },
+        new("Ollama", Loc.T("Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers.")) { Logo = PolishProvider.Ollama },
+        new("OpenAI", Loc.T("Sends transcript text directly to your OpenAI account.")) { Logo = PolishProvider.OpenAI },
+        new("Anthropic", Loc.T("Sends transcript text directly to your Anthropic account.")) { Logo = PolishProvider.Anthropic },
+        new("Gemini", Loc.T("Sends transcript text directly to your Google Gemini account.")) { Logo = PolishProvider.Gemini },
     ];
 
     private PolishProvider _lastNonNonePolishProvider = PolishProvider.EgOne;

@@ -323,7 +323,8 @@ public sealed partial class MainWindow
                 var tooLittleMemory = card.Provider == PolishProvider.EgM && IsEgMBlockedByMemory();
                 card.Group.Text = tooLittleMemory ? Loc.T("Requires 16 GB memory") : choice.Group;
                 card.Logo.IsSelected = chosen;
-                card.Check.Visibility = ShownIf(chosen);
+                // The card's own badge shows the choice, except on a card that is off.
+                card.Check.Visibility = ShownIf(chosen && tooLittleMemory);
                 card.Button.IsChecked = chosen;
                 card.Button.IsEnabled = !tooLittleMemory;
                 AutomationProperties.SetName(card.Button, $"{choice.Name}, {card.Group.Text}");

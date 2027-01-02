@@ -7,6 +7,24 @@
     xmlns:settings="using:EnviousWispr.Core.Settings"
     xmlns:local="using:EnviousWispr.App"
     xmlns:controls="using:EnviousWispr.App.Controls">
+    <UserControl.Resources>
+        <!-- The same logos as on the meeting summaries tab; our own models have none and show their glyph. -->
+        <DataTemplate x:Key="PolishProviderChoiceTemplate" x:DataType="local:SelectableChoiceOption">
+            <Grid Margin="0,0,28,0" ColumnSpacing="{StaticResource BrandSpacingM}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Width="36" Height="36" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                    <Border CornerRadius="10" Style="{StaticResource BrandIconTileStyle}" Visibility="{x:Bind GlyphVisibility}">
+                        <FontIcon FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="{x:Bind Glyph}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <controls:ProviderLogoTile Provider="{x:Bind LogoOrNone}" Visibility="{x:Bind LogoVisibility}" />
+                </Grid>
+                <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" IsTabStop="False" Content="{x:Bind}" ContentTemplate="{StaticResource BrandSelectableChoiceTemplate}" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
     <StackPanel Spacing="{StaticResource BrandSpacingL}">
 <Border x:Name="AiPolishSection" x:FieldModifier="internal" Style="{StaticResource BrandSettingsSectionStyle}">
     <StackPanel Spacing="{StaticResource BrandSpacingM}">
@@ -69,7 +87,7 @@
                 <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Choose an AI Polish provider'}" />
                 <ItemsControl x:Name="PolishProviderComboBox" x:FieldModifier="internal" HorizontalAlignment="Stretch" TabFocusNavigation="Once">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="{StaticResource BrandSpacingS}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate><DataTemplate><RadioButton GroupName="PillPolishProvider" Checked="PolishProviderCardChecked" Click="PolishProviderCardClicked" Style="{StaticResource BrandSelectableCardStyle}" IsChecked="{Binding IsSelected, Mode=TwoWay}" ContentTemplate="{StaticResource BrandSelectableChoiceTemplate}" Content="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate>
+                    <ItemsControl.ItemTemplate><DataTemplate><RadioButton GroupName="PillPolishProvider" Checked="PolishProviderCardChecked" Click="PolishProviderCardClicked" Style="{StaticResource BrandSelectableCardStyle}" IsChecked="{Binding IsSelected, Mode=TwoWay}" ContentTemplate="{StaticResource PolishProviderChoiceTemplate}" Content="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
             <!-- The models the app downloads and runs itself: EG-1 and S1-mini share the notice and the unload setting. -->
