@@ -492,7 +492,7 @@ public partial class App
             case CallDetectionActionKind.AutoStopRecording:
                 if (Interlocked.CompareExchange(ref _callDecisionHandlingInProgress, 1, 0) == 0)
                 {
-                    _ = StopMeetingFromCallDetectorAsync(decision.MicReleasedAtUtc);
+                    _ = StopMeetingFromCallDetectorAsync(decision.MicReleasedAtUtc, decision.AppName);
                 }
 
                 break;
@@ -631,6 +631,7 @@ public partial class App
 
     private async Task StopMeetingFromCallDetectorAsync(
         DateTimeOffset? micReleasedAtUtc = null,
+        string? appName = null,
         CancellationToken cancellationToken = default)
     {
         try
@@ -643,11 +644,18 @@ public partial class App
 
             // Muting can let go of the microphone too. Only a call whose buttons were read before and whose leave
             // button is now seen to be gone is over; otherwise a late word may be somebody in the call: it is kept.
+            var meetingId = _meetingCoordinator.ActiveMeetingId;
             if (micReleasedAtUtc is not null &&
-                (_callWithReadControls is not { } call || _callMuteReader is not { } reader ||
+                (_callWithReadControls is not { } call || call.AppName != appName || _callMuteReader is not { } reader ||
                  await reader.ReadLeaveButtonAsync(call, cancellationToken).ConfigureAwait(false) != false))
             {
                 micReleasedAtUtc = null;
+            }
+
+            // The person may have stopped this meeting, and started another, while the button was looked for.
+            if (_meetingCoordinator?.NextPress != MeetingPress.Stop || _meetingCoordinator.ActiveMeetingId != meetingId)
+            {
+                return;
             }
 
             var stopResult = await _meetingCoordinator.StopMeetingAsync(micReleasedAtUtc, cancellationToken).ConfigureAwait(false);
