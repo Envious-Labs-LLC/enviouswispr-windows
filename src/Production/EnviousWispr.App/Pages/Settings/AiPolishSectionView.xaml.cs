@@ -16,6 +16,32 @@ public sealed partial class AiPolishSectionView : UserControl
 
     internal MainWindow Host { get; }
 
+    // The rows this page shares with meeting summaries keep the names they have here.
+    internal PasswordBox ApiKeyPasswordBox => KeyView.ApiKeyPasswordBox;
+    internal Grid ApiKeyPasswordBoxRow => KeyView.ApiKeyPasswordBoxRow;
+    internal StackPanel ApiKeyButtonPanel => KeyView.ApiKeyButtonPanel;
+    internal Button SaveApiKeyButton => KeyView.SaveApiKeyButton;
+    internal Button RemoveApiKeyButton => KeyView.RemoveApiKeyButton;
+    internal TextBlock ApiKeyStatusText => KeyView.ApiKeyStatusText;
+
+    internal Grid PolishModelPickerRow => ModelView.PolishModelPickerRow;
+    internal ComboBox PolishModelPicker => ModelView.PolishModelPicker;
+    internal Grid CloudModelsKeyRequiredRow => ModelView.CloudModelsKeyRequiredRow;
+    internal TextBlock CloudModelsKeyRequiredText => ModelView.CloudModelsKeyRequiredText;
+    internal Grid CloudModelsNotLoadedRow => ModelView.CloudModelsNotLoadedRow;
+    internal TextBlock CloudModelsNotLoadedText => ModelView.CloudModelsNotLoadedText;
+    internal Grid RefreshPolishModelsButtonRow => ModelView.RefreshPolishModelsButtonRow;
+    internal Button RefreshPolishModelsButton => ModelView.RefreshPolishModelsButton;
+
+    internal Grid OllamaModelsRow => OllamaPanel.OllamaModelsRow;
+    internal TextBlock OllamaServerStatusBadgeText => OllamaPanel.OllamaServerStatusBadgeText;
+    internal TextBlock OllamaSetupText => OllamaPanel.OllamaSetupText;
+    internal Button OllamaSetupActionButton => OllamaPanel.OllamaSetupActionButton;
+    internal TextBlock OllamaNoticeText => OllamaPanel.OllamaNoticeText;
+    internal TextBlock OllamaCaveatText => OllamaPanel.OllamaCaveatText;
+    internal TextBox OllamaModelSearchBox => OllamaPanel.OllamaModelSearchBox;
+    internal ItemsControl OllamaModelList => OllamaPanel.OllamaModelList;
+
     private void ActivePolishProviderSummaryCard_PointerCaptureLost(object sender, PointerRoutedEventArgs e) => Host.ActivePolishProviderSummaryCard_PointerCaptureLost(sender, e);
 
     private void ActivePolishProviderSummaryCard_PointerEntered(object sender, PointerRoutedEventArgs e) => Host.ActivePolishProviderSummaryCard_PointerEntered(sender, e);

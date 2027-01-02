@@ -49,7 +49,8 @@ public sealed record MeetingCoordinatorEnvironment(
     // Where a meeting that ends now is owed an automatic summary to, or null when it is owed none. Ref: #904.
     Func<string?>? GetSummaryOwedFor = null,
     // The meeting settings once every change already made is saved; a recording that starts asks this one.
-    Func<Task<MeetingPreferences>>? GetSavedMeetingPreferencesAsync = null);
+    Func<Task<MeetingPreferences>>? GetSavedMeetingPreferencesAsync = null,
+    Func<string?>? GetDictationLanguage = null);
 
 public sealed record MeetingStartResult(
     bool Succeeded,
@@ -255,7 +256,10 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             var historyId = Guid.NewGuid();
             var now = _timeProvider.GetUtcNow();
             var directory = _env.Store.GetMeetingDirectory(meetingId);
-            var engine = _env.GetFinalEngine();
+            // The transcript keeps the engine and the language chosen when the recording starts. What matches dictation is
+            // settled here too, so changing dictation during the call changes nothing either.
+            var configuredEngineId = MeetingTranscriptEngineCatalog.NormalizePreferenceEngineId(atStart?.TranscriptEngineId);
+            var engine = MeetingTranscriptEngineCatalog.ResolveRequestedEngine(configuredEngineId, _env.GetFinalEngine());
 
             var record = MeetingRecord.CreateNew(
                 meetingId,
@@ -263,7 +267,13 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 now,
                 engine,
                 string.IsNullOrWhiteSpace(initialTitle) ? null : initialTitle.Trim(),
-                hasCustomTitle: !isDefaultCallTitle);
+                hasCustomTitle: !isDefaultCallTitle) with
+            {
+                RequestedEngineId = configuredEngineId,
+                TranscriptLanguageCode =
+                    MeetingTranscriptEngineCatalog.NormalizePreferenceLanguageCode(atStart?.TranscriptLanguageCode) ??
+                    _env.GetDictationLanguage?.Invoke(),
+            };
             try
             {
                 await _env.Store.SaveRecordAsync(record, cancellationToken).ConfigureAwait(false);
@@ -422,24 +432,15 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             usedMicOnlyFallback = stopResult.UsedMicOnlyFallback;
 
             var hasAudio = stopResult.MicSegments.Count > 0 || stopResult.SystemSegments.Count > 0;
-            var prefs = _env.GetMeetingPreferences?.Invoke();
-            var configuredEngineId = MeetingTranscriptEngineCatalog.NormalizePreferenceEngineId(prefs?.TranscriptEngineId);
-            var configuredLanguage = MeetingTranscriptEngineCatalog.NormalizePreferenceLanguageCode(prefs?.TranscriptLanguageCode);
-            var requestedEngine = MeetingTranscriptEngineCatalog.ResolveRequestedEngine(
-                configuredEngineId,
-                _env.GetFinalEngine());
             finalRecord = stoppingRecord with
             {
                 State = hasAudio ? MeetingLifecycleState.Queued : MeetingLifecycleState.Ready,
-                Engine = requestedEngine,
                 MicStatus = stopResult.MicStatus,
                 SystemStatus = stopResult.SystemStatus,
                 MicSegments = stopResult.MicSegments,
                 SystemSegments = stopResult.SystemSegments,
                 TotalDurationMs = stopResult.TotalDurationMs,
                 TranscriptText = string.Empty,
-                RequestedEngineId = configuredEngineId,
-                TranscriptLanguageCode = configuredLanguage,
                 EngineFallbackNote = null,
                 MissingParts = OrNone(stopResult.MissingParts) ?? stoppingRecord.MissingParts,
             };

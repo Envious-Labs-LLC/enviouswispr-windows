@@ -453,7 +453,8 @@ public sealed class CloudPolishModelCatalog : IDisposable
         IEnumerable<string> modelIds) => modelIds
         .Where(modelId => IsCandidate(provider, modelId))
         .Distinct(StringComparer.OrdinalIgnoreCase)
-        .Order(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(modelId => modelId.StartsWith(CloudPolishOptions.FineTunePrefix, StringComparison.OrdinalIgnoreCase))
+        .ThenBy(modelId => modelId, StringComparer.OrdinalIgnoreCase)
         .ToArray();
 
     private async Task<IReadOnlyList<string>> DiscoverOpenAiAsync(

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using EnviousWispr.App.Controls;
 using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Credentials;
 using EnviousWispr.Core.Diagnostics;
@@ -59,6 +60,18 @@ public sealed class SelectableChoiceOption : INotifyPropertyChanged
 
     public string? BadgeText { get; }
 
+    /// <summary>The AI service whose logo the card shows; null where the choice is not a service with a logo.</summary>
+    public PolishProvider? Logo { get; init; }
+
+    public PolishProvider LogoOrNone => Logo ?? PolishProvider.None;
+
+    public Visibility LogoVisibility => Logo is null ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>Stands where the logo would, for our own models and for None.</summary>
+    public string Glyph { get; init; } = string.Empty;
+
+    public Visibility GlyphVisibility => Logo is null ? Visibility.Visible : Visibility.Collapsed;
+
     public Visibility BadgeVisibility =>
         string.IsNullOrWhiteSpace(BadgeText) ? Visibility.Collapsed : Visibility.Visible;
 
@@ -114,13 +127,13 @@ public sealed partial class MainWindow
     // and the second instance would otherwise be a defect nobody wrote.
     private readonly SelectableChoiceOption[] PolishProviderChoices =
     [
-        new(Loc.T("None", "polish provider"), Loc.T("Basic cleanup only.")),
-        new("EG-1", Loc.T("Polishes on this PC with our own Envious Grammar model."), Loc.T("Recommended")),
-        new("S1-mini", Loc.T("Small model by Superwhisper, on this PC and happiest in English.")),
-        new("Ollama", Loc.T("Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers.")),
-        new("OpenAI", Loc.T("Sends transcript text directly to your OpenAI account.")),
-        new("Anthropic", Loc.T("Sends transcript text directly to your Anthropic account.")),
-        new("Gemini", Loc.T("Sends transcript text directly to your Google Gemini account.")),
+        new(Loc.T("None", "polish provider"), Loc.T("Basic cleanup only.")) { Glyph = "\uE711" },
+        new("EG-1", Loc.T("Polishes on this PC with our own Envious Grammar model."), Loc.T("Recommended")) { Glyph = "\uE70F" },
+        new("S1-mini", Loc.T("Small model by Superwhisper, on this PC and happiest in English.")) { Glyph = "\uE8D2" },
+        new("Ollama", Loc.T("Polishes with an Ollama model you choose: local ones run on this PC, hosted ones send text to Ollama's servers.")) { Logo = PolishProvider.Ollama },
+        new("OpenAI", Loc.T("Sends transcript text directly to your OpenAI account.")) { Logo = PolishProvider.OpenAI },
+        new("Anthropic", Loc.T("Sends transcript text directly to your Anthropic account.")) { Logo = PolishProvider.Anthropic },
+        new("Gemini", Loc.T("Sends transcript text directly to your Google Gemini account.")) { Logo = PolishProvider.Gemini },
     ];
 
     private PolishProvider _lastNonNonePolishProvider = PolishProvider.EgOne;
@@ -382,9 +395,17 @@ public sealed partial class MainWindow
             {
                 PolishProvider.EgOne => "\uE70F",
                 PolishProvider.S1Mini => "\uE8D2",
-                PolishProvider.Ollama => "\uE968",
                 _ => "\uE753",
             };
+        }
+
+        if (_settingsPageView?.AiPolishSectionView is { } section)
+        {
+            // The same logo as on the meeting summaries tab; our own two polish models have none and keep their glyph.
+            var hasLogo = ProviderLogoTile.HasLogo(provider);
+            section.ActivePolishProviderLogo.Provider = provider;
+            section.ActivePolishProviderLogo.Visibility = hasLogo ? Visibility.Visible : Visibility.Collapsed;
+            section.ActivePolishProviderGlyphTile.Visibility = hasLogo ? Visibility.Collapsed : Visibility.Visible;
         }
 
         var outputLanguage = EnginePolishPresentation.DescribeDictationOutputLanguage(
@@ -1689,6 +1710,7 @@ public sealed partial class MainWindow
                 _cloudKeyRejectedProvider = null;
                 _cloudUnavailableModel = null;
                 _discoveredCloudModelIds.Remove(provider);
+                ForgetSummaryKeyAnswers(provider);
                 CloudKeyCheckInvalidated?.Invoke(provider);
                 RefreshApiKeyStatus();
                 UpdateHistoryPolishState();
@@ -1730,18 +1752,7 @@ public sealed partial class MainWindow
                 break;
         }
 
-        var dialog = new ContentDialog
-        {
-            XamlRoot = WindowRoot.XamlRoot,
-            RequestedTheme = WindowRoot.ActualTheme,
-            Title = ProviderKeyRemovalCopy.ConfirmTitle(provider),
-            Content = ProviderKeyRemovalCopy.ConfirmMessage(provider),
-            PrimaryButtonText = ProviderKeyRemovalCopy.ConfirmButtonText,
-            PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
-            CloseButtonText = ProviderKeyRemovalCopy.CancelButtonText,
-            DefaultButton = ContentDialogButton.Close,
-        };
-        if (await TryShowContentDialogAsync(dialog) != ContentDialogResult.Primary)
+        if (!await ConfirmKeyRemovalAsync(provider).ConfigureAwait(true))
         {
             return;
         }
@@ -1752,6 +1763,7 @@ public sealed partial class MainWindow
             _cloudKeyRejectedProvider = null;
             _cloudUnavailableModel = null;
             _discoveredCloudModelIds.Remove(provider);
+            ForgetSummaryKeyAnswers(provider);
             CloudKeyCheckInvalidated?.Invoke(provider);
             RefreshApiKeyStatus();
             UpdateFasterPolishUi();
@@ -1772,6 +1784,22 @@ public sealed partial class MainWindow
                 Loc.T("Windows Credential Manager is unavailable. Existing settings were not changed."),
                 InfoBarSeverity.Error);
         }
+    }
+
+    private async Task<bool> ConfirmKeyRemovalAsync(PolishProvider provider)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = WindowRoot.XamlRoot,
+            RequestedTheme = WindowRoot.ActualTheme,
+            Title = ProviderKeyRemovalCopy.ConfirmTitle(provider),
+            Content = ProviderKeyRemovalCopy.ConfirmMessage(provider),
+            PrimaryButtonText = ProviderKeyRemovalCopy.ConfirmButtonText,
+            PrimaryButtonStyle = Application.Current.Resources["BrandDestructiveButtonStyle"] as Style,
+            CloseButtonText = ProviderKeyRemovalCopy.CancelButtonText,
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary;
     }
 
     internal async void RefreshPolishModelsButton_Click(object sender, RoutedEventArgs e)
@@ -2036,6 +2064,11 @@ public sealed partial class MainWindow
             _cloudKeyRejectedProvider = discovery.Status == PolishModelDiscoveryStatus.KeyRejected
                 ? provider
                 : null;
+            if (isCloudProvider && !isPlanMode)
+            {
+                NoteSummaryKeyHealth(provider, discovery.Status);
+            }
+
             if (discovery.Status == PolishModelDiscoveryStatus.KeyRejected)
             {
                 _cloudUnavailableModel = null;
@@ -2126,57 +2159,60 @@ public sealed partial class MainWindow
             isRefreshing,
             pickerHasItems: pickerItemsCount > 0);
 
-        PolishModelPickerRow.Visibility = state.ShowPickerRow ? Visibility.Visible : Visibility.Collapsed;
-        PolishModelPicker.IsEnabled = state.PickerEnabled;
-        CloudModelsKeyRequiredRow.Visibility = state.ShowKeyRequiredRow ? Visibility.Visible : Visibility.Collapsed;
-        if (CloudModelsKeyRequiredText is not null)
+        if (_settingsPageView?.AiPolishSectionView?.ModelView is { } view)
         {
-            CloudModelsKeyRequiredText.Text = state.KeyRequiredMessage;
+            ShowModelRows(view, state);
         }
+    }
 
-        if (CloudModelsNotLoadedRow is not null)
-        {
-            CloudModelsNotLoadedRow.Visibility = state.ShowNotLoadedRow ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        if (CloudModelsNotLoadedText is not null)
-        {
-            CloudModelsNotLoadedText.Text = state.NotLoadedMessage;
-        }
-
-        RefreshPolishModelsButtonRow.Visibility = state.ShowRefreshRow ? Visibility.Visible : Visibility.Collapsed;
-        RefreshPolishModelsButton.IsEnabled = state.RefreshEnabled;
-        RefreshPolishModelsButton.Content = state.RefreshButtonText;
+    /// <summary>Puts a model row's state on the page it belongs to: AI Polish or meeting summaries.</summary>
+    private static void ShowModelRows(ProviderModelView view, PolishModelRowState state)
+    {
+        view.PolishModelPickerRow.Visibility = state.ShowPickerRow ? Visibility.Visible : Visibility.Collapsed;
+        view.PolishModelPicker.IsEnabled = state.PickerEnabled;
+        view.CloudModelsKeyRequiredRow.Visibility = state.ShowKeyRequiredRow ? Visibility.Visible : Visibility.Collapsed;
+        view.CloudModelsKeyRequiredText.Text = state.KeyRequiredMessage;
+        view.CloudModelsNotLoadedRow.Visibility = state.ShowNotLoadedRow ? Visibility.Visible : Visibility.Collapsed;
+        view.CloudModelsNotLoadedText.Text = state.NotLoadedMessage;
+        view.RefreshPolishModelsButtonRow.Visibility = state.ShowRefreshRow ? Visibility.Visible : Visibility.Collapsed;
+        view.RefreshPolishModelsButton.IsEnabled = state.RefreshEnabled;
+        view.RefreshPolishModelsButton.Content = state.RefreshButtonText;
         var styleKey = state.UsePrimaryRefreshButton ? "BrandPrimaryButtonStyle" : "BrandQuietButtonStyle";
         if (Application.Current.Resources[styleKey] is Style buttonStyle)
         {
-            RefreshPolishModelsButton.Style = buttonStyle;
+            view.RefreshPolishModelsButton.Style = buttonStyle;
         }
     }
 
     private void ApplyPolishModelPickerFonts()
     {
-        if (PolishModelPicker is null)
+        if (PolishModelPicker is not null)
         {
-            return;
+            ApplyModelPickerFonts(PolishModelPicker);
         }
+    }
 
-        var isRawSelected = PolishModelPicker.SelectedItem is PolishModelChoice choice
+    private static void ApplyModelPickerFonts(ComboBox picker)
+    {
+        var isRawSelected = picker.SelectedItem is PolishModelChoice choice
             && PolishModelRowPresentation.IsRawModelId(choice.Id, choice.DisplayName);
-        PolishModelPicker.FontFamily = isRawSelected ? PolishModelRawIdFont : PolishModelBodyFont;
+        picker.FontFamily = isRawSelected ? PolishModelRawIdFont : PolishModelBodyFont;
     }
 
     private void StylePolishModelDropdownContainers()
     {
-        if (PolishModelPicker is null)
+        if (PolishModelPicker is not null)
         {
-            return;
+            StyleModelDropdownContainers(PolishModelPicker);
         }
+    }
 
-        for (var i = 0; i < PolishModelPicker.Items.Count; i++)
+    private static void StyleModelDropdownContainers(ComboBox picker)
+    {
+        for (var i = 0; i < picker.Items.Count; i++)
         {
-            if (PolishModelPicker.ContainerFromIndex(i) is ComboBoxItem container
-                && PolishModelPicker.Items[i] is PolishModelChoice choice)
+            if (picker.ContainerFromIndex(i) is ComboBoxItem container
+                && picker.Items[i] is PolishModelChoice choice)
             {
                 container.FontFamily = PolishModelRowPresentation.IsRawModelId(choice.Id, choice.DisplayName)
                     ? PolishModelRawIdFont
@@ -2259,6 +2295,13 @@ public sealed partial class MainWindow
         if (outcome.AvailableModelIds.Count > 0 && !isPlanOutcome)
         {
             _discoveredCloudModelIds[outcome.Provider] = outcome.AvailableModelIds;
+        }
+
+        if (!isPlanOutcome)
+        {
+            NoteSummaryKeyHealth(
+                outcome.Provider,
+                outcome.Status == CloudKeyHealthStatus.KeyRejected ? PolishModelDiscoveryStatus.KeyRejected : PolishModelDiscoveryStatus.Ready);
         }
 
         if (outcome.Status == CloudKeyHealthStatus.KeyRejected)

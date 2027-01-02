@@ -40,6 +40,7 @@ public sealed partial class MainWindow
         UpdateOpenAiAuthModeUi();
         UpdateActivePolishProviderDisplay();
         UpdateHistoryPolishState();
+        MeetingSummariesShown();
         if (IsSettingsPageLoaded &&
             PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices)) == PolishProvider.OpenAI &&
             _openAiAuthMode == OpenAiAuthMode.ChatGptPlan)

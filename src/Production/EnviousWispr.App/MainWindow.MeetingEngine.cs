@@ -13,362 +13,20 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace EnviousWispr.App;
 
-/// <summary>EnviousMeet transcript engine &amp; language selection, summary disclosure, readiness cards, and re-transcription menu.</summary>
+/// <summary>EnviousMeet summary disclosure, readiness cards, and re-transcription menu.</summary>
 public sealed partial class MainWindow
 {
-    private IReadOnlyList<MeetingTranscriptEngineChoiceItem> _meetingTranscriptEngineChoices = [];
-    private IReadOnlyList<MeetingTranscriptLanguageChoiceItem> _meetingTranscriptLanguageChoices = [];
-    private bool _isMeetingSummaryChoicesOpen;
     private MeetingSummarySettingsTarget _activeDetailSummarySettingsTarget;
 
     private void RefreshMeetingTranscriptEngineControls(MeetingRuntimeSnapshot snapshot)
     {
-        var view = _meetingsPageView;
-        if (view is null)
+        if (_meetingsPageView is null)
         {
             return;
         }
 
-        var prefs = snapshot.Preferences;
-        var isLockedMidMeeting = snapshot.IsRecording || snapshot.HasPendingTranscriptWork;
-        var engineOptions = MeetingTranscriptEngineOptions.BuildEngineOptions(
-            snapshot.DictationEngine,
-            snapshot.InstalledEngines ?? []);
-        var effectiveEngine = MeetingTranscriptEngineOptions.ResolveEffectiveEngineForSettings(
-            prefs,
-            snapshot.DictationEngine);
-        var languageOptions = MeetingTranscriptEngineOptions.BuildLanguageOptions(effectiveEngine);
-
-        _isUpdatingMeetingControls = true;
-        try
-        {
-            _meetingTranscriptEngineChoices = engineOptions;
-            RenderMeetingTranscriptEngineChoices(view, engineOptions, prefs.TranscriptEngineId, isLockedMidMeeting);
-            var engineText = MeetingTranscriptEngineOptions.FormatEngineHelperText(
-                prefs,
-                snapshot.DictationEngine,
-                snapshot.InstalledEngines ?? [],
-                isLockedMidMeeting);
-            view.MeetingTranscriptEngineHelperText.Text = engineText;
-            view.MeetingTranscriptEngineProblemText.Text = engineText;
-            var chosenEngineMissing = prefs.TranscriptEngineId is not null &&
-                snapshot.InstalledEngines?.Contains(effectiveEngine) != true;
-            view.MeetingTranscriptEngineProblemText.Visibility = isLockedMidMeeting || chosenEngineMissing
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-
-            _meetingTranscriptLanguageChoices = languageOptions;
-            view.MeetingTranscriptLanguageRow.Visibility = languageOptions.Count > 2
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            view.MeetingTranscriptLanguageComboBox.ItemsSource = languageOptions.Select(item => item.Label).ToArray();
-            view.MeetingTranscriptLanguageComboBox.SelectedIndex = MeetingTranscriptEngineOptions.IndexForLanguageSelection(
-                languageOptions,
-                prefs.TranscriptLanguageCode);
-            view.MeetingTranscriptLanguageComboBox.IsEnabled = !isLockedMidMeeting;
-            view.MeetingTranscriptLanguageHelperText.Text = MeetingTranscriptEngineOptions.FormatLanguageHelperText(
-                prefs,
-                snapshot.DictationLanguageCode);
-        }
-        finally
-        {
-            _isUpdatingMeetingControls = false;
-        }
-
-        ApplyMeetingSummarySettingsCard(prefs);
-    }
-
-    internal void MeetingSummaryChangeButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_shuttingDownProductWindows || _meetingsPageView is not { } view)
-        {
-            return;
-        }
-
-        _isMeetingSummaryChoicesOpen = !_isMeetingSummaryChoicesOpen;
-        if (!_isMeetingSummaryChoicesOpen)
-        {
-            MeetingSummaryField_LostFocus(sender, e);
-        }
-
-        RefreshMeetingSummaryCardFromControls();
-        if (_isMeetingSummaryChoicesOpen)
-        {
-            RequestEgMInventoryRefresh();
-            view.MeetingSummaryProviderComboBox.Focus(FocusState.Programmatic);
-        }
-    }
-
-    internal void MeetingSummaryCredentialLinkButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_shuttingDownProductWindows)
-        {
-            return;
-        }
-
-        OpenPage("settings-ai-polish");
-    }
-
-    internal void RefreshMeetingSummaryCardFromControls()
-    {
-        var view = _meetingsPageView;
-        if (view is null || _isUpdatingMeetingControls)
-        {
-            return;
-        }
-
-        var basePrefs = _meetingHost?.GetRuntimeSnapshot().Preferences ?? _settings.Preferences.EffectiveMeetings;
-        var applyFields = CaptureSummaryFieldsFromView(view);
-        ApplyMeetingSummarySettingsCard(applyFields(basePrefs));
-    }
-
-    // Settings saved before each service kept its own model may hold one that another service's choice left (#700).
-    private async Task DropAnotherServicesSummaryModelAsync(IMeetingUiHost host)
-    {
-        var saved = host.GetRuntimeSnapshot().Preferences;
-        // An OpenAI fine-tune ("ft:...") carries colons like a name from this PC does, and is still OpenAI's.
-        if (saved.HasRememberedSummaryModel || saved.SummaryProvider == PolishProvider.None ||
-            saved.SummaryModelId is not { } model || _session.Provider.CanBeModelOf(saved.SummaryProvider, model) ||
-            (saved.SummaryProvider == PolishProvider.OpenAI && model.StartsWith("ft:", StringComparison.OrdinalIgnoreCase)))
-        {
-            return;
-        }
-
-        await host.SaveMeetingPreferencesAsync(p => p with { SummaryModelId = null }).ConfigureAwait(true);
-        if (!_shuttingDownProductWindows)
-        {
-            RefreshMeetingsPage();
-        }
-    }
-
-    private static Func<MeetingPreferences, MeetingPreferences> CaptureSummaryFieldsFromView(
-        MeetingsPageView view)
-    {
-        var provider = MeetingSummaryEngineCatalog.ProviderForIndex(
-            view.MeetingSummaryProviderComboBox.SelectedIndex);
-        var modelId = NormalizeOptional(view.MeetingSummaryModelBox.Text);
-        var endpoint = NormalizeOptional(view.MeetingSummaryOllamaEndpointBox.Text);
-        var userName = NormalizeOptional(view.MeetingSummaryUserNameBox.Text);
-        var userContext = NormalizeOptional(view.MeetingSummaryUserContextBox.Text);
-
-        return preferences => preferences with
-        {
-            SummaryProvider = provider,
-            SummaryModelId = modelId,
-            SummaryOllamaEndpoint = endpoint,
-            SummaryUserName = userName,
-            SummaryUserContext = userContext,
-        };
-    }
-
-    internal void ResetMeetingSummaryChoicesDisclosure()
-    {
-        _isMeetingSummaryChoicesOpen = false;
-        if (_meetingsPageView is { } view)
-        {
-            view.MeetingSummarySection.Loaded -= OnMeetingSummarySectionLoaded;
-            view.MeetingSummaryChoicesPanel.Visibility = Visibility.Collapsed;
-            view.MeetingSummaryChangeButton.Content = MeetingSummaryCardPresentation.ChangeButtonClosedText;
-            AutomationProperties.SetName(view.MeetingSummaryChangeButton, Loc.T("Change summary engine"));
-        }
-    }
-
-    private void ApplyMeetingSummarySettingsCard(MeetingPreferences prefs)
-    {
-        var view = _meetingsPageView;
-        if (view is null)
-        {
-            return;
-        }
-
-        var card = MeetingSummaryCardPresentation.DescribeSettings(
-            BuildMeetingSummaryReadinessContext(prefs),
-            _isMeetingSummaryChoicesOpen);
-
-        view.MeetingSummaryCurrentEngineText.Text = card.EngineTitle;
-        view.MeetingSummaryCurrentDetailText.Text = card.DetailText;
-        // With no engine chosen, the title and the "Off" chip already say so.
-        view.MeetingSummaryCurrentDetailText.Visibility = card.State == MeetingSummaryCardState.None
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-        view.MeetingSummaryStatusChipText.Text = card.StatusBadgeText;
-        ApplySummaryChipStyle(view.MeetingSummaryStatusChip, card.ChipStyleKey);
-        ApplySummaryChipStyle(view.MeetingSummaryStatusChipText, card.ChipTextStyleKey);
-        view.MeetingSummaryCredentialLinkButton.Content = card.CredentialLinkText;
-        view.MeetingSummaryCredentialLinkButton.Visibility = card.ShowCredentialLink
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        view.MeetingSummaryChoicesPanel.Visibility = _isMeetingSummaryChoicesOpen
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        view.MeetingSummaryChangeButton.Content = card.ChangeButtonText;
-        AutomationProperties.SetName(view.MeetingSummaryChangeButton, card.ChangeButtonAccessibleName);
-        RefreshMeetingEgMCard(prefs.SummaryProvider);
-    }
-
-    private MeetingSummaryReadinessContext BuildMeetingSummaryReadinessContext(MeetingPreferences prefs)
-    {
-        var effectiveEndpoint = string.IsNullOrWhiteSpace(prefs.SummaryOllamaEndpoint)
-            ? _settings.Preferences.Polish.OllamaEndpoint
-            : prefs.SummaryOllamaEndpoint;
-        var isOllamaEndpointValid = prefs.SummaryProvider == PolishProvider.Ollama &&
-            OllamaEndpointPolicy.TryNormalize(effectiveEndpoint, out _);
-
-        var openAiAuthMode = IsSettingsPageLoaded
-            ? _openAiAuthMode
-            : _settings.Preferences.Polish.OpenAiAuthMode;
-        var isPlanMode = prefs.SummaryProvider == PolishProvider.OpenAI &&
-            openAiAuthMode == OpenAiAuthMode.ChatGptPlan;
-        var isCloud = ProviderSettingsPresenter.IsCloudProvider(prefs.SummaryProvider);
-        var hasCloudCredential = isCloud &&
-            !isPlanMode &&
-            _session.Provider.KeyStatus(prefs.SummaryProvider) == ApiKeyReadStatus.Found;
-        var isCloudKeyRejected = isCloud &&
-            !isPlanMode &&
-            _cloudKeyRejectedProvider == prefs.SummaryProvider;
-
-        ChatGptSessionSnapshot? chatGptSession = null;
-        var chatGptStorageUnreadable = false;
-        if (isPlanMode)
-        {
-            (chatGptSession, _, chatGptStorageUnreadable) = GetChatGptAuthState();
-        }
-
-        return new MeetingSummaryReadinessContext(
-            SummaryProvider: prefs.SummaryProvider,
-            SummaryModelId: prefs.SummaryModelId,
-            IsOllamaEndpointValid: isOllamaEndpointValid,
-            HasCloudCredential: hasCloudCredential,
-            IsCloudKeyRejected: isCloudKeyRejected,
-            OpenAiAuthMode: prefs.SummaryProvider == PolishProvider.OpenAI ? openAiAuthMode : OpenAiAuthMode.ApiKey,
-            ChatGptSession: chatGptSession,
-            ChatGptStorageUnreadable: chatGptStorageUnreadable,
-            EgMState: CurrentEgMModelState());
-    }
-
-    private static void ApplySummaryChipStyle(FrameworkElement element, string resourceKey)
-    {
-        if (Application.Current?.Resources is { } resources &&
-            resources.TryGetValue(resourceKey, out var value) &&
-            value is Style style)
-        {
-            element.Style = style;
-        }
-    }
-
-    private void RenderMeetingTranscriptEngineChoices(
-        Pages.MeetingsPageView view,
-        IReadOnlyList<MeetingTranscriptEngineChoiceItem> options,
-        string? configuredEngineId,
-        bool isLocked)
-    {
-        var chosen = MeetingTranscriptEngineOptions.IndexForEngineSelection(options, configuredEngineId);
-        view.MeetingTranscriptEngineValueText.Text = options[chosen].Label;
-        view.MeetingTranscriptEngineChangeButton.IsEnabled = !isLocked;
-        if (isLocked)
-        {
-            view.MeetingTranscriptEngineChoicePanel.Visibility = Visibility.Collapsed;
-        }
-
-        // REBUILT ONLY WHEN THE LIST CHANGES. Picking one refreshes this page, and new buttons would
-        // drop a keyboard user's place after every arrow press.
-        var panel = view.MeetingTranscriptEngineChoicePanel;
-        var labels = options.Select(option => option.Label);
-        if (!panel.Children.OfType<RadioButton>().Select(button => button.Content as string).SequenceEqual(labels))
-        {
-            panel.Children.Clear();
-            for (var index = 0; index < options.Count; index++)
-            {
-                var added = new RadioButton
-                {
-                    Content = options[index].Label,
-                    GroupName = "MeetingTranscriptionEngine",
-                    Tag = index,
-                };
-                added.Checked += MeetingTranscriptEngineChoice_Checked;
-                panel.Children.Add(added);
-            }
-        }
-
-        var buttons = panel.Children.OfType<RadioButton>().ToArray();
-        for (var index = 0; index < buttons.Length; index++)
-        {
-            if (buttons[index].IsChecked != (index == chosen))
-            {
-                buttons[index].IsChecked = index == chosen;
-            }
-        }
-    }
-
-    internal void MeetingTranscriptEngineChangeButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_meetingsPageView?.MeetingTranscriptEngineChoicePanel is { } panel)
-        {
-            panel.Visibility = panel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        }
-    }
-
-    private async void MeetingTranscriptEngineChoice_Checked(object sender, RoutedEventArgs e)
-    {
-        if (_isUpdatingMeetingControls ||
-            _meetingHost is null ||
-            sender is not RadioButton { Tag: int index } ||
-            index >= _meetingTranscriptEngineChoices.Count)
-        {
-            return;
-        }
-
-        var selectedEngineId = _meetingTranscriptEngineChoices[index].EngineId;
-        var current = _meetingHost.GetRuntimeSnapshot().Preferences;
-        if (MeetingTranscriptEngineOptions.IndexForEngineSelection(_meetingTranscriptEngineChoices, current.TranscriptEngineId) == index)
-        {
-            return;
-        }
-
-        await ApplyTranscriptEngineSelectionAsync(selectedEngineId, current.TranscriptLanguageCode).ConfigureAwait(true);
-    }
-
-    internal async void MeetingTranscriptLanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_isUpdatingMeetingControls || _meetingHost is null || _meetingsPageView is null)
-        {
-            return;
-        }
-
-        var selectedIndex = _meetingsPageView.MeetingTranscriptLanguageComboBox.SelectedIndex;
-        if (selectedIndex < 0 || selectedIndex >= _meetingTranscriptLanguageChoices.Count)
-        {
-            return;
-        }
-
-        var selectedLanguageCode = _meetingTranscriptLanguageChoices[selectedIndex].LanguageCode;
-        var currentEngineId = _meetingHost.GetRuntimeSnapshot().Preferences.TranscriptEngineId;
-        await ApplyTranscriptEngineSelectionAsync(currentEngineId, selectedLanguageCode).ConfigureAwait(true);
-    }
-
-    private async Task ApplyTranscriptEngineSelectionAsync(string? engineId, string? languageCode)
-    {
-        if (_meetingHost is null || _shuttingDownProductWindows)
-        {
-            return;
-        }
-
-        var updated = await _meetingHost
-            .SetTranscriptEnginePreferencesAsync(engineId, languageCode)
-            .ConfigureAwait(true);
-        if (_shuttingDownProductWindows)
-        {
-            return;
-        }
-
-        RefreshMeetingsPage();
-        if (!updated)
-        {
-            ShowMessage(
-                Loc.T("Meeting transcription in progress"),
-                MeetingTranscriptEngineOptions.MidMeetingLockHelperText,
-                InfoBarSeverity.Informational);
-        }
+        RefreshMeetingTranscriptionTab(snapshot);
+        RenderMeetingSummaries();
     }
 
     internal void MeetingTranscribeAgainFlyout_Opening(object sender, object e)
@@ -560,7 +218,7 @@ public sealed partial class MainWindow
 
     private void ScrollMeetingSummarySectionIntoView()
     {
-        var view = _meetingsPageView;
+        var view = _meetingsPageView?.MeetingsPanelSummaries;
         if (view is null || _shuttingDownProductWindows)
         {
             return;
@@ -584,7 +242,7 @@ public sealed partial class MainWindow
             element.Loaded -= OnMeetingSummarySectionLoaded;
         }
 
-        if (_shuttingDownProductWindows || _meetingsPageView is not { } view)
+        if (_shuttingDownProductWindows || _meetingsPageView?.MeetingsPanelSummaries is not { } view)
         {
             return;
         }
@@ -592,13 +250,13 @@ public sealed partial class MainWindow
         EnqueueBringMeetingSummaryIntoView(view);
     }
 
-    private void EnqueueBringMeetingSummaryIntoView(MeetingsPageView view)
+    private void EnqueueBringMeetingSummaryIntoView(MeetingSummariesView view)
     {
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (_shuttingDownProductWindows ||
-                !ReferenceEquals(_meetingsPageView, view) ||
-                view.MeetingsPage.Visibility != Visibility.Visible ||
+                !ReferenceEquals(_meetingsPageView?.MeetingsPanelSummaries, view) ||
+                _meetingsPageView?.MeetingsPage.Visibility != Visibility.Visible ||
                 view.MeetingSummarySection.XamlRoot is null)
             {
                 return;

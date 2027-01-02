@@ -1,3 +1,4 @@
+using EnviousWispr.App.Controls;
 using EnviousWispr.Core.Localization;
 using EnviousWispr.Services.Shell;
 using System.Collections.ObjectModel;
@@ -23,6 +24,24 @@ public sealed partial class MainWindow
     private bool _isWindowActive;
 
     private OllamaModelsPresenter? OllamaModels => _session.Ollama;
+
+    /// <summary>One Ollama block and the page it stands on: AI Polish and meeting summaries each have theirs.</summary>
+    /// <param name="Started">What the page does once Ollama has started at that address.</param>
+    private sealed record OllamaBlock(
+        OllamaModelsPresenter Models,
+        Func<string?> Endpoint,
+        Action Render,
+        Func<OllamaModelChange, Task> Apply,
+        Func<string?, Task> Started);
+
+    private OllamaBlock? PolishOllamaBlock => OllamaModels is { } models
+        ? new OllamaBlock(
+            models,
+            () => NullIfBlank(OllamaEndpointTextBox.Text),
+            () => RenderOllamaModels(models.View),
+            ApplyOllamaChangeAsync,
+            OnPolishOllamaStartedAsync)
+        : null;
 
     /// <summary>Shows the block for Ollama and looks at Ollama; for any other provider hides it, stops the timer, and stops a download.</summary>
     private void ShowOllamaModels(PolishProvider provider)
@@ -56,6 +75,11 @@ public sealed partial class MainWindow
             PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices)) == PolishProvider.Ollama)
         {
             _ = PollOllamaModelsSilentlyAsync();
+        }
+
+        if (active && _initialFocusAssigned)
+        {
+            LookAtSummaryOllamaAgain();
         }
     }
 
@@ -173,9 +197,9 @@ public sealed partial class MainWindow
 
     private void RenderOllamaModels(OllamaModelsView view)
     {
-        if (OllamaServerStatusBadgeText is not null && OllamaServerStatusBadgeText.Text != view.Setup.StatusBadge)
+        if (_settingsPageView?.AiPolishSectionView?.OllamaPanel is not { } panel)
         {
-            OllamaServerStatusBadgeText.Text = view.Setup.StatusBadge;
+            return;
         }
 
         if (ActivePolishProviderBadgeText is not null &&
@@ -188,40 +212,50 @@ public sealed partial class MainWindow
                 isOllamaHosted: IsSelectedOllamaModelHosted()));
         }
 
-        if (OllamaSetupText.Text != view.Setup.Sentence)
-        {
-            SetLiveText(OllamaSetupText, view.Setup.Sentence);
-        }
-
         _ollamaSetupAction = view.Setup.Action;
-        OllamaSetupActionButton.Visibility = view.Setup.Action == OllamaSetupAction.None ? Visibility.Collapsed : Visibility.Visible;
-        OllamaSetupActionButton.Content = view.Setup.ActionLabel;
-        OllamaSetupActionButton.IsEnabled = !(OllamaModels?.Changing ?? false) && view.Rows.All(row => !row.Downloading);
-        var showsModels = view.Setup.ShowsModels;
-        OllamaCaveatText.Visibility = showsModels ? Visibility.Visible : Visibility.Collapsed;
-        if (OllamaModelSearchBox is not null)
-        {
-            OllamaModelSearchBox.Visibility = showsModels ? Visibility.Visible : Visibility.Collapsed;
-        }
-
         _lastOllamaModelsNotice = string.IsNullOrWhiteSpace(view.Notice) ? null : view.Notice.Trim();
         var notice = HistoryPlaybackPresentation.ResolveOllamaNoticeDisplay(
             _ollamaPolishNotice,
             _lastOllamaModelsNotice) ?? string.Empty;
-        if (OllamaNoticeText.Text != notice)
+        ShowOllamaPanel(panel, _ollamaRows, view, view.Setup.Sentence, notice, OllamaModels?.Changing ?? false);
+    }
+
+    /// <summary>Draws Ollama's state and its models on the page they belong to.</summary>
+    private static void ShowOllamaPanel(
+        OllamaModelsPanel panel,
+        ObservableCollection<OllamaRowItem> rows,
+        OllamaModelsView view,
+        string sentence,
+        string notice,
+        bool changing)
+    {
+        if (panel.OllamaServerStatusBadgeText.Text != view.Setup.StatusBadge)
         {
-            SetLiveRegion(OllamaNoticeText, notice, notice.Length == 0 ? Visibility.Collapsed : Visibility.Visible);
+            panel.OllamaServerStatusBadgeText.Text = view.Setup.StatusBadge;
+        }
+
+        panel.SaySetup(sentence);
+
+        panel.OllamaSetupActionButton.Visibility = view.Setup.Action == OllamaSetupAction.None ? Visibility.Collapsed : Visibility.Visible;
+        panel.OllamaSetupActionButton.Content = view.Setup.ActionLabel;
+        panel.OllamaSetupActionButton.IsEnabled = !changing && view.Rows.All(row => !row.Downloading);
+        var showsModels = view.Setup.ShowsModels;
+        panel.OllamaCaveatText.Visibility = showsModels ? Visibility.Visible : Visibility.Collapsed;
+        panel.OllamaModelSearchBox.Visibility = showsModels ? Visibility.Visible : Visibility.Collapsed;
+        if (panel.OllamaNoticeText.Text != notice)
+        {
+            panel.SayNotice(notice);
         }
 
         var headings = ComputeGroupHeadings(view.Rows);
-        var sameRows = _ollamaRows.Count == view.Rows.Count &&
-            _ollamaRows.Select(row => (row.Id, row.IsRemote)).SequenceEqual(view.Rows.Select(row => (row.Id, row.IsRemote)));
+        var sameRows = rows.Count == view.Rows.Count &&
+            rows.Select(row => (row.Id, row.IsRemote)).SequenceEqual(view.Rows.Select(row => (row.Id, row.IsRemote)));
         if (!sameRows)
         {
-            _ollamaRows.Clear();
+            rows.Clear();
             for (var i = 0; i < view.Rows.Count; i++)
             {
-                _ollamaRows.Add(new OllamaRowItem(view.Rows[i], headings[i]));
+                rows.Add(new OllamaRowItem(view.Rows[i], headings[i]));
             }
 
             return;
@@ -229,7 +263,7 @@ public sealed partial class MainWindow
 
         for (var i = 0; i < view.Rows.Count; i++)
         {
-            _ollamaRows[i].Update(view.Rows[i], headings[i]);
+            rows[i].Update(view.Rows[i], headings[i]);
         }
     }
 
@@ -275,37 +309,40 @@ public sealed partial class MainWindow
 
     internal async void OllamaSetupActionButton_Click(object sender, RoutedEventArgs e)
     {
-        switch (_ollamaSetupAction)
+        if (PolishOllamaBlock is { } block)
+        {
+            await RunOllamaSetupActionAsync(block, _ollamaSetupAction).ConfigureAwait(true);
+        }
+    }
+
+    private async Task RunOllamaSetupActionAsync(OllamaBlock block, OllamaSetupAction action)
+    {
+        switch (action)
         {
             case OllamaSetupAction.OpenOllama:
-                await OpenOllamaFromSetupAsync().ConfigureAwait(true);
+                await OpenOllamaFromSetupAsync(block).ConfigureAwait(true);
                 break;
             case OllamaSetupAction.DownloadOllama:
                 _ = await DesktopWebLink.OpenAsync(new Uri("https://ollama.com/download")).ConfigureAwait(true);
                 break;
-            case OllamaSetupAction.DownloadRecommended when OllamaModels?.Context is { } context:
-                await DownloadOllamaModelAsync(OllamaModelCatalog.RecommendedModelId, context).ConfigureAwait(true);
+            case OllamaSetupAction.DownloadRecommended when block.Models.Context is { } context:
+                await DownloadOllamaModelAsync(block, OllamaModelCatalog.RecommendedModelId, context).ConfigureAwait(true);
                 break;
             default:
                 break;
         }
     }
 
-    private async Task OpenOllamaFromSetupAsync()
+    private async Task OpenOllamaFromSetupAsync(OllamaBlock block)
     {
-        if (OllamaModels is not { } models)
-        {
-            return;
-        }
-
-        var endpoint = NullIfBlank(OllamaEndpointTextBox.Text);
-        var started = await models.OpenOllamaAsync(
+        var endpoint = block.Endpoint();
+        var started = await block.Models.OpenOllamaAsync(
                 endpoint,
                 new Progress<OllamaModelsView>(_ =>
                 {
                     if (!_session.Closing)
                     {
-                        RenderOllamaModels(models.View);
+                        block.Render();
                     }
                 }))
             .ConfigureAwait(true);
@@ -314,7 +351,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        RenderOllamaModels(models.View);
+        block.Render();
+        await block.Started(endpoint).ConfigureAwait(true);
+    }
+
+    private async Task OnPolishOllamaStartedAsync(string? endpoint)
+    {
         if (PolishProviderFromIndex(SelectedIndexOf(PolishProviderChoices)) == PolishProvider.Ollama &&
             string.Equals(endpoint, NullIfBlank(OllamaEndpointTextBox.Text), StringComparison.Ordinal))
         {
@@ -327,13 +369,16 @@ public sealed partial class MainWindow
 
     internal async void OllamaModelAction_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: OllamaRowItem row } || OllamaModels is not { } models)
+        if (sender is FrameworkElement { DataContext: OllamaRowItem row } && PolishOllamaBlock is { } block)
         {
-            return;
+            await RunOllamaRowActionAsync(block, row).ConfigureAwait(true);
         }
+    }
 
+    private async Task RunOllamaRowActionAsync(OllamaBlock block, OllamaRowItem row)
+    {
         // THE LIST THE PERSON CLICKED IN, taken before any dialog: the action is refused if the page moved meanwhile.
-        if (models.Context is not { } context)
+        if (block.Models.Context is not { } context)
         {
             return;
         }
@@ -341,25 +386,25 @@ public sealed partial class MainWindow
         switch (row.Action)
         {
             case OllamaRowAction.Download:
-                await DownloadOllamaModelAsync(row.Id, context).ConfigureAwait(true);
+                await DownloadOllamaModelAsync(block, row.Id, context).ConfigureAwait(true);
                 break;
             case OllamaRowAction.Add:
-                await AddHostedOllamaModelAsync(row.Id, context).ConfigureAwait(true);
+                await AddHostedOllamaModelAsync(block, row.Id, context).ConfigureAwait(true);
                 break;
             case OllamaRowAction.Stop:
-                models.Stop();
+                block.Models.Stop();
                 break;
-            case OllamaRowAction.Remove when models.CheckRemove(row.Id) == OllamaCheck.Confirm:
+            case OllamaRowAction.Remove when block.Models.CheckRemove(row.Id) == OllamaCheck.Confirm:
                 var (title, message, proceed) = OllamaModelsPresenter.RemoveQuestion(row.Id);
                 if (!await ConfirmOllamaAsync(title, message, proceed, removes: true).ConfigureAwait(true))
                 {
                     return;
                 }
 
-                if (await models.RemoveAsync(row.Id, context).ConfigureAwait(true) is { } removed &&
+                if (await block.Models.RemoveAsync(row.Id, context).ConfigureAwait(true) is { } removed &&
                     !_session.Closing)
                 {
-                    await ApplyOllamaChangeAsync(removed).ConfigureAwait(true);
+                    await block.Apply(removed).ConfigureAwait(true);
                 }
 
                 break;
@@ -368,14 +413,9 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task DownloadOllamaModelAsync(string modelId, OllamaListContext context)
+    private async Task DownloadOllamaModelAsync(OllamaBlock block, string modelId, OllamaListContext context)
     {
-        if (OllamaModels is not { } models)
-        {
-            return;
-        }
-
-        switch (models.CheckDownload(modelId))
+        switch (block.Models.CheckDownload(modelId))
         {
             case OllamaCheck.Confirm:
                 var (title, message, proceed) = OllamaModelsPresenter.NotRecommendedQuestion(modelId);
@@ -391,51 +431,34 @@ public sealed partial class MainWindow
                 return;
         }
 
-        var downloaded = await models.DownloadAsync(
-                modelId,
-                context,
-                // A PROGRESS VIEW QUEUED BEFORE THE DOWNLOAD ENDED IS NOT DRAWN AFTER IT: the final view is.
-                new Progress<OllamaModelsView>(_ =>
-                {
-                    if (models.Changing)
-                    {
-                        RenderOllamaModels(models.View);
-                    }
-                }))
-            .ConfigureAwait(true);
+        var downloaded = await block.Models.DownloadAsync(modelId, context, OllamaChangeProgress(block)).ConfigureAwait(true);
         if (downloaded is null || _session.Closing)
         {
             return;
         }
 
-        await ApplyOllamaChangeAsync(downloaded).ConfigureAwait(true);
+        await block.Apply(downloaded).ConfigureAwait(true);
     }
 
-    private async Task AddHostedOllamaModelAsync(string advertisedId, OllamaListContext context)
+    private async Task AddHostedOllamaModelAsync(OllamaBlock block, string advertisedId, OllamaListContext context)
     {
-        if (OllamaModels is not { } models)
-        {
-            return;
-        }
-
-        var added = await models.AddHostedAsync(
-                advertisedId,
-                context,
-                new Progress<OllamaModelsView>(_ =>
-                {
-                    if (models.Changing)
-                    {
-                        RenderOllamaModels(models.View);
-                    }
-                }))
-            .ConfigureAwait(true);
+        var added = await block.Models.AddHostedAsync(advertisedId, context, OllamaChangeProgress(block)).ConfigureAwait(true);
         if (added is null || _session.Closing)
         {
             return;
         }
 
-        await ApplyOllamaChangeAsync(added).ConfigureAwait(true);
+        await block.Apply(added).ConfigureAwait(true);
     }
+
+    // A PROGRESS VIEW QUEUED BEFORE THE DOWNLOAD ENDED IS NOT DRAWN AFTER IT: the final view is.
+    private static Progress<OllamaModelsView> OllamaChangeProgress(OllamaBlock block) => new(_ =>
+    {
+        if (block.Models.Changing)
+        {
+            block.Render();
+        }
+    });
 
     /// <summary>
     /// Draws the block after a download or removal and repairs the picker - only while Ollama is still the provider and
