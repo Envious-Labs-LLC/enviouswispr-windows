@@ -108,22 +108,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        var dialog = new ContentDialog
-        {
-            XamlRoot = WindowRoot.XamlRoot,
-            Title = Words.SendTitle,
-            Content = NotePanel(
-                NoteText(Words.GoUnder(setup.WorkspaceName), "BrandHelperStyle"),
-                NoteText(Words.PageTitle(setup.PageName), "BrandRowLabelStyle")),
-            PrimaryButtonText = Words.Send,
-            CloseButtonText = Words.Cancel,
-            DefaultButton = ContentDialogButton.Primary,
-        };
-        if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary &&
-            !_shuttingDownProductWindows)
-        {
-            await AttemptNoteAsync(id, NoteApp.Notion, new NoteAsk(new NoteSendRequest(id))).ConfigureAwait(true);
-        }
+        // No place: the sign-in is for another workspace than the saved page. The send says so.
+        var (match, place) = await NoteSendStartAsync(id, NoteApp.Notion).ConfigureAwait(true);
+        await AskAndSendNoteAsync(
+            id, NoteApp.Notion, Words.SendTitle, match, place,
+            Words.GoUnder(place?.HomeName ?? setup.WorkspaceName),
+            Words.PageTitle(place?.FolderName ?? setup.PageName)).ConfigureAwait(true);
     }
 
     private async Task ShowNotionSetupAsync(NotionSetupStart start)

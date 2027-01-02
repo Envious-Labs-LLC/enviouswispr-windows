@@ -58,6 +58,9 @@ public interface IMeetingUiHost
     /// <summary>The saved clients and the rule for everyone else. The app has this one only.</summary>
     NoteApps.NoteClientStore? NoteClients { get; }
 
+    /// <summary>Sends finished meetings by itself and says how each stands. The app has this one only.</summary>
+    NoteApps.NoteAutoSender? NoteAuto { get; }
+
     event Action? StateChanged;
 
     /// <summary>"12 of 60 minutes" of this meeting's transcription or speaker step, while it is the one running.</summary>

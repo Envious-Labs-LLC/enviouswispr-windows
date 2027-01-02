@@ -45,6 +45,7 @@ public partial class App
     private NoteSendService? _oneNoteSendService;
     private OneNoteDestination? _oneNote;
     private NoteClientStore? _noteClients;
+    private NoteAutoSender? _noteAuto;
     private WindowsMeetingUiHost? _meetingUiHost;
     private System.Threading.Timer? _trayMeetingTimer;
     private readonly object _meetingHealthGate = new();
@@ -160,6 +161,16 @@ public partial class App
         _oneNote = new OneNoteDestination(_dataDirectory);
         _oneNoteSendService = new NoteSendService(noteOptions, _oneNote);
         _noteClients = new NoteClientStore(_dataDirectory);
+        _noteAuto = new NoteAutoSender(new NoteAutoSendEnvironment(
+            _meetingStore,
+            [_noteSendService, _notionSendService, _oneNoteSendService],
+            _noteClients,
+            // Before there is a window, nobody has typed anything.
+            NotesAreSaved: id => _window?.MeetingNotes?.IsSaved(id) ?? true,
+            OwnNames: () => _settings.Preferences.EffectiveMeetings.SummaryUserName is { } name &&
+                !string.IsNullOrWhiteSpace(name) ? [name] : []));
+        // The transcript, the title and a speaker's name all raise this one.
+        _meetingCoordinator.MeetingUpdated += updated => WakeNoteSends(updated);
         _meetingUiHost = new WindowsMeetingUiHost(this);
         _meetingCoordinator.StateChanged += OnAppMeetingStateChanged;
         _meetingCoordinator.HistorySaveRefused += OnMeetingHistorySaveRefused;
@@ -167,6 +178,15 @@ public partial class App
         {
             sqliteHistory.MeetingIdsRemoved += OnHistoryMeetingIdsRemoved;
             sqliteHistory.Cleared += OnHistoryCleared;
+        }
+    }
+
+    /// <summary>Looks at one meeting, or at all of the last days, for notes that go by themselves now.</summary>
+    private void WakeNoteSends(Guid? meetingId = null)
+    {
+        if (!Leaving && _noteAuto is { } sender)
+        {
+            _ = meetingId is { } id ? sender.WakeAsync(id) : sender.WakeAsync();
         }
     }
 
@@ -706,6 +726,7 @@ public partial class App
                     .ConfigureAwait(false);
                 // Summaries a quit or a crash left unwritten.
                 _ = _autoSummaries?.WakeAsync();
+                WakeNoteSends();
             }
             catch (OperationCanceledException) when (_startupCancellation.IsCancellationRequested)
             {
@@ -930,6 +951,8 @@ public partial class App
     private async Task DisposeMeetingsAsync()
     {
         StopTrayMeetingTimer();
+        // First: it reads the meetings, and nothing may leave once the app is closing.
+        _noteAuto?.Dispose();
         await DisposeCallDetectionAndLiveWordsAsync().ConfigureAwait(false);
         if (_historyStore is SqliteHistoryStore sqliteHistory)
         {
@@ -1352,6 +1375,7 @@ public partial class App
         public NoteSendService? OneNoteSend => _app._oneNoteSendService;
         public OneNoteDestination? OneNote => _app._oneNote;
         public NoteClientStore? NoteClients => _app._noteClients;
+        public NoteAutoSender? NoteAuto => _app._noteAuto;
 
         public WindowsMeetingUiHost(App app)
         {
@@ -1500,26 +1524,47 @@ public partial class App
             MeetingAutoSummaryRun? automatic = null,
             CancellationToken cancellationToken = default) =>
             _app._meetingSummaryService is { } svc
-                ? svc.GenerateSummaryAsync(meetingId, waitsForTurn, automatic, cancellationToken)
+                ? ThenWakeNoteSendsAsync(
+                    meetingId, svc.GenerateSummaryAsync(meetingId, waitsForTurn, automatic, cancellationToken))
                 : Task.FromResult(MeetingSummaryOutcome.Failed(MeetingSummaryFailureReason.Failed));
 
         public Task<string?> SetActionItemAsync(
             Guid meetingId, string shownSummary, int line, bool done, CancellationToken cancellationToken = default) =>
             _app._meetingStore is { } store
-                ? store.SetActionItemAsync(meetingId, shownSummary, line, done, cancellationToken)
+                ? ThenWakeNoteSendsAsync(
+                    meetingId, store.SetActionItemAsync(meetingId, shownSummary, line, done, cancellationToken))
                 : Task.FromResult<string?>(null);
 
         public void WakeAutoSummaries() => _ = _app._autoSummaries?.WakeAsync();
 
         public Task<bool> AcceptSummaryCandidateAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
             _app._meetingSummaryService is { } svc
-                ? svc.AcceptCandidateAsync(meetingId, cancellationToken)
+                ? ThenWakeNoteSendsAsync(meetingId, svc.AcceptCandidateAsync(meetingId, cancellationToken))
                 : Task.FromResult(false);
 
         public Task KeepCurrentSummaryAsync(Guid meetingId, CancellationToken cancellationToken = default) =>
             _app._meetingSummaryService is { } svc
-                ? svc.KeepCurrentAsync(meetingId, cancellationToken)
+                ? ThenWakeNoteSendsAsync(meetingId, svc.KeepCurrentAsync(meetingId, cancellationToken))
                 : Task.CompletedTask;
+
+        // A changed summary raises no meeting update unless it changed the title too.
+        private async Task<T> ThenWakeNoteSendsAsync<T>(Guid meetingId, Task<T> change)
+        {
+            await ThenWakeNoteSendsAsync(meetingId, (Task)change).ConfigureAwait(false);
+            return await change.ConfigureAwait(false);
+        }
+
+        private async Task ThenWakeNoteSendsAsync(Guid meetingId, Task change)
+        {
+            try
+            {
+                await change.ConfigureAwait(false);
+            }
+            finally
+            {
+                _app.WakeNoteSends(meetingId);
+            }
+        }
 
         public Task<MeetingExportResult> ExportAsync(
             Guid meetingId,

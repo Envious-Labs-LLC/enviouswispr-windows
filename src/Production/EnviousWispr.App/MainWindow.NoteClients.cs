@@ -589,6 +589,12 @@ public sealed partial class MainWindow
         {
             using var picker = new NotionSetupDialog(this, notion, NotionSetupNow().Setup, account, pageOnly: true);
             await picker.AskAsync(NotionSetupStart.ChoosePage).ConfigureAwait(true);
+            if (picker.Changed)
+            {
+                // Signed in on the way: notes that waited for it can go.
+                _ = _noteAuto?.WakeAsync();
+            }
+
             if (picker.Picked is { } page)
             {
                 if (notion.PlaceOf(page) is { } place)

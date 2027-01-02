@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
+using Words = EnviousWispr.Presentation.NoteClientsText;
 
 namespace EnviousWispr.App;
 
@@ -57,7 +58,8 @@ public sealed partial class MainWindow
 
         var version = ++_noteRefreshVersion;
         // Each app is drawn when it answers: looking for a note in Notion can take a while.
-        await Task.WhenAll(AllNoteApps.Select(app => RefreshNoteStateAsync(meetingId, app, version))).ConfigureAwait(true);
+        await Task.WhenAll(AllNoteApps.Select(app => RefreshNoteStateAsync(meetingId, app, version))
+            .Append(RefreshNoteAutoAsync(meetingId, version))).ConfigureAwait(true);
     }
 
     private async Task RefreshNoteStateAsync(Guid meetingId, NoteApp app, int version)
@@ -89,6 +91,7 @@ public sealed partial class MainWindow
             last.Ask.IsAnswered(failure, last.PathBefore, state))
         {
             _noteAttempts.Remove((meetingId, app));
+            SaveTickedClient(last.Ask);
         }
 
         DrawNoteSend();
@@ -102,6 +105,7 @@ public sealed partial class MainWindow
         }
 
         view.MeetingDetailSendNotesButton.IsEnabled = AllNoteApps.Any(app => NoteStateOf(id, app) is not null);
+        var inPlaceOf = DrawNoteAuto(view, id);
         foreach (var app in AllNoteApps)
         {
             var attempt = _noteAttempts.GetValueOrDefault((id, app));
@@ -112,6 +116,7 @@ public sealed partial class MainWindow
                 sending: attempt is { Result: null },
                 app == NoteApp.Obsidian ? Obsidian?.ReadSetup().Setup.Obsidian?.VaultName : null,
                 app);
+            line = app == inPlaceOf ? null : line;
             if (view.ShowNoteLine(app, line) && line is not null)
             {
                 Speak(view.NoteLineText(app), line.Text);
@@ -152,8 +157,7 @@ public sealed partial class MainWindow
                 Func<Task> send = app switch
                 {
                     NoteApp.Notion => () => SendToNotionPageAsync(id),
-                    // The section is chosen in setup, so one click sends.
-                    NoteApp.OneNote => () => AttemptNoteAsync(id, app, new NoteAsk(new NoteSendRequest(id))),
+                    NoteApp.OneNote => () => SendToOneNoteSectionAsync(id),
                     _ => () => SendToChosenFolderAsync(id),
                 };
                 menu.Items.Add(NoteItem(
@@ -173,6 +177,8 @@ public sealed partial class MainWindow
                     () => _ = RunNoteClickAsync(
                         () => AttemptNoteAsync(id, app, new NoteAsk((NoteSendRequest?)null)), notSent),
                     state.IsOn));
+                note.Items.Add(NoteItem(
+                    MeetingNoteAppsText.RemoveItem(app), () => _ = RunNoteClickAsync(() => RemoveNoteAsync(id, app), notSent)));
                 menu.Items.Add(note);
                 break;
             default:
@@ -191,7 +197,7 @@ public sealed partial class MainWindow
         var last = _noteAttempts.GetValueOrDefault((id, app));
         var state = NoteStateOf(id, app);
         var ask = NoteAsk.For(action, id, last?.Ask, state, last?.Result?.Folder);
-        Func<Task> press = action switch
+        Func<Task> press = NoteAutoPress(id, app, action) ?? action switch
         {
             NoteLineAction.Open => () => OpenNoteAsync(id, app),
             NoteLineAction.Keep => () => KeepNoteAsync(id, app),
@@ -200,6 +206,11 @@ public sealed partial class MainWindow
             NoteLineAction.ChooseSection => ShowOneNoteSetupAsync,
             NoteLineAction.SignIn => () => ShowNotionSetupAsync(NotionSetupStart.SignIn),
             NoteLineAction.ChooseFolder => () => SendToChosenFolderAsync(id, NoteAsk.IsSecondCopy(last?.Ask, state)),
+            // The window forgot where a send to these two went, so it is asked with the place on screen.
+            NoteLineAction.TryAgain when last is null && ask is { Send.Again: false } && app == NoteApp.Notion =>
+                () => SendToNotionPageAsync(id),
+            NoteLineAction.TryAgain when last is null && ask is { Send.Again: false } && app == NoteApp.OneNote =>
+                () => SendToOneNoteSectionAsync(id),
             _ => () => ask is null ? Task.CompletedTask : AttemptNoteAsync(id, app, ask),
         };
         _ = RunNoteClickAsync(
@@ -270,8 +281,11 @@ public sealed partial class MainWindow
             return;
         }
 
-        // A send saves the folder it was asked for, which the tab shows.
-        RefreshNoteAppsTab();
+        if (result is { Succeeded: true })
+        {
+            SaveTickedClient(ask);
+        }
+
         if (_activeDetailMeetingId == id)
         {
             // Turned off since the button was drawn: the person is taken to where it is turned on.
@@ -298,10 +312,22 @@ public sealed partial class MainWindow
             return;
         }
 
+        var (match, start) = await NoteSendStartAsync(id, NoteApp.Obsidian).ConfigureAwait(true);
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
         var list = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(list, Loc.T("Folder"));
         var problem = NoteProblemText();
+        var remember = NoteFutureBox(match);
         var content = NotePanel(NoteText(Loc.T("Folder"), "BrandRowLabelStyle"), list, problem);
+        if (remember is not null)
+        {
+            content.Children.Add(remember);
+        }
+
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
@@ -312,29 +338,32 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = false,
         };
-        IReadOnlyList<string> folders = [];
+        NoteClientPlace?[] places = [];
 
         async Task FillAsync()
         {
             var read = await obsidian.ListFoldersAsync(setup.VaultPath).ConfigureAwait(true);
-            folders = MeetingNoteAppsText.FolderChoices(setup.Folder, read);
-            // The vault itself has no folder name of its own, so it goes by the vault's.
-            list.ItemsSource = folders.Select(folder => folder.Length == 0 ? setup.VaultName : folder).ToArray();
+            // A client's folder can be in another vault than the one that is set up now; it is offered all the same.
+            places = MeetingNoteAppsText.FolderChoices(start?.Folder ?? setup.Folder, read)
+                .Select((folder, index) => index == 0 && start is not null ? start : obsidian.PlaceOf(folder))
+                .Where(place => place is not null)
+                .ToArray();
+            list.ItemsSource = places.Select(place => Words.PlaceName(place!)).ToArray();
             list.SelectedIndex = 0;
             if (read is null)
             {
                 SetLiveRegion(problem, MeetingNoteAppsText.FoldersUnreadable, Visibility.Visible);
             }
 
-            dialog.IsPrimaryButtonEnabled = true;
+            dialog.IsPrimaryButtonEnabled = places.Length > 0;
         }
 
         _ = RunNoteClickAsync(FillAsync, MeetingNoteAppsText.NotSent(NoteApp.Obsidian));
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary &&
             !_shuttingDownProductWindows && list.SelectedIndex >= 0)
         {
-            var request = new NoteSendRequest(id, folders[list.SelectedIndex], Again: again);
-            await AttemptNoteAsync(id, NoteApp.Obsidian, new NoteAsk(request)).ConfigureAwait(true);
+            var ask = NoteAsk.To(id, places[list.SelectedIndex], match, remember?.IsChecked == true, again);
+            await AttemptNoteAsync(id, NoteApp.Obsidian, ask).ConfigureAwait(true);
         }
     }
 
@@ -591,6 +620,11 @@ public sealed partial class MainWindow
         foreach (var key in finished)
         {
             _noteAttempts.Remove(key);
+        }
+
+        if (saved)
+        {
+            _ = _noteAuto?.WakeAsync();
         }
 
         if (_activeDetailMeetingId is { } shown)

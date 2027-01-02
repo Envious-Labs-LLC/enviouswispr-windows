@@ -67,6 +67,8 @@ public sealed partial class MainWindow
         view.MeetingDetailDeleteMeetingButton.IsEnabled = view.MeetingDetailSendNotesButton.IsEnabled = false;
         view.ShowNoteLine(NoteApp.Obsidian, null);
         view.ShowNoteLine(NoteApp.Notion, null);
+        view.ShowNoteLine(NoteApp.OneNote, null);
+        view.ShowAutoNoteLine(NoteApp.Obsidian, null);
         view.MeetingDetailTitleBox.Text = view.MeetingDetailNotesBox.Text = string.Empty;
         view.MeetingDetailMetadataText.Text = view.MeetingDetailTranscriptText.Text = string.Empty;
         view.MeetingNotesSavedText.Text = string.Empty;

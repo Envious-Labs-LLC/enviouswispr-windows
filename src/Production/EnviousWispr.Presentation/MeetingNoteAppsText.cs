@@ -19,6 +19,17 @@ public enum NoteLineAction
     SignIn,
     SendWithoutTranscript,
     ChooseSection,
+
+    // What the line about sending by itself offers.
+    SendNotes,
+    TryAgainThere,
+    SendAgainThere,
+    CreateFolderThere,
+    SendThereWithoutTranscript,
+    WriteSummary,
+    DoNotSend,
+    TurnOnApp,
+    EditClients,
 }
 
 /// <summary>Which mark the note line leads with.</summary>
@@ -27,15 +38,47 @@ public enum NoteLineKind
     Sending,
     Saved,
     Warning,
+
+    /// <summary>No mark: nothing is wrong and nothing is running.</summary>
+    Waiting,
 }
 
 public sealed record NoteLineButton(string Label, NoteLineAction Action);
 
+/// <summary>The person a send was ticked to remember, and where their future meetings go.</summary>
+public sealed record NoteClientToSave(string Name, string? Number, NoteClientPlace Place);
+
 /// <summary>One thing asked of the sender.</summary>
 /// <param name="Send">The send; null asks for an update of the sent note.</param>
 /// <param name="WithoutTranscript">For an update; a send carries it in <paramref name="Send"/>.</param>
-public sealed record NoteAsk(NoteSendRequest? Send, bool ReplaceEdits = false, bool WithoutTranscript = false)
+/// <param name="Client">Saved with its switch on once the note is there. Null: it was not ticked.</param>
+public sealed record NoteAsk(
+    NoteSendRequest? Send, bool ReplaceEdits = false, bool WithoutTranscript = false, NoteClientToSave? Client = null)
 {
+    /// <summary>A send the person chose the place for. The app's own place stays as it is.</summary>
+    /// <param name="place">Null: the app's own.</param>
+    public static NoteAsk To(Guid meetingId, NoteClientPlace? place, NoteClientMatch match, bool remember, bool again = false)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        return new(
+            new NoteSendRequest(meetingId, Again: again, KeepAsDefault: false, Place: place),
+            Client: remember && place is not null && match.OfferName is { } name ? new(name, match.OfferNumber, place) : null);
+    }
+
+    /// <summary>What a button of the line about sending by itself sends, to the place the meeting was meant for.</summary>
+    public static NoteAsk? There(NoteLineAction action, Guid meetingId, NoteClientPlace? place)
+    {
+        var send = new NoteSendRequest(meetingId, KeepAsDefault: false, Place: place);
+        return action switch
+        {
+            NoteLineAction.TryAgainThere => new(send),
+            NoteLineAction.SendAgainThere => new(send with { Again = true }),
+            NoteLineAction.CreateFolderThere => new(send with { CreateFolder = true }),
+            NoteLineAction.SendThereWithoutTranscript => new(send with { WithoutTranscript = true }),
+            _ => null,
+        };
+    }
+
     /// <summary>Whether a send from here makes a second copy, also after the window has forgotten what it asked.</summary>
     public static bool IsSecondCopy(NoteAsk? last, NotePageState? state) =>
         last?.Send?.Again == true || state?.FailedSecondCopy == true;
@@ -62,15 +105,22 @@ public sealed record NoteAsk(NoteSendRequest? Send, bool ReplaceEdits = false, b
     {
         NoteLineAction.UpdateNote => new NoteAsk((NoteSendRequest?)null),
         NoteLineAction.Replace => new NoteAsk(null, ReplaceEdits: true),
-        NoteLineAction.CreateFolder => new NoteAsk(new NoteSendRequest(
-            meetingId,
-            failedFolder ?? last?.Send?.Folder ?? state?.Folder,
-            CreateFolder: true,
-            Again: IsSecondCopy(last, state))),
-        NoteLineAction.SendAgain => new NoteAsk(new NoteSendRequest(meetingId, last?.Send?.Folder, Again: true)),
-        NoteLineAction.TryAgain => last ?? (state?.FailedSecondCopy == true
-            ? new NoteAsk(new NoteSendRequest(meetingId, state.Folder, Again: true))
-            : new NoteAsk(state?.HasNote == true ? null : new NoteSendRequest(meetingId))),
+        // What failed is asked again as it was, with its place and its tick.
+        NoteLineAction.CreateFolder => last?.Send is { } asked
+            ? last with { Send = asked with { CreateFolder = true, Again = IsSecondCopy(last, state) } }
+            : new NoteAsk(new NoteSendRequest(
+                meetingId,
+                failedFolder ?? state?.Folder,
+                CreateFolder: true,
+                Again: IsSecondCopy(last, state),
+                KeepAsDefault: false)),
+        NoteLineAction.SendAgain => last?.Send is { } sent
+            ? last with { Send = sent with { Again = true } }
+            : new NoteAsk(new NoteSendRequest(meetingId, Again: true, KeepAsDefault: false)),
+        NoteLineAction.TryAgain => last ?? (state is { HasNote: true, FailedSecondCopy: false }
+            ? new NoteAsk((NoteSendRequest?)null)
+            : new NoteAsk(new NoteSendRequest(
+                meetingId, state?.Folder, Again: state?.FailedSecondCopy == true, KeepAsDefault: false))),
         // What "Try again" would ask, this once without the transcript.
         NoteLineAction.SendWithoutTranscript =>
             Without(For(NoteLineAction.TryAgain, meetingId, last, state, failedFolder)!),
@@ -124,6 +174,31 @@ public static class MeetingNoteAppsText
     public static string SendingItem(NoteApp app) => Loc.Format("Sending to {0}…", Name(app));
 
     public static string InItem(NoteApp app) => Loc.Format("In {0}", Name(app));
+
+    public static string RemoveItem(NoteApp app) => Loc.Format("Remove from {0}…", Name(app));
+
+    /// <summary>What is asked before a sent note goes: where it goes and that it does not come back by itself.</summary>
+    public static (string Title, string Body) RemoveQuestion(NoteApp app) => (
+        Loc.Format("Remove from {0}?", Name(app)),
+        app == NoteApp.Obsidian
+            ? Loc.T("The note goes to the Recycle Bin. The meeting stays here and is not sent by itself again.")
+            : Loc.Format("The note goes to the trash in {0}. The meeting stays here and is not sent by itself again.", Name(app)));
+
+    /// <summary>How taking a sent note out of its app ended.</summary>
+    public static string RemoveResult(NoteApp app, NoteSendResult result, string? vaultName)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return result switch
+        {
+            { Succeeded: true } => Loc.Format("Removed from {0}", Name(app)),
+            { Outcome: NoteSendOutcome.Conflict } => Loc.Format("This note was changed in {0}, so it stays there.", Name(app)),
+            { Outcome: NoteSendOutcome.Unsure } or { Reason: NoteSendReason.Unsure or NoteSendReason.RecordNotSaved } =>
+                Loc.Format("We could not confirm that this note was removed. Look in {0}.", Name(app)),
+            _ => Failed(
+                app, result.Reason, isUpdate: true, result.Folder, vaultName,
+                Loc.Format("Not removed from {0}.", Name(app))).Text,
+        };
+    }
 
     public static string NoteNotFound(NoteApp app) => Loc.Format("We cannot find this note in {0}.", Name(app));
 
@@ -228,8 +303,9 @@ public static class MeetingNoteAppsText
 
     private static string UpdateTheApp(NoteApp app) => Loc.Format("Update EnviousWispr to send to {0}.", Name(app));
 
-    private static NoteLine Failed(
-        NoteApp app, NoteSendReason? reason, bool isUpdate, string? folder, string? vaultName)
+    /// <param name="first">What did not happen, in place of "Not sent" or "Not updated".</param>
+    internal static NoteLine Failed(
+        NoteApp app, NoteSendReason? reason, bool isUpdate, string? folder, string? vaultName, string? first = null)
     {
         var unconfirmed = Loc.Format(
             "We could not confirm that this note was saved. Look in {0} before you send it again. Sending again may make a second copy.",
@@ -250,7 +326,7 @@ public static class MeetingNoteAppsText
                 : new NoteLine(NoteLineKind.Warning, unconfirmed, [sendAgain]);
         }
 
-        var first = isUpdate ? Loc.Format("Not updated in {0}.", Name(app)) : NotSent(app);
+        first ??= isUpdate ? Loc.Format("Not updated in {0}.", Name(app)) : NotSent(app);
         var why = app switch
         {
             NoteApp.Notion => NotionWhy(),

@@ -84,6 +84,21 @@
                             <pages:WrapRow x:Name="MeetingOneNoteLineButtons" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" />
                         </StackPanel>
                     </Grid>
+                    <Grid x:Name="MeetingAutoNoteLine" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid VerticalAlignment="Top">
+                            <ProgressRing x:Name="MeetingAutoNoteLineRing" x:FieldModifier="internal" Width="16" Height="16" IsActive="False" Visibility="Collapsed" />
+                            <FontIcon x:Name="MeetingAutoNoteLineSavedGlyph" x:FieldModifier="internal" FontSize="14" Glyph="&#xE73E;" Foreground="{ThemeResource BrandSuccessBrush}" AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed" />
+                            <FontIcon x:Name="MeetingAutoNoteLineWarningGlyph" x:FieldModifier="internal" FontSize="14" Glyph="&#xE7BA;" Foreground="{ThemeResource BrandWarningBrush}" AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed" />
+                        </Grid>
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                            <TextBlock x:Name="MeetingAutoNoteLineText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            <pages:WrapRow x:Name="MeetingAutoNoteLineButtons" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" />
+                        </StackPanel>
+                    </Grid>
                     <TextBlock x:Name="MeetingDetailMetadataText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                     <TextBlock x:Name="MeetingDetailTrackWarningText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandWarningBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                 </StackPanel>

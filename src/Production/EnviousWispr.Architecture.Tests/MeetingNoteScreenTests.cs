@@ -210,17 +210,19 @@ public sealed class MeetingNoteScreenTests
         var last = new NoteAsk(new NoteSendRequest(id, "Work", Again: true));
 
         Assert.Equal(
-            new NoteSendRequest(id, "Calls", CreateFolder: true, Again: true),
+            new NoteSendRequest(id, "Calls", CreateFolder: true, Again: true, KeepAsDefault: false),
             NoteAsk.For(NoteLineAction.CreateFolder, id, null, sentBefore, null)!.Send);
         Assert.Equal(
-            new NoteSendRequest(id, "Calls", CreateFolder: true),
+            new NoteSendRequest(id, "Calls", CreateFolder: true, KeepAsDefault: false),
             NoteAsk.For(NoteLineAction.CreateFolder, id, null, neverSent, null)!.Send);
         Assert.Same(last, NoteAsk.For(NoteLineAction.TryAgain, id, last, sentBefore, null));
         Assert.Null(NoteAsk.For(NoteLineAction.TryAgain, id, null, failedUpdate, null)!.Send);
         Assert.Equal(
-            new NoteSendRequest(id, "Calls", Again: true),
+            new NoteSendRequest(id, "Calls", Again: true, KeepAsDefault: false),
             NoteAsk.For(NoteLineAction.TryAgain, id, null, sentBefore, null)!.Send);
-        Assert.Equal(new NoteSendRequest(id), NoteAsk.For(NoteLineAction.TryAgain, id, null, neverSent, null)!.Send);
+        Assert.Equal(
+            new NoteSendRequest(id, "Calls", KeepAsDefault: false),
+            NoteAsk.For(NoteLineAction.TryAgain, id, null, neverSent, null)!.Send);
         Assert.Equal(new NoteSendRequest(id, "Work", Again: true), NoteAsk.For(NoteLineAction.SendAgain, id, last, sentBefore, null)!.Send);
         Assert.True(NoteAsk.For(NoteLineAction.Replace, id, null, sentBefore, null)!.ReplaceEdits);
         Assert.Null(NoteAsk.For(NoteLineAction.Open, id, null, sentBefore, null));
