@@ -1,4 +1,5 @@
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Presentation;
 
 namespace EnviousWispr.Core.Settings;
 
@@ -95,9 +96,9 @@ public sealed record AppSettings(
 
     public PortableProfile ToPortableProfile() => new(
         PortableProfile.CurrentSchemaVersion,
-        // An input channel belongs to this PC's microphones and an added call app to its folders, so neither
-        // leaves in a profile.
-        WithAddedCallApps(Preferences, apps: null) with { InputChannelByDeviceId = null },
+        // An input channel belongs to this PC's microphones, an added call app to its folders and the recording
+        // overlay's place to its displays, so none of them leaves in a profile.
+        WithThisPcsMeetings(Preferences, apps: null, overlayPlace: null) with { InputChannelByDeviceId = null },
         UserData);
 
     /// <summary>Takes over an imported profile, keeping what belongs to this PC.</summary>
@@ -108,9 +109,10 @@ public sealed record AppSettings(
     /// </param>
     public AppSettings Apply(PortableProfile profile, bool shorterKeepTimeAccepted = false)
     {
-        var preferences = WithAddedCallApps(
+        var preferences = WithThisPcsMeetings(
             profile.Preferences,
-            Preferences.EffectiveMeetings.AddedCallApps);
+            Preferences.EffectiveMeetings.AddedCallApps,
+            Preferences.EffectiveMeetings.RecordingOverlayPlace);
         preferences = preferences with { InputChannelByDeviceId = Preferences.InputChannelByDeviceId };
         var keptDays = Preferences.History.RetentionDays;
         if (!shorterKeepTimeAccepted && RetentionDays.Shortens(keptDays, preferences.History.RetentionDays))
@@ -127,8 +129,13 @@ public sealed record AppSettings(
         };
     }
 
-    private static UserPreferences WithAddedCallApps(UserPreferences preferences, IReadOnlyList<AddedCallApp>? apps) =>
-        ReferenceEquals(preferences.EffectiveMeetings.AddedCallApps, apps)
+    private static UserPreferences WithThisPcsMeetings(
+        UserPreferences preferences, IReadOnlyList<AddedCallApp>? apps, MeetingOverlayPlace? overlayPlace) =>
+        ReferenceEquals(preferences.EffectiveMeetings.AddedCallApps, apps) &&
+        preferences.EffectiveMeetings.RecordingOverlayPlace == overlayPlace
             ? preferences
-            : preferences with { Meetings = preferences.EffectiveMeetings with { AddedCallApps = apps } };
+            : preferences with
+            {
+                Meetings = preferences.EffectiveMeetings with { AddedCallApps = apps, RecordingOverlayPlace = overlayPlace },
+            };
 }

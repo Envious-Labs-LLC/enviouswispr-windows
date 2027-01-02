@@ -88,11 +88,8 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
         PlaceWindow();
     }
 
-    /// <summary>
-    /// Hands the card's newest words to the notes draft. Call before the draft is saved for a stop or a quit: a text
-    /// box reports a change a moment late.
-    /// </summary>
-    public void CommitNotes() => _editor?.Type(MeetingOverlayNotesBox.Text);
+    /// <summary>Hands the card's newest words to the notes draft: a text box reports a change a moment late.</summary>
+    private void CommitNotes() => _editor?.Type(MeetingOverlayNotesBox.Text);
 
     // The window root, so everything inside it follows.
     public void ApplyTheme(ElementTheme theme) => MeetingOverlayHost.RequestedTheme = theme;
@@ -199,6 +196,7 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
         editor.TextChanged += OnNotesTextChanged;
         editor.StatusChanged += ShowNotesStatus;
         MeetingOverlayNotesBox.Text = editor.Take(null);
+        editor.BoxText = () => MeetingOverlayNotesBox.Text;
         ShowNotesStatus();
     }
 
@@ -210,11 +208,10 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
             return;
         }
 
-        CommitNotes();
         _editor = null;
         editor.TextChanged -= OnNotesTextChanged;
         editor.StatusChanged -= ShowNotesStatus;
-        editor.Dispose();
+        editor.Dispose(); // takes the box's newest words and saves them
         MeetingOverlayNotesBox.Text = string.Empty;
         MeetingOverlayNotesBox.IsEnabled = false;
         MeetingOverlayNotesStatus.Text = string.Empty;
@@ -223,8 +220,17 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
 
     private void OnNotesTextChanged()
     {
-        var box = MeetingOverlayNotesBox;
-        if (_editor?.Take(box.Text) is { } text && text != box.Text.ReplaceLineEndings("\n"))
+        if (_editor is { } editor)
+        {
+            ShowChangedNotes(MeetingOverlayNotesBox, editor);
+        }
+    }
+
+    /// <summary>Puts notes that changed somewhere else into a box, and leaves the cursor where it was.</summary>
+    internal static void ShowChangedNotes(TextBox box, MeetingNotesEditor editor)
+    {
+        var text = editor.Take(box.Text);
+        if (text != box.Text.ReplaceLineEndings("\n"))
         {
             var caret = box.SelectionStart;
             box.Text = text;
@@ -243,14 +249,7 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
         MeetingOverlayNotesBox.IsEnabled = status != MeetingNotesStatus.Unreadable;
         var stuck = status is MeetingNotesStatus.Refused or MeetingNotesStatus.Unreadable;
         MeetingOverlayTryAgainButton.Visibility = stuck ? Visibility.Visible : Visibility.Collapsed;
-        var text = status switch
-        {
-            MeetingNotesStatus.Editing => Loc.T("Editing..."),
-            MeetingNotesStatus.Saved => Loc.T("Saved"),
-            MeetingNotesStatus.Refused => Loc.T("Your notes couldn't be saved. They stay here until a save works."),
-            MeetingNotesStatus.Unreadable => Loc.T("Your saved notes could not be read."),
-            _ => string.Empty,
-        };
+        var text = MeetingNotesDraft.StatusText(status);
         if (text == MeetingOverlayNotesStatus.Text)
         {
             return;

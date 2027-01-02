@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Localization;
+
 namespace EnviousWispr.Presentation;
 
 public enum MeetingNotesStatus
@@ -31,6 +33,16 @@ public sealed class MeetingNotesDraft(
     public static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(500);
 
     private readonly Dictionary<Guid, Notes> _open = [];
+
+    /// <summary>What a box says about its notes; empty when there is nothing to say.</summary>
+    public static string StatusText(MeetingNotesStatus status) => status switch
+    {
+        MeetingNotesStatus.Editing => Loc.T("Editing..."),
+        MeetingNotesStatus.Saved => Loc.T("Saved"),
+        MeetingNotesStatus.Refused => Loc.T("Your notes couldn't be saved. They stay here until a save works."),
+        MeetingNotesStatus.Unreadable => Loc.T("Your saved notes could not be read."),
+        _ => string.Empty,
+    };
 
     /// <summary>Opens a meeting's notes for one box. Dispose the editor when the box shows something else.</summary>
     public async Task<MeetingNotesEditor> OpenAsync(Guid meetingId)
@@ -98,8 +110,10 @@ public sealed class MeetingNotesDraft(
 
     internal void Close(MeetingNotesEditor editor)
     {
-        if (editor.Notes.Editors.Remove(editor))
+        if (editor.Notes.Editors.Contains(editor))
         {
+            editor.TakeFromBox();
+            editor.Notes.Editors.Remove(editor);
             _ = FlushAsync(editor.Notes);
         }
     }
@@ -151,6 +165,11 @@ public sealed class MeetingNotesDraft(
 
     private Task<MeetingPageSave> FlushAsync(Notes notes)
     {
+        foreach (var box in notes.Editors.ToArray())
+        {
+            box.TakeFromBox(); // a box reports its change a moment late
+        }
+
         notes.Change++; // the waiting save is this one
         return notes.Writing = WriteAfterAsync(notes, notes.Writing);
     }
@@ -204,6 +223,11 @@ public sealed class MeetingNotesDraft(
 
     private static void SetStatus(Notes notes, MeetingNotesStatus status)
     {
+        if (notes.Status == status)
+        {
+            return;
+        }
+
         notes.Status = status;
         foreach (var box in notes.Editors.ToArray())
         {
@@ -274,6 +298,12 @@ public sealed class MeetingNotesEditor : IDisposable
 
     public Guid MeetingId => Notes.MeetingId;
 
+    /// <summary>
+    /// What the box holds right now, read before every save and before the box lets go, so the newest words are in
+    /// it. Set it once the box shows this meeting; it returns null where the box can no longer be read.
+    /// </summary>
+    public Func<string?>? BoxText { get; set; }
+
     public MeetingNotesStatus Status => Notes.Status;
 
     /// <summary>The notes changed somewhere else: put <see cref="Take"/> into the box.</summary>
@@ -295,7 +325,7 @@ public sealed class MeetingNotesEditor : IDisposable
         return Shown = Notes.Text ?? string.Empty;
     }
 
-    /// <summary>The box's text after a change event, or before a save that must have the newest words.</summary>
+    /// <summary>The box's text after a change event.</summary>
     public void Type(string boxText)
     {
         if (Notes.Editors.Contains(this))
@@ -309,6 +339,14 @@ public sealed class MeetingNotesEditor : IDisposable
 
     /// <summary>The box lets go of the notes; what is not saved yet is saved now.</summary>
     public void Dispose() => _draft.Close(this);
+
+    internal void TakeFromBox()
+    {
+        if (BoxText?.Invoke() is { } text)
+        {
+            Type(text);
+        }
+    }
 
     internal void RaiseTextChanged() => TextChanged?.Invoke();
 

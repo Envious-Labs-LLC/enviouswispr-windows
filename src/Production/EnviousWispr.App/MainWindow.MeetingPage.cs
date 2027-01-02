@@ -1,3 +1,4 @@
+using EnviousWispr.App.Overlay;
 using EnviousWispr.App.Pages;
 using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Meetings;
@@ -15,22 +16,30 @@ namespace EnviousWispr.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private static string NotesRefused => Loc.T("Your notes couldn't be saved. They stay here until a save works.");
+    internal static string NotesRefused => MeetingNotesDraft.StatusText(MeetingNotesStatus.Refused);
     private MeetingPageEdits? _meetingEdits;
+    private MeetingNotesEditor? _meetingNotesEditor;
     private bool _isMeetingMixPending;
     private string? _meetingNotesHint;
     private readonly Dictionary<Guid, Task<string?>> _meetingMixes = [];
+
+    /// <summary>The one owner of every meeting's typed notes, for the page's box and the recording overlay's card.</summary>
+    internal MeetingNotesDraft? MeetingNotes { get; private set; }
+
+    /// <summary>Set by the app while the recording overlay exists: it gives its words to the notes and closes.</summary>
+    internal Action? CloseMeetingOverlay { get; set; }
 
     /// <summary>The page's last save, started as the window shuts down and joined by the exit.</summary>
     internal Task MeetingPageExitSave { get; private set; } = Task.CompletedTask;
 
     private void StartMeetingPageExitSave()
     {
-        _meetingNotesSaveTimer?.Stop();
-        if (_meetingEdits is { } edits && _meetingDetailView is { } view)
-        {
-            MeetingPageExitSave = edits.SaveEverythingAsync(view.MeetingDetailTitleBox.Text, view.MeetingDetailNotesBox.Text);
-        }
+        CloseMeetingOverlay?.Invoke();
+        MeetingPageExitSave = Task.WhenAll(
+            _meetingEdits is { } edits && _meetingDetailView is { } view
+                ? edits.SaveEverythingAsync(view.MeetingDetailTitleBox.Text)
+                : Task.CompletedTask,
+            MeetingNotes?.FlushAllAsync() ?? Task.CompletedTask);
     }
 
     /// <summary>Called before the page is given to another meeting. Both saves read their box before they return.</summary>
@@ -41,7 +50,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        _ = FlushPendingNotesSaveAsync();
+        CloseMeetingNotes();
         _ = SaveActiveMeetingTitleAsync();
         _audioPlayback.Stop(last);
         _meetingEdits?.Clear();
@@ -72,7 +81,7 @@ public sealed partial class MainWindow
         view.ShowSummary(null);
     }
 
-    /// <summary>Draws the title and notes boxes, and never over typing that is not saved yet.</summary>
+    /// <summary>Draws the title box, never over typing that is not saved yet, and unlocks both boxes.</summary>
     private void DrawMeetingBoxes(MeetingDetailView view, MeetingDetailSnapshot detail)
     {
         if (_meetingEdits is not { } edits)
@@ -85,45 +94,112 @@ public sealed partial class MainWindow
         var anotherMeeting = edits.ShownId != record.Id;
         if (anotherMeeting)
         {
-            (view.MeetingDetailTitleBox.Text, view.MeetingDetailNotesBox.Text) = edits.Show(record.Id, title, detail.Notes);
-            view.MeetingNotesSavedText.Text = string.Empty;
+            view.MeetingDetailTitleBox.Text = edits.Show(record.Id, title);
         }
-        else
+        else if (edits.TakeSavedTitle(view.MeetingDetailTitleBox.Text, title) is { } nextTitle)
         {
-            if (edits.TakeSavedTitle(view.MeetingDetailTitleBox.Text, title) is { } nextTitle)
-            {
-                view.MeetingDetailTitleBox.Text = nextTitle;
-            }
-
-            if (edits.TakeSavedNotes(view.MeetingDetailNotesBox.Text, detail.Notes) is { } nextNotes)
-            {
-                view.MeetingDetailNotesBox.Text = nextNotes;
-                view.MeetingNotesSavedText.Text = string.Empty;
-                if (nextNotes != detail.Notes)
-                {
-                    _ = FlushPendingNotesSaveAsync(); // words the disk does not have yet
-                }
-            }
+            view.MeetingDetailTitleBox.Text = nextTitle;
         }
 
         view.MeetingDetailTitleBox.IsEnabled = view.MeetingDetailSaveTitleButton.IsEnabled = true;
         view.MeetingDetailExportButton.IsEnabled = true;
         view.MeetingDetailStatusChip.Visibility = Visibility.Visible;
-        view.MeetingDetailNotesBox.IsEnabled = edits.NotesReadable;
-        _meetingNotesHint ??= view.MeetingDetailNotesBox.PlaceholderText; // read before it is ever changed
-        view.MeetingDetailNotesBox.PlaceholderText = edits.NotesReadable ? _meetingNotesHint : string.Empty;
-        if (!edits.NotesReadable)
-        {
-            view.MeetingNotesSavedText.Text = Loc.T("Your saved notes could not be read.");
-        }
-
+        ShowMeetingNotesStatus();
         if (anotherMeeting)
         {
-            // A write refused earlier is tried again now that its meeting is back; unchanged boxes write nothing.
-            _ = FlushPendingNotesSaveAsync();
+            // A write refused earlier is tried again now that its meeting is back; an unchanged box writes nothing.
             _ = SaveActiveMeetingTitleAsync();
         }
+
+        if (_meetingNotesEditor is { } notes &&
+            (notes.Status == MeetingNotesStatus.Refused && anotherMeeting ||
+                notes.Status == MeetingNotesStatus.Unreadable && detail.Notes is not null))
+        {
+            _ = notes.TryAgainAsync();
+        }
     }
+
+    /// <summary>Puts the meeting's notes into the page's box, with any words the disk does not have yet.</summary>
+    private async Task OpenMeetingNotesAsync(Guid meetingId)
+    {
+        if (MeetingNotes is not { } notes || _meetingNotesEditor?.MeetingId == meetingId)
+        {
+            return;
+        }
+
+        var editor = await notes.OpenAsync(meetingId).ConfigureAwait(true);
+        if (_shuttingDownProductWindows || _meetingDetailView is not { } view ||
+            _activeDetailMeetingId != meetingId || _meetingNotesEditor?.MeetingId == meetingId)
+        {
+            editor.Dispose(); // the page shows something else by now, or has these notes already
+            return;
+        }
+
+        CloseMeetingNotes();
+        _meetingNotesEditor = editor;
+        view.MeetingDetailNotesBox.Text = editor.Take(null);
+        // With no host the window is closing, and its boxes may be gone.
+        editor.BoxText = () => _meetingHost is null ? null : view.MeetingDetailNotesBox.Text;
+        editor.TextChanged += OnMeetingNotesTextChanged;
+        editor.StatusChanged += OnMeetingNotesStatusChanged;
+    }
+
+    /// <summary>The page's box lets go of its meeting's notes; what is not saved yet is saved now.</summary>
+    private void CloseMeetingNotes()
+    {
+        if (_meetingNotesEditor is not { } editor)
+        {
+            return;
+        }
+
+        _meetingNotesEditor = null;
+        editor.TextChanged -= OnMeetingNotesTextChanged;
+        editor.StatusChanged -= OnMeetingNotesStatusChanged;
+        editor.Dispose();
+    }
+
+    private void OnMeetingNotesTextChanged()
+    {
+        if (!_shuttingDownProductWindows && _meetingNotesEditor is { } editor && _meetingDetailView is { } view)
+        {
+            MeetingRecordingOverlayWindow.ShowChangedNotes(view.MeetingDetailNotesBox, editor);
+        }
+    }
+
+    private void OnMeetingNotesStatusChanged()
+    {
+        if (_shuttingDownProductWindows || _meetingNotesEditor is not { } editor)
+        {
+            return;
+        }
+
+        ShowMeetingNotesStatus();
+        if (editor.Status == MeetingNotesStatus.Saved)
+        {
+            // Saving notes raises no meeting update, and the note line depends on them.
+            _ = RefreshNoteSendAsync(editor.MeetingId);
+        }
+    }
+
+    private void ShowMeetingNotesStatus()
+    {
+        if (_meetingNotesEditor is not { } editor || _meetingDetailView is not { } view)
+        {
+            return;
+        }
+
+        var readable = editor.Status != MeetingNotesStatus.Unreadable;
+        view.MeetingDetailNotesBox.IsEnabled = readable;
+        _meetingNotesHint ??= view.MeetingDetailNotesBox.PlaceholderText; // read before it is ever changed
+        view.MeetingDetailNotesBox.PlaceholderText = readable ? _meetingNotesHint : string.Empty;
+        view.MeetingNotesSavedText.Text = MeetingNotesDraft.StatusText(editor.Status);
+    }
+
+    /// <summary>The recording overlay's stop: the page's own, and nothing once the recording already stops.</summary>
+    internal Task StopMeetingFromOverlayAsync() =>
+        _meetingHost?.GetRuntimeSnapshot().NextPress == MeetingPress.Stop
+            ? ToggleMeetingRecordingFromUiAsync()
+            : Task.CompletedTask;
 
     // Names entered and not yet saved, so a redraw in between does not put the old ones back.
     private readonly Dictionary<(Guid Meeting, Guid Assignment, int Voice), string> _meetingSpeakerNamesOnTheWay = [];
@@ -270,63 +346,21 @@ public sealed partial class MainWindow
         }
     }
 
+    // This event comes late, also for text the page drew itself, so the draft compares the box with what it gave it.
     internal void MeetingDetailNotesBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        // This event comes late, also for text the page drew itself, so the box is compared with what was drawn.
-        if (_meetingDetailView is not { } view || _meetingEdits?.NotesTyped(view.MeetingDetailNotesBox.Text) != true)
+        if (_meetingDetailView is { } view)
         {
-            return;
+            _meetingNotesEditor?.Type(view.MeetingDetailNotesBox.Text);
         }
-
-        view.MeetingNotesSavedText.Text = Loc.T("Editing...");
-        _meetingNotesSaveTimer ??= CreateNotesSaveTimer();
-        _meetingNotesSaveTimer.Stop();
-        _meetingNotesSaveTimer.Start();
     }
 
     internal async void MeetingDetailNotesBox_LostFocus(object sender, RoutedEventArgs e) =>
         await FlushPendingNotesSaveAsync().ConfigureAwait(true);
 
-    private DispatcherTimer CreateNotesSaveTimer()
-    {
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-        timer.Tick += async (_, _) =>
-        {
-            timer.Stop();
-            await FlushPendingNotesSaveAsync().ConfigureAwait(true);
-        };
-        return timer;
-    }
-
-    private async Task<MeetingPageSave> FlushPendingNotesSaveAsync()
-    {
-        _meetingNotesSaveTimer?.Stop();
-        if (_meetingEdits is not { ShownId: { } id } edits || _meetingDetailView is not { } view)
-        {
-            return MeetingPageSave.Nothing;
-        }
-
-        var result = await edits.SaveNotesAsync(view.MeetingDetailNotesBox.Text).ConfigureAwait(true);
-        if (result == MeetingPageSave.Saved && !_shuttingDownProductWindows && _activeDetailMeetingId == id)
-        {
-            // Saving notes raises no meeting update, and the note line depends on them.
-            _ = RefreshNoteSendAsync(id);
-        }
-
-        if (_shuttingDownProductWindows || edits.ShownId != id)
-        {
-            return result;
-        }
-
-        if (result != MeetingPageSave.Nothing && edits.NotesReadable)
-        {
-            view.MeetingNotesSavedText.Text = result == MeetingPageSave.Saved ? Loc.T("Saved") : NotesRefused;
-        }
-        else if (view.MeetingNotesSavedText.Text == Loc.T("Editing..."))
-        {
-            view.MeetingNotesSavedText.Text = string.Empty;
-        }
-
-        return result;
-    }
+    /// <summary>Saves the shown meeting's notes now. The draft reads the box itself.</summary>
+    private Task<MeetingPageSave> FlushPendingNotesSaveAsync() =>
+        MeetingNotes is { } notes && _meetingNotesEditor is { } editor
+            ? notes.FlushAsync(editor.MeetingId)
+            : Task.FromResult(MeetingPageSave.Nothing);
 }
