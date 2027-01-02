@@ -3,6 +3,7 @@ using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Presentation;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Presentation;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
@@ -47,6 +48,7 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
         MeetingOverlayNotesBox.AddHandler(UIElement.PointerPressedEvent, _notesBoxPressed, handledEventsToo: true);
         MeetingOverlaySurface.ActualThemeChanged += OnThemeChanged;
         MeetingOverlaySurface.Loaded += OnSurfaceLoaded;
+        AppWindow.Closing += OnClosing;
         Closed += OnClosed;
     }
 
@@ -378,6 +380,13 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
         }
     }
 
+    // Alt+F4 in the notes card hides the overlay for this recording: a closed window could not show the next one.
+    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        args.Cancel = true;
+        Apply(_state.Hide());
+    }
+
     private void OnClosed(object sender, WindowEventArgs args) => Cleanup();
 
     private void Cleanup()
@@ -389,6 +398,7 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
 
         CloseNotes();
         _closed = true;
+        AppWindow.Closing -= OnClosing;
         Closed -= OnClosed;
         MeetingOverlayNotesBox.RemoveHandler(UIElement.PointerPressedEvent, _notesBoxPressed);
         MeetingOverlaySurface.ActualThemeChanged -= OnThemeChanged;

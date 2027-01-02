@@ -30,7 +30,9 @@ public static class MeetingOverlayPlacement
 
     /// <summary>
     /// Fits the shape fully into the work area of the display its middle is on, or of the nearest one when that
-    /// display is gone. Null when Windows reports no display.
+    /// display is gone. A middle can be on two displays, because each display's scale gives the shape another width:
+    /// then the one the pill is on wins. Null when Windows reports no
+    /// display.
     /// </summary>
     public static MeetingOverlayBounds? Fit(
         MeetingOverlayPlace? remembered,
@@ -45,7 +47,9 @@ public static class MeetingOverlayPlacement
 
         if (remembered is { } place)
         {
-            var display = displays.MinBy(candidate => DistanceFromMiddle(At(place, shape, candidate), candidate.WorkArea));
+            var display = displays.MinBy(candidate => (
+                DistanceFromMiddle(At(place, shape, candidate), candidate.WorkArea),
+                DistanceFromMiddle(At(place, MeetingOverlayShape.Pill, candidate), candidate.WorkArea)));
             return Clamp(At(place, shape, display), display.WorkArea);
         }
 

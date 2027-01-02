@@ -71,6 +71,16 @@ public sealed class MeetingRecordingOverlayTests
     }
 
     [Fact]
+    public void OpeningTheNotesCardBesideTheBorderStaysOnThePillsDisplay()
+    {
+        MeetingOverlayDisplay[] leftFirst = [LeftOfMain, Main];
+        var place = new MeetingOverlayPlace(280, 300); // the pill against the left edge of the main display
+
+        Assert.Equal(new MeetingOverlayBounds(0, 300, 280, 48, 1), MeetingOverlayPlacement.Fit(place, Pill, leftFirst));
+        Assert.Equal(new MeetingOverlayBounds(0, 300, 380, 340, 1), MeetingOverlayPlacement.Fit(place, Notes, leftFirst));
+    }
+
+    [Fact]
     public void BothShapesShareTheTopRightCornerAndKeepTheButtonsVisibleOnASmallDisplay()
     {
         var place = new MeetingOverlayPlace(1500, 200);
