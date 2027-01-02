@@ -22,8 +22,8 @@ public sealed class RainbowLipsMotionTests
             Assert.Equal(i, lower.Index);
             Assert.Equal(16.0 + i * 24.0, upper.X, precision: 4);
             Assert.Equal(16.0 + i * 24.0, lower.X, precision: 4);
-            Assert.Equal(14.0, upper.Width, precision: 4);
-            Assert.Equal(14.0, lower.Width, precision: 4);
+            Assert.Equal(18.0, upper.Width, precision: 4);
+            Assert.Equal(18.0, lower.Width, precision: 4);
             Assert.Equal(upper.Y + upper.Height, upper.AnchorY, precision: 4);
             Assert.Equal(lower.Y, lower.AnchorY, precision: 4);
             Assert.StartsWith("BrandSpectrum", upper.BrushResourceKey, StringComparison.Ordinal);
@@ -32,6 +32,24 @@ public sealed class RainbowLipsMotionTests
             Assert.EndsWith("Brush", lower.BrushResourceKey, StringComparison.Ordinal);
             Assert.InRange(upper.X + upper.Width + RainbowLipsMotion.OriginOffsetX, 0.0, RainbowLipsMotion.CanvasSize);
             Assert.InRange(lower.Y + lower.Height + RainbowLipsMotion.OriginOffsetY, 0.0, RainbowLipsMotion.CanvasSize);
+        }
+    }
+
+    [Fact]
+    public void BarsMatchTheThickFlatBrandMark()
+    {
+        double[] upperTops = [89.0, 70.55, 48.16, 67.84, 86.23, 67.84, 48.16, 70.55, 89.0];
+        double[] lowerTops = [121.0, 114.55, 108.16, 115.84, 122.23, 115.84, 108.16, 114.55, 121.0];
+
+        Assert.Equal(upperTops, RainbowLipsMotion.UpperBars.Select(bar => bar.Y));
+        Assert.Equal(lowerTops, RainbowLipsMotion.LowerBars.Select(bar => bar.Y));
+        Assert.Equal(6.0, RainbowLipsMotion.BarCornerRadius);
+        Assert.All(RainbowLipsMotion.AllBars, bar => Assert.Equal(1.0, bar.BaseOpacity));
+
+        // Each bar scales from its AnchorY, so this space between the lips holds in every mood.
+        for (var i = 0; i < 9; i++)
+        {
+            Assert.Equal(12.0, RainbowLipsMotion.LowerBars[i].AnchorY - RainbowLipsMotion.UpperBars[i].AnchorY, precision: 4);
         }
     }
 

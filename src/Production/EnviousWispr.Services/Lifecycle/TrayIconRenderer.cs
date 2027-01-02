@@ -22,109 +22,118 @@ public static class TrayIconRenderer
 {
     private const int SupersampleFactor = 4;
 
+    // Bounds of the thick mark in EnviousWisprMark.svg: 210 wide, 142.07 high, bars 18 wide with a 6 gap.
+    private const float MarkWidth = 210f;
+    private const float MarkHeight = 142.07f;
+    private const float BarToGapRatio = 18f / 6f;
+
+    // At 16 and 20 px a 3:1 ratio leaves less than half a pixel between bars, so they melt together.
+    private const float CompactBarToGapRatio = 2.2f;
+
     private readonly record struct LipBar(float Top, float Height);
 
     // 9-column two-row waveform lips silhouette modeled directly from EnviousWisprMark.svg
-    // (normalized to mark bounds: width 206, height 151.67, origin at top-left of mark).
+    // (normalized to mark bounds, origin at top-left of mark).
     // Upper lip has symmetrical twin peaks (cols 2 & 6) with a Cupid's-bow centre dip (col 4).
     private static readonly LipBar[] UpperLipNormalized =
     [
-        new(40.84f / 151.67f, 20f / 151.67f),
-        new(22.39f / 151.67f, 32f / 151.67f),
-        new(0.00f / 151.67f, 48f / 151.67f),
-        new(19.68f / 151.67f, 36f / 151.67f),
-        new(38.07f / 151.67f, 24f / 151.67f),
-        new(19.68f / 151.67f, 36f / 151.67f),
-        new(0.00f / 151.67f, 48f / 151.67f),
-        new(22.39f / 151.67f, 32f / 151.67f),
-        new(40.84f / 151.67f, 20f / 151.67f),
+        new(40.84f / MarkHeight, 20f / MarkHeight),
+        new(22.39f / MarkHeight, 32f / MarkHeight),
+        new(0.00f / MarkHeight, 48f / MarkHeight),
+        new(19.68f / MarkHeight, 36f / MarkHeight),
+        new(38.07f / MarkHeight, 24f / MarkHeight),
+        new(19.68f / MarkHeight, 36f / MarkHeight),
+        new(0.00f / MarkHeight, 48f / MarkHeight),
+        new(22.39f / MarkHeight, 32f / MarkHeight),
+        new(40.84f / MarkHeight, 20f / MarkHeight),
     ];
 
     // Fuller lower lip curving to a central downward peak (col 4), separated by a crisp mouth gap.
     private static readonly LipBar[] LowerLipNormalized =
     [
-        new(82.44f / 151.67f, 20f / 151.67f),
-        new(75.99f / 151.67f, 36f / 151.67f),
-        new(69.60f / 151.67f, 48f / 151.67f),
-        new(77.28f / 151.67f, 60f / 151.67f),
-        new(83.67f / 151.67f, 68f / 151.67f),
-        new(77.28f / 151.67f, 60f / 151.67f),
-        new(69.60f / 151.67f, 48f / 151.67f),
-        new(75.99f / 151.67f, 36f / 151.67f),
-        new(82.44f / 151.67f, 20f / 151.67f),
+        new(72.84f / MarkHeight, 20f / MarkHeight),
+        new(66.39f / MarkHeight, 36f / MarkHeight),
+        new(60.00f / MarkHeight, 48f / MarkHeight),
+        new(67.68f / MarkHeight, 60f / MarkHeight),
+        new(74.07f / MarkHeight, 68f / MarkHeight),
+        new(67.68f / MarkHeight, 60f / MarkHeight),
+        new(60.00f / MarkHeight, 48f / MarkHeight),
+        new(66.39f / MarkHeight, 36f / MarkHeight),
+        new(72.84f / MarkHeight, 20f / MarkHeight),
     ];
 
-    // 7-column compact silhouette for 16px/20px taskbars so every bar stays >= 1px wide with crisp gaps.
+    // 7-column compact silhouette for 16px/20px taskbars so every bar stays >= 1px wide,
+    // with a slightly wider mouth gap than the full mark so the lips stay apart.
     private static readonly LipBar[] CompactUpperLipNormalized =
     [
-        new(38.00f / 151.67f, 23f / 151.67f),
-        new(0.00f / 151.67f, 48f / 151.67f),
-        new(19.68f / 151.67f, 36f / 151.67f),
-        new(37.00f / 151.67f, 25f / 151.67f),
-        new(19.68f / 151.67f, 36f / 151.67f),
-        new(0.00f / 151.67f, 48f / 151.67f),
-        new(38.00f / 151.67f, 23f / 151.67f),
+        new(33.20f / MarkHeight, 23f / MarkHeight),
+        new(0.00f / MarkHeight, 48f / MarkHeight),
+        new(19.68f / MarkHeight, 36f / MarkHeight),
+        new(37.07f / MarkHeight, 25f / MarkHeight),
+        new(19.68f / MarkHeight, 36f / MarkHeight),
+        new(0.00f / MarkHeight, 48f / MarkHeight),
+        new(33.20f / MarkHeight, 23f / MarkHeight),
     ];
 
     private static readonly LipBar[] CompactLowerLipNormalized =
     [
-        new(81.00f / 151.67f, 22f / 151.67f),
-        new(70.00f / 151.67f, 46f / 151.67f),
-        new(77.00f / 151.67f, 58f / 151.67f),
-        new(83.67f / 151.67f, 68f / 151.67f),
-        new(77.00f / 151.67f, 58f / 151.67f),
-        new(70.00f / 151.67f, 46f / 151.67f),
-        new(81.00f / 151.67f, 22f / 151.67f),
+        new(74.50f / MarkHeight, 18f / MarkHeight),
+        new(64.00f / MarkHeight, 42f / MarkHeight),
+        new(71.00f / MarkHeight, 54f / MarkHeight),
+        new(78.07f / MarkHeight, 64f / MarkHeight),
+        new(71.00f / MarkHeight, 54f / MarkHeight),
+        new(64.00f / MarkHeight, 42f / MarkHeight),
+        new(74.50f / MarkHeight, 18f / MarkHeight),
     ];
 
     // Error silhouette: outer lip corners remain while the middle waveform breaks/flattens,
     // staying visually distinct from both Idle and Recording even in monochrome High Contrast.
     private static readonly LipBar[] ErrorUpperLipNormalized =
     [
-        new(30.00f / 151.67f, 30f / 151.67f),
-        new(12.00f / 151.67f, 42f / 151.67f),
-        new(36.00f / 151.67f, 20f / 151.67f),
-        new(42.00f / 151.67f, 18f / 151.67f),
-        new(42.00f / 151.67f, 18f / 151.67f),
-        new(42.00f / 151.67f, 18f / 151.67f),
-        new(36.00f / 151.67f, 20f / 151.67f),
-        new(12.00f / 151.67f, 42f / 151.67f),
-        new(30.00f / 151.67f, 30f / 151.67f),
+        new(30.00f / MarkHeight, 30f / MarkHeight),
+        new(12.00f / MarkHeight, 42f / MarkHeight),
+        new(36.00f / MarkHeight, 20f / MarkHeight),
+        new(42.00f / MarkHeight, 18f / MarkHeight),
+        new(42.00f / MarkHeight, 18f / MarkHeight),
+        new(42.00f / MarkHeight, 18f / MarkHeight),
+        new(36.00f / MarkHeight, 20f / MarkHeight),
+        new(12.00f / MarkHeight, 42f / MarkHeight),
+        new(30.00f / MarkHeight, 30f / MarkHeight),
     ];
 
     private static readonly LipBar[] ErrorLowerLipNormalized =
     [
-        new(86.00f / 151.67f, 30f / 151.67f),
-        new(80.00f / 151.67f, 46f / 151.67f),
-        new(86.00f / 151.67f, 20f / 151.67f),
-        new(90.00f / 151.67f, 18f / 151.67f),
-        new(90.00f / 151.67f, 18f / 151.67f),
-        new(90.00f / 151.67f, 18f / 151.67f),
-        new(86.00f / 151.67f, 20f / 151.67f),
-        new(80.00f / 151.67f, 46f / 151.67f),
-        new(86.00f / 151.67f, 30f / 151.67f),
+        new(86.00f / MarkHeight, 30f / MarkHeight),
+        new(80.00f / MarkHeight, 46f / MarkHeight),
+        new(86.00f / MarkHeight, 20f / MarkHeight),
+        new(90.00f / MarkHeight, 18f / MarkHeight),
+        new(90.00f / MarkHeight, 18f / MarkHeight),
+        new(90.00f / MarkHeight, 18f / MarkHeight),
+        new(86.00f / MarkHeight, 20f / MarkHeight),
+        new(80.00f / MarkHeight, 46f / MarkHeight),
+        new(86.00f / MarkHeight, 30f / MarkHeight),
     ];
 
     private static readonly LipBar[] CompactErrorUpperLipNormalized =
     [
-        new(26.00f / 151.67f, 34f / 151.67f),
-        new(10.00f / 151.67f, 46f / 151.67f),
-        new(40.00f / 151.67f, 18f / 151.67f),
-        new(40.00f / 151.67f, 18f / 151.67f),
-        new(40.00f / 151.67f, 18f / 151.67f),
-        new(10.00f / 151.67f, 46f / 151.67f),
-        new(26.00f / 151.67f, 34f / 151.67f),
+        new(26.00f / MarkHeight, 34f / MarkHeight),
+        new(10.00f / MarkHeight, 46f / MarkHeight),
+        new(40.00f / MarkHeight, 18f / MarkHeight),
+        new(40.00f / MarkHeight, 18f / MarkHeight),
+        new(40.00f / MarkHeight, 18f / MarkHeight),
+        new(10.00f / MarkHeight, 46f / MarkHeight),
+        new(26.00f / MarkHeight, 34f / MarkHeight),
     ];
 
     private static readonly LipBar[] CompactErrorLowerLipNormalized =
     [
-        new(86.00f / 151.67f, 34f / 151.67f),
-        new(80.00f / 151.67f, 48f / 151.67f),
-        new(90.00f / 151.67f, 18f / 151.67f),
-        new(90.00f / 151.67f, 18f / 151.67f),
-        new(90.00f / 151.67f, 18f / 151.67f),
-        new(80.00f / 151.67f, 48f / 151.67f),
-        new(86.00f / 151.67f, 34f / 151.67f),
+        new(86.00f / MarkHeight, 34f / MarkHeight),
+        new(80.00f / MarkHeight, 48f / MarkHeight),
+        new(90.00f / MarkHeight, 18f / MarkHeight),
+        new(90.00f / MarkHeight, 18f / MarkHeight),
+        new(90.00f / MarkHeight, 18f / MarkHeight),
+        new(80.00f / MarkHeight, 48f / MarkHeight),
+        new(86.00f / MarkHeight, 34f / MarkHeight),
     ];
 
     // Matches EnviousWisprMark.svg's cross-mirrored lower-lip rainbow order over the 9-colour spectrum.
@@ -345,17 +354,17 @@ public static class TrayIconRenderer
         // while keeping the exact Cupid's-bow two-row lips silhouette and crisp mouth gap.
         var markScale = state is TrayIconState.Idle or TrayIconState.Meeting ? 0.80f : 0.92f;
         var markWidth = canvasSize * markScale;
-        var markHeight = markWidth * (151.67f / 206f);
+        var markHeight = markWidth * (MarkHeight / MarkWidth);
         var markLeft = (canvasSize - markWidth) / 2f;
         var markTop = (canvasSize - markHeight) / 2f;
 
         var columns = upper.Length;
-        // Derive bar width & gap from column count: 1.45:1 bar-to-gap ratio so bars stay >= 1px at 16px.
-        var totalGapUnits = (columns * 1.45f) + (columns - 1);
+        var barToGapRatio = compact ? CompactBarToGapRatio : BarToGapRatio;
+        var totalGapUnits = (columns * barToGapRatio) + (columns - 1);
         var gap = markWidth / totalGapUnits;
-        var barWidth = gap * 1.45f;
+        var barWidth = gap * barToGapRatio;
         var columnPitch = barWidth + gap;
-        var cornerRadius = Math.Max(1f, barWidth * 0.42f);
+        var cornerRadius = Math.Max(1f, barWidth / 3f);
 
         for (var col = 0; col < columns; col++)
         {
