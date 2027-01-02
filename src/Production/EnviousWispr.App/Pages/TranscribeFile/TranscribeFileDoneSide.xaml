@@ -73,7 +73,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7F0;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="22" />
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7F0;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
                                 <StackPanel Grid.Column="1">
                                     <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Subtitles (.srt)'}" />
                                     <TextBlock x:Name="DoneSideSrtLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
@@ -86,7 +86,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7F0;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="22" />
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7F0;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
                                 <StackPanel Grid.Column="1">
                                     <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Web subtitles (.vtt)'}" />
                                     <TextBlock x:Name="DoneSideVttLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
@@ -99,7 +99,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="22" />
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8A5;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
                                 <StackPanel Grid.Column="1">
                                     <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Plain text (.txt)'}" />
                                     <TextBlock x:Name="DoneSideTextLine" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
@@ -112,7 +112,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72D;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="22" />
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE72D;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
                                 <StackPanel Grid.Column="1">
                                     <TextBlock x:Name="DoneSideShareTitle" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Share'}" />
                                     <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Mail, apps and nearby devices'}" TextWrapping="Wrap" />

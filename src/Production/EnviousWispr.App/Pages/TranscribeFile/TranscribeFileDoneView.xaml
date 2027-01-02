@@ -113,8 +113,8 @@
                                             <Button x:Name="DoneOriginalButton" Click="View_Click" Style="{StaticResource BrandSegmentedButtonStyle}" Content="{l:T Text='Original'}" />
                                         </StackPanel>
                                     </Border>
-                                    <StackPanel x:Name="DoneTimes" Grid.Column="1" Background="Transparent" Tapped="SettingRow_Tapped" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
-                                        <TextBlock x:Name="DoneTimesLabel" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Timestamps'}" VerticalAlignment="Center" />
+                                    <StackPanel x:Name="DoneTimes" Grid.Column="1" Background="{ThemeResource BrandHitTestBrush}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                        <TextBlock x:Name="DoneTimesLabel" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Timestamps'}" VerticalAlignment="Center" />
                                         <ToggleSwitch x:Name="DoneTimesSwitch" AutomationProperties.LabeledBy="{x:Bind DoneTimesLabel, Mode=OneTime}" MinWidth="0" OffContent="" OnContent="" Style="{StaticResource BrandToggleSwitchStyle}" Toggled="Times_Toggled" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </controls:SplitEndsGrid>

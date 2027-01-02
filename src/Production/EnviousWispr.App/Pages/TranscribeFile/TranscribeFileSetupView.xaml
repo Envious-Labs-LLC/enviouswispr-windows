@@ -98,7 +98,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE720;" VerticalAlignment="Center" Width="24" />
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE720;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock x:Name="SpeechLabel" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                     <TextBlock x:Name="SpeechValue" Style="{StaticResource BrandRowTitleStyle}" />
@@ -117,7 +117,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE945;" VerticalAlignment="Center" Width="24" />
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE945;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock x:Name="PolishLabel" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                     <TextBlock x:Name="PolishValue" Style="{StaticResource BrandRowTitleStyle}" />
@@ -136,7 +136,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE774;" VerticalAlignment="Center" Width="24" />
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE774;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock x:Name="LanguageLabel" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                     <TextBlock x:Name="LanguageValue" Style="{StaticResource BrandRowTitleStyle}" />
@@ -155,7 +155,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" VerticalAlignment="Center" Width="24" />
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="18" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock x:Name="SpeakersLabel" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
                                     <TextBlock x:Name="SpeakersValue" Style="{StaticResource BrandRowTitleStyle}" />
