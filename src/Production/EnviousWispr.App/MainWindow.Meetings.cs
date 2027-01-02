@@ -341,6 +341,7 @@ public sealed partial class MainWindow
         try
         {
             view.PauseDictationDuringMeetingsToggle.IsOn = prefs.PauseDictationDuringMeetings;
+            view.RecordOnlyMyVoiceSwitch.IsOn = prefs.RecordOnlyMyVoice;
             view.LiveWordsDuringMeetingsToggle.IsOn = prefs.LiveWordsEnabled;
             view.WriteSummaryWhenMeetingEndsToggle.IsOn = prefs.WriteSummaryWhenMeetingEnds;
             view.MeetingSummaryProviderComboBox.SelectedIndex =
@@ -360,6 +361,7 @@ public sealed partial class MainWindow
         RefreshMeetingCallsAndLiveWords(snapshot);
         RefreshMeetingTranscriptEngineControls(snapshot);
         RefreshMeetingsPermissionsUi();
+        RefreshMeetingsCallSoundPermission(prefs.RecordOnlyMyVoice);
         RequestEgMInventoryRefresh();
         if (snapshot.IsRecording)
         {
@@ -380,7 +382,7 @@ public sealed partial class MainWindow
         view.MeetingsElapsedText.Text = MeetingFormatters.FormatElapsed(snapshot.Elapsed);
         view.MeetingsStatusTitleText.Text = snapshot.IsRecording ? Loc.T("Recording meeting...") : Loc.T("Ready to record a meeting");
         view.MeetingsStatusSubtitleText.Text = snapshot.IsRecording
-            ? Loc.T("Capturing microphone and system playback tracks locally. Stop anytime from History or the tray icon.")
+            ? MeetingCaptureCopy.RecordingSubtitle(snapshot.CallSoundWanted)
             : Loc.T("Start recording anytime from History or the system tray icon.");
         ApplyMeetingCaptureWarning(view, snapshot);
         UpdateMeetingsActiveBannerVisibility(view, snapshot.IsRecording);
@@ -413,6 +415,30 @@ public sealed partial class MainWindow
         var isOn = _meetingsPageView?.PauseDictationDuringMeetingsToggle.IsOn ?? false;
         await _meetingHost.SaveMeetingPreferencesAsync(p => p with { PauseDictationDuringMeetings = isOn })
             .ConfigureAwait(true);
+    }
+
+    internal async void RecordOnlyMyVoiceSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingMeetingControls || _meetingHost is null || _meetingsPageView is not { } view)
+        {
+            return;
+        }
+
+        var isOn = view.RecordOnlyMyVoiceSwitch.IsOn;
+        await _meetingHost.SaveMeetingPreferencesAsync(p => p with { RecordOnlyMyVoice = isOn })
+            .ConfigureAwait(true);
+        RefreshMeetingsCallSoundPermission(_meetingHost.GetRuntimeSnapshot().Preferences.RecordOnlyMyVoice);
+    }
+
+    private void RefreshMeetingsCallSoundPermission(bool recordsOnlyMyVoice)
+    {
+        if (_meetingsPageView is not { } view)
+        {
+            return;
+        }
+
+        view.MeetingsPermissionCallSoundText.Visibility = recordsOnlyMyVoice ? Visibility.Visible : Visibility.Collapsed;
+        view.MeetingsPermissionCallSoundBadge.Visibility = recordsOnlyMyVoice ? Visibility.Collapsed : Visibility.Visible;
     }
 
     internal async void WriteSummaryWhenMeetingEndsToggle_Toggled(object sender, RoutedEventArgs e)

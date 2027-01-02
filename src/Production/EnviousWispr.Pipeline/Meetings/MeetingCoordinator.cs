@@ -170,6 +170,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
 
     public bool ActiveCallSoundWanted => _activeSession?.SystemStatus == MeetingTrackStatus.Captured;
 
+    /// <summary>The running recording was started for the microphone alone. Call sound that failed is not Off.</summary>
+    public bool ActiveRecordsOnlyMyVoice => _activeSession?.SystemStatus == MeetingTrackStatus.Off;
+
     internal int DictationYieldPollDelayMs
     {
         get => _isDictationYieldDelayMs;
@@ -222,6 +225,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        // Every way to start a meeting comes through here, so this is the one place the setting is read. A change
+        // made while a meeting records is for the next one.
+        captureSystemAudio &= _env.GetMeetingPreferences?.Invoke().RecordOnlyMyVoice != true;
         Interlocked.Increment(ref _transitionCount);
         var enteredGate = false;
         try

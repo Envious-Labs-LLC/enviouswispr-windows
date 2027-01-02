@@ -734,7 +734,7 @@ public static class FeedbackHelpCatalog
                 "how much per month",
             ]),
         new("record-a-meeting", "Record a meeting",
-            "EnviousMeet records your mic and call audio on your PC. Open History, choose \"Meetings\" and press \"Record a meeting\". The first time, EnviousMeet opens: tick the consent box, then press \"Record a meeting\" there. Past meetings are in History under Meetings.",
+            "EnviousMeet records your mic and call audio on your PC. Open History, choose \"Meetings\" and press \"Record a meeting\". The first time, EnviousMeet opens: tick the consent box, then press \"Record a meeting\" there. Past meetings are in History under Meetings. To leave out the other people on a call, turn on \"Record only my voice\" in EnviousMeet settings.",
             null,
             [
                 "can it record my zoom call",
