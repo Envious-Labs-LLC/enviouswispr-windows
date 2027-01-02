@@ -85,7 +85,7 @@ public sealed class KeyboardAndScreenReaderTests
     [InlineData("MainWindow.Navigation.cs")]
     [InlineData("MainWindow.MeetingCalls.cs")]
     [InlineData("MainWindow.WordsAndSnippets.cs")]
-    [InlineData("MainWindow.TranscribeFile.cs")]
+    [InlineData("Pages/TranscribeFile/TranscribeFilePageView.xaml.cs")]
     [InlineData("Pages/DictionaryPageView.xaml.cs")]
     [InlineData("Controls/PolishBeforeAfterDemoControl.xaml.cs")]
     public void TheChosenTabIsSaidAsWellAsDrawn(string file)
@@ -98,7 +98,7 @@ public sealed class KeyboardAndScreenReaderTests
     [InlineData("MainWindow.ChromeAndFeedback.cs", "Speak(OperationInfoBar")]
     [InlineData("MainWindow.History.Cards.cs", "AnnounceCopied(")]
     [InlineData("MainWindow.History.Recovery.cs", "AnnounceCopied(")]
-    [InlineData("MainWindow.TranscribeFile.cs", "AnnounceCopied(")]
+    [InlineData("Pages/TranscribeFile/TranscribeFileDoneSide.xaml.cs", "AnnounceCopied(")]
     [InlineData("Pages/MeetingDetailView.xaml.cs", "AnnounceCopied(")]
     [InlineData("MainWindow.WordsAndSnippets.cs", "SetLiveRegion(errorText,")]
     [InlineData("Services/SpokenPunctuationConfigureDialog.cs", "rejectionText,\n                    editor.RejectionMessage")]

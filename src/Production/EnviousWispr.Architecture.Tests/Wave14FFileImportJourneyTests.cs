@@ -90,6 +90,7 @@ public sealed class Wave14FFileImportJourneyTests
         Assert.Null(summary.LastStartRefusal);
         Assert.False(summary.Stopped);
         Assert.True(summary.ResultAvailable);
+        Assert.False(summary.PlayedAudio);
         Assert.Equal(1, summary.CopyPresses);
         Assert.Equal(1, summary.SavesTxt);
         Assert.Equal(1, summary.SavesSrt);
@@ -345,12 +346,12 @@ public sealed class Wave14FFileImportJourneyTests
             new HistoryPolishReadiness(PolishProvider.EgOne, "EG-1 \u00B7 Setup needed", IsEnabled: true, IsReady: false)));
 
         var localReady = new HistoryPolishReadiness(PolishProvider.EgOne, "EG-1", IsEnabled: true, IsReady: true);
-        Assert.True(FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(localReady, isOllamaHosted: false, currentChoiceEnabled: true));
-        Assert.False(FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(localReady, isOllamaHosted: false, currentChoiceEnabled: false));
+        Assert.True(FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(localReady, currentChoiceEnabled: true));
+        Assert.False(FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(localReady, currentChoiceEnabled: false));
 
         var cloudReady = new HistoryPolishReadiness(PolishProvider.OpenAI, "OpenAI", IsEnabled: true, IsReady: true);
-        Assert.True(FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(cloudReady, isOllamaHosted: false, currentChoiceEnabled: false));
-        Assert.False(FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(cloudReady, isOllamaHosted: false, currentChoiceEnabled: true));
+        Assert.False(FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(cloudReady, currentChoiceEnabled: false));
+        Assert.True(FileTranscriptionPolishPresentation.DoesFollowDictationPolishPolicy(cloudReady, currentChoiceEnabled: true));
 
         Assert.Equal("dictation_active", FileTranscriptionStepState.ClassifyStartRefusal(
             new SessionHoldAttempt(null, SessionHoldRefusal.Dictation)));
@@ -411,13 +412,14 @@ public sealed class Wave14FFileImportJourneyTests
         var windowCs = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml.cs"));
         Assert.Contains("UpdateTranscribeFileJourneyScreenVisibility();", windowCs, StringComparison.Ordinal);
 
-        var transcribeCs = File.ReadAllText(transcribePath);
+        var transcribeCs = string.Join('\n', Directory.EnumerateFiles(appDir, "MainWindow.TranscribeFile*.cs").Select(File.ReadAllText));
         Assert.Contains("AbortIfTranscribeFileBusy()", transcribeCs, StringComparison.Ordinal);
         Assert.Contains("_displayedResultJourney?.NoteCopyPressed()", transcribeCs, StringComparison.Ordinal);
         Assert.Contains("RecordDisplayedResultSaved(", transcribeCs, StringComparison.Ordinal);
         Assert.Contains("EmitAndClearDisplayedResultJourney(FileImportJourneyEnd.NewFile)", transcribeCs, StringComparison.Ordinal);
         Assert.Contains("EmitJourneysForStartOver()", transcribeCs, StringComparison.Ordinal);
-        Assert.Contains("NoteRefusal(\"discard_cancelled\")", transcribeCs, StringComparison.Ordinal);
+        Assert.Contains("NoteStepReached(FileImportJourneyStep.SetUp)", transcribeCs, StringComparison.Ordinal);
+        Assert.Contains("NoteAudioPlayed()", transcribeCs, StringComparison.Ordinal);
         Assert.Contains("IsTranscribeFilePolishSetupActive()", transcribeCs, StringComparison.Ordinal);
         Assert.Contains("NoteScreenVisibility(", transcribeCs, StringComparison.Ordinal);
     }

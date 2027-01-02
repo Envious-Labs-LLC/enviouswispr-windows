@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Pages.TranscribeFileDoneView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:EnviousWispr.App.Controls"
+    xmlns:pages="using:EnviousWispr.App.Pages"
+    xmlns:l="using:EnviousWispr.App.Localization">
+    <!--
+        Step 4, Done. The transcript scrolls by itself and the page fills the window; only a window too low for both the
+        header and a readable transcript scrolls the page. The row with Transcribe another file belongs to the shell.
+    -->
+    <ScrollViewer x:Name="DonePage" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Grid x:Name="DoneRoot" Padding="24,18,24,16">
+            <Grid MaxWidth="{StaticResource BrandPageContentMaxWidth}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <StackPanel x:Name="DoneHeader" Padding="0,0,0,12" Spacing="{StaticResource BrandSpacingM}" VerticalAlignment="Top">
+                    <Grid ColumnSpacing="{StaticResource BrandSpacingM}" RowSpacing="{StaticResource BrandSpacingS}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                            <TextBlock x:Name="DoneTitleText" Style="{StaticResource BrandPageTitleStyle}" MaxLines="1" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.HeadingLevel="Level1" />
+                            <TextBlock x:Name="DoneFactsText" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            <controls:WrapPanel x:Name="DoneChips" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingXs}" />
+                        </StackPanel>
+                        <Grid x:Name="DonePill" Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Left">
+                            <Border x:Name="DoneSavedPill" BorderBrush="{ThemeResource BrandSuccessBrush}" BorderThickness="1" CornerRadius="13" Style="{StaticResource BrandSuccessChipStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                    <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="12" Foreground="{ThemeResource BrandSuccessBrush}" Glyph="&#xE73E;" />
+                                    <TextBlock x:Name="DoneSavedText" Style="{StaticResource BrandSuccessChipTextStyle}" />
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="DoneUnsavedPill" Style="{StaticResource BrandWarningChipStyle}">
+                                <ToolTipService.ToolTip>
+                                    <l:T Text="These words are only on this screen. Copy or save them before you leave." />
+                                </ToolTipService.ToolTip>
+                                <TextBlock x:Name="DoneUnsavedText" Style="{StaticResource BrandWarningChipTextStyle}">
+                                    <AutomationProperties.HelpText>
+                                        <l:T Text="These words are only on this screen. Copy or save them before you leave." />
+                                    </AutomationProperties.HelpText>
+                                </TextBlock>
+                            </Border>
+                        </Grid>
+                    </Grid>
+
+                    <Grid x:Name="DoneProblemLine" Visibility="Collapsed" ColumnSpacing="{StaticResource BrandSpacingS}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon x:Name="DoneWarningGlyph" AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE7BA;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
+                        <FontIcon x:Name="DoneNoteGlyph" AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE946;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
+                        <TextBlock x:Name="DoneProblemText" Grid.Column="1" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandRowLabelStyle}" VerticalAlignment="Center" />
+                        <HyperlinkButton Grid.Column="2" Click="Help_Click" Style="{StaticResource BrandHyperlinkButtonStyle}" Content="{l:T Text='Show help'}" />
+                    </Grid>
+
+                    <Grid x:Name="DoneNoticeLine" Visibility="Collapsed" ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="DoneNoticeText" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button x:Name="DoneReviewButton" Grid.Column="1" Click="Review_Click" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" Content="{l:T Text='Go to Review'}" />
+                    </Grid>
+                </StackPanel>
+
+                <Grid x:Name="DoneBody" Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="DoneRightColumn" Width="0" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- The one picture. It changes its place in this grid and never its parent, so it goes on playing. -->
+                    <controls:FileVideoView x:Name="DoneVideo" />
+
+                    <Grid x:Name="DoneWords" Grid.Row="1" RowSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Border x:Name="DoneTranscriptCard" Style="{StaticResource BrandSettingsCardStyle}" Padding="12">
+                            <Grid RowSpacing="{StaticResource BrandSpacingS}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <controls:SplitEndsGrid x:Name="DoneToolbar" ColumnSpacing="{StaticResource BrandSpacingS}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border x:Name="DoneViewStrip" HorizontalAlignment="Left" Style="{StaticResource BrandTabStripContainerStyle}">
+                                        <StackPanel Orientation="Horizontal" AutomationProperties.Name="{l:T Text='Which words to show'}">
+                                            <Button x:Name="DoneCleanedButton" Click="View_Click" Style="{StaticResource BrandSegmentedButtonStyle}" Content="{l:T Text='Cleaned'}" />
+                                            <Button x:Name="DoneMarkedUpButton" Click="View_Click" Style="{StaticResource BrandSegmentedButtonStyle}" Content="{l:T Text='Marked up'}" />
+                                            <Button x:Name="DoneOriginalButton" Click="View_Click" Style="{StaticResource BrandSegmentedButtonStyle}" Content="{l:T Text='Original'}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <StackPanel x:Name="DoneTimes" Grid.Column="1" Background="{ThemeResource BrandHitTestBrush}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                        <TextBlock x:Name="DoneTimesLabel" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Timestamps'}" VerticalAlignment="Center" />
+                                        <ToggleSwitch x:Name="DoneTimesSwitch" AutomationProperties.LabeledBy="{x:Bind DoneTimesLabel, Mode=OneTime}" MinWidth="0" OffContent="" OnContent="" Style="{StaticResource BrandToggleSwitchStyle}" Toggled="Times_Toggled" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </controls:SplitEndsGrid>
+                                <TextBlock x:Name="DoneChangeText" Grid.Row="1" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                <controls:FileTranscriptDocument x:Name="DoneDocument" Grid.Row="2">
+                                    <controls:FileTranscriptDocument.RowTemplate>
+                                        <DataTemplate>
+                                            <Grid />
+                                        </DataTemplate>
+                                    </controls:FileTranscriptDocument.RowTemplate>
+                                </controls:FileTranscriptDocument>
+                            </Grid>
+                        </Border>
+                        <controls:FilePlayerBar x:Name="DoneBar" Grid.Row="1" />
+                    </Grid>
+
+                    <pages:TranscribeFileDoneSide x:Name="DoneSide" Grid.Row="2" />
+                </Grid>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

@@ -28,6 +28,11 @@ public sealed record FileTranscriptionPolishOutcome(
     // For a transcript with speakers: each turn as it now reads, in order.
     IReadOnlyList<string>? Turns = null);
 
+/// <summary>How far AI Polish has got with a transcript, counted in the sections it was cut into.</summary>
+/// <param name="Active">The section being cleaned, from 1; the first one when several share a request.</param>
+/// <param name="Done">Sections whose answer was taken. One that failed keeps its words and is not counted.</param>
+public readonly record struct FilePolishSections(int Active, int Done, int Total);
+
 /// <summary>A transcript with speakers, cut into what is sent: see <see cref="FileTranscriptionPolishPostProcessor.PlanTurns"/>.</summary>
 /// <param name="Turns">The turns as they read now.</param>
 /// <param name="Requests">Each request's sections, in the order said.</param>
@@ -152,6 +157,7 @@ public sealed class FileTranscriptionPolishPostProcessor
         Action<string, string?>? onRemoteDispatch = null,
         IReadOnlyList<FilePolishChunk>? parts = null,
         Func<int, Task>? beforePart = null,
+        Action<FilePolishSections>? onSections = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(deterministicText) || setup is null)
@@ -175,6 +181,7 @@ public sealed class FileTranscriptionPolishPostProcessor
             onRemoteDispatch,
             perChunkTimeout,
             beforePart,
+            onSections,
             cancellationToken).ConfigureAwait(false);
         var builder = new StringBuilder(deterministicText.Length + 64);
         for (var i = 0; i < chunks.Count; i++)
@@ -254,6 +261,7 @@ public sealed class FileTranscriptionPolishPostProcessor
         DeterministicTextResult? deterministicMetadata = null,
         Action<string, string?>? onRemoteDispatch = null,
         Func<int, Task>? beforeRequest = null,
+        Action<FilePolishSections>? onSections = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -273,6 +281,7 @@ public sealed class FileTranscriptionPolishPostProcessor
             onRemoteDispatch,
             perRequestTimeout,
             beforeRequest,
+            onSections,
             cancellationToken).ConfigureAwait(false);
 
         var rebuilt = new StringBuilder[plan.Turns.Count];
@@ -296,11 +305,13 @@ public sealed class FileTranscriptionPolishPostProcessor
         Action<string, string?>? onRemoteDispatch,
         TimeSpan? perRequestTimeout,
         Func<int, Task>? beforeRequest,
+        Action<FilePolishSections>? onSections,
         CancellationToken cancellationToken)
     {
         var timeout = perRequestTimeout is { Ticks: > 0 } customTimeout ? customTimeout : DefaultPerChunkTimeout;
         var run = new PolishRun();
         var abortRemaining = false;
+        var total = requests.Sum(request => request.Count);
 
         void NoteRemoteDispatch()
         {
@@ -328,6 +339,8 @@ public sealed class FileTranscriptionPolishPostProcessor
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
+            var active = run.Texts.Count + 1;
+            onSections?.Invoke(new FilePolishSections(active, run.Succeeded, total));
             IReadOnlyList<ChunkPolishAttempt> attempts = sections.Count == 1
                 ?
                 [
@@ -371,6 +384,8 @@ public sealed class FileTranscriptionPolishPostProcessor
                     }
                 }
             }
+
+            onSections?.Invoke(new FilePolishSections(active, run.Succeeded, total));
         }
 
         return run;
@@ -1000,6 +1015,9 @@ public sealed class FileTranscriptionPolishPostProcessor
         }
     }
 
+    /// <summary>What stands between spaces.</summary>
+    internal static int CountWords(string text) => CountWords(text, 0, text.Length);
+
     private static int CountWords(string value, int start, int end)
     {
         var count = 0;
@@ -1028,4 +1046,130 @@ public sealed class FileTranscriptionPolishPostProcessor
         bool TerminalFailure,
         AppErrorCode? ErrorCode = null,
         bool Rewritten = false);
+}
+
+public enum FileCleanAgainStatus
+{
+    /// <summary>The result is the new version.</summary>
+    Cleaned,
+
+    /// <summary>The person stopped it; the result is the one that was given.</summary>
+    Stopped,
+
+    /// <summary>AI Polish did not do it; the result is the one that was given.</summary>
+    NotCleaned,
+}
+
+/// <param name="Result">The new version, or the given one, untouched, when there is none.</param>
+/// <param name="Reason">Why there is no new version, in words, when there is something to say.</param>
+/// <param name="SentToCloud">Words left this PC, also when nothing came of it.</param>
+public sealed record FileCleanAgainResult(
+    FileTranscriptionResult Result,
+    FileCleanAgainStatus Status,
+    string? Reason = null,
+    bool SentToCloud = false);
+
+/// <summary>AI Polish once more over a finished transcript that is not in History. Ref: #924.</summary>
+/// <remarks>
+/// ALWAYS FROM THE WORDS BEFORE AI POLISH, never from what an earlier polish made of them, as a saved entry is polished
+/// again. The speaker turns and the names typed for them stay.
+/// </remarks>
+public static class FileCleanAgain
+{
+    /// <param name="polish">The file run's own polish of a whole text.</param>
+    /// <param name="polishTurns">The file run's own polish of a transcript with speakers.</param>
+    public static async Task<FileCleanAgainResult> RunAsync(
+        FileTranscriptionResult given,
+        Func<string, string?, CancellationToken, Task<FileTranscriptionPolishOutcome>> polish,
+        Func<IReadOnlyList<string>, string?, CancellationToken, Task<FileTranscriptionPolishOutcome>> polishTurns,
+        IProgress<FileTranscriptionProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(given);
+        ArgumentNullException.ThrowIfNull(polish);
+        ArgumentNullException.ThrowIfNull(polishTurns);
+        var words = given.UnpolishedText ?? given.Text;
+        if (string.IsNullOrWhiteSpace(words))
+        {
+            return new(given, FileCleanAgainStatus.NotCleaned);
+        }
+
+        var language = given.SpokenLanguage ?? given.DetectedLanguage;
+        string[]? asHeard = given.Speakers is { } said
+            ? [.. said.Turns.Select(turn => words[turn.Start..turn.End])]
+            : null;
+        FileTranscriptionPolishOutcome outcome;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report(new FileTranscriptionProgress(
+                given.Pieces,
+                given.AudioDone,
+                given.AudioDone,
+                IsPolishing: true,
+                WordsSoFar: given.WordsRead,
+                SpeakersFound: given.Speakers is { } voices ? FileTranscriptionJob.CountVoices(voices.Turns) : null,
+                Turns: given.Speakers?.Turns));
+            outcome = asHeard is not null
+                ? await polishTurns(asHeard, language, cancellationToken).ConfigureAwait(false)
+                : await polish(words, language, cancellationToken).ConfigureAwait(false);
+
+            // A service can answer a stopped request with a failure, and a Stop may land as the last answer comes in.
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new(given, FileCleanAgainStatus.Stopped);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            return new(
+                given,
+                FileCleanAgainStatus.NotCleaned,
+                Loc.T("AI Polish could not finish, so your original transcript was kept."));
+        }
+
+        // With no reason given, AI Polish read every word and found nothing to change: that is a version too.
+        if (!outcome.WasPolished && outcome.FallbackReason is not null)
+        {
+            return new(given, FileCleanAgainStatus.NotCleaned, outcome.FallbackReason);
+        }
+
+        // This transcript is kept nowhere else: a version cleaned only in part never takes the place of a whole one.
+        if (outcome.FallbackReason is not null && given is { WasPolished: true, PolishFallbackReason: null })
+        {
+            return new(
+                given,
+                FileCleanAgainStatus.NotCleaned,
+                Loc.T("AI Polish could not clean every part, so the version you had was kept."));
+        }
+
+        var speakers = given.Speakers;
+        if (speakers is not null && asHeard is not null)
+        {
+            // An answer without the same turns cannot be placed, so the turns read as they were heard.
+            var shown = outcome.Turns is { } cleaned && cleaned.Count == asHeard.Length ? cleaned : asHeard;
+            speakers = speakers with { Turns = [.. speakers.Turns.Select((turn, index) => turn with { Text = shown[index] })] };
+        }
+
+        return new(
+            given with
+            {
+                Text = speakers is null ? outcome.DisplayText : SpeakerLabels.Join(speakers.Turns),
+                UnpolishedText = words,
+                WasPolished = outcome.WasPolished,
+                PolishFallbackReason = outcome.FallbackReason,
+                PolishProviderId = outcome.ProviderId,
+                PolishModelId = outcome.ModelId,
+                PolishUsedCloud = outcome.UsedCloud,
+                Speakers = speakers,
+
+                // Measured on the run that read the file, and already counted there.
+                Times = null,
+
+                // A Stop during the first clean-up no longer describes what is shown.
+                Error = given.Outcome == FileTranscriptionOutcome.Completed ? null : given.Error,
+            },
+            FileCleanAgainStatus.Cleaned);
+    }
 }

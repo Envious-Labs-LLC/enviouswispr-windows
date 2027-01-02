@@ -194,7 +194,7 @@ public sealed partial class MainWindow
     {
         _cloudPolishNotice = string.IsNullOrWhiteSpace(notice) ? null : notice.Trim();
         UpdateActivePolishProviderDisplay();
-        UpdateTranscribeFilePolishToggleUi();
+        RefreshTranscribeFilePage();
     }
 
     public void SetOllamaPolishNotice(string? notice)

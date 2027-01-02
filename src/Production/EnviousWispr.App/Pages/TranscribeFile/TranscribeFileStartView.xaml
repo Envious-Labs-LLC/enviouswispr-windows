@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Pages.TranscribeFileStartView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:EnviousWispr.App.Controls"
+    xmlns:pages="using:EnviousWispr.App.Pages"
+    xmlns:l="using:EnviousWispr.App.Localization">
+    <!-- Step 1, Choose a file: the drop panel, the privacy band and what comes back. The page owns dragging and scrolling. -->
+    <pages:FileFillPanel x:Name="Fill" Spacing="{StaticResource BrandSectionSpacing}">
+        <Grid Padding="24,18,24,0">
+            <Grid MaxWidth="{StaticResource BrandPageContentMaxWidth}" RowSpacing="{StaticResource BrandSpacingM}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Grid x:Name="ProblemLine" Visibility="Collapsed" ColumnSpacing="{StaticResource BrandSpacingS}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandWarningBrush}" Glyph="&#xE7BA;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
+                    <TextBlock x:Name="ProblemText" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" VerticalAlignment="Center" />
+                    <HyperlinkButton Grid.Column="2" Click="Help_Click" Style="{StaticResource BrandHyperlinkButtonStyle}" Content="{l:T Text='Show help'}" />
+                </Grid>
+
+                <Grid x:Name="DropPanel" Grid.Row="1">
+                    <Border Background="{ThemeResource BrandCardBgBrush}" CornerRadius="{ThemeResource BrandSectionRadius}" />
+                    <Rectangle x:Name="DashedEdge" IsHitTestVisible="False" Opacity="0.42" RadiusX="14" RadiusY="14" Stroke="{ThemeResource BrandAccentBrush}" StrokeDashArray="3.5,2.5" StrokeThickness="2" />
+                    <!-- The whole box is the control; the purple "Choose a file" inside it is only drawn. -->
+                    <Button
+                        x:Name="DropButton"
+                        AutomationProperties.AutomationId="TranscribeFileDropButton"
+                        Click="Choose_Click"
+                        CornerRadius="{ThemeResource BrandSectionRadius}"
+                        FocusVisualPrimaryBrush="{ThemeResource BrandAccentBrush}"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        PointerEntered="Drop_PointerEntered"
+                        PointerExited="Drop_PointerExited"
+                        UseSystemFocusVisuals="True"
+                        VerticalAlignment="Stretch"
+                        VerticalContentAlignment="Stretch">
+                        <AutomationProperties.Name>
+                            <l:T Text="Choose a file" />
+                        </AutomationProperties.Name>
+                        <AutomationProperties.HelpText>
+                            <l:T Text="Opens the file chooser. You can also drag a file here." />
+                        </AutomationProperties.HelpText>
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <ContentPresenter
+                                    Background="{ThemeResource BrandHitTestBrush}"
+                                    Content="{TemplateBinding Content}"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </ControlTemplate>
+                        </Button.Template>
+                        <StackPanel x:Name="DropContent" Padding="24,20" Spacing="{StaticResource BrandSpacingL}" VerticalAlignment="Center">
+                            <Grid x:Name="DropSheets" HorizontalAlignment="Center" />
+                            <Border Background="{ThemeResource BrandAccentSolidBrush}" CornerRadius="{ThemeResource BrandButtonRadius}" HorizontalAlignment="Center" Padding="34,14">
+                                <TextBlock AutomationProperties.AccessibilityView="Raw" FontSize="18" FontWeight="SemiBold" Foreground="{ThemeResource BrandOnAccentBrush}" Text="{l:T Text='Choose a file'}" TextWrapping="Wrap" />
+                            </Border>
+                            <TextBlock AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='or drop an audio or video file here'}" TextAlignment="Center" />
+                            <controls:WrapPanel x:Name="Formats" CentersLines="True" HorizontalSpacing="{StaticResource BrandSectionSpacing}" VerticalSpacing="{StaticResource BrandSpacingXs}" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <Border x:Name="ReadingPanel" Grid.Row="1" Background="{ThemeResource BrandCardBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="24,20" Visibility="Collapsed">
+                    <StackPanel Spacing="{StaticResource BrandSpacingL}" VerticalAlignment="Center">
+                        <Grid x:Name="ReadingSheets" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="ReadingName" HorizontalAlignment="Center" Style="{StaticResource BrandRowTitleStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                            <ProgressRing AutomationProperties.AccessibilityView="Raw" Foreground="{ThemeResource BrandAccentBrush}" Height="16" IsActive="False" MinHeight="16" MinWidth="16" Width="16" x:Name="ReadingRing" />
+                            <TextBlock Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Reading your file'}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button Click="Choose_Click" Content="{l:T Text='Choose another file'}" HorizontalAlignment="Center" Style="{StaticResource BrandQuietButtonStyle}" />
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="ChosenPanel" Grid.Row="1" Background="{ThemeResource BrandCardBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="24,18" Visibility="Collapsed">
+                    <StackPanel Spacing="{StaticResource BrandSpacingM}" VerticalAlignment="Center">
+                        <Border Height="50" HorizontalAlignment="Center" Style="{StaticResource BrandIconTileStyle}" Width="50">
+                            <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="22" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8D6;" />
+                        </Border>
+                        <TextBlock x:Name="ChosenName" HorizontalAlignment="Center" Style="{StaticResource BrandRowTitleStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        <TextBlock x:Name="ChosenDetail" Style="{StaticResource BrandHelperStyle}" TextAlignment="Center" TextWrapping="Wrap" />
+                        <controls:WrapPanel CentersLines="True" HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}">
+                            <Button Click="Continue_Click" Style="{StaticResource BrandPrimaryButtonStyle}">
+                                <AutomationProperties.Name>
+                                    <l:T Text="Continue" />
+                                </AutomationProperties.Name>
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                    <TextBlock Text="{l:T Text='Continue'}" />
+                                    <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="14" Glyph="&#xE72A;" />
+                                </StackPanel>
+                            </Button>
+                            <Button Click="Choose_Click" Content="{l:T Text='Choose a different file'}" Style="{StaticResource BrandQuietButtonStyle}" />
+                            <Button Click="Remove_Click" Height="32" MinWidth="32" Padding="0" Style="{StaticResource BrandQuietButtonStyle}" Width="32">
+                                <AutomationProperties.Name>
+                                    <l:T Text="Remove this file" />
+                                </AutomationProperties.Name>
+                                <ToolTipService.ToolTip>
+                                    <l:T Text="Remove this file" />
+                                </ToolTipService.ToolTip>
+                                <FontIcon FontSize="12" Glyph="&#xE711;" />
+                            </Button>
+                        </controls:WrapPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <Border Background="{ThemeResource BrandSidebarBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="0,1" Padding="24,12">
+            <Grid ColumnSpacing="{StaticResource BrandSpacingS}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{ThemeResource BrandSuccessBrush}" Glyph="&#xEA18;" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Width="{StaticResource BrandRowIconColumnWidth}" />
+                <TextBlock Grid.Column="1" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" VerticalAlignment="Center">
+                    <Run x:Name="PrivacyLead" FontWeight="SemiBold" Foreground="{ThemeResource BrandSuccessBrush}" />
+                    <Run x:Name="PrivacyDetail" Foreground="{ThemeResource BrandTextSecondaryBrush}" />
+                </TextBlock>
+            </Grid>
+        </Border>
+
+        <Grid Padding="24,0,24,24">
+            <StackPanel MaxWidth="{StaticResource BrandPageContentMaxWidth}" x:Name="CardsArea" />
+        </Grid>
+    </pages:FileFillPanel>
+</UserControl>

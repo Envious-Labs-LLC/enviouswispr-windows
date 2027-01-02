@@ -7,14 +7,14 @@
     xmlns:l="using:EnviousWispr.App.Localization"
     Visibility="Collapsed">
     <!-- Who is talking: one box per voice for its name. -->
-    <Border Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="16">
+    <Border x:Name="Card" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" Padding="16">
         <StackPanel Spacing="{StaticResource BrandSpacingM}">
             <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Who is talking'}" />
+                <TextBlock x:Name="HeadingText" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Who is talking'}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Type a name'}" VerticalAlignment="Center" />
             </Grid>
             <ItemsRepeater x:Name="PeopleList">
@@ -27,14 +27,19 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" MaxWidth="{StaticResource BrandSpeakerNameMaxWidth}" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="10" Height="10" CornerRadius="5" VerticalAlignment="Center" />
+                            <!-- Only where the page can play one voice alone. -->
+                            <Button Click="Hear_Click" CornerRadius="16" Height="32" Style="{StaticResource BrandPlaybackCircleQuietButtonStyle}" VerticalAlignment="Center" Visibility="Collapsed" Width="32">
+                                <FontIcon AutomationProperties.AccessibilityView="Raw" FontSize="12" Glyph="&#xE768;" />
+                            </Button>
+                            <Border Grid.Column="1" Width="10" Height="10" CornerRadius="5" VerticalAlignment="Center" />
                             <!-- The number in words: colour alone does not tell the boxes apart. -->
-                            <TextBlock Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Text="{x:Bind DefaultName}" MinWidth="96" VerticalAlignment="Center" />
-                            <TextBox Grid.Column="2" Text="{x:Bind Typed}" PlaceholderText="{l:T Text='Speaker name'}" MaxLength="60" KeyDown="NameBox_KeyDown" LostFocus="NameBox_LostFocus" />
-                            <Button Grid.Column="3" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" VerticalAlignment="Center">
+                            <TextBlock Grid.Column="2" Style="{StaticResource BrandHelperStyle}" Text="{x:Bind DefaultName}" MinWidth="96" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="3" Text="{x:Bind Typed}" PlaceholderText="{l:T Text='Speaker name'}" MaxLength="60" KeyDown="NameBox_KeyDown" LostFocus="NameBox_LostFocus" />
+                            <Button Grid.Column="4" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" VerticalAlignment="Center">
                                 <FontIcon FontSize="12" Glyph="&#xE70D;" />
                             </Button>
                         </Grid>

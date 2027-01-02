@@ -470,6 +470,11 @@ public sealed partial class MainWindow
 
     private void OnAudioPlaybackStateChanged(HistoryPlaybackSnapshot snapshot)
     {
+        if (snapshot.IsPlaying)
+        {
+            _filePlayer?.Pause();
+        }
+
         var previousId = _activePlaybackCardId;
         var nextId = snapshot.ActiveEntryId;
         _lastPlaybackSnapshot = snapshot;
@@ -684,7 +689,7 @@ public sealed partial class MainWindow
     private void UpdateHistoryPolishState()
     {
         UpdateHistoryStatusCards();
-        UpdateTranscribeFilePolishToggleUi();
+        RefreshTranscribeFilePage();
         UpdateSidebarNavigationVisuals();
         var readiness = GetCurrentPolishReadiness();
         foreach (var item in _renderedHistoryItems)

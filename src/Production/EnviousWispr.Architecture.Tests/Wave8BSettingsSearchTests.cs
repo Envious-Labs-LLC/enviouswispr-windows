@@ -178,9 +178,9 @@ public sealed class Wave8BSettingsSearchTests
         Assert.DoesNotContain(
             SettingsSearchCatalog.Entries,
             e => e.TargetElementName.EndsWith("HotkeyTextBox", StringComparison.Ordinal));
-        AssertTopHit("subtitles srt", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
-        AssertTopHit("clean up with ai polish", "Clean up with AI Polish", "settings-transcribe-file", null, "TranscribeFileCleanWithPolishToggle");
-        AssertTopHit("cleaned original review", "Cleaned & Original file review", "settings-transcribe-file", null, "TranscribeFileResultViewControls");
+        AssertTopHit("subtitles srt", "Export subtitles", "settings-transcribe-file", null, "DoneStep");
+        AssertTopHit("clean up with ai polish", "Clean up with AI Polish", "settings-transcribe-file", null, "SetupStep");
+        AssertTopHit("cleaned original review", "Cleaned & Original file review", "settings-transcribe-file", null, "DoneViewStrip");
         AssertTopHit("meeting transcript engine", "Meeting transcript engine", "meetings", "models", "MeetingTranscriptEngineChangeButton");
         AssertTopHit("meeting transcript language", "Meeting transcript language", "meetings", "models", "MeetingTranscriptLanguageComboBox");
         AssertTopHit("pause duration", "Seconds of silence before stopping", "settings-dictation", "engine", "AutoStopSecondsBox");
@@ -191,7 +191,7 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "updates-licenses", "InstallUpdatesAutomaticallyToggle");
         AssertTopHit("input channel", "Microphone input channel", "settings-dictation", "microphone", "MicrophoneInputChannelRow");
         AssertTopHit("closing film", "Closing film & Guided setup", "settings-diagnostics", null, "RunSetupAgainButton");
-        AssertTopHit("subtitls", "Export subtitles", "settings-transcribe-file", null, "TranscribeFileResultPanel");
+        AssertTopHit("subtitls", "Export subtitles", "settings-transcribe-file", null, "DoneStep");
 
         var capped = SettingsSearchCatalog.Search("dictation", maxResults: 5);
         Assert.Equal(5, capped.Count);
@@ -372,10 +372,10 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Contains("AI Summary provider", aboutYou.ResolveRevealHint("MeetingSummaryProviderComboBox", landedOnTarget: false)!, StringComparison.Ordinal);
 
         var fileReview = Assert.Single(SettingsSearchCatalog.Entries, e => e.Id == "transcribe-file.review");
-        Assert.Null(fileReview.ResolveRevealHint("TranscribeFileResultViewControls", landedOnTarget: true));
-        Assert.Equal("TranscribeFileResultPanel", fileReview.FallbackElementName);
-        Assert.Contains("AI Polish changes", fileReview.ResolveRevealHint("TranscribeFileResultPanel", landedOnTarget: false)!, StringComparison.Ordinal);
-        Assert.Contains("Clean up with AI Polish", fileReview.ResolveRevealHint("TranscribeFilePolishCard", landedOnTarget: false)!, StringComparison.Ordinal);
+        Assert.Null(fileReview.ResolveRevealHint("DoneViewStrip", landedOnTarget: true));
+        Assert.Equal("TranscribeFilePage", fileReview.FallbackElementName);
+        Assert.Contains("AI Polish changes", fileReview.ResolveRevealHint("TranscribeFilePage", landedOnTarget: false)!, StringComparison.Ordinal);
+        Assert.Contains("Clean up with AI Polish", fileReview.ResolveRevealHint("TranscribeFileSection", landedOnTarget: false)!, StringComparison.Ordinal);
     }
 
     private static void AssertTopHit(
@@ -402,6 +402,10 @@ public sealed class Wave8BSettingsSearchTests
         {
             names.UnionWith(LoadNamedElements(path));
         }
+
+        // FindNamedInLoadedSections looks inside the file page and its last step too.
+        names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "TranscribeFile", "TranscribeFilePageView.xaml")));
+        names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "TranscribeFile", "TranscribeFileDoneView.xaml")));
 
         return names;
     }

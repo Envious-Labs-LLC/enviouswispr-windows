@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Controls.FileVideoView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:EnviousWispr.App.Localization">
+    <UserControl.Resources>
+        <!-- The whole picture is the button, so it draws nothing of its own. -->
+        <Style x:Key="PictureButtonStyle" TargetType="Button">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualMargin" Value="3" />
+            <Setter Property="CornerRadius" Value="{ThemeResource BrandSectionRadius}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="{ThemeResource BrandHitTestBrush}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <!-- Dark in both looks: what the picture leaves free is its own dark ground. -->
+        <Grid x:Name="Picture" RequestedTheme="Dark" Background="{ThemeResource BrandWindowBgBrush}" Visibility="Collapsed" SizeChanged="Picture_SizeChanged">
+            <MediaPlayerElement x:Name="Screen" AreTransportControlsEnabled="False" AutoPlay="False" Stretch="Uniform" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+            <Button x:Name="PressArea" Style="{StaticResource PictureButtonStyle}" Click="PressArea_Click" AutomationProperties.Name="{l:T Text='Video'}">
+                <Border x:Name="PlaySign" Width="44" Height="44" CornerRadius="22" Background="{ThemeResource BrandAccentSolidBrush}">
+                    <FontIcon x:Name="PlaySignGlyph" FontSize="18" Glyph="&#xE768;" Foreground="{ThemeResource BrandOnAccentBrush}" />
+                </Border>
+            </Button>
+            <Button x:Name="HideButton" Click="HideButton_Click" Style="{StaticResource BrandQuietButtonStyle}" Content="{l:T Text='Hide'}" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Top" AutomationProperties.Name="{l:T Text='Hide video'}" ToolTipService.ToolTip="{l:T Text='Hide video'}" />
+            <Border x:Name="Outline" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{ThemeResource BrandSectionRadius}" IsHitTestVisible="False" />
+        </Grid>
+        <HyperlinkButton x:Name="ShowLink" Click="ShowLink_Click" Style="{StaticResource BrandHyperlinkButtonStyle}" Content="{l:T Text='Show video'}" HorizontalAlignment="Right" Visibility="Collapsed" />
+    </Grid>
+</UserControl>

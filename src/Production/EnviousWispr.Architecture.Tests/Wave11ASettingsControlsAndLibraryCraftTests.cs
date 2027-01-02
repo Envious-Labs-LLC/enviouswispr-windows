@@ -327,19 +327,23 @@ public sealed class Wave11ASettingsControlsAndLibraryCraftTests
         var instructionIndex = elements.IndexOf(chimeInstruction!);
         Assert.Equal(headingIndex + 1, instructionIndex);
 
-        var dropZone = FindNamed(settingsDoc, "TranscribeFileDropZone")!;
-        Assert.Equal("TranscribeFileDropZone_PointerEntered", (string?)dropZone.Attribute("PointerEntered"));
-        Assert.Equal("TranscribeFileDropZone_PointerExited", (string?)dropZone.Attribute("PointerExited"));
-        Assert.Equal("TranscribeFileDropZone_PointerCaptureLost", (string?)dropZone.Attribute("PointerCaptureLost"));
-        Assert.Equal("TranscribeFileDropZone_DragOver", (string?)dropZone.Attribute("DragOver"));
-        Assert.Equal("TranscribeFileDropZone_DragLeave", (string?)dropZone.Attribute("DragLeave"));
-        Assert.Equal("TranscribeFileDropZone_Drop", (string?)dropZone.Attribute("Drop"));
-
-        var pagesCode = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Pages.cs"));
-        Assert.Contains("BrandAccentBrush", pagesCode, StringComparison.Ordinal);
-        Assert.Contains("BrandAccentLightBrush", pagesCode, StringComparison.Ordinal);
-        // The idle state repaints the outline itself: clearing would drop the XAML value too (#508).
-        Assert.Contains("TranscribeFileDashedBorder.Stroke = ResolveWindowThemeBrush(\"BrandControlBorderBrush\")", pagesCode, StringComparison.Ordinal);
+        // A file can be dropped anywhere on the file page, and the page answers while it is held over it.
+        Assert.Equal("True", (string?)FindNamed(settingsDoc, "PageFrame")!.Attribute("AllowDrop"));
+        var appDir = Path.Combine(root, "src", "Production", "EnviousWispr.App");
+        Assert.Contains(
+            "internal UIElement DropTarget => PageFrame;",
+            File.ReadAllText(Path.Combine(appDir, "Pages", "TranscribeFile", "TranscribeFilePageView.xaml.cs")),
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "WireTranscribeFileDrop(page);",
+            File.ReadAllText(Path.Combine(appDir, "MainWindow.TranscribeFile.cs")),
+            StringComparison.Ordinal);
+        var drop = File.ReadAllText(Path.Combine(appDir, "MainWindow.TranscribeFileDropZone.cs"));
+        Assert.Contains("page.DropTarget.DragOver += TranscribeFile_DragOver;", drop, StringComparison.Ordinal);
+        Assert.Contains("page.DropTarget.DragLeave += (_, _) => page.StartStep.SetDragOver(false);", drop, StringComparison.Ordinal);
+        Assert.Contains("page.DropTarget.Drop += async (_, args) =>", drop, StringComparison.Ordinal);
+        Assert.Contains("await TakeDroppedFileAsync(args.DataView)", drop, StringComparison.Ordinal);
+        Assert.Contains("ReplaceFileAsync(file.Path, FileImportJourneySource.Drop)", drop, StringComparison.Ordinal);
     }
 
     [Fact]

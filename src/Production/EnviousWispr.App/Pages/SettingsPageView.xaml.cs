@@ -297,7 +297,8 @@ public sealed partial class SettingsPageView : UserControl
             }
         }
 
-        return null;
+        // Each step of the file page has names of its own.
+        return TranscribeFileSectionView?.TranscribeFilePage is { } file ? file.FindName(name) ?? file.DoneStep.FindName(name) : null;
     }
 
     internal void Detach()

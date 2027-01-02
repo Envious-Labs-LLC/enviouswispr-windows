@@ -124,36 +124,14 @@ public sealed partial class MainWindow
         _recoveryCopyAnswer = null;
     }
 
-    /// <summary>Removes the last copy answer, so "Copied" and the busy message are never up together.</summary>
-    private void ClearTranscribeFileCopyAnswer()
+    /// <summary>Takes the busy message away, so it and "Copied" are never up together.</summary>
+    private void ClearClipboardBusyMessage()
     {
-        ResetTranscribeFileCopyVisual();
         if (OperationInfoBar.IsOpen
             && string.Equals(OperationInfoBar.Message, ClipboardBusyMessage, StringComparison.Ordinal))
         {
             CancelNotificationEntrance();
             OperationInfoBar.IsOpen = false;
-        }
-    }
-
-    private async Task ResetTranscribeFileCopyBadgeAfterDelayAsync(int expectedVersion)
-    {
-        await Task.Delay(2000).ConfigureAwait(true);
-        if (_shuttingDownProductWindows || _transcribeFileCopyVersion != expectedVersion)
-        {
-            return;
-        }
-
-        ResetTranscribeFileCopyVisual();
-    }
-
-    private void ResetTranscribeFileCopyVisual()
-    {
-        _transcribeFileCopyVersion++;
-        if (TranscribeFileCopyIcon is not null && TranscribeFileCopyText is not null)
-        {
-            TranscribeFileCopyIcon.Glyph = "\uE8C8";
-            TranscribeFileCopyText.Text = Loc.T("Copy");
         }
     }
 }

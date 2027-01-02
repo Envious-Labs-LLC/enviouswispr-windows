@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Pages.TranscribeFileChoicePages"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:EnviousWispr.App.Controls"
+    xmlns:l="using:EnviousWispr.App.Localization">
+    <!-- The choices opened from Set up: speech model, language and AI polish. A pick counts only once Use is pressed. -->
+    <StackPanel Spacing="{StaticResource BrandSectionSpacing}">
+        <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+            <TextBlock x:Name="TitleText" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource BrandPageTitleStyle}" TextWrapping="Wrap" />
+            <TextBlock x:Name="LeadText" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel x:Name="SpeechList" Spacing="{StaticResource BrandSpacingS}" />
+
+        <StackPanel x:Name="LanguagePanel" Spacing="{StaticResource BrandSpacingS}">
+            <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Leave it on Automatic if you do not know. Dictation keeps its own language.'}" TextWrapping="Wrap" />
+            <TextBox x:Name="SearchBox" PlaceholderText="{l:T Text='Search languages'}" TextChanged="Search_TextChanged">
+                <AutomationProperties.Name>
+                    <l:T Text="Search languages" />
+                </AutomationProperties.Name>
+            </TextBox>
+            <ListView x:Name="LanguageList" SelectionChanged="Language_SelectionChanged" SelectionMode="Single">
+                <AutomationProperties.Name>
+                    <l:T Text="Language of this file" />
+                </AutomationProperties.Name>
+            </ListView>
+            <TextBlock x:Name="NoLanguagesText" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='No languages found'}" Visibility="Collapsed" />
+        </StackPanel>
+
+        <Grid x:Name="PolishPanel" ColumnSpacing="{StaticResource BrandSectionSpacing}" RowSpacing="{StaticResource BrandSectionSpacing}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="3*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel x:Name="PolishList" Spacing="{StaticResource BrandSpacingS}" />
+            <Border x:Name="PolishAbout" Grid.Column="1" Padding="16" Style="{StaticResource BrandSettingsCardStyle}" VerticalAlignment="Top">
+                <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                    <TextBlock x:Name="AboutName" Style="{StaticResource BrandRowTitleStyle}" />
+                    <TextBlock x:Name="AboutText" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+                    <HyperlinkButton Click="PolishSettings_Click" Content="{l:T Text='Open AI Polish settings'}" Padding="0" Style="{StaticResource BrandHyperlinkButtonStyle}" />
+                    <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Applies to file imports only.'}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <TextBlock x:Name="FootnoteText" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+        <controls:WrapPanel HorizontalSpacing="{StaticResource BrandSpacingS}" VerticalSpacing="{StaticResource BrandSpacingS}">
+            <Button x:Name="UseButton" Click="Use_Click" Style="{StaticResource BrandPrimaryButtonStyle}" />
+            <Button Click="Cancel_Click" Content="{l:T Text='Cancel'}" Style="{StaticResource BrandQuietButtonStyle}" />
+        </controls:WrapPanel>
+    </StackPanel>
+</UserControl>

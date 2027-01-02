@@ -1,0 +1,13 @@
+[
+  {"en": "Steps", "de": "Schritte", "es": "Pasos", "fr": "Étapes"},
+  {"en": "Working", "de": "In Arbeit", "es": "En curso", "fr": "En cours"},
+  {"en": "Recent", "de": "Zuletzt verwendet", "es": "Reciente", "fr": "Récent"},
+  {"en": "These are your usual choices. Press Start, or change one first.", "de": "Das ist deine übliche Auswahl. Starte, oder ändere vorher etwas.", "es": "Estas son tus opciones habituales. Inicia o cambia alguna antes.", "fr": "Voici vos choix habituels. Démarrez, ou modifiez-en un d’abord."},
+  {"en": "Dictation is paused", "de": "Das Diktieren pausiert", "es": "El dictado está en pausa", "fr": "La dictée est en pause"},
+  {"en": "Change the polish", "de": "Nachbearbeitung ändern", "es": "Cambiar el pulido", "fr": "Modifier la retouche"},
+  {"en": "Your file needs attention", "de": "Sieh dir deine Datei an", "es": "Tu archivo necesita atención", "fr": "Votre fichier demande votre attention"},
+  {"en": "History is writing a new version. Try again when it finishes.", "de": "Der Verlauf schreibt gerade eine neue Fassung. Versuche es danach erneut.", "es": "El historial está escribiendo una versión nueva. Inténtalo de nuevo cuando termine.", "fr": "L’historique écrit une nouvelle version. Réessayez quand il aura terminé."},
+  {"en": "The earlier version is still here.", "de": "Die frühere Fassung ist noch da.", "es": "La versión anterior sigue aquí.", "fr": "La version précédente est toujours là."},
+  {"en": "Not shared", "de": "Nicht geteilt", "es": "No se compartió", "fr": "Non partagé"},
+  {"en": "Windows could not open sharing. Copy the transcript instead.", "de": "Windows konnte das Teilen nicht öffnen. Kopiere stattdessen das Transkript.", "es": "Windows no pudo abrir la opción de compartir. Copia la transcripción.", "fr": "Windows n’a pas pu ouvrir le partage. Copiez plutôt la transcription."}
+]
