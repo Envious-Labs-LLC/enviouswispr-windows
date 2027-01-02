@@ -17,6 +17,9 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private const int MaxUiaNodesVisited = 400;
     private const int MaxUiaDepth = 9;
     private const string TeamsMuteButtonId = "microphone-button";
+    // Teams in a browser names it this for a personal account; a work account may keep the app's id.
+    private const string TeamsWebMuteButtonId = "mic-button";
+    private const string TeamsLeaveButtonId = "hangup-button";
     private static readonly TimeSpan LiveReadBudget = TimeSpan.FromMilliseconds(220);
     private static readonly TimeSpan ZoomReadBudget = TimeSpan.FromMilliseconds(250);
     // A first search of a large meeting runs on after the read has answered "unknown".
@@ -612,7 +615,9 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
 
             var windowState = _inspectWindow is not null
                 ? _inspectWindow(hwnd, activeCall.IsBrowser)
-                : (activeCall.IsTeamsApp ? ReadTeamsAppButton(hwnd) : null) ??
+                : (activeCall.IsTeamsApp ? ReadTeamsAppButton(hwnd)
+                    : activeCall.IsBrowser && activeCall.AppName == "Microsoft Teams" ? ReadTeamsBrowserButton(hwnd)
+                    : null) ??
                   InspectSingleWindowBfs(hwnd, activeCall.IsBrowser, deadlineTicks, cancellationToken);
             if (windowState == CallSelfMuteState.Unknown)
             {
@@ -649,6 +654,47 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         catch (ElementNotAvailableException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// The same for a Teams page in a browser, which the walk does not reach either. Null when the window has no
+    /// mute button. The button counts only alone and beside the leave button, which a joined call has.
+    /// </summary>
+    private static CallSelfMuteState? ReadTeamsBrowserButton(IntPtr hwnd)
+    {
+        try
+        {
+            // One search that brings the id and name back with it: nothing is asked of an element afterwards.
+            var request = new CacheRequest();
+            request.Add(AutomationElement.AutomationIdProperty);
+            request.Add(AutomationElement.NameProperty);
+            request.Add(AutomationElement.IsOffscreenProperty);
+            var ids = new[] { TeamsWebMuteButtonId, TeamsMuteButtonId, TeamsLeaveButtonId }
+                .Select(id => (Condition)new PropertyCondition(AutomationElement.AutomationIdProperty, id))
+                .ToArray();
+            List<AutomationElement> found;
+            using (request.Activate())
+            {
+                found = AutomationElement.FromHandle(hwnd)
+                    .FindAll(TreeScope.Descendants, new OrCondition(ids))
+                    .Cast<AutomationElement>()
+                    .ToList();
+            }
+
+            var mute = found.Where(element => element.Cached.AutomationId != TeamsLeaveButtonId).ToList();
+            if (mute.Count == 0)
+            {
+                return null;
+            }
+
+            return mute.Count == 1 && found.Count > 1 && !mute[0].Cached.IsOffscreen
+                ? ClassifyControlLabel(mute[0].Cached.Name)
+                : CallSelfMuteState.Unknown;
+        }
+        catch (Exception exception) when (exception is ElementNotAvailableException or InvalidOperationException or COMException)
+        {
+            return CallSelfMuteState.Unknown;
         }
     }
 
