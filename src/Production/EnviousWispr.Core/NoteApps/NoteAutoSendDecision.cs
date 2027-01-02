@@ -83,11 +83,11 @@ public sealed record NoteAppFacts(
     Func<NoteClientPlace, NoteSendReason?> Unavailable)
 {
     /// <summary>A meeting that had ended when the app was turned on is not sent by itself, as one that waited was cancelled.</summary>
-    public static bool IsTooEarly(DateTimeOffset endedAt, DateTimeOffset? onSince) => endedAt <= onSince;
+    public static bool IsTooEarly(DateTimeOffset? endedAt, DateTimeOffset? onSince) => endedAt <= onSince;
 }
 
 /// <summary>Everything the decision is made from.</summary>
-/// <param name="EndedAt">When it ended; its start when that is not known.</param>
+/// <param name="EndedAt">When it ended; its start when that is not known. Null: it is still being recorded.</param>
 /// <param name="PeopleMayBeMissing">Names that were known are gone with the audio, or cannot be read.</param>
 /// <param name="AppOf">Null for an app that was never set up or whose setup cannot be read.</param>
 /// <param name="Begun">The route saved by an earlier try.</param>
@@ -95,7 +95,7 @@ public sealed record NoteAppFacts(
 public sealed record NoteAutoFacts(
     DateTimeOffset Now,
     DateTimeOffset StartedAt,
-    DateTimeOffset EndedAt,
+    DateTimeOffset? EndedAt,
     string? Title,
     NoteClientsRead Clients,
     NoteClientMatch Match,

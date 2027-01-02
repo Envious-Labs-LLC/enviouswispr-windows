@@ -151,6 +151,10 @@ public sealed class NoteAutoSendTests : IDisposable
             return (await State(id)).Wait;
         }
 
+        // The app was turned on while the meeting was being recorded.
+        _obsidian.OnSince = finished.CreatedAtUtc.AddMinutes(1);
+        Assert.Equal(NoteAutoWait.TranscriptNotFinal, await With(finished with { State = MeetingLifecycleState.Recording }));
+        _obsidian.OnSince = null;
         Assert.Equal(NoteAutoWait.TranscriptNotFinal, await With(finished with { State = MeetingLifecycleState.Processing }));
         Assert.Equal(NoteAutoWait.TranscriptNotFinal, await With(finished with { SpeakerState = MeetingSpeakerState.Pending }));
         Assert.Equal(NoteAutoWait.SummaryNotWritten, await With(finished with { SummaryPending = true }));

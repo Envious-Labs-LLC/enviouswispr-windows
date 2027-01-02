@@ -470,7 +470,9 @@ public sealed class NoteAutoSender : IDisposable
             !NoteAppFacts.IsTooEarly(EndOf(meeting), app.OnSince);
     }
 
-    private static DateTimeOffset EndOf(MeetingRecord meeting) => meeting.EndedAtUtc ?? meeting.CreatedAtUtc;
+    // Null while it is still being recorded: an app turned on meanwhile was on before it ended.
+    private static DateTimeOffset? EndOf(MeetingRecord meeting) => meeting.EndedAtUtc ??
+        (meeting.State is MeetingLifecycleState.Recording or MeetingLifecycleState.Stopping ? null : meeting.CreatedAtUtc);
 
     private async Task<Look?> LookAsync(Guid id, CancellationToken cancellationToken)
     {
