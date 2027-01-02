@@ -531,8 +531,7 @@ public sealed class Wave6BEnviousMeetPhase2Tests
         var appRoot = Path.Combine(root, "src", "Production", "EnviousWispr.App");
 
         var meetingsXaml = XDocument.Load(Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml"));
-        var transcriptionXaml = XDocument.Load(Path.Combine(appRoot, "Pages", "MeetingTranscriptionView.xaml"));
-        var namedElements = meetingsXaml.Descendants().Concat(transcriptionXaml.Descendants())
+        var namedElements = meetingsXaml.Descendants()
             .Select(el => (string?)el.Attribute(XamlNamespace + "Name"))
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .ToHashSet(StringComparer.Ordinal);

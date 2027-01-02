@@ -220,7 +220,7 @@ public sealed partial class MainWindow
         view.MeetingsLiveWordsText.Text = string.IsNullOrWhiteSpace(liveText)
             ? (current.IsLiveWordsAvailable
                 ? MeetingCaptureCopy.ListeningForWords(current.CallSoundWanted)
-                : Loc.T("Live words need a Live Preview model. Download one in EnviousMeet, Transcription. Audio is still saved and transcribed when you stop."))
+                : Loc.T("Live words require a local Live Preview model in Dictation Settings, Live Preview. Audio is still saved and transcribed when you stop."))
             : liveText;
         if (view.MeetingsLiveWordsScroll.XamlRoot is not null)
         {

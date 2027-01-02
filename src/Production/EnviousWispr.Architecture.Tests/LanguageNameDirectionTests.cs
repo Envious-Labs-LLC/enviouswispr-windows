@@ -30,8 +30,7 @@ public sealed class LanguageNameDirectionTests
 
     [Theory]
     [InlineData("Keybinds, translation language list", "Pages/Settings/KeybindsSectionView.xaml", "RecordTranslateLanguageComboBox")]
-    [InlineData("EnviousMeet, transcript language list", "Pages/MeetingTranscriptionView.xaml", "MeetingTranscriptLanguageComboBox")]
-    [InlineData("EnviousMeet, live words language list", "Pages/MeetingTranscriptionView.xaml", "MeetingLiveWordsLanguageComboBox")]
+    [InlineData("EnviousMeet, transcript language list", "Pages/MeetingsPageView.xaml", "MeetingTranscriptLanguageComboBox")]
     public void ALanguageListDrawsItsNamesInTheScreensDirection(string place, string file, string comboName)
     {
         var combo = Load(file).Descendants(PresentationNs + "ComboBox")
