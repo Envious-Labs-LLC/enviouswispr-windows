@@ -327,6 +327,7 @@ public sealed partial class MainWindow
             whisperSelected: LivePreviewWhisperEngineCard?.IsChecked == true,
             livePreviewEnabled: LivePreviewToggle?.IsOn == true,
             parakeetInstalled: _livePreviewParakeetInstalled);
+        var meetingNote = MeetingRemovalNote(removed: null);
         var dialog = new ContentDialog
         {
             XamlRoot = xamlRoot,
@@ -334,7 +335,7 @@ public sealed partial class MainWindow
             Title = confirmation.Title,
             Content = new TextBlock
             {
-                Text = confirmation.Message,
+                Text = JoinSentences(confirmation.Message, meetingNote),
                 TextWrapping = TextWrapping.Wrap,
             },
             PrimaryButtonText = confirmation.ConfirmButtonText,
@@ -426,6 +427,7 @@ public sealed partial class MainWindow
         _livePreviewParakeetInstalled = parakeetInstalled;
         _livePreviewWhisperInstalled = whisperPreviewInstalled;
         _livePreviewCanRemoveWhisper = canRemoveWhisperModel;
+        _livePreviewInventoryKnown = true;
         if (whisperPreviewInstalled)
         {
             _livePreviewWhisperDeliveryStage = SpeechModelDelivery.Installed;
@@ -440,6 +442,7 @@ public sealed partial class MainWindow
         }
 
         RefreshLivePreviewSectionPresentation();
+        RefreshMeetingTranscriptionTab();
     }
 
     public void ShowLivePreviewNotice(string message) =>
@@ -452,6 +455,7 @@ public sealed partial class MainWindow
         _livePreviewWhisperDownloadPercent = presentation.Percent;
         _livePreviewWhisperDeliveryDetail = presentation.Text;
         RefreshLivePreviewSectionPresentation();
+        RefreshMeetingTranscriptionTab();
     }
 
     private void RefreshLivePreviewSectionPresentation()
@@ -755,14 +759,17 @@ public sealed partial class MainWindow
             engine,
             livePreviewUsesParakeet,
             isSelectedFinalEngine || isRunningStandIn);
-        if (requiresConfirm)
+        var meetingNote = MeetingRemovalNote(engine);
+        if (requiresConfirm || meetingNote is not null)
         {
             if (Content?.XamlRoot is not { } xamlRoot)
             {
                 return;
             }
 
-            var confirmation = isRunningStandIn
+            var confirmation = !requiresConfirm
+                ? EnginePolishPresentation.DescribeMeetingModelRemovalDialog(engine, meetingNote!)
+                : isRunningStandIn
                 ? EnginePolishPresentation.DescribeRunningModelRemovalDialog(engine)
                 : EnginePolishPresentation.DescribeActiveEngineRemovalDialog(
                     engine,
@@ -775,7 +782,7 @@ public sealed partial class MainWindow
                 Title = confirmation.Title,
                 Content = new TextBlock
                 {
-                    Text = confirmation.Message,
+                    Text = requiresConfirm ? JoinSentences(confirmation.Message, meetingNote) : confirmation.Message,
                     TextWrapping = TextWrapping.Wrap,
                 },
                 PrimaryButtonText = confirmation.ConfirmButtonText,
@@ -813,6 +820,7 @@ public sealed partial class MainWindow
         RenderSpeechEngineCards();
         UpdateActiveEngineDisplay();
         RefreshTranscribeFilePage();
+        RefreshMeetingTranscriptionTab();
         SyncLiveInventoryToOnboarding();
     }
 
@@ -835,6 +843,7 @@ public sealed partial class MainWindow
         RenderSpeechEngineCards();
         UpdateActiveEngineDisplay();
         RefreshTranscribeFilePage();
+        RefreshMeetingTranscriptionTab();
         SyncLiveInventoryToOnboarding();
     }
 
@@ -842,6 +851,7 @@ public sealed partial class MainWindow
     {
         var normalized = message ?? string.Empty;
         _latestSpeechEngineNotice = normalized;
+        RefreshMeetingTranscriptionTab();
         if (SpeechEngineNoticeText is null || SpeechEngineNoticeBanner is null)
         {
             return;

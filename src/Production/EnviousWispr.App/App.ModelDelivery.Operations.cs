@@ -518,6 +518,7 @@ public partial class App
                     Path.Combine(ModelStoreRoot, modelId),
                     async () =>
                     {
+                        if (engine == FinalAsrEngine.Parakeet) { ForgetMeetingLiveWordsModel(parakeet: true); }
                         if (!keepFinal)
                         {
                             await TeardownTranscriptionAsync().ConfigureAwait(true);
@@ -864,6 +865,7 @@ public partial class App
                 Path.Combine(ModelStoreRoot, WhisperModelIds.Preview),
                 async () =>
                 {
+                    ForgetMeetingLiveWordsModel(parakeet: false);
                     if (_previewEngine is not null)
                     {
                         await _previewEngine.DisposeAsync().ConfigureAwait(true);

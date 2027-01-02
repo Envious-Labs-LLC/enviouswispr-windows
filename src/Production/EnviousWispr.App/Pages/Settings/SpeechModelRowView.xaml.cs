@@ -16,6 +16,13 @@ public sealed partial class SpeechModelRowView : UserControl
 {
     public SpeechModelRowView() => InitializeComponent();
 
+    /// <summary>The list this row belongs to: picking a row clears the others of the same list only.</summary>
+    public string GroupName
+    {
+        get => Choice.GroupName;
+        set => Choice.GroupName = value;
+    }
+
     /// <summary>Narrower than this, the three costs go under the name, which would otherwise break mid-word.</summary>
     internal const double CompactBelow = 460;
 

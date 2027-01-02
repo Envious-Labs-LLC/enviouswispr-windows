@@ -196,6 +196,7 @@ public partial class App
         var cohereSmallDirectory = await ResolveModelDirectoryAsync(CohereModelIds.Small).ConfigureAwait(true);
         RecordInstalled(FinalAsrEngine.CohereLarge, cohereLargeDirectory is not null);
         RecordInstalled(FinalAsrEngine.CohereSmall, cohereSmallDirectory is not null);
+        await RememberMeetingLiveWordsModelsAsync(parakeetPreviewDirectory, previewModelDirectory).ConfigureAwait(true);
         _speechModelsLooked = true;
         AnnounceMeetingCaptureHealth(); // A recording that started during the look hears it now.
         _meetingUiHost?.NotifyStateChanged();
@@ -492,35 +493,14 @@ public partial class App
             return;
         }
 
-        var threads = LivePreviewRuntimeResolver.ChoosePreviewThreads(hardware);
         _previewUnavailableReason = null;
-        var options = plan.EffectiveEngine == LivePreviewEngineChoice.Whisper
-            ? new RuntimeWorkerTranscriptionOptions(
-                workerExecutable,
-                modelDirectory!,
-                // The processor, as LivePreviewRuntimeResolver says for the same engine. The card is
-                // decided below, for the dictation's preview only.
-                RuntimeProviderKind.Cpu,
-                ParakeetModelPack.Quantized,
-                threads,
-                CpuFallbackThreads: threads,
-                StartupTimeout: TimeSpan.FromSeconds(15),
-                TranscriptionTimeout: TimeSpan.FromSeconds(15),
-                Engine: FinalAsrEngine.Whisper,
-                WhisperPack: WhisperModelPack.PreviewSmall,
-                Language: language,
-                CurrentLanguage: CurrentWhisperLanguage)
-            : LivePreviewRuntimeResolver.CreateParakeetPreviewOptions(
-                workerExecutable,
-                parakeetModelDirectory!,
-                hardware,
-                language,
-                CurrentWhisperLanguage);
-        options = options with
-        {
-            ResourceProbe = options.ResourceProbe ?? _resourceProbe,
-            IsSessionActive = options.IsSessionActive ?? (() => _sessionController?.CurrentSession is not null),
-        };
+        var options = BuildLivePreviewOptions(
+            plan.EffectiveEngine.Value,
+            workerExecutable,
+            parakeetModelDirectory,
+            modelDirectory,
+            hardware,
+            language);
         var previewModel = options.ModelDirectory;
         var speech = _transcriptionEngine;
         var onCard = false;
@@ -550,8 +530,46 @@ public partial class App
                 SetPreviewCardAside();
             }
         };
-        // Meetings keep the processor: their preview holds its hardware for the whole meeting.
+        // Which model the dictation's preview holds, for removing one. Meetings build their own options.
         _livePreviewOptions = options;
+    }
+
+    private RuntimeWorkerTranscriptionOptions BuildLivePreviewOptions(
+        LivePreviewEngineChoice engine,
+        string workerExecutable,
+        string? parakeetModelDirectory,
+        string? whisperModelDirectory,
+        HardwareSnapshot hardware,
+        string language)
+    {
+        var threads = LivePreviewRuntimeResolver.ChoosePreviewThreads(hardware);
+        var options = engine == LivePreviewEngineChoice.Whisper
+            ? new RuntimeWorkerTranscriptionOptions(
+                workerExecutable,
+                whisperModelDirectory!,
+                // The processor, as LivePreviewRuntimeResolver says for the same engine. Only the dictation's
+                // preview may move to the card, and its caller decides that.
+                RuntimeProviderKind.Cpu,
+                ParakeetModelPack.Quantized,
+                threads,
+                CpuFallbackThreads: threads,
+                StartupTimeout: TimeSpan.FromSeconds(15),
+                TranscriptionTimeout: TimeSpan.FromSeconds(15),
+                Engine: FinalAsrEngine.Whisper,
+                WhisperPack: WhisperModelPack.PreviewSmall,
+                Language: language,
+                CurrentLanguage: CurrentWhisperLanguage)
+            : LivePreviewRuntimeResolver.CreateParakeetPreviewOptions(
+                workerExecutable,
+                parakeetModelDirectory!,
+                hardware,
+                language,
+                CurrentWhisperLanguage);
+        return options with
+        {
+            ResourceProbe = options.ResourceProbe ?? _resourceProbe,
+            IsSessionActive = options.IsSessionActive ?? (() => _sessionController?.CurrentSession is not null),
+        };
     }
 
     /// <summary>Asks the card what it has room for, then <see cref="LivePreviewRuntimeResolver.MayPreviewOnCard"/>.</summary>

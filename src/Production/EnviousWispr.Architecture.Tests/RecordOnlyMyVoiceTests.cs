@@ -206,7 +206,9 @@ public sealed class RecordOnlyMyVoiceTests
             "PauseDictationDuringMeetingsToggle", "FollowCallMuteSwitch", "MeetingsRecordingNotice",
         ];
         Assert.Equal(general, Names("MeetingsPanelGeneral", [.. general, "LiveWordsDuringMeetingsToggle"]));
-        Assert.Single(Names("MeetingsPanelModels", "LiveWordsDuringMeetingsToggle"));
+        Assert.Single(
+            XDocument.Load(Path.Combine(AppRoot(), "Pages", "MeetingTranscriptionView.xaml")).Descendants(),
+            e => (string?)e.Attribute(X + "Name") == "LiveWordsDuringMeetingsToggle");
         Assert.Equal(2, Names("MeetingsPanelPermissions", "MeetingsPermissionCallSoundText", "MeetingsPermissionCallSoundBadge").Length);
         Assert.Equal("Collapsed", (string?)Named("MeetingsPermissionCallSoundText").Attribute("Visibility"));
         Assert.Null(Named("MeetingsPermissionCallSoundBadge").Attribute("Visibility"));

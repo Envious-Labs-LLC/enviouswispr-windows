@@ -1,8 +1,11 @@
 using EnviousWispr.Core.Localization;
+using EnviousWispr.ASR;
 using EnviousWispr.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.ModelDelivery;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Services.Meetings;
 using EnviousWispr.Services.Runtime;
@@ -158,9 +161,76 @@ public partial class App
     private void NotifyMeetingMuteFollowPreferencesChanged() =>
         _meetingMuteFollowerCoordinator?.NotifyPreferencesChanged();
 
+    private static readonly bool HasSpeakerModel =
+        File.Exists(Path.Combine(AppContext.BaseDirectory, SpeakerDetector.RelativeModelPath));
+
+    /// <summary>The preview models on this PC, as the last look found them. An unusable one has no folder here.</summary>
+    private string? _meetingParakeetPreviewDirectory;
+    private string? _meetingWhisperPreviewDirectory;
+    private HardwareSnapshot? _meetingLiveWordsHardware;
+
+    private async Task RememberMeetingLiveWordsModelsAsync(string? parakeetDirectory, string? whisperDirectory)
+    {
+        _meetingParakeetPreviewDirectory = parakeetDirectory is not null &&
+            new LocalParakeetModelProbe().Probe(parakeetDirectory).Int8Complete ? parakeetDirectory : null;
+        _meetingWhisperPreviewDirectory = whisperDirectory is not null &&
+            new LocalWhisperModelProbe().Probe(whisperDirectory).PreviewSmallComplete ? whisperDirectory : null;
+        var runtimeDisabled = string.Equals(
+            Environment.GetEnvironmentVariable("ENVIOUSWISPR_UAT_DISABLE_LOCAL_RUNTIME"), "1", StringComparison.Ordinal);
+        if (_lastHardwareSnapshot is null && _meetingLiveWordsHardware is null && !runtimeDisabled &&
+            (_meetingParakeetPreviewDirectory ?? _meetingWhisperPreviewDirectory) is not null)
+        {
+            // Dictation reads the hardware only when it has a model of its own, and live words may have theirs first.
+            _meetingLiveWordsHardware = await Task.Run(() => new WindowsHardwareDiscovery().ProbeAsync()).ConfigureAwait(true);
+        }
+    }
+
+    private void ForgetMeetingLiveWordsModel(bool parakeet)
+    {
+        if (parakeet)
+        {
+            _meetingParakeetPreviewDirectory = null;
+        }
+        else
+        {
+            _meetingWhisperPreviewDirectory = null;
+        }
+    }
+
+    private string CurrentMeetingLiveWordsLanguage() =>
+        _settings.Preferences.EffectiveMeetings.LiveWordsLanguageCode ?? CurrentWhisperLanguage();
+
+    /// <summary>What shows words during a meeting: EnviousMeet's own engine and language, or dictation's where it has none.
+    /// Nothing here asks whether dictation shows a preview. It stays on the processor, because it runs all meeting long.</summary>
+    private RuntimeWorkerTranscriptionOptions? ResolveMeetingLiveWordsOptions()
+    {
+        if ((_lastHardwareSnapshot ?? _meetingLiveWordsHardware) is not { } hardware)
+        {
+            return null;
+        }
+
+        var worker = Path.Combine(AppContext.BaseDirectory, "EnviousWispr.RuntimeWorker.exe");
+        var parakeet = _meetingParakeetPreviewDirectory;
+        var whisper = _meetingWhisperPreviewDirectory;
+        var language = CurrentMeetingLiveWordsLanguage();
+        var plan = LivePreviewRuntimeResolver.Resolve(
+            _settings.Preferences.EffectiveMeetings.LiveWordsEngine ?? _settings.Preferences.LivePreviewEngine,
+            worker,
+            hardware,
+            parakeet,
+            parakeet is not null,
+            whisper,
+            whisper is not null,
+            language,
+            CurrentMeetingLiveWordsLanguage);
+        return plan is { Succeeded: true, EffectiveEngine: { } engine }
+            ? BuildLivePreviewOptions(engine, worker, parakeet, whisper, hardware, language) with { CurrentLanguage = CurrentMeetingLiveWordsLanguage }
+            : null;
+    }
+
     private RuntimeWorkerLivePreviewEngine? CreateMeetingLiveWordsEngine()
     {
-        var options = _livePreviewOptions;
+        var options = ResolveMeetingLiveWordsOptions();
         if (options is null)
         {
             return null;

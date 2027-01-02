@@ -118,7 +118,11 @@ public sealed class Wave8BSettingsSearchTests
         {
             ["MainWindow.xaml"] = LoadNamedElements(Path.Combine(appRoot, "MainWindow.xaml")),
             ["Pages/SettingsPageView.xaml"] = LoadSettingsNamedElements(appRoot),
-            ["Pages/MeetingsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml")),
+            ["Pages/MeetingsPageView.xaml"] =
+            [
+                .. LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml")),
+                .. LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingTranscriptionView.xaml")),
+            ],
             ["Pages/DictionaryPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "DictionaryPageView.xaml")),
             ["Pages/SnippetsPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "SnippetsPageView.xaml")),
             ["Pages/WhatsNewPageView.xaml"] = LoadNamedElements(Path.Combine(appRoot, "Pages", "WhatsNewPageView.xaml")),

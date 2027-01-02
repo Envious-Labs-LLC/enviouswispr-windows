@@ -14,6 +14,7 @@ public sealed partial class MeetingsPageView : UserControl
         ArgumentNullException.ThrowIfNull(host);
         Host = host;
         InitializeComponent();
+        MeetingsPanelModels.Attach(host);
         Visibility = MeetingsPage.Visibility;
         _visibilityCallbackToken = MeetingsPage.RegisterPropertyChangedCallback(
             VisibilityProperty,
@@ -28,6 +29,8 @@ public sealed partial class MeetingsPageView : UserControl
     }
 
     internal MainWindow Host { get; }
+
+    internal ToggleSwitch LiveWordsDuringMeetingsToggle => MeetingsPanelModels.LiveWordsDuringMeetingsToggle;
 
     internal void Detach()
     {
@@ -68,9 +71,6 @@ public sealed partial class MeetingsPageView : UserControl
 
     private void WriteSummaryWhenMeetingEndsToggle_Toggled(object sender, RoutedEventArgs e) =>
         Host.WriteSummaryWhenMeetingEndsToggle_Toggled(sender, e);
-
-    private void LiveWordsDuringMeetingsToggle_Toggled(object sender, RoutedEventArgs e) =>
-        Host.LiveWordsDuringMeetingsToggle_Toggled(sender, e);
 
     private void CallDetectionOffButton_Click(object sender, RoutedEventArgs e) =>
         Host.CallDetectionOffButton_Click(sender, e);
@@ -123,10 +123,4 @@ public sealed partial class MeetingsPageView : UserControl
         Host.MeetingSummaryField_LostFocus(sender, e);
         Host.RefreshMeetingSummaryCardFromControls();
     }
-
-    private void MeetingTranscriptEngineChangeButton_Click(object sender, RoutedEventArgs e) =>
-        Host.MeetingTranscriptEngineChangeButton_Click(sender, e);
-
-    private void MeetingTranscriptLanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        Host.MeetingTranscriptLanguageComboBox_SelectionChanged(sender, e);
 }

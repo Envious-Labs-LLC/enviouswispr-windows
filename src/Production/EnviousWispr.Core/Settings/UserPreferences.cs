@@ -579,6 +579,47 @@ public sealed record ObservabilityPreferences(
     public bool ShareUsageMetrics => ShareAnonymousTelemetry;
 }
 
+/// <summary>A live words engine this build does not know reads as null, which follows dictation.</summary>
+public sealed class MeetingLiveWordsEngineJsonConverter : JsonConverter<LivePreviewEngineChoice?>
+{
+    public override bool HandleNull => true;
+
+    public override LivePreviewEngineChoice? Read(
+        ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var value = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+        reader.Skip();
+        foreach (var choice in Enum.GetValues<LivePreviewEngineChoice>())
+        {
+            if (string.Equals(value, LivePreviewEngineChoices.ToPersistedValue(choice), StringComparison.OrdinalIgnoreCase))
+            {
+                return choice;
+            }
+        }
+
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, LivePreviewEngineChoice? value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value is { } choice ? LivePreviewEngineChoices.ToPersistedValue(choice) : null);
+}
+
+/// <summary>A live words language this build does not know reads as null, which follows dictation.</summary>
+public sealed class MeetingLiveWordsLanguageJsonConverter : JsonConverter<string?>
+{
+    public override bool HandleNull => true;
+
+    public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var value = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+        reader.Skip();
+        return !string.IsNullOrWhiteSpace(value) && LanguageCatalog.TryNormalizeStoredCode(value, out var code) ? code : null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, string? value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value);
+}
+
 public enum OtherAudioBehavior
 {
     Off = 0,
@@ -625,7 +666,13 @@ public sealed record MeetingPreferences(
     // call app a later version learns starts on. An added app carries its own switch.
     IReadOnlyList<string>? CallAppsOff = null,
     // Record the microphone and not the sound this PC plays. MeetingCoordinator reads it once, when a recording starts.
-    bool RecordOnlyMyVoice = false)
+    bool RecordOnlyMyVoice = false,
+    // The engine and language of the words shown while a meeting records. Null follows dictation; once chosen, dictation's
+    // own Live Preview settings no longer reach meetings.
+    [property: JsonConverter(typeof(MeetingLiveWordsEngineJsonConverter))]
+    LivePreviewEngineChoice? LiveWordsEngine = null,
+    [property: JsonConverter(typeof(MeetingLiveWordsLanguageJsonConverter))]
+    string? LiveWordsLanguageCode = null)
 {
     [JsonIgnore]
     public IReadOnlyList<string> EffectiveCallAppsOff => CallAppsOff ?? [];

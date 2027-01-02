@@ -527,7 +527,7 @@ public sealed partial class MainWindow
 
         var match = scopeRoot is Pages.SettingsPageView settingsPageView
             ? settingsPageView.FindNamedInLoadedSections(elementName)
-            : scopeRoot.FindName(elementName);
+            : scopeRoot.FindName(elementName) ?? (scopeRoot as Pages.MeetingsPageView)?.MeetingsPanelModels.FindName(elementName);
         if (match is FrameworkElement found &&
             IsElementVisibleInTree(found, scopeRoot))
         {
