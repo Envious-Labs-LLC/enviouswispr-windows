@@ -1183,7 +1183,7 @@ public static class MeetingSummaryCardPresentation
             return new ProviderReadinessEvaluation(
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: EgMModelCatalog.DisplayName,
-                SettingsDetailText: Loc.T("Download EG-M (~6.5 GB) to summarize meetings locally on this PC."),
+                SettingsDetailText: Loc.T("Download EG-M (~6.1 GB) to summarize meetings locally on this PC."),
                 DetailExplanation: Loc.T("Set up EG-M in EnviousMeet settings to write local summaries."),
                 SettingsActionText: enMeetSettings,
                 SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
@@ -1270,7 +1270,7 @@ public static class MeetingSummaryCardPresentation
         {
             var detail = !string.IsNullOrWhiteSpace(egm.StatusDetail)
                 ? egm.StatusDetail!
-                : Loc.T("Download cancelled. Download EG-M (~6.5 GB) to summarize meetings locally on this PC.");
+                : Loc.T("Download cancelled. Download EG-M (~6.1 GB) to summarize meetings locally on this PC.");
             return new ProviderReadinessEvaluation(
                 State: MeetingSummaryCardState.SelectedNeedsSetup,
                 EngineTitle: EgMModelCatalog.DisplayName,
@@ -1296,7 +1296,7 @@ public static class MeetingSummaryCardPresentation
 
         var missingDetail = !string.IsNullOrWhiteSpace(egm.StatusDetail)
             ? egm.StatusDetail!
-            : Loc.T("Download EG-M (~6.5 GB) to summarize meetings locally on this PC.");
+            : Loc.T("Download EG-M (~6.1 GB) to summarize meetings locally on this PC.");
         return new ProviderReadinessEvaluation(
             State: MeetingSummaryCardState.SelectedNeedsSetup,
             EngineTitle: EgMModelCatalog.DisplayName,
@@ -1501,7 +1501,7 @@ public sealed record MeetingEgMRemovalConfirmation(
 /// <summary>Pure presentation builder for the EG-M download/install card inside EnviousMeet Summaries.</summary>
 public static class MeetingEgMCardPresentation
 {
-    public const string DefaultBundleSizeLabel = "~6.5 GB";
+    public const string DefaultBundleSizeLabel = "~6.1 GB";
 
     public static string FormatBundleSize(string? bundleSizeText) =>
         SizeText.Shown(
@@ -1651,7 +1651,7 @@ public static class MeetingEgMCardPresentation
             statusText = Loc.T("Download cancelled");
             statusDetail = !string.IsNullOrWhiteSpace(effective.StatusDetail)
                 ? effective.StatusDetail!
-                : Loc.T("Download cancelled. Download EG-M (~6.5 GB) to summarize meetings locally on this PC.");
+                : Loc.T("Download cancelled. Download EG-M (~6.1 GB) to summarize meetings locally on this PC.");
             chipStyleKey = "BrandWarningChipStyle";
             chipTextStyleKey = "BrandWarningChipTextStyle";
             showDownload = effective.HasBundledManifest;
@@ -1672,7 +1672,7 @@ public static class MeetingEgMCardPresentation
             statusText = Loc.T("Not installed");
             statusDetail = !string.IsNullOrWhiteSpace(effective.StatusDetail)
                 ? effective.StatusDetail!
-                : Loc.T("Download EG-M (~6.5 GB) to summarize meetings locally on this PC.");
+                : Loc.T("Download EG-M (~6.1 GB) to summarize meetings locally on this PC.");
             chipStyleKey = "BrandNeutralChipStyle";
             chipTextStyleKey = "BrandNeutralChipTextStyle";
             showDownload = true;

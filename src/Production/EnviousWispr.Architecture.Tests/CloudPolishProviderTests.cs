@@ -49,6 +49,8 @@ public sealed class CloudPolishProviderTests
     [InlineData(PolishProvider.OpenAI, "gpt-4o-mini", true)]
     [InlineData(PolishProvider.OpenAI, "claude-haiku-4-5", false)]
     [InlineData(PolishProvider.OpenAI, "gpt-oss:20b", false)]
+    [InlineData(PolishProvider.OpenAI, "ft:gpt-4o-mini-2024-07-18:team::abc123", true)]
+    [InlineData(PolishProvider.OpenAI, "ft:gpt-oss:team::abc123", false)]
     [InlineData(PolishProvider.Anthropic, "claude-haiku-4-5", true)]
     [InlineData(PolishProvider.Anthropic, "gemini-3.7-flash", false)]
     [InlineData(PolishProvider.Gemini, "gemini-3.7-flash", true)]

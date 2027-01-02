@@ -47,7 +47,8 @@ public partial class App
                 _sessionController?.CurrentSession is not null ||
                 _sessionCoordinator?.IsProcessing == true,
             getBackgroundPreemptionToken: () => _resourceArbiter.CurrentBackgroundToken,
-            timeProvider: TimeProvider.System);
+            timeProvider: TimeProvider.System,
+            currentModel: () => ResolveMeetingLiveWordsOptions()?.ModelDirectory);
 
         var captureWatcher = new WindowsCaptureAudioSessionWatcher();
         _captureAudioSessionWatcher = captureWatcher;

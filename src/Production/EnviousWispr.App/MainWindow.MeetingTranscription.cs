@@ -313,7 +313,7 @@ public sealed partial class MainWindow
     {
         if (engine == LivePreviewEngineChoice.Parakeet)
         {
-            MeetingTranscriptModelStart(FinalAsrEngine.Parakeet);
+            MeetingTranscriptModelStart(FinalAsrEngine.Parakeet, _livePreviewParakeetInstalled);
         }
         else if (!IsSpeechModelDownloading)
         {
@@ -391,10 +391,10 @@ public sealed partial class MainWindow
     }
 
     // One download at a time. A second one is not started, and the tab says what it waits for.
-    private void MeetingTranscriptModelStart(FinalAsrEngine engine)
+    private void MeetingTranscriptModelStart(FinalAsrEngine engine, bool? installed = null)
     {
         var state = ModelStateFor(engine);
-        if (_shuttingDownProductWindows || state.IsInstalled || !state.CanDownload || IsSpeechModelDownloading)
+        if (_shuttingDownProductWindows || (installed ?? state.IsInstalled) || !state.CanDownload || IsSpeechModelDownloading)
         {
             return;
         }
@@ -423,7 +423,7 @@ public sealed partial class MainWindow
     private string? MeetingRemovalNote(FinalAsrEngine? removed) => _settings is not { } settings
         ? null
         : MeetingTranscriptionTab.RemovalNote(
-            settings.Preferences.EffectiveMeetings,
+            _meetingHost?.GetRuntimeSnapshot().Preferences ?? settings.Preferences.EffectiveMeetings,
             settings.Preferences.LivePreviewEngine,
             _livePreviewParakeetInstalled,
             _livePreviewWhisperInstalled,

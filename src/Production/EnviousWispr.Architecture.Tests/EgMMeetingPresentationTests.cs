@@ -98,7 +98,7 @@ public sealed class EgMMeetingPresentationTests
                 EgMState: missingState));
         Assert.Equal(MeetingSummaryCardState.SelectedNeedsSetup, missingSettings.State);
         Assert.Equal("Not installed", missingSettings.StatusBadgeText);
-        Assert.Equal("Download EG-M (~6.5 GB) to summarize meetings locally on this PC.", missingSettings.DetailText);
+        Assert.Equal("Download EG-M (~6.1 GB) to summarize meetings locally on this PC.", missingSettings.DetailText);
 
         var downloadingState = missingState with
         {
@@ -183,10 +183,10 @@ public sealed class EgMMeetingPresentationTests
         Assert.False(missingCard.IsReady);
         Assert.False(missingCard.IsBlockedByMemory);
         Assert.Equal("Not installed", missingCard.StatusText);
-        Assert.Equal("Download EG-M (~6.5 GB) to summarize meetings locally on this PC.", missingCard.StatusDetail);
+        Assert.Equal("Download EG-M (~6.1 GB) to summarize meetings locally on this PC.", missingCard.StatusDetail);
         Assert.True(missingCard.ShowDownloadButton);
         Assert.True(missingCard.DownloadButtonEnabled);
-        Assert.Equal("Download (~6.5 GB)", missingCard.DownloadButtonText);
+        Assert.Equal("Download (~6.1 GB)", missingCard.DownloadButtonText);
         Assert.False(missingCard.ShowProgress);
         Assert.False(missingCard.ShowCancelButton);
         Assert.False(missingCard.ShowRemoveButton);
@@ -275,7 +275,7 @@ public sealed class EgMMeetingPresentationTests
                 CanRemove = true,
                 HasServerExecutable = true,
                 DeliveryStage = SpeechModelDelivery.Installed,
-                BundleSizeText = "6.5 GB",
+                BundleSizeText = "6.1 GB",
                 InstalledVersion = "1.0.0",
             });
         Assert.True(readyCard.IsReady);
@@ -293,9 +293,9 @@ public sealed class EgMMeetingPresentationTests
         Assert.False(removingCard.ShowRemoveButton);
         Assert.False(removingCard.ShowDownloadButton);
 
-        var removalDialog = MeetingEgMCardPresentation.DescribeRemovalDialog("6.5 GB");
+        var removalDialog = MeetingEgMCardPresentation.DescribeRemovalDialog("6.1 GB");
         Assert.Equal("Remove EG-M?", removalDialog.Title);
-        Assert.Contains("6.5 GB", removalDialog.Message, StringComparison.Ordinal);
+        Assert.Contains("6.1 GB", removalDialog.Message, StringComparison.Ordinal);
         Assert.Equal("Remove model", removalDialog.ConfirmButtonText);
         Assert.Equal("Keep model", removalDialog.CancelButtonText);
     }

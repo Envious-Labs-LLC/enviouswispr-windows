@@ -25,6 +25,8 @@ public sealed record CloudPolishOptions(
         _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "Not a cloud provider."),
     };
 
+    internal const string FineTunePrefix = "ft:";
+
     public static bool ModelIdLooksLikeProvider(string? modelId, PolishProvider provider)
     {
         if (string.IsNullOrWhiteSpace(modelId))
@@ -33,6 +35,12 @@ public sealed record CloudPolishOptions(
         }
 
         var id = modelId.ToLowerInvariant();
+        if (provider == PolishProvider.OpenAI && id.StartsWith(FineTunePrefix, StringComparison.Ordinal))
+        {
+            // "ft:gpt-4o-mini:team::id" carries colons like a name from this PC does, and is still OpenAI's.
+            id = id[FineTunePrefix.Length..].Split(':')[0];
+        }
+
         return provider switch
         {
             // "gpt-oss" and any name with a tag ("gpt-oss:20b") run on this PC, not at OpenAI (#665).

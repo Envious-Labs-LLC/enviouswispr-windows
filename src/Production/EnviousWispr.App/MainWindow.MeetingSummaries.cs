@@ -457,10 +457,8 @@ public sealed partial class MainWindow
     private async Task DropAnotherServicesSummaryModelAsync(IMeetingUiHost host)
     {
         var saved = host.GetRuntimeSnapshot().Preferences;
-        // An OpenAI fine-tune ("ft:...") carries colons like a name from this PC does, and is still OpenAI's.
         if (saved.HasRememberedSummaryModel || saved.SummaryProvider == PolishProvider.None ||
-            saved.SummaryModelId is not { } model || _session.Provider.CanBeModelOf(saved.SummaryProvider, model) ||
-            (saved.SummaryProvider == PolishProvider.OpenAI && model.StartsWith("ft:", StringComparison.OrdinalIgnoreCase)))
+            saved.SummaryModelId is not { } model || _session.Provider.CanBeModelOf(saved.SummaryProvider, model))
         {
             return;
         }
