@@ -645,6 +645,13 @@ public static class MeetingTranscriptionTab
         return preferences.LiveWordsEngine ?? dictationEngine;
     }
 
+    /// <summary>EnviousMeet's own live words language, or dictation's while it has none.</summary>
+    public static string EffectiveLiveLanguage(MeetingPreferences preferences, string dictationLanguage)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        return preferences.LiveWordsLanguageCode ?? dictationLanguage;
+    }
+
     /// <summary>A usable model says so even while a newer copy of it downloads.</summary>
     public static MeetingModelStatus DescribeModel(
         bool installed,

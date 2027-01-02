@@ -265,8 +265,9 @@ public sealed partial class MainWindow
             return;
         }
 
-        // Downloaded only once the choice is saved, and only for a choice made here.
-        if (choice is not null && MeetingLiveWordsModelStatus(engine).Action is MeetingModelAction.Download or MeetingModelAction.TryAgain)
+        // A refused save leaves the old choice in place, and then nothing is downloaded.
+        var saved = _meetingHost.GetRuntimeSnapshot().Preferences.LiveWordsEngine == choice;
+        if (saved && choice is not null && MeetingLiveWordsModelStatus(engine).Action is MeetingModelAction.Download or MeetingModelAction.TryAgain)
         {
             StartMeetingLiveWordsDownload(engine);
         }
@@ -329,7 +330,7 @@ public sealed partial class MainWindow
 
     internal async void MeetingTranscriptModelDownload(FinalAsrEngine engine)
     {
-        // A new choice starts its own download. Asking twice would only be told that one is running.
+        // A new choice starts its own download once it is saved. One that could not be saved starts none.
         if (!await ChooseTranscriptEngineAsync(engine).ConfigureAwait(true))
         {
             MeetingTranscriptModelStart(engine);
@@ -338,7 +339,7 @@ public sealed partial class MainWindow
 
     internal void CancelMeetingModelDownload() => ModelDownloadCancelRequested?.Invoke();
 
-    /// <returns>Whether the choice changed.</returns>
+    /// <returns>Whether a new choice was asked for, saved or not. False when it already was the choice.</returns>
     private async Task<bool> ChooseTranscriptEngineAsync(FinalAsrEngine? engine)
     {
         if (MeetingTranscriptionTabIsBusy)
@@ -359,7 +360,9 @@ public sealed partial class MainWindow
             return true;
         }
 
-        if (engine is { } wanted)
+        var saved = MeetingTranscriptEngineCatalog.NormalizePreferenceEngineId(
+            _meetingHost.GetRuntimeSnapshot().Preferences.TranscriptEngineId) == engineId;
+        if (saved && engine is { } wanted)
         {
             MeetingTranscriptModelStart(wanted);
         }

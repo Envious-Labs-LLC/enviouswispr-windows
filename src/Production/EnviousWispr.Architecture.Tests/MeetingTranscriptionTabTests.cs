@@ -47,6 +47,15 @@ public sealed partial class MeetingTranscriptionTabTests
                 Assert.Equal(own, MeetingTranscriptionTab.EffectiveLiveEngine(follows with { LiveWordsEngine = own }, dictation));
             }
         }
+
+        var japanese = follows with { LiveWordsLanguageCode = "ja" };
+        var automatic = follows with { LiveWordsLanguageCode = LanguageCatalog.AutomaticCode };
+        foreach (var dictation in new[] { "de", LanguageCatalog.AutomaticCode })
+        {
+            Assert.Equal(dictation, MeetingTranscriptionTab.EffectiveLiveLanguage(follows, dictation));
+            Assert.Equal("ja", MeetingTranscriptionTab.EffectiveLiveLanguage(japanese, dictation));
+            Assert.Equal(LanguageCatalog.AutomaticCode, MeetingTranscriptionTab.EffectiveLiveLanguage(automatic, dictation));
+        }
     }
 
     [Fact]
@@ -184,6 +193,10 @@ public sealed partial class MeetingTranscriptionTabTests
 
         var calls = File.ReadAllText(Path.Combine(AppRoot(), "App.MeetingCalls.cs"));
         Assert.Contains("LiveWordsEngine ?? _settings.Preferences.LivePreviewEngine", calls, StringComparison.Ordinal);
+        Assert.Contains(
+            "MeetingTranscriptionTab.EffectiveLiveLanguage(_settings.Preferences.EffectiveMeetings, CurrentWhisperLanguage())",
+            calls,
+            StringComparison.Ordinal);
         Assert.DoesNotContain("LivePreviewEnabled", calls, StringComparison.Ordinal);
         Assert.DoesNotContain("_livePreviewOptions", calls, StringComparison.Ordinal);
     }

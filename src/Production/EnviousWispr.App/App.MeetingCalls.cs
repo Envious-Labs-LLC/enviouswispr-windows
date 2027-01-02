@@ -7,6 +7,7 @@ using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.ModelDelivery;
 using EnviousWispr.Pipeline.Meetings;
+using EnviousWispr.Presentation;
 using EnviousWispr.Services.Meetings;
 using EnviousWispr.Services.Runtime;
 
@@ -198,7 +199,7 @@ public partial class App
     }
 
     private string CurrentMeetingLiveWordsLanguage() =>
-        _settings.Preferences.EffectiveMeetings.LiveWordsLanguageCode ?? CurrentWhisperLanguage();
+        MeetingTranscriptionTab.EffectiveLiveLanguage(_settings.Preferences.EffectiveMeetings, CurrentWhisperLanguage());
 
     /// <summary>What shows words during a meeting: EnviousMeet's own engine and language, or dictation's where it has none.
     /// Nothing here asks whether dictation shows a preview. It stays on the processor, because it runs all meeting long.</summary>
