@@ -106,6 +106,30 @@ public sealed class MeetingTranscriptOrderTests : IDisposable
             (await _store.TryGetAsync(start.Record!.Id))!.TranscriptText);
     }
 
+    // When this fails, another program's sound after the call stands in the transcript as somebody's words.
+    [Fact]
+    public async Task ABlipAfterTheCallLetGoOfTheMicrophoneIsLeftOutAlsoWhenTranscribedAgain()
+    {
+        var start = await _coordinator.StartMeetingAsync("Call");
+        var released = _coordinator.ActiveStartedAtUtc!.Value.AddSeconds(10);
+        _captures.Mic!.Emit(40, 0.4f);
+        _captures.System!.Emit(40, 0.2f);
+        await _coordinator.StopMeetingAsync(released);
+        await _coordinator.WaitForIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        // The call's second line starts ten seconds after the release; the microphone's own stays.
+        var kept = string.Join(Environment.NewLine,
+            "[00:05] Call audio: First question?", "[00:10] You: First answer. Second answer.");
+        var record = (await _store.TryGetAsync(start.Record!.Id))!;
+        Assert.InRange(record.MicReleasedMs!.Value, 9_900, 10_100);
+        Assert.Equal(kept, record.TranscriptText);
+        Assert.Single(record.SystemSegments);
+
+        Assert.True(await _coordinator.TranscribeAgainAsync(record.Id));
+        await _coordinator.WaitForIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(kept, (await _store.TryGetAsync(record.Id))!.TranscriptText);
+    }
+
     [Theory]
     // An engine can time the "?" after the pause, which must not hide it.
     [InlineData("Really? Yes.", "Really?|Yes.", " Really", "?", " Yes.")]

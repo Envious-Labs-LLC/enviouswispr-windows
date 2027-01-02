@@ -74,6 +74,9 @@ public interface IMeetingUiHost
 
     string GetLiveWordsText();
 
+    /// <summary>The meeting <see cref="GetLiveWordsText"/> belongs to, also after it has stopped.</summary>
+    Guid? LiveWordsMeetingId => null;
+
     MeetingRuntimeSnapshot GetRuntimeSnapshot();
 
     Task<MeetingStartResult> StartMeetingAsync(CancellationToken cancellationToken = default);

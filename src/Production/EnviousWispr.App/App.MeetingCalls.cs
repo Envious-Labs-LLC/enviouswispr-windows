@@ -23,6 +23,7 @@ public partial class App
     private WindowsCaptureAudioSessionWatcher? _captureAudioSessionWatcher;
     private WindowsCallDetector? _callDetector;
     private WindowsCallMuteReader? _callMuteReader;
+    private DetectedCallSignal? _callWithReadControls; // The call of this recording whose buttons the app could read.
     private MeetingMuteFollowCoordinator? _meetingMuteFollowerCoordinator;
     private WindowsGoogleVoiceCallerReader? _googleVoiceCallerReader;
     private MeetingCallerCoordinator? _meetingCallerCoordinator;
@@ -155,6 +156,13 @@ public partial class App
         if (Leaving || _disposed)
         {
             return;
+        }
+
+        if (snapshot.State is MeetingMuteFollowState.Muted or MeetingMuteFollowState.Unmuted &&
+            _callDetector?.LatestSignal is { } call && (call.IsBrowser || call.IsTeamsApp) &&
+            call.AppName == snapshot.AppName)
+        {
+            _callWithReadControls = call;
         }
 
         PostToLiveWindow(window => window.SetMeetingMuteFollowStatus(snapshot));
@@ -317,6 +325,7 @@ public partial class App
                 }
             }
 
+            _callWithReadControls = null;
             _meetingMuteFollowerCoordinator?.StartSession();
             _meetingCallerCoordinator?.StartSession();
             _meetingCallNamesCoordinator?.StartSession();
@@ -483,7 +492,7 @@ public partial class App
             case CallDetectionActionKind.AutoStopRecording:
                 if (Interlocked.CompareExchange(ref _callDecisionHandlingInProgress, 1, 0) == 0)
                 {
-                    _ = StopMeetingFromCallDetectorAsync();
+                    _ = StopMeetingFromCallDetectorAsync(decision.MicReleasedAtUtc, decision.AppName);
                 }
 
                 break;
@@ -542,7 +551,7 @@ public partial class App
 
         if (Interlocked.CompareExchange(ref _callDecisionHandlingInProgress, 1, 0) == 0)
         {
-            await StopMeetingFromCallDetectorAsync(cancellationToken).ConfigureAwait(false);
+            await StopMeetingFromCallDetectorAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -620,7 +629,10 @@ public partial class App
         }
     }
 
-    private async Task StopMeetingFromCallDetectorAsync(CancellationToken cancellationToken = default)
+    private async Task StopMeetingFromCallDetectorAsync(
+        DateTimeOffset? micReleasedAtUtc = null,
+        string? appName = null,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -630,7 +642,23 @@ public partial class App
                 return;
             }
 
-            var stopResult = await _meetingCoordinator.StopMeetingAsync(cancellationToken).ConfigureAwait(false);
+            // Muting can let go of the microphone too. Only a call whose buttons were read before and whose leave
+            // button is now seen to be gone is over; otherwise a late word may be somebody in the call: it is kept.
+            var meetingId = _meetingCoordinator.ActiveMeetingId;
+            if (micReleasedAtUtc is not null &&
+                (_callWithReadControls is not { } call || call.AppName != appName || _callMuteReader is not { } reader ||
+                 await reader.ReadLeaveButtonAsync(call, cancellationToken).ConfigureAwait(false) != false))
+            {
+                micReleasedAtUtc = null;
+            }
+
+            // The person may have stopped this meeting, and started another, while the button was looked for.
+            if (_meetingCoordinator?.NextPress != MeetingPress.Stop || _meetingCoordinator.ActiveMeetingId != meetingId)
+            {
+                return;
+            }
+
+            var stopResult = await _meetingCoordinator.StopMeetingAsync(micReleasedAtUtc, cancellationToken).ConfigureAwait(false);
             if (!stopResult.Succeeded)
             {
                 NotifyMeetingActionNotice(

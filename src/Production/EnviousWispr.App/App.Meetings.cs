@@ -1399,6 +1399,8 @@ public partial class App
         public string GetLiveWordsText() =>
             _app._meetingLiveWordsController?.CurrentTranscript ?? string.Empty;
 
+        public Guid? LiveWordsMeetingId => _app._meetingLiveWordsController?.TranscriptMeetingId;
+
         public MeetingRuntimeSnapshot GetRuntimeSnapshot()
         {
             var coordinator = _app._meetingCoordinator;

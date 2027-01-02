@@ -80,11 +80,12 @@ public static class MeetingFormatters
         return TranscriptionEngineNames.DisplayName(record.EffectiveEngineId);
     }
 
-    public static string FormatDetailMetadata(MeetingRecord record)
+    /// <param name="elapsed">The running time of the meeting being recorded, whose record has no length yet.</param>
+    public static string FormatDetailMetadata(MeetingRecord record, TimeSpan? elapsed = null)
     {
         ArgumentNullException.ThrowIfNull(record);
         var createdText = record.CreatedAtUtc.ToLocalTime().ToString("f", Loc.Dates);
-        var durationText = FormatElapsed(TimeSpan.FromMilliseconds(record.EffectiveDurationMs));
+        var durationText = FormatElapsed(elapsed ?? TimeSpan.FromMilliseconds(record.EffectiveDurationMs));
         var showEngine = record.State == MeetingLifecycleState.Ready ||
             !string.IsNullOrWhiteSpace(record.TranscriptEngineId ?? record.EngineId);
         return showEngine
@@ -97,6 +98,38 @@ public static class MeetingFormatters
         ArgumentNullException.ThrowIfNull(record);
         var title = MeetingShownText.Title(record);
         return string.IsNullOrWhiteSpace(title) ? Loc.T("Untitled meeting") : title.Trim();
+    }
+}
+
+public enum MeetingLiveWordsShow
+{
+    Hidden = 0,
+    Live = 1,
+    /// <summary>Recording has ended: shown greyed until the transcript replaces the words.</summary>
+    Superseded = 2,
+}
+
+/// <summary>Whether a meeting's own page shows the live words.</summary>
+public static class MeetingLiveWordsCard
+{
+    public static MeetingLiveWordsShow For(MeetingRecord record, Guid? wordsMeetingId, bool enabled, string words)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (!enabled || wordsMeetingId != record.Id)
+        {
+            return MeetingLiveWordsShow.Hidden;
+        }
+
+        if (record.State == MeetingLifecycleState.Recording)
+        {
+            return MeetingLiveWordsShow.Live;
+        }
+
+        var waitsForTranscript = record.State is MeetingLifecycleState.Stopping or MeetingLifecycleState.Queued
+            or MeetingLifecycleState.Processing or MeetingLifecycleState.Failed;
+        return waitsForTranscript && string.IsNullOrWhiteSpace(record.TranscriptText) && !string.IsNullOrWhiteSpace(words)
+            ? MeetingLiveWordsShow.Superseded
+            : MeetingLiveWordsShow.Hidden;
     }
 }
 

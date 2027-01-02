@@ -126,6 +126,7 @@ public sealed partial class MainWindow
 
             UpdateHistoryMeetingToolbarState();
             RefreshMeetingsRecordingBanner(snap);
+            RefreshMeetingDetailLiveWords(snap);
         };
     }
 
@@ -509,6 +510,7 @@ public sealed partial class MainWindow
             _isUpdatingMeetingControls = false;
         }
 
+        RefreshMeetingDetailLiveWords();
         ShowMeetingPlayback(record);
     }
 

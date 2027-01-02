@@ -23,6 +23,9 @@ public sealed record CallDetectionDecision(
     /// <summary>The offered call is an app the person added, so the app knows no name to title a meeting with.</summary>
     public bool IsAddedApp { get; init; }
 
+    /// <summary>On an automatic stop that a released microphone started: when it was let go.</summary>
+    public DateTimeOffset? MicReleasedAtUtc { get; init; }
+
     public static CallDetectionDecision None { get; } = new(CallDetectionActionKind.None);
 }
 
@@ -71,6 +74,8 @@ public sealed class CallDetectionPolicy
     private DateTimeOffset? _countdownStartedAtUtc;
     private bool _countdownDisplayed;
     private bool _countdownStartedByMicRelease;
+    private bool _countdownPaused;
+    private TimeSpan _countdownLength; // What was left to count when the card last started or paused.
     private int _lastCountdownSeconds = -1;
 
     /// <summary>
@@ -508,7 +513,7 @@ public sealed class CallDetectionPolicy
         {
             // The quiet card asks about silence, so any sound withdraws it, also while the microphone is free.
             var callIsBack = _countdownStartedByMicRelease ? effectiveCall is not null : hasRecentCaptureAudio;
-            if (callIsBack || (_countdownStartedByMicRelease && callSoundHolds))
+            if (callIsBack)
             {
                 _countdownStartedAtUtc = null;
                 _countdownDisplayed = false;
@@ -518,24 +523,56 @@ public sealed class CallDetectionPolicy
                 return new CallDetectionDecision(CallDetectionActionKind.DismissEndCountdown);
             }
 
+            // As on the Mac: call sound hides a release countdown, which then goes on with the time it had left.
+            if (_countdownStartedByMicRelease && (callSoundHolds || _countdownPaused))
+            {
+                if (!_countdownPaused)
+                {
+                    if (_countdownDisplayed)
+                    {
+                        var left = _countdownLength - (nowUtc - _countdownStartedAtUtc.Value);
+                        _countdownLength = left > TimeSpan.Zero ? left : TimeSpan.Zero;
+                    }
+
+                    _countdownPaused = true;
+                    _countdownDisplayed = false;
+                    return new CallDetectionDecision(CallDetectionActionKind.DismissEndCountdown);
+                }
+
+                if (callSoundHolds)
+                {
+                    return CallDetectionDecision.None;
+                }
+
+                _countdownPaused = false;
+                _countdownStartedAtUtc = nowUtc;
+                _countdownDisplayed = false;
+                _lastCountdownSeconds = Math.Max(1, (int)Math.Ceiling(_countdownLength.TotalSeconds));
+                return new CallDetectionDecision(
+                    CallDetectionActionKind.ShowEndCountdown, _trackedAppName, _lastCountdownSeconds);
+            }
+
             // Do not advance countdown or auto-stop unless the UI confirmed the countdown card appeared.
             if (!_countdownDisplayed)
             {
                 return CallDetectionDecision.None;
             }
 
-            var countdown = _countdownStartedByMicRelease ? EndCountdownDuration : QuietAnswerWindow;
             var elapsedCountdown = nowUtc - _countdownStartedAtUtc.Value;
-            if (elapsedCountdown >= countdown)
+            if (elapsedCountdown >= _countdownLength)
             {
+                var releasedAt = _countdownStartedByMicRelease ? _releasedAtUtc : null;
                 _countdownStartedAtUtc = null;
                 _countdownDisplayed = false;
                 _countdownStartedByMicRelease = false;
                 _lastCountdownSeconds = -1;
-                return new CallDetectionDecision(CallDetectionActionKind.AutoStopRecording, _trackedAppName, 0);
+                return new CallDetectionDecision(CallDetectionActionKind.AutoStopRecording, _trackedAppName, 0)
+                {
+                    MicReleasedAtUtc = releasedAt,
+                };
             }
 
-            var remaining = Math.Max(1, (int)Math.Ceiling((countdown - elapsedCountdown).TotalSeconds));
+            var remaining = Math.Max(1, (int)Math.Ceiling((_countdownLength - elapsedCountdown).TotalSeconds));
             if (remaining != _lastCountdownSeconds)
             {
                 _lastCountdownSeconds = remaining;
@@ -592,7 +629,9 @@ public sealed class CallDetectionPolicy
         _countdownStartedAtUtc = nowUtc;
         _countdownDisplayed = false;
         _countdownStartedByMicRelease = triggeredByMicRelease;
-        var initialRemaining = (int)(triggeredByMicRelease ? EndCountdownDuration : QuietAnswerWindow).TotalSeconds;
+        _countdownPaused = false;
+        _countdownLength = triggeredByMicRelease ? EndCountdownDuration : QuietAnswerWindow;
+        var initialRemaining = (int)_countdownLength.TotalSeconds;
         _lastCountdownSeconds = initialRemaining;
         return new CallDetectionDecision(
             CallDetectionActionKind.ShowEndCountdown,

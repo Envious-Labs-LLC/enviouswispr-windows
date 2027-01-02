@@ -17,6 +17,9 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     private const int MaxUiaNodesVisited = 400;
     private const int MaxUiaDepth = 9;
     private const string TeamsMuteButtonId = "microphone-button";
+    // Teams in a browser names it this for a personal account; a work account may keep the app's id.
+    private const string TeamsWebMuteButtonId = "mic-button";
+    private const string TeamsLeaveButtonId = "hangup-button";
     private static readonly TimeSpan LiveReadBudget = TimeSpan.FromMilliseconds(220);
     private static readonly TimeSpan ZoomReadBudget = TimeSpan.FromMilliseconds(250);
     // A first search of a large meeting runs on after the read has answered "unknown".
@@ -201,18 +204,24 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
     /// </summary>
     public async Task<bool> ShowsLeaveButtonAsync(
         DetectedCallSignal call,
+        CancellationToken cancellationToken = default) =>
+        await ReadLeaveButtonAsync(call, cancellationToken).ConfigureAwait(false) == true;
+
+    /// <summary>The same with its doubt: false only when windows were read and none shows it, null when that cannot be told.</summary>
+    public async Task<bool?> ReadLeaveButtonAsync(
+        DetectedCallSignal call,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
         if (!OperatingSystem.IsWindows() || Interlocked.CompareExchange(ref _buttonReadInFlight, 1, 0) != 0)
         {
-            return false;
+            return null;
         }
 
-        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            var found = false;
+            bool? found = null;
             try
             {
                 // A Teams page can be a call by its address alone, with no window title that says so. Only then is
@@ -228,7 +237,8 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
                     own.All(window => CallAppCatalog.ClassifyBrowserWindowTitle(window.Title) is null)
                         ? own.Select(window => window.Hwnd)
                         : FindMatchingCallWindowHandles(call);
-                found = windows.Any(window => HasLeaveButton(window, call.AppName));
+                var asked = windows.ToList();
+                found = asked.Count == 0 ? null : asked.Any(window => HasLeaveButton(window, call.AppName));
             }
             catch
             {
@@ -252,7 +262,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         }
         catch (Exception exception) when (exception is TimeoutException or OperationCanceledException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -612,7 +622,9 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
 
             var windowState = _inspectWindow is not null
                 ? _inspectWindow(hwnd, activeCall.IsBrowser)
-                : (activeCall.IsTeamsApp ? ReadTeamsAppButton(hwnd) : null) ??
+                : (activeCall.IsTeamsApp ? ReadTeamsAppButton(hwnd)
+                    : activeCall.IsBrowser && activeCall.AppName == "Microsoft Teams" ? ReadTeamsBrowserButton(hwnd)
+                    : null) ??
                   InspectSingleWindowBfs(hwnd, activeCall.IsBrowser, deadlineTicks, cancellationToken);
             if (windowState == CallSelfMuteState.Unknown)
             {
@@ -649,6 +661,46 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
         catch (ElementNotAvailableException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// The same for a Teams page in a browser, which the walk does not reach either. Null when the window has no
+    /// mute button. The button counts only alone and beside the leave button, which a joined call has.
+    /// </summary>
+    private static CallSelfMuteState? ReadTeamsBrowserButton(IntPtr hwnd)
+    {
+        try
+        {
+            // One search that brings the id and name back with it: nothing is asked of an element afterwards.
+            var request = new CacheRequest();
+            request.Add(AutomationElement.AutomationIdProperty);
+            request.Add(AutomationElement.NameProperty);
+            var ids = new[] { TeamsWebMuteButtonId, TeamsMuteButtonId, TeamsLeaveButtonId }
+                .Select(id => (Condition)new PropertyCondition(AutomationElement.AutomationIdProperty, id))
+                .ToArray();
+            List<AutomationElement> found;
+            using (request.Activate())
+            {
+                found = AutomationElement.FromHandle(hwnd)
+                    .FindAll(TreeScope.Descendants, new OrCondition(ids))
+                    .Cast<AutomationElement>()
+                    .ToList();
+            }
+
+            var mute = found.Where(element => element.Cached.AutomationId != TeamsLeaveButtonId).ToList();
+            if (mute.Count == 0)
+            {
+                return null;
+            }
+
+            return mute.Count == 1 && found.Count > 1
+                ? ClassifyControlLabel(mute[0].Cached.Name)
+                : CallSelfMuteState.Unknown;
+        }
+        catch (Exception exception) when (exception is ElementNotAvailableException or InvalidOperationException or COMException)
+        {
+            return CallSelfMuteState.Unknown;
         }
     }
 

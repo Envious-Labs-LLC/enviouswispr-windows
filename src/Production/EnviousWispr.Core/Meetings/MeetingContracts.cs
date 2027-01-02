@@ -295,7 +295,9 @@ public sealed record MeetingRecord(
     // The service that try went to, so the reason still names it after another one is chosen.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PolishProvider? SummaryFailureProvider = null,
     // The NotesRevision the summary was written from. Null: not known, as on a meeting from an earlier version.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SummaryNotesRevision = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SummaryNotesRevision = null,
+    // How far into the recording the call let go of the microphone, only where that stopped the recording.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? MicReleasedMs = null)
 {
     public const int CurrentFormatVersion = 1;
 

@@ -374,7 +374,13 @@ public sealed class MeetingCoordinator : IAsyncDisposable
         }
     }
 
-    public async Task<MeetingStopResult> StopMeetingAsync(CancellationToken cancellationToken = default)
+    public Task<MeetingStopResult> StopMeetingAsync(CancellationToken cancellationToken = default) =>
+        StopMeetingAsync(micReleasedAtUtc: null, cancellationToken);
+
+    /// <param name="micReleasedAtUtc">Only for the call-end countdown: when the call let go of the microphone.</param>
+    public async Task<MeetingStopResult> StopMeetingAsync(
+        DateTimeOffset? micReleasedAtUtc,
+        CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         MeetingRecord? finalRecord;
@@ -402,6 +408,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                 State = MeetingLifecycleState.Stopping,
                 EndedAtUtc = _timeProvider.GetUtcNow(),
                 MissingParts = OrNone(session.MissingParts) ?? record.MissingParts,
+                MicReleasedMs = micReleasedAtUtc is { } released
+                    ? Math.Max(0, (long)(released - session.StartedAtUtc).TotalMilliseconds)
+                    : null,
             };
 
             MeetingRecordingStopResult stopResult;
@@ -1176,6 +1185,9 @@ public sealed class MeetingCoordinator : IAsyncDisposable
                         var cmp = a.StartMs.CompareTo(b.StartMs);
                         return cmp != 0 ? cmp : a.Track.CompareTo(b.Track);
                     });
+
+                    // Before the text and the speakers are made, so neither ever holds it.
+                    LateCallSound.LeaveOut(turns, processingRecord.MicReleasedMs);
 
                     var rawTranscript = MeetingTextUtilities.ComposePlainTranscript(turns);
                     var correctedTurns = MeetingTextUtilities.ApplyCustomWordsToTurns(turns, _env.GetCustomWords());

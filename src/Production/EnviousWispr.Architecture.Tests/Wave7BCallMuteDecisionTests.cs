@@ -67,6 +67,38 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Equal(expected, read.State);
     }
 
+    // When this fails, a person who is muted in Teams in a browser is recorded.
+    [Theory]
+    [InlineData(CallSelfMuteState.Muted, "mic-button", "Unmute mic")]
+    [InlineData(CallSelfMuteState.Unmuted, "mic-button", "Mute mic (Ctrl+Shift+M)")]
+    [InlineData(CallSelfMuteState.Muted, "microphone-button", "Unmute mic (Ctrl+Shift+M)")]
+    public async Task BrowserTeamsMuteButtonDeepInThePageIsRead(CallSelfMuteState expected, string id, string label) =>
+        Assert.Equal(expected, await ReadBrowserTeamsAsync((id, label), ("hangup-button", "Leave")));
+
+    [Fact]
+    public async Task BrowserTeamsWithoutLeaveButtonIsUnknown() =>
+        Assert.Equal(CallSelfMuteState.Unknown, await ReadBrowserTeamsAsync(("mic-button", "Unmute mic")));
+
+    [Fact]
+    public async Task BrowserTeamsWithTwoMicButtonsIsUnknown() =>
+        Assert.Equal(CallSelfMuteState.Unknown, await ReadBrowserTeamsAsync(
+            ("mic-button", "Unmute mic"), ("microphone-button", "Unmute mic"), ("hangup-button", "Leave")));
+
+    private static async Task<CallSelfMuteState> ReadBrowserTeamsAsync(params (string Id, string Label)[] buttons)
+    {
+        using var page = new TeamsWindows(12, [buttons]);
+        var reader = new WindowsCallMuteReader(
+            new Microphone([new ActiveCaptureProcess(200, "chrome")]),
+            captureMuteProbe: null,
+            timeProvider: null,
+            visibleWindows: () => page.Handles
+                .Select(handle => new WindowsVisibleWindowSource.EnumeratedWindowInfo(handle, 200, "chrome", "Microsoft Teams meeting"))
+                .ToList(),
+            inspectWindow: null,
+            readBudget: TimeSpan.FromSeconds(30));
+        return (await reader.ReadSelfMuteAsync(new DetectedCallSignal("Microsoft Teams", "chrome", IsBrowser: true, ProcessId: 200))).State;
+    }
+
     [Fact]
     public void ZoomsOwnWordsInOtherLanguagesAreRead()
     {
@@ -148,20 +180,28 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         return (await reader.ReadSelfMuteAsync(call)).State;
     }
 
-    /// <summary>Real windows off the screen: one without a call, as Teams keeps, then one per button label.</summary>
+    /// <summary>Real windows off the screen: one per set of buttons, nested as deep as asked.</summary>
     private sealed class TeamsWindows : IDisposable
     {
         private readonly Thread _thread;
         private System.Windows.Forms.Form? _first;
 
+        /// <summary>The Teams app: one window without a call, as it keeps, then one per button label. It has it at 11.</summary>
         public TeamsWindows(string[] labels)
+            : this(11, [.. labels
+                .Select(label => new[] { (Id: "microphone-button", Label: label) })
+                .Prepend([])])
+        {
+        }
+
+        public TeamsWindows(int depth, (string Id, string Label)[][] windows)
         {
             var ready = new TaskCompletionSource<IReadOnlyList<IntPtr>>(TaskCreationOptions.RunContinuationsAsynchronously);
             _thread = new Thread(() =>
             {
                 try
                 {
-                    var forms = labels.Prepend(null).Select(Build).ToList();
+                    var forms = windows.Select(buttons => Build(depth, buttons)).ToList();
                     _first = forms[0];
                     ready.SetResult(forms.Select(form => form.Handle).ToList());
                     System.Windows.Forms.Application.Run();
@@ -186,21 +226,20 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
             _thread.Join(TimeSpan.FromSeconds(10));
         }
 
-        private static System.Windows.Forms.Form Build(string? label)
+        private static OffScreenForm Build(int buttonDepth, (string Id, string Label)[] buttons)
         {
             var form = new OffScreenForm();
             System.Windows.Forms.Control parent = form;
-            // Teams has it at 11.
-            for (var depth = 1; depth < 11; depth++)
+            for (var depth = 1; depth < buttonDepth; depth++)
             {
                 var panel = new System.Windows.Forms.Panel { Dock = System.Windows.Forms.DockStyle.Fill };
                 parent.Controls.Add(panel);
                 parent = panel;
             }
 
-            if (label is not null)
+            foreach (var (id, label) in buttons)
             {
-                parent.Controls.Add(new System.Windows.Forms.Button { Name = "microphone-button", Text = label });
+                parent.Controls.Add(new System.Windows.Forms.Button { Name = id, Text = label, Dock = System.Windows.Forms.DockStyle.Top });
             }
 
             form.Show();
