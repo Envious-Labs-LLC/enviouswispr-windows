@@ -247,7 +247,7 @@ public sealed class MeetingCoordinator : IAsyncDisposable
             // that was just turned on may still be on its way to disk, so this waits for it. A change made while a
             // meeting records is for the next one.
             var atStart = _env.GetSavedMeetingPreferencesAsync is { } saved
-                ? await saved().ConfigureAwait(false)
+                ? await saved().WaitAsync(cancellationToken).ConfigureAwait(false)
                 : _env.GetMeetingPreferences?.Invoke();
             captureSystemAudio &= atStart?.RecordOnlyMyVoice != true;
 
