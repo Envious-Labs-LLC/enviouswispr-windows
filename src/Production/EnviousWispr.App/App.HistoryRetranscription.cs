@@ -4,6 +4,7 @@ using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
+using EnviousWispr.Presentation.TranscribeFile;
 
 namespace EnviousWispr.App;
 
@@ -52,12 +53,9 @@ public partial class App
                     entryId,
                     model,
                     (path, language, token) => RunFileTranscriptionAsync(
-                        path,
-                        model,
-                        polishConsent,
+                        new FileRunRequest(path, model, language, polishConsent),
                         new Progress<FileTranscriptionProgress>(),
                         token,
-                        language,
                         findSpeakers: isFile),
                     run.Token).ConfigureAwait(false);
                 _logger.Write(new AppLogEntry(

@@ -212,9 +212,6 @@ public sealed partial class MainWindow
         UpdateEgOneCards();
         RefreshLivePreviewSectionPresentation();
         UpdateOverlayPositionSegmentButtons();
-        SetTranscribeFileStep(_transcribeFileStep.Step, _transcribeFileStep.IsDone);
-        UpdateTranscribeDropZoneVisualState();
-        PaintTranscribeFilePrivacyBanner();
     }
 
     private static WindowPageKey PageKeyForTag(string resolvedTag) => resolvedTag switch
@@ -375,22 +372,6 @@ public sealed partial class MainWindow
         WirePolishProviderChoicesAutoSave();
     }
 
-    private void EnsureTranscribeFileSectionReady()
-    {
-        EnsureSettingsPageLoaded();
-        if (_settingsPageView is null)
-        {
-            return;
-        }
-
-        _settingsPageView.EnsureTranscribeFileSectionView(out var created);
-        if (created)
-        {
-            SetTranscribeFileStep(1);
-            UpdateTranscribeFilePolishToggleUi();
-        }
-    }
-
     private void ClearOnboardingReliabilityNotice()
     {
         _pendingOnboardingReliabilityNotice = null;
@@ -399,145 +380,6 @@ public sealed partial class MainWindow
             OnboardingReliabilityInfoBar.IsOpen = false;
         }
     }
-
-    private (int Step, bool IsDone) _transcribeFileStep = (FileTranscriptionStepState.ChooseFileStep, false);
-
-    private void SetTranscribeFileStep(int step, bool isDone = false)
-    {
-        _transcribeFileStep = (step, isDone);
-        if (TranscribeStep1Badge is null)
-        {
-            return;
-        }
-
-        var accentSolidBrush = ResolveWindowThemeBrush("BrandAccentSolidBrush");
-        var accentBrush = ResolveWindowThemeBrush("BrandAccentBrush");
-        var onAccentBrush = ResolveWindowThemeBrush("BrandOnAccentBrush");
-        var dividerBrush = ResolveWindowThemeBrush("BrandDividerBrush");
-        var tertiaryBrush = ResolveWindowThemeBrush("BrandTextTertiaryBrush");
-        var successBrush = ResolveWindowThemeBrush("BrandSuccessBrush");
-        var secondaryBrush = ResolveWindowThemeBrush("BrandTextSecondaryBrush");
-        var transparentBrush = ResolveWindowThemeBrush("BrandHitTestBrush");
-        var textFont = new FontFamily("Segoe UI Variable Text, Segoe UI");
-        var symbolFont = new FontFamily("Segoe Fluent Icons");
-
-        var activeStep = FileTranscriptionStepState.ClampStep(step);
-        var steps = new (Border? Container, Border? Badge, TextBlock? Num, TextBlock? Label, string NumberText)[]
-        {
-            (TranscribeStep1Container, TranscribeStep1Badge, TranscribeStep1Num, TranscribeStep1Label, "1"),
-            (TranscribeStep2Container, TranscribeStep2Badge, TranscribeStep2Num, TranscribeStep2Label, "2"),
-            (TranscribeStep3Container, TranscribeStep3Badge, TranscribeStep3Num, TranscribeStep3Label, "3"),
-        };
-
-        for (var i = 0; i < steps.Length; i++)
-        {
-            var (container, badge, num, label, numberText) = steps[i];
-            if (badge is null || num is null || label is null)
-            {
-                continue;
-            }
-
-            var stepNum = i + 1;
-            var isStepCompleted = stepNum < activeStep || (isDone && stepNum == 3);
-            var isStepActive = stepNum == activeStep;
-
-            if (container is not null)
-            {
-                container.BorderBrush = isStepActive ? accentSolidBrush : transparentBrush;
-            }
-
-            if (isStepCompleted)
-            {
-                badge.Background = successBrush;
-                num.FontFamily = symbolFont;
-                num.FontSize = 14;
-                num.FontWeight = FontWeights.Bold;
-                num.Text = "\uE73E";
-                num.Foreground = onAccentBrush;
-                label.Foreground = isStepActive ? accentBrush : secondaryBrush;
-                label.FontWeight = isStepActive ? FontWeights.SemiBold : FontWeights.Normal;
-            }
-            else if (isStepActive)
-            {
-                badge.Background = accentSolidBrush;
-                num.FontFamily = textFont;
-                num.FontSize = 14;
-                num.FontWeight = FontWeights.Bold;
-                num.Text = numberText;
-                num.Foreground = onAccentBrush;
-                label.Foreground = accentBrush;
-                label.FontWeight = FontWeights.SemiBold;
-            }
-            else
-            {
-                badge.Background = dividerBrush;
-                num.FontFamily = textFont;
-                num.FontSize = 14;
-                num.FontWeight = FontWeights.Bold;
-                num.Text = numberText;
-                num.Foreground = tertiaryBrush;
-                label.Foreground = tertiaryBrush;
-                label.FontWeight = FontWeights.Normal;
-            }
-        }
-    }
-
-    private void UpdateTranscribeDropZoneVisualState()
-    {
-        if (TranscribeFileDropZone is null || TranscribeFileDashedBorder is null)
-        {
-            return;
-        }
-
-        var highlighted = (_transcribeFileDropZoneDragActive
-            || (_transcribeFileDropZoneHovering && _stagedTranscribeFilePath is null))
-            && _transcribeFileRun is null;
-        if (highlighted)
-        {
-            TranscribeFileDashedBorder.Stroke = ResolveWindowThemeBrush("BrandAccentBrush");
-            TranscribeFileDashedBorder.StrokeThickness = 2.0;
-            TranscribeFileDropZone.Background = ResolveWindowThemeBrush("BrandAccentLightBrush");
-        }
-        else
-        {
-            // Set, not cleared: the markup's colours are this element's own values, so clearing them left no outline.
-            TranscribeFileDashedBorder.Stroke = ResolveWindowThemeBrush("BrandControlBorderBrush");
-            TranscribeFileDashedBorder.StrokeThickness = 1.5;
-            TranscribeFileDropZone.Background = ResolveWindowThemeBrush("BrandPageBgBrush");
-        }
-    }
-
-    private static bool IsInsideInteractiveChildButton(DependencyObject source)
-    {
-        DependencyObject? current = source;
-        while (current is not null)
-        {
-            if (current is Button or TextBox)
-            {
-                return true;
-            }
-
-            current = VisualTreeHelper.GetParent(current);
-        }
-
-        return false;
-    }
-
-    /// <summary>Why a file could not start, in macOS's words where macOS has them. Ref: #211.</summary>
-    private static string RefusalSentence(SessionHoldAttempt? refusal) => refusal switch
-    {
-        { Refusal: SessionHoldRefusal.Dictation } => Loc.T("A dictation is running. Try again when it finishes."),
-        { HeldBy: SessionHolder.UpdateApply } => Loc.T("EnviousWispr is updating. Try again when it finishes."),
-        { HeldBy: SessionHolder.LastDictationReuse } => Loc.T("EnviousWispr is pasting your last dictation. Try again in a moment."),
-        { HeldBy: SessionHolder.FileTranscription } => Loc.T("Another file is being transcribed right now."),
-        { HeldBy: SessionHolder.DataDeletion } => Loc.T("EnviousWispr is deleting your data and will close."),
-        { HeldBy: SessionHolder.SpeechEngineSwitch } => Loc.T("EnviousWispr is updating its speech engine. Try again in a moment."),
-        { HeldBy: SessionHolder.SavedDictationPaste } => Loc.T("EnviousWispr is pasting your dictation. Try again in a moment."),
-        _ => Loc.T("EnviousWispr is closing."),
-    };
-
-    private static string Minutes(TimeSpan span) =>
-        span.TotalMinutes >= 1 ? Loc.Format("{0} min {1} s", (int)span.TotalMinutes, span.Seconds) : Loc.Format("{0} s", Math.Max(0, (int)Math.Round(span.TotalSeconds)));
 
     private async Task RefreshTranscribeFileHistoryPresenceAsync()
     {
@@ -595,32 +437,7 @@ public sealed partial class MainWindow
         await RefreshTranscribeFileHistoryPresenceAsync().ConfigureAwait(true);
         if (!_shuttingDownProductWindows)
         {
-            ApplyTranscribeFileSaveNoticeUi();
-        }
-    }
-
-    private void ApplyTranscribeFileSaveNoticeUi()
-    {
-        ApplyTranscribeFileResultHeading();
-
-        if (TranscribeFileUnsavedNoticeBar is null || TranscribeFileUnsavedNoticeText is null)
-        {
-            return;
-        }
-
-        var notice = _transcribeFileSaveGuard.HistorySaveNotice;
-        var showNotice = !string.IsNullOrWhiteSpace(notice);
-        TranscribeFileUnsavedNoticeBar.Visibility = showNotice ? Visibility.Visible : Visibility.Collapsed;
-        SetLiveRegion(
-            TranscribeFileUnsavedNoticeText,
-            notice ?? string.Empty,
-            showNotice ? Visibility.Visible : Visibility.Collapsed);
-
-        if (TranscribeFileGoToReviewButton is not null)
-        {
-            TranscribeFileGoToReviewButton.Visibility = _transcribeFileSaveGuard.ShowGoToReviewAction
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+            RefreshTranscribeFilePage();
         }
     }
 
@@ -674,24 +491,31 @@ public sealed partial class MainWindow
 
     private readonly QuitQuestion _quitQuestion = new();
 
-    /// <summary>Whether leaving now would lose a file's words, with History read again.</summary>
+    /// <summary>Whether leaving now would lose a file's words or meeting notes, with both looked at again.</summary>
     internal async Task<bool> FileWordsAtRiskAsync()
     {
-        await RefreshAndApplyTranscribeFileHistoryNoticeAsync().ConfigureAwait(true);
-        return FileWordsLostByLeaving() is not null;
+        await SaveWordsBeforeLeavingAsync().ConfigureAwait(true);
+        return WordsLostByLeaving() is not null;
     }
+
+    private Task SaveWordsBeforeLeavingAsync() => Task.WhenAll(
+        RefreshAndApplyTranscribeFileHistoryNoticeAsync(),
+        MeetingNotes?.FlushAllAsync() ?? Task.CompletedTask);
+
+    private string? WordsLostByLeaving() =>
+        FileWordsLostByLeaving() ?? (MeetingNotes?.RefusedMeetingId is null ? null : QuitQuestion.MeetingNotesWarning);
 
     private string? FileWordsLostByLeaving() => QuitQuestion.WouldLose(
         _transcribeFileSaveGuard,
-        running: _transcribeFileRun is not null,
-        polishing: _transcribeFilePolishing,
+        running: _filePage.IsRunning && !_transcribeFileSaveGuard.HasDocument,
+        polishing: _fileJob?.Counts.IsPolishing == true,
         historyOn: _settings.Preferences.History.IsEnabled);
 
     /// <summary>Whether the app may leave now: at once when nothing would be lost, else when the person says so.</summary>
     internal Task<bool> MayLeaveFileWordsAsync() => _quitQuestion.MayQuitAsync(
-        RefreshAndApplyTranscribeFileHistoryNoticeAsync,
+        SaveWordsBeforeLeavingAsync,
         Task.Delay(TimeSpan.FromSeconds(2)),
-        FileWordsLostByLeaving,
+        WordsLostByLeaving,
         AskToQuitAsync);
 
     private async Task<bool?> AskToQuitAsync(string warning)
@@ -707,7 +531,14 @@ public sealed partial class MainWindow
         if (answer == ContentDialogResult.None)
         {
             // Staying: the words are on that page.
-            OpenPage("settings-transcribe-file");
+            if (FileWordsLostByLeaving() is null && MeetingNotes?.RefusedMeetingId is { } meetingId)
+            {
+                _ = OpenMeetingDetailAsync(meetingId);
+            }
+            else
+            {
+                OpenPage("settings-transcribe-file");
+            }
         }
 
         return answer is null ? null : answer == ContentDialogResult.Primary;

@@ -200,6 +200,7 @@ public sealed class MeetingRecordingOverlayTests
         Assert.Equal(MeetingNotesStatus.Refused, card.Status);
         Assert.False(await draft.FlushAllAsync());
         card.Dispose(); // the call ends with the disk still full
+        Assert.Equal(_a, draft.RefusedMeetingId); // what Quit asks about, also with no box open
 
         using var page = await draft.OpenAsync(_a);
         Assert.Equal(("kept", MeetingNotesStatus.Refused), (page.Take(null), page.Status));
@@ -207,6 +208,7 @@ public sealed class MeetingRecordingOverlayTests
         await page.TryAgainAsync();
         Assert.Equal(MeetingNotesStatus.Saved, page.Status);
         Assert.True(await draft.FlushAllAsync());
+        Assert.Null(draft.RefusedMeetingId);
     }
 
     [Fact]

@@ -58,6 +58,7 @@ public sealed class ListItemNameTests
     [InlineData("list.ItemsSource = System.Linq.Enumerable.ToList(new[] { new Bare(\"a\") });", "Bare")]
     [InlineData("menu.Items.Add(new Bare(\"a\"));", "Bare")]
     [InlineData("list.ItemsSource = Unknown.Rows();", "cannot tell")]
+    [InlineData("ListViewItem[] items = Unknown.Rows(); list.ItemsSource = items;", "no AutomationProperties name")]
     public void AListThatWouldReadATypeNameIsReported(string statement, string expected)
     {
         var source = $$"""
@@ -167,6 +168,15 @@ public sealed class ListItemNameTests
                     item.TypeKind is TypeKind.Dynamic or TypeKind.TypeParameter)
                 {
                     problems.Add($"{where}: cannot tell what goes into this list");
+                }
+                else if (item.Name == "ListViewItem")
+                {
+                    // Built in code around a panel: it reads nothing unless the same method names it.
+                    if (node.FirstAncestorOrSelf<MethodDeclarationSyntax>()?.ToString()
+                        .Contains("AutomationProperties.SetName(item,", StringComparison.Ordinal) != true)
+                    {
+                        problems.Add($"{where}: the ListViewItem has no AutomationProperties name");
+                    }
                 }
                 else if (!ItemsWithOwnText.Contains(item.Name) && item.SpecialType != SpecialType.System_String)
                 {

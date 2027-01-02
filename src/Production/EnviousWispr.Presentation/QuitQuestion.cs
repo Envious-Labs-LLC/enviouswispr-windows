@@ -3,7 +3,7 @@ using EnviousWispr.Core.Localization;
 namespace EnviousWispr.Presentation;
 
 /// <summary>
-/// Decides whether the app may leave while a file's words would be lost. It asks once and never holds the app: a
+/// Decides whether the app may leave while a file's words or meeting notes would be lost. It asks once and never holds the app: a
 /// second Quit while the question stands leaves, and so does a question that cannot be shown. Ref: #732.
 /// </summary>
 public sealed class QuitQuestion
@@ -12,6 +12,8 @@ public sealed class QuitQuestion
     public static string ConfirmLabel => Loc.T("Quit");
     public static string StillRunningWarning =>
         Loc.T("A file is still being transcribed. If you quit now, its words are lost.");
+    public static string MeetingNotesWarning =>
+        Loc.T("Your meeting notes couldn't be saved. If you quit now, what you typed is lost.");
 
     private bool _looking;
     private bool _standing;

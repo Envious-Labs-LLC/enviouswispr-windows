@@ -476,119 +476,24 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
     }
 
     [Fact]
-    public void FileTranscriptionPolishPresentationCoversReadinessBannersAndUatMockModes()
+    public void FileTranscriptionPolishPresentationCoversReadinessAndUatMockModes()
     {
-        var off = FileTranscriptionPolishPresentation.DescribeToggleState(
-            new HistoryPolishReadiness(PolishProvider.None, "Off", IsEnabled: false, IsReady: false),
-            userPreference: null);
-        Assert.False(off.IsEnabled);
-        Assert.False(off.IsChecked);
-        AssertNoTypographicDashes(off.HelperText);
+        // What is not ready says what to finish, in words; what is ready says nothing, a cloud AI included.
+        static string? Block(PolishProvider provider, bool enabled, bool ready, bool hosted = false) =>
+            FileTranscriptionPolishPresentation.DescribePolishBlock(
+                new HistoryPolishReadiness(provider, "a status", enabled, ready), hosted);
 
-        var egOnePending = FileTranscriptionPolishPresentation.DescribeToggleState(
-            new HistoryPolishReadiness(PolishProvider.EgOne, "EG-1 - Setup needed", IsEnabled: true, IsReady: false),
-            userPreference: true);
-        Assert.False(egOnePending.IsEnabled);
-        Assert.False(egOnePending.IsChecked);
-        Assert.Contains("AI Polish settings", egOnePending.HelperText, StringComparison.Ordinal);
-
-        var ollamaInvalid = FileTranscriptionPolishPresentation.DescribeToggleState(
-            new HistoryPolishReadiness(PolishProvider.Ollama, "Ollama - Check endpoint", IsEnabled: true, IsReady: false),
-            userPreference: true);
-        Assert.False(ollamaInvalid.IsEnabled);
-        Assert.Contains("Ollama", ollamaInvalid.HelperText, StringComparison.Ordinal);
-
-        var readyReadiness = new HistoryPolishReadiness(PolishProvider.EgOne, "EG-1", IsEnabled: true, IsReady: true);
-        var defaultOn = FileTranscriptionPolishPresentation.DescribeToggleState(readyReadiness, userPreference: null);
-        Assert.True(defaultOn.IsEnabled);
-        Assert.True(defaultOn.IsChecked);
-        Assert.False(defaultOn.IsCloudProvider);
-
-        var userOptOut = FileTranscriptionPolishPresentation.DescribeToggleState(readyReadiness, userPreference: false);
-        Assert.True(userOptOut.IsEnabled);
-        Assert.False(userOptOut.IsChecked);
-
-        // Cloud and hosted Ollama providers must remain opted-out by default and disclose destination cleanly.
-        var openAiReady = new HistoryPolishReadiness(PolishProvider.OpenAI, "OpenAI", IsEnabled: true, IsReady: true);
-        var cloudDefaultOff = FileTranscriptionPolishPresentation.DescribeToggleState(openAiReady, userPreference: null);
-        Assert.True(cloudDefaultOff.IsEnabled);
-        Assert.False(cloudDefaultOff.IsChecked);
-        Assert.True(cloudDefaultOff.IsCloudProvider);
-        Assert.Equal("OpenAI", cloudDefaultOff.DestinationLabel);
-        Assert.Contains("Off by default", cloudDefaultOff.HelperText, StringComparison.Ordinal);
-        Assert.Contains("OpenAI", cloudDefaultOff.HelperText, StringComparison.Ordinal);
-        AssertNoTypographicDashes(cloudDefaultOff.HelperText);
-
-        var cloudOptedIn = FileTranscriptionPolishPresentation.DescribeToggleState(openAiReady, userPreference: true);
-        Assert.True(cloudOptedIn.IsChecked);
-        Assert.True(cloudOptedIn.IsCloudProvider);
-
-        var hostedOllamaReady = new HistoryPolishReadiness(PolishProvider.Ollama, "Ollama", IsEnabled: true, IsReady: true);
-        var hostedOllamaOff = FileTranscriptionPolishPresentation.DescribeToggleState(hostedOllamaReady, userPreference: null, isOllamaHosted: true);
-        Assert.False(hostedOllamaOff.IsChecked);
-        Assert.True(hostedOllamaOff.IsCloudProvider);
-        Assert.Contains("Ollama's servers", hostedOllamaOff.HelperText, StringComparison.Ordinal);
-
-        var localOllamaOn = FileTranscriptionPolishPresentation.DescribeToggleState(hostedOllamaReady, userPreference: null, isOllamaHosted: false);
-        Assert.True(localOllamaOn.IsChecked);
-        Assert.False(localOllamaOn.IsCloudProvider);
-
-        var localPrivacy = FileTranscriptionPolishPresentation.DescribePrivacyNotice(defaultOn, resultUsedCloud: false);
-        Assert.True(localPrivacy.IsLocalOnly);
-        Assert.Equal("Secure. Private. Local.", localPrivacy.Title);
-        Assert.Contains("stay on this PC", localPrivacy.Body, StringComparison.Ordinal);
-
-        var optedInPrivacy = FileTranscriptionPolishPresentation.DescribePrivacyNotice(cloudOptedIn, resultUsedCloud: false);
-        Assert.False(optedInPrivacy.IsLocalOnly);
-        Assert.DoesNotContain("text both stay on this PC", optedInPrivacy.Body, StringComparison.Ordinal);
-        Assert.Contains("OpenAI", optedInPrivacy.Body, StringComparison.Ordinal);
-
-        var cloudResultPrivacy = FileTranscriptionPolishPresentation.DescribePrivacyNotice(off, resultUsedCloud: true, resultCloudProviderId: "anthropic");
-        Assert.False(cloudResultPrivacy.IsLocalOnly);
-        Assert.DoesNotContain("text both stay on this PC", cloudResultPrivacy.Body, StringComparison.Ordinal);
-        Assert.Contains("Anthropic", cloudResultPrivacy.Body, StringComparison.Ordinal);
-
-        var mockToggle = FileTranscriptionPolishPresentation.DescribeToggleState(
-            new HistoryPolishReadiness(PolishProvider.None, "Off", IsEnabled: false, IsReady: false),
-            userPreference: null,
-            isMockMode: true);
-        Assert.True(mockToggle.IsEnabled);
-        Assert.True(mockToggle.IsChecked);
+        Assert.Null(Block(PolishProvider.EgOne, enabled: true, ready: true));
+        Assert.Null(Block(PolishProvider.OpenAI, enabled: true, ready: true));
+        Assert.Contains("AI Polish is Off", Block(PolishProvider.None, enabled: false, ready: false)!, StringComparison.Ordinal);
+        Assert.Contains("Finish local", Block(PolishProvider.EgOne, enabled: true, ready: false)!, StringComparison.Ordinal);
+        Assert.Contains("Ollama endpoint", Block(PolishProvider.Ollama, enabled: true, ready: false)!, StringComparison.Ordinal);
+        Assert.Contains("(a status)", Block(PolishProvider.Ollama, enabled: true, ready: false, hosted: true)!, StringComparison.Ordinal);
+        Assert.Contains("(a status)", Block(PolishProvider.OpenAI, enabled: true, ready: false)!, StringComparison.Ordinal);
 
         Assert.False(FileTranscriptionPolishPresentation.HasAlternateOriginalView(false, "a", "b"));
         Assert.False(FileTranscriptionPolishPresentation.HasAlternateOriginalView(true, "Same.", "Same."));
         Assert.True(FileTranscriptionPolishPresentation.HasAlternateOriginalView(true, "Cleaned.", "raw"));
-
-        var cleanedBanner = FileTranscriptionPolishPresentation.DescribeResultBanner(
-            true,
-            "Cleaned.",
-            "raw",
-            FileTranscriptionResultViewMode.Cleaned,
-            fallbackReason: null);
-        Assert.True(cleanedBanner.ShowViewTabs);
-        Assert.True(cleanedBanner.IsSuccessChip);
-        Assert.Equal("Cleaned with AI Polish", cleanedBanner.StatusChipText);
-        Assert.False(cleanedBanner.ShowFallbackBanner);
-
-        var originalBanner = FileTranscriptionPolishPresentation.DescribeResultBanner(
-            true,
-            "Cleaned.",
-            "raw",
-            FileTranscriptionResultViewMode.Original,
-            fallbackReason: null);
-        Assert.True(originalBanner.ShowViewTabs);
-        Assert.False(originalBanner.IsSuccessChip);
-        Assert.Equal("Viewing original transcript", originalBanner.StatusChipText);
-
-        var fallbackBanner = FileTranscriptionPolishPresentation.DescribeResultBanner(
-            false,
-            "raw",
-            "raw",
-            FileTranscriptionResultViewMode.Cleaned,
-            "AI Polish could not run, so your original transcript was kept.");
-        Assert.False(fallbackBanner.ShowViewTabs);
-        Assert.True(fallbackBanner.ShowFallbackBanner);
-        AssertNoTypographicDashes(fallbackBanner.FallbackMessage!);
 
         Assert.Null(FileTranscriptionPolishPresentation.TryCreateUatMock(null));
         Assert.Null(FileTranscriptionPolishPresentation.TryCreateUatMock("   "));
@@ -642,6 +547,21 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
             PolishProvider.OpenAI,
             "gpt-5-mini",
             setupUsesLocalRuntime: false));
+        Assert.False(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            new FileTranscriptionPolishConsent(Enabled: true, AllowCloud: true, PolishProvider.OpenAI, "gpt-5-mini"),
+            PolishProvider.OpenAI,
+            "gpt-5",
+            setupUsesLocalRuntime: false));
+        Assert.False(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            new FileTranscriptionPolishConsent(Enabled: true, AllowCloud: false, PolishProvider.EgOne, EgOneModelCatalog.FullId),
+            PolishProvider.EgOne,
+            EgOneModelCatalog.MiniId,
+            setupUsesLocalRuntime: true));
+        Assert.False(FileTranscriptionPolishPresentation.IsConsentAuthorizedForSetup(
+            new FileTranscriptionPolishConsent(Enabled: true, AllowCloud: true, PolishProvider.Ollama, "qwen2.5:3b"),
+            PolishProvider.Ollama,
+            "qwen2.5:3b",
+            setupUsesLocalRuntime: true));
     }
 
     [Fact]
@@ -680,61 +600,14 @@ public sealed class Wave8ATranscribeFilePolishTests : IDisposable
     }
 
     [Fact]
-    public void TranscribeFilePolishXamlAndAppWiringRespectTokensContractsAndLineCeilings()
+    public void TranscribeFilePolishAppWiringRespectsContractsAndLineCeilings()
     {
         var root = FindRepositoryRoot();
-        var doc = AppXamlSources.LoadMainWindowAndPagesDocument(root);
-        var xamlNs = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-        var byName = doc.Descendants()
-            .Where(el => el.Attribute(xamlNs + "Name") is not null)
-            .ToDictionary(el => (string)el.Attribute(xamlNs + "Name")!, StringComparer.Ordinal);
-
-        string[] requiredNames =
-        [
-            "TranscribeFilePolishCard",
-            "TranscribeFileCleanWithPolishLabel",
-            "TranscribeFileCleanWithPolishHelperText",
-            "TranscribeFileCleanWithPolishToggle",
-            "TranscribeFileResultViewControls",
-            "TranscribeFileResultCleanedTab",
-            "TranscribeFileResultOriginalTab",
-            "TranscribeFilePolishStatusChip",
-            "TranscribeFilePolishStatusText",
-            "TranscribeFilePolishNoticeBanner",
-            "TranscribeFilePolishNoticeText",
-            "TranscribeFilePrivacyBanner",
-            "TranscribeFilePrivacyIcon",
-            "TranscribeFilePrivacyTitleText",
-            "TranscribeFilePrivacyBodyText",
-        ];
-        foreach (var name in requiredNames)
-        {
-            Assert.True(byName.ContainsKey(name), $"Missing SettingsPageView.xaml x:Name='{name}'.");
-        }
-
-        // Toggle card sits outside TranscribeFileStagedPanel so Choose a file / Drop cannot bypass cloud opt-in.
-        var stagedPanel = byName["TranscribeFileStagedPanel"];
-        Assert.DoesNotContain(stagedPanel.Descendants(), el => (string?)el.Attribute(xamlNs + "Name") == "TranscribeFilePolishCard");
-
-        var toggle = byName["TranscribeFileCleanWithPolishToggle"];
-        Assert.Equal("ToggleSwitch", toggle.Name.LocalName);
-        Assert.Contains("TranscribeFileCleanWithPolishLabel", (string?)toggle.Attribute("AutomationProperties.LabeledBy") ?? string.Empty, StringComparison.Ordinal);
-        Assert.Null(toggle.Attribute("Header"));
-        Assert.Null(toggle.Attribute("AutomationProperties.Name"));
-
-        var label = byName["TranscribeFileCleanWithPolishLabel"];
-        Assert.Equal("Raw", (string?)label.Attribute("AutomationProperties.AccessibilityView"));
-
         var transcribeFileCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.TranscribeFile.cs"));
-        Assert.Contains("TranscribeFileCleanWithPolishToggle_Toggled", transcribeFileCs, StringComparison.Ordinal);
-        Assert.Contains("TranscribeFileResultCleanedTab_Click", transcribeFileCs, StringComparison.Ordinal);
-        Assert.Contains("TranscribeFileResultOriginalTab_Click", transcribeFileCs, StringComparison.Ordinal);
         Assert.Contains("ApplyTranscribeFilePolishUatMock", transcribeFileCs, StringComparison.Ordinal);
-        Assert.Contains("GetCurrentSubtitleTarget", transcribeFileCs, StringComparison.Ordinal);
         Assert.True(transcribeFileCs.Split('\n').Length < 950, "MainWindow.TranscribeFile.cs must stay under 950 lines.");
 
         var pagesCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "MainWindow.Pages.cs"));
-        Assert.Contains("UpdateTranscribeFilePolishToggleUi()", pagesCs, StringComparison.Ordinal);
         Assert.True(pagesCs.Split('\n').Length < 950, "MainWindow.Pages.cs must stay under 950 lines.");
 
         var appDiagnosticsCs = File.ReadAllText(Path.Combine(root, "src", "Production", "EnviousWispr.App", "App.DiagnosticsAndUat.cs"));

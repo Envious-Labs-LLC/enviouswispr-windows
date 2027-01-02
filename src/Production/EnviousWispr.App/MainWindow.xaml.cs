@@ -916,6 +916,8 @@ public sealed partial class MainWindow : Window, IDisposable
         _audioPlayback.StateChanged -= OnAudioPlaybackStateChanged;
         _audioPlayback.PlaybackFailed -= OnAudioPlaybackFailed;
         _audioPlayback.Dispose();
+        _filePlayer?.Dispose();
+        _shareService?.Dispose();
         AppWindow.Changed -= OnMainAppWindowChanged;
         DisposeSunlitThemeObserver();
         StopOllamaLivePollTimer();

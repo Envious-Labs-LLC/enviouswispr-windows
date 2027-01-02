@@ -1,0 +1,21 @@
+[
+  {"en": "Ready when you are", "de": "Bereit, wenn du es bist", "es": "Todo listo cuando quieras", "fr": "Quand vous voulez"},
+  {"en": "Change file", "de": "Datei wechseln", "es": "Cambiar de archivo", "fr": "Changer de fichier"},
+  {"en": "HOW IT WILL RUN", "de": "SO LÄUFT ES AB", "es": "CÓMO SE HARÁ", "fr": "DÉROULEMENT"},
+  {"en": "Change speech model", "de": "Sprachmodell ändern", "es": "Cambiar el modelo de voz", "fr": "Modifier le modèle vocal"},
+  {"en": "Change AI polish", "de": "KI-Nachbearbeitung ändern", "es": "Cambiar el Pulido con IA", "fr": "Modifier la retouche IA"},
+  {"en": "Change language", "de": "Sprache ändern", "es": "Cambiar el idioma", "fr": "Modifier la langue"},
+  {"en": "Dictation pauses while this runs.", "de": "Währenddessen pausiert das Diktieren.", "es": "El dictado se pausa mientras esto se ejecuta.", "fr": "La dictée est en pause pendant ce temps."},
+  {"en": "Play the recording", "de": "Aufnahme abspielen", "es": "Reproducir la grabación", "fr": "Lire l’enregistrement"},
+  {"en": "Choose a speech model", "de": "Sprachmodell wählen", "es": "Elegir un modelo de voz", "fr": "Choisir un modèle vocal"},
+  {"en": "Language of this file", "de": "Sprache dieser Datei", "es": "Idioma de este archivo", "fr": "Langue de ce fichier"},
+  {"en": "The main language that people speak.", "de": "Die Sprache, die hauptsächlich gesprochen wird.", "es": "El idioma que más se habla.", "fr": "La langue principalement parlée."},
+  {"en": "Leave it on Automatic if you do not know. Dictation keeps its own language.", "de": "Lass Automatisch eingestellt, wenn du es nicht weißt. Beim Diktieren bleibt die eigene Sprache.", "es": "Déjalo en Automático si no lo sabes. El dictado conserva su propio idioma.", "fr": "Laissez sur Automatique si vous ne savez pas. La dictée garde sa propre langue."},
+  {"en": "No languages found", "de": "Keine Sprachen gefunden", "es": "No se encontraron idiomas", "fr": "Aucune langue trouvée"},
+  {"en": "Choose the AI polish", "de": "KI-Nachbearbeitung wählen", "es": "Elegir el Pulido con IA", "fr": "Choisir la retouche IA"},
+  {"en": "Only for file imports. Dictation keeps its own choice.", "de": "Nur für importierte Dateien. Beim Diktieren bleibt die eigene Auswahl.", "es": "Solo para archivos importados. El dictado conserva su propia opción.", "fr": "Uniquement pour les fichiers importés. La dictée garde son propre choix."},
+  {"en": "Applies to file imports only.", "de": "Gilt nur für importierte Dateien.", "es": "Solo se aplica a los archivos importados.", "fr": "S’applique uniquement aux fichiers importés."},
+  {"en": "Change model", "de": "Modell ändern", "es": "Cambiar de modelo", "fr": "Changer de modèle"},
+  {"en": "Clean it again", "de": "Erneut bereinigen", "es": "Volver a pulir", "fr": "Nettoyer à nouveau"},
+  {"en": "Read it now", "de": "Jetzt lesen", "es": "Leerlo ahora", "fr": "Lire maintenant"}
+]

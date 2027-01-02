@@ -35,6 +35,10 @@ internal static class BrandDialog
         dialog.Resources[MaxWidthKey] = (double)Application.Current.Resources["BrandDialogWidth"];
     }
 
+    /// <summary>For a few sentences and nothing to fill in.</summary>
+    public static void UseCompactWidth(ContentDialog dialog) =>
+        dialog.Resources[MaxWidthKey] = (double)Application.Current.Resources["BrandDialogCompactWidth"];
+
     /// <summary>For a long document: as wide as its lines need when the window has room, wrapping when it does not.</summary>
     public static void UseDocumentWidth(ContentDialog dialog)
     {

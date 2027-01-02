@@ -22,8 +22,9 @@ public enum FileImportJourneySource
 public enum FileImportJourneyStep
 {
     ChooseFile = 1,
-    Transcribing = 2,
-    Done = 3,
+    SetUp = 2,
+    Transcribing = 3,
+    Done = 4,
 }
 
 /// <summary>
@@ -50,6 +51,7 @@ public static class FileImportJourneyWireNames
     public static string ToWireValue(this FileImportJourneyStep step) => step switch
     {
         FileImportJourneyStep.ChooseFile => "choose_file",
+        FileImportJourneyStep.SetUp => "setup",
         FileImportJourneyStep.Transcribing => "transcribing",
         FileImportJourneyStep.Done => "done",
         _ => "choose_file",
@@ -82,7 +84,8 @@ public sealed record FileImportJourneySummary(
     int CopyPresses,
     int SavesTxt,
     int SavesSrt,
-    int SavesVtt)
+    int SavesVtt,
+    bool PlayedAudio = false)
 {
     public bool Started => Starts > 0;
 
@@ -110,6 +113,7 @@ public sealed record FileImportJourneySummary(
             ["saves_txt"] = SavesTxt,
             ["saves_srt"] = SavesSrt,
             ["saves_vtt"] = SavesVtt,
+            ["played_audio"] = PlayedAudio,
         };
 
         if (Source is { } source)
@@ -408,6 +412,36 @@ public sealed class FileImportJourneyTracker
         }
     }
 
+    /// <summary>The file was played at least once. Never how often, or which part.</summary>
+    public void NoteAudioPlayed()
+    {
+        lock (_gate)
+        {
+            if (_attempt is not { } attempt)
+            {
+                return;
+            }
+
+            PollUsageMetricsLocked(attempt);
+            attempt.PlayedAudio = true;
+        }
+    }
+
+    /// <summary>A transcript already on the page was sent through AI Polish again.</summary>
+    public void NoteRepolished()
+    {
+        lock (_gate)
+        {
+            if (_attempt is not { } attempt)
+            {
+                return;
+            }
+
+            PollUsageMetricsLocked(attempt);
+            attempt.Repolishes += 1;
+        }
+    }
+
     public void NoteCopyPressed()
     {
         lock (_gate)
@@ -519,14 +553,15 @@ public sealed class FileImportJourneyTracker
                 Starts: attempt.Starts,
                 StartSeconds: startSeconds,
                 PolishFollowsDictation: attempt.PolishFollowsDictation,
-                Repolishes: 0,
+                Repolishes: attempt.Repolishes,
                 LastStartRefusal: attempt.LastStartRefusal,
                 Stopped: attempt.Stopped,
                 ResultAvailable: attempt.ResultAvailable,
                 CopyPresses: attempt.CopyPresses,
                 SavesTxt: attempt.SavesTxt,
                 SavesSrt: attempt.SavesSrt,
-                SavesVtt: attempt.SavesVtt);
+                SavesVtt: attempt.SavesVtt,
+                PlayedAudio: attempt.PlayedAudio);
         }
     }
 
@@ -659,5 +694,7 @@ public sealed class FileImportJourneyTracker
         public int SavesTxt { get; set; }
         public int SavesSrt { get; set; }
         public int SavesVtt { get; set; }
+        public bool PlayedAudio { get; set; }
+        public int Repolishes { get; set; }
     }
 }

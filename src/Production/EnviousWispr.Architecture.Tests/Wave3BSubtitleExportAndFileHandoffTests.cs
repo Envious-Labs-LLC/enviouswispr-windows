@@ -555,11 +555,13 @@ public sealed class Wave3BSubtitleExportAndFileHandoffTests : IDisposable
         var xamlNs = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         XElement? FindByName(string name) => mainDoc.Descendants().SingleOrDefault(e => (string?)e.Attribute(xamlNs + "Name") == name);
 
-        Assert.NotNull(FindByName("TranscribeFileStagedPanel"));
-        Assert.Equal("{l:T Text='Start transcription'}", (string?)FindByName("TranscribeFileStartButton")?.Attribute("Content"));
-        Assert.NotNull(FindByName("TranscribeFileExportSubtitlesButton"));
-        Assert.Equal("TranscribeFileExportSrtMenuItem_Click", (string?)FindByName("TranscribeFileExportSrtItem")?.Attribute("Click"));
-        Assert.Equal("TranscribeFileExportVttMenuItem_Click", (string?)FindByName("TranscribeFileExportVttItem")?.Attribute("Click"));
+        // The file page offers both subtitle kinds, and every way a file comes in goes through the one discard check.
+        Assert.NotNull(FindByName("TranscribeFilePage"));
+        var done = File.ReadAllText(Path.Combine(appDir, "MainWindow.TranscribeFileDone.cs"));
+        Assert.Contains("SaveSubtitlesRequested += async format => await ExportCurrentTranscribeFileSubtitlesAsync(format)", done, StringComparison.Ordinal);
+        var page = File.ReadAllText(Path.Combine(appDir, "MainWindow.TranscribeFile.cs"));
+        Assert.Contains("ReplaceFileAsync(check.ResolvedPath, FileImportJourneySource.Incoming)", page, StringComparison.Ordinal);
+        Assert.Contains("ReplaceFileAsync(file.Path, FileImportJourneySource.File)", page, StringComparison.Ordinal);
 
         var historyTemplate = FindByName("HistoryList")!
             .Descendants(XName.Get("DataTemplate", "http://schemas.microsoft.com/winfx/2006/xaml/presentation"))

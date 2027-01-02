@@ -1,3 +1,4 @@
+using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Speakers;
 using EnviousWispr.Presentation;
 using Microsoft.UI.Xaml;
@@ -18,6 +19,9 @@ public sealed partial class SpeakerNameCard : UserControl
     private IReadOnlyList<SpeakerPersonRow> _people = [];
     private string? _of;
     private bool _showEveryPerson;
+    private bool _isCompact;
+    private HashSet<int> _hearable = [];
+    private int? _heard;
     // Voices whose name was not taken: entering the same name again sends it again.
     private readonly HashSet<int> _unsavedVoices = [];
     private readonly PointerEventHandler _pressAway;
@@ -34,6 +38,73 @@ public sealed partial class SpeakerNameCard : UserControl
 
     /// <summary>A name entered in a box, already cleaned: which transcript, which voice, what.</summary>
     internal event Action<string, int, string>? NameEntered;
+
+    /// <summary>Play only this voice, or stop doing so.</summary>
+    internal event Action<int>? HearRequested;
+
+    /// <summary>For a narrow column: no "Speaker 1" beside each box, since the box itself says it.</summary>
+    internal bool IsCompact
+    {
+        get => _isCompact;
+        set
+        {
+            _isCompact = value;
+            if (!value)
+            {
+                return;
+            }
+
+            Card.ClearValue(Border.BackgroundProperty);
+            Card.ClearValue(Border.BorderBrushProperty);
+            Card.ClearValue(Border.BorderThicknessProperty);
+            Card.ClearValue(Border.CornerRadiusProperty);
+            Card.Style = (Style)Application.Current.Resources["BrandSettingsCardStyle"];
+            HeadingText.Style = (Style)Application.Current.Resources["BrandSubsectionEyebrowStyle"];
+            HeadingText.Text = Loc.T("WHO IS TALKING");
+            AutomationProperties.SetName(HeadingText, Loc.T("Who is talking"));
+            AutomationProperties.SetHeadingLevel(HeadingText, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+        }
+    }
+
+    /// <summary>Which voices can be played alone, and which one is.</summary>
+    internal void ShowHearing(HashSet<int> hearable, int? heard)
+    {
+        (_hearable, _heard) = (hearable, heard);
+        for (var i = 0; i < (PeopleList.ItemsSourceView?.Count ?? 0); i++)
+        {
+            if (PeopleList.TryGetElement(i) is Grid { Children: [Button hear, ..] } &&
+                PeopleList.ItemsSourceView!.GetAt(i) is SpeakerPersonRow person)
+            {
+                ShowHear(hear, person);
+            }
+        }
+    }
+
+    private void ShowHear(Button hear, SpeakerPersonRow person)
+    {
+        var (shown, heard) = (_hearable.Contains(person.Voice) ? Visibility.Visible : Visibility.Collapsed, _heard == person.Voice);
+        var says = heard ? Loc.T("Pause") : Loc.Format("Play only {0}", person);
+        hear.Tag = person;
+        if (hear.Visibility != shown)
+        {
+            hear.Visibility = shown;
+        }
+
+        if (AutomationProperties.GetName(hear) != says)
+        {
+            ((FontIcon)hear.Content).Glyph = heard ? "\uE769" : "\uE768";
+            AutomationProperties.SetName(hear, says);
+            ToolTipService.SetToolTip(hear, says);
+        }
+    }
+
+    private void Hear_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: SpeakerPersonRow person })
+        {
+            HearRequested?.Invoke(person.Voice);
+        }
+    }
 
     /// <summary>
     /// One box for each of these people, or no card where <paramref name="of"/> is null. The boxes are replaced
@@ -115,10 +186,13 @@ public sealed partial class SpeakerNameCard : UserControl
 
     private void PeopleList_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
     {
-        if (args.Element is Grid { Children: [Border dot, TextBlock, TextBox box, Button pick] } &&
+        if (args.Element is Grid { Children: [Button hear, Border dot, TextBlock number, TextBox box, Button pick] } &&
             sender.ItemsSourceView.GetAt(args.Index) is SpeakerPersonRow person)
         {
             dot.Style = (Style)Application.Current.Resources[person.Colour is int colour ? $"BrandSpeakerBar{colour + 1}Style" : "BrandSpeakerBarYouStyle"];
+            number.Visibility = _isCompact ? Visibility.Collapsed : Visibility.Visible;
+            box.PlaceholderText = _isCompact ? person.DefaultName : SpeakerTranscriptPresentation.NamePlaceholder;
+            ShowHear(hear, person);
             box.Tag = person;
             box.Text = person.Typed;
             AutomationProperties.SetName(box, $"{SpeakerTranscriptPresentation.NamePlaceholder}, {person.DefaultName}");

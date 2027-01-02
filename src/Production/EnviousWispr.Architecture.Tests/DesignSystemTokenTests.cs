@@ -3600,15 +3600,6 @@ public sealed partial class DesignSystemTokenTests
             Assert.Null(badge.Attribute("BorderThickness"));
         }
 
-        var transcribeSection = FindNamedElement(window, "TranscribeFileSection");
-        foreach (var fmt in new[] { "WAV", "MP3", "M4A", "AAC", "WMA", "FLAC" })
-        {
-            var chipText = transcribeSection.Descendants()
-                .Single(e => e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == fmt);
-            Assert.Equal("{StaticResource BrandNeutralChipStyle}", (string?)chipText.Parent?.Attribute("Style"));
-            Assert.Null(chipText.Parent?.Attribute("CornerRadius"));
-        }
-
         var aiPolishCode = File.ReadAllText(Path.Combine(
             repositoryRoot, "src", "Production", "EnviousWispr.App", "MainWindow.AiPolish.cs"));
         var applyStart = aiPolishCode.IndexOf("private static void ApplyEgOneCardPresentation(", StringComparison.Ordinal);

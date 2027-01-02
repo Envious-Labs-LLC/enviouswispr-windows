@@ -3,6 +3,7 @@ using EnviousWispr.Core.History;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Pipeline;
 using EnviousWispr.Presentation;
+using EnviousWispr.Presentation.TranscribeFile;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -74,15 +75,15 @@ public sealed partial class MainWindow
             content.Children.Add(new TextBlock { Text = warning, TextWrapping = TextWrapping.Wrap });
         }
 
-        // Cloud approval is for this run and this provider only, and starts unticked.
+        // Cloud approval is for this run and this provider only. It starts as dictation is set.
         var readiness = GetCurrentPolishReadiness();
         var hosted = IsEffectiveOllamaModelHosted();
-        var polish = FileTranscriptionPolishPresentation.DescribeToggleState(readiness, userPreference: null, isOllamaHosted: hosted);
-        var box = new CheckBox { Content = Words.PolishBoxText, IsEnabled = polish.IsEnabled, IsChecked = polish.IsChecked };
+        var box = new CheckBox { Content = Words.PolishBoxText, IsEnabled = readiness.IsReady, IsChecked = readiness.IsReady };
         content.Children.Add(box);
         content.Children.Add(new TextBlock
         {
-            Text = polish.HelperText,
+            Text = FileTranscriptionPolishPresentation.DescribePolishBlock(readiness, hosted) ??
+                TranscribeFileText.Destination(readiness.Provider, hosted),
             Style = (Style)Application.Current.Resources["BrandHelperStyle"],
             TextWrapping = TextWrapping.Wrap,
         });
@@ -103,10 +104,10 @@ public sealed partial class MainWindow
             return;
         }
 
-        var consent = polish.IsEnabled && box.IsChecked == true
+        var consent = readiness.IsReady && box.IsChecked == true
             ? new FileTranscriptionPolishConsent(
                 Enabled: true,
-                AllowCloud: polish.IsCloudProvider,
+                AllowCloud: FileTranscriptionPolishPresentation.IsCloudOrHostedProvider(readiness.Provider, hosted),
                 ApprovedProvider: readiness.Provider,
                 ApprovedModelId: EffectiveFilePolishModelId(readiness.Provider))
             : FileTranscriptionPolishConsent.Disabled;

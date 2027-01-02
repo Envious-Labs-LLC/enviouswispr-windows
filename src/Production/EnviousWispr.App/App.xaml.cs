@@ -711,6 +711,8 @@ public partial class App : Application, IAsyncDisposable
                 OnboardingPracticeLanguageOverrideChanged: SetOnboardingPracticeLanguageOverride,
                 ApplyOnboardingRecordingKey: TryApplyOnboardingRecordingKeyAsync,
                 TranscribeFile: TranscribeFileAsync,
+                CleanFileTranscriptAgain: CleanFileTranscriptAgainAsync,
+                HoldFilePolish: HoldFilePolish,
                 OverlayStatusChanged: OnOverlayStatusChanged,
                 DismissRemoteDesktopDiscoveryPermanently: OnDismissRemoteDesktopDiscoveryPermanently,
                 StarCardStarChosen: () => _starCard?.Star(),
