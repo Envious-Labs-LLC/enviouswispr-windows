@@ -8,9 +8,9 @@ public enum MeetingPageSave
 }
 
 /// <summary>
-/// Which meeting the meeting page's title and notes boxes show, what was drawn into them, and what the disk may not
-/// have yet (#644). The page is one set of boxes for every meeting: a save goes to the meeting that was drawn,
-/// never to the one being loaded.
+/// Which meeting the meeting page's title box shows, what was drawn into it, and what the disk may not have yet
+/// (#644). The page is one box for every meeting: a save goes to the meeting that was drawn, never to the one being
+/// loaded. The notes box is an editor of <see cref="MeetingNotesDraft"/>.
 /// </summary>
 /// <remarks>
 /// TYPED MEANS THE BOX DIFFERS FROM WHAT IT SHOULD SHOW, not that a change event arrived: a text box raises its
@@ -18,28 +18,21 @@ public enum MeetingPageSave
 /// still on its way or was refused, else the text drawn from the disk.
 /// </remarks>
 /// <param name="saveTitle">False when nothing was written.</param>
-/// <param name="saveNotes">False when nothing was written.</param>
-public sealed class MeetingPageEdits(Func<Guid, string, Task<bool>> saveTitle, Func<Guid, string, Task<bool>> saveNotes)
+public sealed class MeetingPageEdits(Func<Guid, string, Task<bool>> saveTitle)
 {
     private readonly Box _title = new(saveTitle);
-    private readonly Box _notes = new(saveNotes);
 
-    /// <summary>The meeting in the boxes; null while one loads, and then nothing is saved.</summary>
+    /// <summary>The meeting in the box; null while one loads, and then nothing is saved.</summary>
     public Guid? ShownId { get; private set; }
-
-    /// <summary>False when the shown meeting has notes that could not be read: an empty box would replace them.</summary>
-    public bool NotesReadable { get; private set; }
 
     public void Clear() => ShownId = null;
 
-    /// <summary>A meeting is about to be drawn. Returns what its boxes take.</summary>
-    public (string Title, string Notes) Show(Guid id, string title, string? notes)
+    /// <summary>A meeting is about to be drawn. Returns what its title box takes.</summary>
+    public string Show(Guid id, string title)
     {
         ShownId = id;
-        NotesReadable = notes is not null;
         _title.Drawn = title;
-        _notes.Drawn = notes ?? string.Empty;
-        return (_title.Expected(id), NotesReadable ? _notes.Expected(id) : string.Empty);
+        return _title.Expected(id);
     }
 
     /// <summary>A reload of the shown meeting: the text the title box takes, or null to leave the typing in it.</summary>
@@ -54,51 +47,20 @@ public sealed class MeetingPageEdits(Func<Guid, string, Task<bool>> saveTitle, F
         return _title.Expected(id);
     }
 
-    /// <summary>The same for notes. Notes that can be read again bring back what was refused meanwhile.</summary>
-    public string? TakeSavedNotes(string boxText, string? saved)
-    {
-        if (ShownId is not { } id || saved is null || NotesTyped(boxText))
-        {
-            return null;
-        }
-
-        NotesReadable = true;
-        _notes.Drawn = saved;
-        return _notes.Expected(id);
-    }
-
     public bool TitleTyped(string boxText) => ShownId is { } id && !Same(boxText, _title.Expected(id));
-
-    public bool NotesTyped(string boxText) => NotesReadable && ShownId is { } id && !Same(boxText, _notes.Expected(id));
 
     public Task<MeetingPageSave> SaveTitleAsync(string boxText) => SaveAsync(_title, ShownId, boxText);
 
-    public async Task<MeetingPageSave> SaveNotesAsync(string boxText)
+    /// <summary>The last attempt before the app leaves: what the box holds, and every write that has not succeeded.</summary>
+    public async Task SaveEverythingAsync(string titleBox)
     {
-        if (NotesReadable || ShownId is not { } id)
-        {
-            return await SaveAsync(_notes, ShownId, boxText).ConfigureAwait(true);
-        }
-
-        // Nothing is written from a locked box, but words kept for this meeting are still not on the disk.
-        return _notes.Latest.TryGetValue(id, out var kept) && !await kept.Written.ConfigureAwait(true)
-            ? MeetingPageSave.Refused
-            : MeetingPageSave.Nothing;
-    }
-
-    /// <summary>The last attempt before the app leaves: what the boxes hold, and every write that has not succeeded.</summary>
-    public async Task SaveEverythingAsync(string titleBox, string notesBox)
-    {
-        var others = new[] { _title, _notes }
-            .SelectMany(box => box.Latest.Where(latest => latest.Key != ShownId).Select(latest => (Box: box, Id: latest.Key, Attempt: latest.Value)))
-            .ToArray();
+        var others = _title.Latest.Where(latest => latest.Key != ShownId).ToArray();
         await SaveTitleAsync(titleBox).ConfigureAwait(true);
-        await SaveNotesAsync(notesBox).ConfigureAwait(true);
-        foreach (var (box, id, attempt) in others)
+        foreach (var (id, attempt) in others)
         {
             if (!await attempt.Written.ConfigureAwait(true))
             {
-                await box.Write(id, attempt.Text).Written.ConfigureAwait(true);
+                await _title.Write(id, attempt.Text).Written.ConfigureAwait(true);
             }
         }
     }
@@ -110,7 +72,6 @@ public sealed class MeetingPageEdits(Func<Guid, string, Task<bool>> saveTitle, F
     public void Forget(Guid id)
     {
         _title.Latest.Remove(id);
-        _notes.Latest.Remove(id);
         if (ShownId == id)
         {
             ShownId = null;

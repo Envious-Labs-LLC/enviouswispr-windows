@@ -19,7 +19,6 @@ public sealed partial class MainWindow
 {
     private IMeetingUiHost? _meetingHost;
     private DispatcherTimer? _meetingElapsedTimer;
-    private DispatcherTimer? _meetingNotesSaveTimer;
     private Guid? _activeDetailMeetingId;
     private MeetingDetailSnapshot? _activeDetailSnapshot;
     private string? _activeDetailMixWavPath;
@@ -47,12 +46,14 @@ public sealed partial class MainWindow
             _meetingHost = value;
             _meetingEdits = value is null
                 ? null
-                : new MeetingPageEdits(
-                    (id, title) => value.RenameMeetingAsync(id, title),
-                    // Revision 0 is the store saying it wrote nothing: it could not read the meeting's record.
-                    async (id, notes) => await value.SaveNotesAsync(id, notes).ConfigureAwait(true) > 0);
+                : new MeetingPageEdits((id, title) => value.RenameMeetingAsync(id, title));
             if (value is not null)
             {
+                // Kept when the host goes: what was typed is still saved on the way out.
+                MeetingNotes ??= new MeetingNotesDraft(
+                    id => value.LoadNotesAsync(id),
+                    // Revision 0 is the store saying it wrote nothing: it could not read the meeting's record.
+                    async (id, notes) => await value.SaveNotesAsync(id, notes).ConfigureAwait(true) > 0);
                 value.StateChanged += OnMeetingHostStateChanged;
                 value.MeetingUpdated += OnMeetingHostItemUpdated;
                 value.LiveWordsUpdated += OnMeetingHostLiveWordsUpdated;
@@ -174,7 +175,7 @@ public sealed partial class MainWindow
         _ = RefreshHistoryAsync(showLoadingState: false);
     }
 
-    private async Task ToggleMeetingRecordingFromUiAsync()
+    private async Task ToggleMeetingRecordingFromUiAsync(Action<string, string>? warnOutside = null)
     {
         if (_meetingHost is null || _shuttingDownProductWindows)
         {
@@ -212,19 +213,17 @@ public sealed partial class MainWindow
             RefreshMeetingsPage();
             if (!stopResult.Succeeded)
             {
-                ShowMessage(
+                WarnAboutStop(
                     Loc.T("Meeting recording could not stop cleanly"),
-                    stopResult.ErrorMessage ?? Loc.T("Check your audio device settings."),
-                    InfoBarSeverity.Warning);
+                    stopResult.ErrorMessage ?? Loc.T("Check your audio device settings."));
                 return;
             }
 
             if (stopResult.UsedMicOnlyFallback)
             {
-                ShowMessage(
+                WarnAboutStop(
                     Loc.T("Recorded microphone only"),
-                    Loc.T("Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed."),
-                    InfoBarSeverity.Warning);
+                    Loc.T("Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed."));
             }
 
             if (stopResult.Record is { } stoppedRecord)
@@ -236,6 +235,12 @@ public sealed partial class MainWindow
             }
 
             return;
+
+            void WarnAboutStop(string title, string message)
+            {
+                ShowMessage(title, message, InfoBarSeverity.Warning);
+                warnOutside?.Invoke(title, message);
+            }
         }
 
         MeetingStartResult startResult;
@@ -511,6 +516,12 @@ public sealed partial class MainWindow
             return;
         }
 
+        await OpenMeetingNotesAsync(meetingId).ConfigureAwait(true);
+        if (_shuttingDownProductWindows || _activeDetailMeetingId != meetingId)
+        {
+            return;
+        }
+
         // The record and notes are drawn at once: mixing a long recording takes seconds, and only playback and
         // deleting wait for it. A mix made before is ready straight away.
         var mix = detail.Record.HasAudioSegments
@@ -579,6 +590,7 @@ public sealed partial class MainWindow
                 : record.State switch
                 {
                     MeetingLifecycleState.Queued or MeetingLifecycleState.Processing => Loc.T("Transcribing meeting audio... Live dictation continues to take priority."),
+                    MeetingLifecycleState.Recording or MeetingLifecycleState.Stopping => Loc.T("Recording meeting..."),
                     MeetingLifecycleState.Failed => MeetingShownText.Sentence(record.FailedTranscriptText),
                     _ => Loc.T("No speech was detected in this recording."),
                 };
@@ -812,8 +824,13 @@ public sealed partial class MainWindow
             _audioPlayback.Stop(id);
         }
 
-        _meetingNotesSaveTimer?.Stop();
         _meetingEdits?.Forget(id);
+        MeetingNotes?.Forget(id);
+        if (_meetingNotesEditor?.MeetingId == id)
+        {
+            CloseMeetingNotes();
+        }
+
         _meetingSummaries.Forget(id);
         if (_activeDetailMeetingId == id)
         {
@@ -866,8 +883,6 @@ public sealed partial class MainWindow
     {
         StopMeetingElapsedTimer();
         _meetingSummaries.CancelAll();
-        _meetingNotesSaveTimer?.Stop();
-        _meetingNotesSaveTimer = null;
         if (_meetingHost is not null)
         {
             _meetingHost.StateChanged -= OnMeetingHostStateChanged;

@@ -133,15 +133,18 @@ public sealed partial class MainWindow
             return MeetingAutoSummaryResult.AlreadyBeingWritten;
         }
 
-        var open = _activeDetailMeetingId == id && _meetingDetailView is not null;
-        if (await FlushPendingNotesSaveAsync().ConfigureAwait(true) == MeetingPageSave.Refused && open)
+        // First the newest words of every box that shows this meeting's notes, on the page or in the recording overlay.
+        if (MeetingNotes is { } notes && await notes.FlushAsync(id).ConfigureAwait(true) == MeetingPageSave.Refused)
         {
-            // No summary of the notes as they were before: the page shows words the disk does not have.
-            _meetingDetailView!.MeetingSummaryStatusText.Text = NotesRefused;
-            _meetingDetailView.MeetingSummaryStatusText.Visibility = Visibility.Visible;
-            if (automatic is null)
+            // No summary of the notes as they were before: a box shows words the disk does not have.
+            if (_activeDetailMeetingId == id && _meetingDetailView is { } refusedOn)
             {
-                Speak(_meetingDetailView.MeetingSummaryStatusText, NotesRefused);
+                refusedOn.MeetingSummaryStatusText.Text = NotesRefused;
+                refusedOn.MeetingSummaryStatusText.Visibility = Visibility.Visible;
+                if (automatic is null)
+                {
+                    Speak(refusedOn.MeetingSummaryStatusText, NotesRefused);
+                }
             }
 
             return MeetingAutoSummaryResult.Ran;

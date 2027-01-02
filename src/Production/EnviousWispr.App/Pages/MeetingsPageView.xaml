@@ -198,6 +198,44 @@
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
 
+                            <controls:SettingRow x:Name="LiveRecordingOverlayRow" ColumnSpacing="{StaticResource BrandSpacingM}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Center" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE737;" AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                    <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Live recording overlay'}" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Live recording overlay'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                            <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                            <Button.Flyout>
+                                                <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                                        <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Max Stealth shows no window. Floating Pill shows a small pill with the recording time and buttons for notes, stop and hide. Notes Overlay shows a card where you can type your notes. You can drag the pill and the card.'}" TextWrapping="Wrap" />
+                                                        <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Floating Pill and Notes Overlay both ask Windows to leave their window out of screen shares. Use Max Stealth when you share your whole screen.'}" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Flyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                                <Border Grid.Column="2" CornerRadius="9" Background="{ThemeResource BrandInputBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" Padding="3" VerticalAlignment="Center">
+                                    <controls:ChoiceRow Spacing="{StaticResource BrandSpacingXs}">
+                                        <Button x:Name="RecordingOverlayMaxStealthButton" x:FieldModifier="internal" Click="RecordingOverlayMaxStealthButton_Click" Content="{l:T Text='Max Stealth'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                                        <Button x:Name="RecordingOverlayFloatingPillButton" x:FieldModifier="internal" Click="RecordingOverlayFloatingPillButton_Click" Content="{l:T Text='Floating Pill'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                                        <Button x:Name="RecordingOverlayNotesButton" x:FieldModifier="internal" Click="RecordingOverlayNotesButton_Click" Content="{l:T Text='Notes Overlay'}" Style="{StaticResource BrandSegmentedButtonStyle}" />
+                                    </controls:ChoiceRow>
+                                </Border>
+                            </controls:SettingRow>
+
+                            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+
                             <controls:SettingRow x:Name="RecordOnlyMyVoiceRow" Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />

@@ -866,6 +866,7 @@ public partial class App : Application, IAsyncDisposable
             _window?.DismissRemoteDesktopDiscoveryIfVisible();
         }
 
+        RefreshMeetingOverlay(); // an imported profile brings its mode
         var observability = settings.Observability ?? ObservabilityPreferences.Default;
         _logger.Configure(observability, DateTimeOffset.UtcNow);
         _observabilityService?.ApplySettings(settings, emitSettingsChangedEvent: true);

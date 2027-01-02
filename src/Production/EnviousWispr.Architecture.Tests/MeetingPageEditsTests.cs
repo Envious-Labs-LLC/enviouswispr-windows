@@ -7,7 +7,7 @@ using EnviousWispr.Services.Meetings;
 
 namespace EnviousWispr.Architecture.Tests;
 
-/// <summary>The meeting page's boxes as they pass from meeting to meeting (#644).</summary>
+/// <summary>The meeting page's title and notes boxes as they pass from meeting to meeting (#644).</summary>
 public sealed class MeetingPageEditsTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"ew-644-{Guid.NewGuid():N}");
@@ -27,27 +27,50 @@ public sealed class MeetingPageEditsTests : IDisposable
     public async Task TypingIsSavedOnlyToTheMeetingThatWasDrawn()
     {
         var edits = Recording();
-        edits.Show(_a, "A", "alpha");
+        edits.Show(_a, "A");
         edits.Clear(); // the next meeting is loading
+        Assert.Equal(MeetingPageSave.Nothing, await edits.SaveTitleAsync("A and more"));
 
-        Assert.Equal(MeetingPageSave.Nothing, await edits.SaveNotesAsync("alpha and more"));
-        Assert.Equal(MeetingPageSave.Nothing, await edits.SaveTitleAsync("A"));
+        edits.Show(_b, "B");
+        await edits.SaveTitleAsync("B and more");
+        Assert.Equal((_b, "B and more"), Assert.Single(_written));
 
-        edits.Show(_b, "B", "bravo");
-        await edits.SaveNotesAsync("bravo and more");
+        _written.Clear();
+        var notes = NotesOn(new() { [_a] = "alpha", [_b] = "bravo" });
+        var box = "alpha";
+        var first = await notes.OpenAsync(_a);
+        first.Take(null);
+        first.BoxText = () => box;
+        first.Dispose(); // the next meeting is loading
+        using var second = await notes.OpenAsync(_b);
+        box = second.Take(null);
+        second.BoxText = () => box;
+        box = "bravo and more";
+        first.Type(box); // the old editor hears the box once more
+        Assert.Equal(MeetingPageSave.Nothing, await notes.FlushAsync(_a));
+        Assert.Equal(MeetingPageSave.Saved, await notes.FlushAsync(_b));
         Assert.Equal((_b, "bravo and more"), Assert.Single(_written));
     }
 
     [Fact]
-    public void ARedrawTakesSavedTextOnlyWhereNothingWasTyped()
+    public async Task ARedrawTakesSavedTextOnlyWhereNothingWasTyped()
     {
         var edits = Recording();
-        edits.Show(_a, "A", "one\ntwo");
-
-        Assert.False(edits.NotesTyped("one\rtwo")); // the box's own line ends are not typing
-        Assert.Equal("saved since", edits.TakeSavedNotes("one\rtwo", "saved since"));
+        edits.Show(_a, "A");
         Assert.Null(edits.TakeSavedTitle("half typed", "A"));
-        Assert.Null(edits.TakeSavedNotes("saved since and typed", "saved since"));
+        Assert.Equal("saved since", edits.TakeSavedTitle("A", "saved since"));
+
+        // Notes that are only opened and closed are not written, whatever line ends the box or the disk has.
+        var notes = NotesOn(new() { [_a] = "one\r\ntwo" });
+        var page = await notes.OpenAsync(_a);
+        Assert.Equal("one\ntwo", page.Take(null));
+        page.BoxText = () => "one\rtwo";
+        page.Type("one\rtwo");
+        Assert.Equal(MeetingNotesStatus.Ready, page.Status);
+        Assert.Equal(MeetingPageSave.Nothing, await notes.FlushAsync(_a));
+        page.Dispose();
+        Assert.True(await notes.FlushAllAsync());
+        Assert.Empty(_written);
     }
 
     [Fact]
@@ -59,9 +82,8 @@ public sealed class MeetingPageEditsTests : IDisposable
             {
                 _written.Add((id, title));
                 return disk[_written.Count - 1].Task;
-            },
-            (_, _) => Task.FromResult(true));
-        edits.Show(_a, "A", "alpha");
+            });
+        edits.Show(_a, "A");
 
         var first = edits.SaveTitleAsync("B");
         Assert.Null(edits.TakeSavedTitle("A", "A")); // taken back in the box
@@ -86,26 +108,34 @@ public sealed class MeetingPageEditsTests : IDisposable
             {
                 await store.SaveRecordAsync(record with { Title = title });
                 return true;
-            },
-            async (id, notes) => await store.SaveNotesAsync(id, notes) > 0);
-        edits.Show(_a, string.Empty, "old");
+            });
+        var notes = Notes(store);
+        edits.Show(_a, string.Empty);
+        var page = await notes.OpenAsync(_a);
+        Assert.Equal("old", page.Take(null));
 
         File.SetAttributes(recordFile, FileAttributes.ReadOnly);
         using (HoldNotes(store, _a))
         {
-            Assert.Equal(MeetingPageSave.Refused, await edits.SaveNotesAsync("typed"));
+            page.Type("typed");
+            Assert.Equal(MeetingPageSave.Refused, await notes.FlushAsync(_a));
             Assert.Equal(MeetingPageSave.Refused, await edits.SaveTitleAsync("Named"));
+
+            // Another meeting and back, with the file still held: the words are kept, and no summary or export yet.
+            page.Dispose();
+            page = await notes.OpenAsync(_a);
+            Assert.Equal("typed", page.Take(null));
+            Assert.Equal(MeetingPageSave.Refused, await notes.FlushAsync(_a));
+            page.Dispose();
+            Assert.False(await notes.FlushAllAsync());
         }
 
         File.SetAttributes(recordFile, FileAttributes.Normal);
-        edits.Show(_b, "B", "bravo");
-        edits.Show(_a, string.Empty, notes: null); // still unreadable
-        Assert.Equal(MeetingPageSave.Refused, await edits.SaveNotesAsync(string.Empty)); // no summary or export yet
-        Assert.Equal("typed", edits.TakeSavedNotes(string.Empty, "old"));
-        edits.Show(_b, "B", "bravo");
-        Assert.Equal(("Named", "typed"), edits.Show(_a, string.Empty, "old"));
-        edits.Show(_b, "B", "bravo");
-        await edits.SaveEverythingAsync("B", "bravo"); // the app is leaving
+        edits.Show(_b, "B");
+        Assert.Equal("Named", edits.Show(_a, string.Empty));
+        edits.Show(_b, "B");
+        await edits.SaveEverythingAsync("B"); // the app is leaving
+        Assert.True(await notes.FlushAllAsync());
 
         Assert.Equal("typed", await store.LoadNotesAsync(_a));
         Assert.Equal("Named", (await store.TryGetAsync(_a))!.Title);
@@ -127,12 +157,16 @@ public sealed class MeetingPageEditsTests : IDisposable
             var exporter = new MeetingExportService(store, new WasapiMeetingRecorder());
             var export = await exporter.ExportAsync(_a, MeetingExportFormat.Markdown, Path.Combine(_directory, "out.md"));
             Assert.Equal("Your notes could not be read, so nothing was exported.", export.ErrorMessage);
+
+            var notes = Notes(store);
+            using var page = await notes.OpenAsync(_a);
+            Assert.Equal((string.Empty, MeetingNotesStatus.Unreadable), (page.Take(null), page.Status));
+            page.Type("one letter");
+            Assert.Equal(MeetingPageSave.Nothing, await notes.FlushAsync(_a));
         }
 
         Assert.Equal(string.Empty, await store.LoadNotesAsync(Guid.NewGuid()));
-        var edits = Recording();
-        Assert.Equal(("A", string.Empty), edits.Show(_a, "A", notes: null));
-        Assert.Equal(MeetingPageSave.Nothing, await edits.SaveNotesAsync("one letter"));
+        Assert.Equal("kept", await store.LoadNotesAsync(_a));
     }
 
     private static async Task<MeetingRecord> SavedMeetingAsync(MeetingStore store, Guid id, string notes)
@@ -146,14 +180,17 @@ public sealed class MeetingPageEditsTests : IDisposable
     private static FileStream HoldNotes(MeetingStore store, Guid id) => File.Open(
         Path.Combine(store.GetMeetingDirectory(id), MeetingStore.NotesFileName), FileMode.Open, FileAccess.Read, FileShare.None);
 
-    private MeetingPageEdits Recording()
-    {
-        Task<bool> Write(Guid id, string text)
-        {
-            _written.Add((id, text));
-            return Task.FromResult(true);
-        }
+    private static MeetingNotesDraft Notes(MeetingStore store) =>
+        new(async id => await store.LoadNotesAsync(id), async (id, text) => await store.SaveNotesAsync(id, text) > 0);
 
-        return new MeetingPageEdits(Write, Write);
+    private MeetingNotesDraft NotesOn(Dictionary<Guid, string> disk) =>
+        new(id => Task.FromResult<string?>(disk[id]), WriteAsync);
+
+    private MeetingPageEdits Recording() => new(WriteAsync);
+
+    private Task<bool> WriteAsync(Guid id, string text)
+    {
+        _written.Add((id, text));
+        return Task.FromResult(true);
     }
 }
