@@ -669,7 +669,6 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
             var request = new CacheRequest();
             request.Add(AutomationElement.AutomationIdProperty);
             request.Add(AutomationElement.NameProperty);
-            request.Add(AutomationElement.IsOffscreenProperty);
             var ids = new[] { TeamsWebMuteButtonId, TeamsMuteButtonId, TeamsLeaveButtonId }
                 .Select(id => (Condition)new PropertyCondition(AutomationElement.AutomationIdProperty, id))
                 .ToArray();
@@ -688,7 +687,7 @@ public sealed class WindowsCallMuteReader : ICallMuteReader
                 return null;
             }
 
-            return mute.Count == 1 && found.Count > 1 && !mute[0].Cached.IsOffscreen
+            return mute.Count == 1 && found.Count > 1
                 ? ClassifyControlLabel(mute[0].Cached.Name)
                 : CallSelfMuteState.Unknown;
         }
