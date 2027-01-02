@@ -60,10 +60,10 @@ public static class MeetingOverlayPlacement
 
         if (remembered is { } place)
         {
-            // Displays with different scales can both hold the pill. The card then decides, whichever shape is shown.
+            // Displays with different scales can both hold the middle. The shared corner then decides, for every shape.
             var display = displays.MinBy(candidate => (
                 DistanceFromMiddle(At(place, deciding, candidate), candidate.WorkArea),
-                DistanceFromMiddle(At(place, MeetingOverlayShape.Notes, candidate), candidate.WorkArea)));
+                Distance(place.Right - 1, place.Top, candidate.WorkArea)));
             return Clamp(At(place, shape, display), display.WorkArea);
         }
 
@@ -88,10 +88,11 @@ public static class MeetingOverlayPlacement
         Top = Math.Max(Math.Min(bounds.Top, area.Bottom - bounds.Height), area.Top),
     };
 
-    private static long DistanceFromMiddle(MeetingOverlayBounds bounds, DisplayWorkArea area)
+    private static long DistanceFromMiddle(MeetingOverlayBounds bounds, DisplayWorkArea area) =>
+        Distance(bounds.Left + (bounds.Width / 2), bounds.Top + (bounds.Height / 2), area);
+
+    private static long Distance(int x, int y, DisplayWorkArea area)
     {
-        var x = bounds.Left + (bounds.Width / 2);
-        var y = bounds.Top + (bounds.Height / 2);
         long acrossBy = x < area.Left ? area.Left - x : Math.Max(0, x - (area.Right - 1));
         long downBy = y < area.Top ? area.Top - y : Math.Max(0, y - (area.Bottom - 1));
         return (acrossBy * acrossBy) + (downBy * downBy);

@@ -90,12 +90,13 @@ public sealed class MeetingRecordingOverlayTests
         Assert.Equal(new MeetingOverlayBounds(1540, 700, 380, 340, 1), MeetingOverlayPlacement.Fit(place, Notes, [Main, below]));
         Assert.Equal(new MeetingOverlayBounds(1540, 1080, 380, 340, 1), MeetingOverlayPlacement.Drop(place, Notes, [Main, below]));
 
-        // At 250 percent the lower display holds the middle of the pill too: both shapes still choose the same one.
+        // At 250 percent the lower display holds the middle of the pill too: every shape stays with the corner.
         var large = below with { Scale = 2.5 };
         var between = new MeetingOverlayPlace(1920, 1030);
         var upper = Main with { WorkArea = new DisplayWorkArea(0, 0, 1920, 1080) };
-        Assert.Equal(2.5, MeetingOverlayPlacement.Fit(between, Pill, [upper, large])!.Value.Scale);
-        Assert.Equal(2.5, MeetingOverlayPlacement.Fit(between, Notes, [upper, large])!.Value.Scale);
+        Assert.Equal(1, MeetingOverlayPlacement.Fit(between, Pill, [large, upper])!.Value.Scale);
+        Assert.Equal(1, MeetingOverlayPlacement.Fit(between, Notes, [large, upper])!.Value.Scale);
+        Assert.Equal(between, MeetingOverlayPlacement.Drop(between, Pill, [large, upper])!.Value.Place);
     }
 
     [Fact]
@@ -226,6 +227,8 @@ public sealed class MeetingRecordingOverlayTests
         using var card = await draft.OpenAsync(_a);
         card.Type("one");
         var onItsWay = draft.FlushAsync(_a);
+        card.Type(string.Empty); // typed back to what the disk has, with the write still out
+        Assert.Equal(_a, draft.UnsavedMeetingId);
         card.Type("one two");
         var stop = draft.FlushAsync(_a);
 

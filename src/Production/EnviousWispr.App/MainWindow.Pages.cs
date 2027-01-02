@@ -526,16 +526,19 @@ public sealed partial class MainWindow
             return null;
         }
 
+        // Read before the question: the save may finish while it is open.
+        var aboutNotes = warning == QuitQuestion.MeetingNotesWarning;
+        var unsavedMeeting = aboutNotes ? MeetingNotes?.UnsavedMeetingId : null;
         var answer = await TryShowContentDialogAsync(
             BuildLosingWordsDialog(xamlRoot, QuitQuestion.Title, warning, QuitQuestion.ConfirmLabel)).ConfigureAwait(true);
         if (answer == ContentDialogResult.None)
         {
             // Staying: the words are on that page.
-            if (FileWordsLostByLeaving() is null && MeetingNotes?.UnsavedMeetingId is { } meetingId)
+            if (unsavedMeeting is { } meetingId)
             {
                 _ = OpenMeetingDetailAsync(meetingId);
             }
-            else
+            else if (!aboutNotes)
             {
                 OpenPage("settings-transcribe-file");
             }
