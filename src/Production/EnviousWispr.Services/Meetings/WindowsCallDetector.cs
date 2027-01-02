@@ -35,6 +35,8 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
 
     private readonly Func<IReadOnlyList<EnumeratedWindowInfo>> _enumerateWindows;
     private readonly Func<IntPtr, long, CancellationToken, string?> _extractUrl;
+    private readonly Func<IntPtr, bool> _showsSlackHuddle;
+    private readonly Dictionary<IntPtr, string> _slackHuddles = [];
     private readonly int _totalUrlProbeBudgetMs;
     private readonly int _perWindowUrlProbeBudgetMs;
     private int _activeUiaProbes;
@@ -48,8 +50,10 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
         Func<IReadOnlyList<EnumeratedWindowInfo>>? enumerateWindows = null,
         Func<IntPtr, long, CancellationToken, string?>? extractUrl = null,
         int totalUrlProbeBudgetMs = TotalUrlProbeBudgetMs,
-        int perWindowUrlProbeBudgetMs = PerWindowUrlProbeBudgetMs)
+        int perWindowUrlProbeBudgetMs = PerWindowUrlProbeBudgetMs,
+        Func<IntPtr, bool>? showsSlackHuddle = null)
     {
+        _showsSlackHuddle = showsSlackHuddle ?? SlackHuddlePage.IsShown;
         _enumerateWindows = enumerateWindows ?? EnumerateNativeVisibleWindows;
         _extractUrl = extractUrl ?? TryExtractBrowserUrlBounded;
         _totalUrlProbeBudgetMs = Math.Max(1, totalUrlProbeBudgetMs);
@@ -103,10 +107,42 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
                 url = ExtractUrlWithExternalTimeout(candidate.Hwnd, windowDeadlineTicks, cancellationToken);
             }
 
-            windows.Add(new OpenWindowInfo(candidate.Pid, candidate.ProcessName, candidate.Title, url));
+            var huddle = browserCaptureNames.Contains(CallAppCatalog.NormalizeProcessName(candidate.ProcessName)) &&
+                         !cancellationToken.IsCancellationRequested &&
+                         ShowsSlackHuddle(candidate);
+            windows.Add(new OpenWindowInfo(candidate.Pid, candidate.ProcessName, candidate.Title, url, huddle));
         }
 
         return windows;
+    }
+
+    // Seen once, a huddle window stays one while its title does: its button is not asked for again each second.
+    private bool ShowsSlackHuddle(EnumeratedWindowInfo window)
+    {
+        if (!CallAppCatalog.MayBeSlackHuddleWindow(window.Title) || IsHungAppWindow(window.Hwnd))
+        {
+            return false;
+        }
+
+        lock (_slackHuddles)
+        {
+            if (_slackHuddles.TryGetValue(window.Hwnd, out var title) && title == window.Title)
+            {
+                return true;
+            }
+        }
+
+        if (!_showsSlackHuddle(window.Hwnd))
+        {
+            return false;
+        }
+
+        lock (_slackHuddles)
+        {
+            _slackHuddles[window.Hwnd] = window.Title;
+        }
+
+        return true;
     }
 
     private string? ExtractUrlWithExternalTimeout(
@@ -451,6 +487,44 @@ public sealed class WindowsVisibleWindowSource : IOpenWindowSource
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool IsHungAppWindow(IntPtr hwnd);
+    }
+}
+
+/// <summary>Whether a browser window shows the button that leaves a Slack huddle.</summary>
+internal static class SlackHuddlePage
+{
+    private const int SearchBudgetMs = 400;
+    private static int _searching;
+
+    public static bool IsShown(IntPtr hwnd)
+    {
+        if (!OperatingSystem.IsWindows() || Interlocked.CompareExchange(ref _searching, 1, 0) != 0)
+        {
+            return false;
+        }
+
+        // Its own thread and time limit: a browser that stops answering holds one search, not the poll.
+        var search = Task.Run(() =>
+        {
+            try
+            {
+                return AutomationElement.FromHandle(hwnd).FindFirst(
+                    TreeScope.Descendants,
+                    new AndCondition(
+                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                        new PropertyCondition(
+                            AutomationElement.NameProperty, "Leave Huddle", PropertyConditionFlags.IgnoreCase))) is not null;
+            }
+            catch (Exception exception) when (exception is ElementNotAvailableException or InvalidOperationException or COMException or ArgumentException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _searching, 0);
+            }
+        });
+        return search.Wait(SearchBudgetMs) && search.Result;
     }
 }
 
