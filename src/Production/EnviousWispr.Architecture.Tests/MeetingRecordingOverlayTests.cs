@@ -80,6 +80,17 @@ public sealed class MeetingRecordingOverlayTests
         Assert.Equal(new MeetingOverlayBounds(0, 300, 380, 340, 1), MeetingOverlayPlacement.Fit(place, Notes, leftFirst));
     }
 
+    // When this fails, pressing Notes throws the overlay onto the other of two displays that stand above each other.
+    [Fact]
+    public void OpeningTheNotesCardAtTheBottomStaysOnThePillsDisplayAndADropCountsTheCardItself()
+    {
+        var below = new MeetingOverlayDisplay(new DisplayWorkArea(0, 1080, 1920, 2120), 1, IsPrimary: false);
+        var place = new MeetingOverlayPlace(1920, 992); // the pill at the bottom of the upper display
+
+        Assert.Equal(new MeetingOverlayBounds(1540, 700, 380, 340, 1), MeetingOverlayPlacement.Fit(place, Notes, [Main, below]));
+        Assert.Equal(new MeetingOverlayBounds(1540, 1080, 380, 340, 1), MeetingOverlayPlacement.Drop(place, Notes, [Main, below]));
+    }
+
     [Fact]
     public void BothShapesShareTheTopRightCornerAndKeepTheButtonsVisibleOnASmallDisplay()
     {

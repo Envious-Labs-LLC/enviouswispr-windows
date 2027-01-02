@@ -181,7 +181,8 @@ public sealed class MeetingNotesDraft(
             SetStatus(notes, result == MeetingPageSave.Refused ? MeetingNotesStatus.Refused : MeetingNotesStatus.Saved);
         }
 
-        if (notes.Editors.Count == 0 && notes.Text == notes.OnDisk && !notes.Forgotten)
+        if (notes.Editors.Count == 0 && notes.Text == notes.OnDisk && !notes.Forgotten &&
+            _open.TryGetValue(notes.MeetingId, out var current) && ReferenceEquals(current, notes))
         {
             _open.Remove(notes.MeetingId);
         }

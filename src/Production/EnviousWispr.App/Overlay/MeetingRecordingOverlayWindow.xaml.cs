@@ -217,6 +217,8 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
         editor.Dispose();
         MeetingOverlayNotesBox.Text = string.Empty;
         MeetingOverlayNotesBox.IsEnabled = false;
+        MeetingOverlayNotesStatus.Text = string.Empty;
+        MeetingOverlayTryAgainButton.Visibility = Visibility.Collapsed;
     }
 
     private void OnNotesTextChanged()
@@ -258,7 +260,8 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
         if (stuck)
         {
             // Only what needs the person is read out: "Saved" comes after every pause in the typing.
-            FrameworkElementAutomationPeer.FromElement(MeetingOverlayNotesStatus)
+            (FrameworkElementAutomationPeer.FromElement(MeetingOverlayNotesStatus)
+                    ?? FrameworkElementAutomationPeer.CreatePeerForElement(MeetingOverlayNotesStatus))
                 ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }
     }
@@ -331,7 +334,7 @@ public sealed partial class MeetingRecordingOverlayWindow : Window, IDisposable
         var origin = _win32Host.FreeOrigin;
         var width = (int)Math.Ceiling(MeetingOverlayPlacement.SizeOf(_shownShape).Width * _win32Host.RasterScale);
         var dropped = new MeetingOverlayPlace(origin.X + width, origin.Y);
-        var place = MeetingOverlayPlacement.Fit(dropped, _shownShape, OverlayWin32Host.Displays())?.Place ?? dropped;
+        var place = MeetingOverlayPlacement.Drop(dropped, _shownShape, OverlayWin32Host.Displays())?.Place ?? dropped;
         SetPlace(place);
         PlaceChanged?.Invoke(place);
     }

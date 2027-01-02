@@ -29,14 +29,27 @@ public static class MeetingOverlayPlacement
     };
 
     /// <summary>
-    /// Fits the shape fully into the work area of the display its middle is on, or of the nearest one when that
-    /// display is gone. A middle can be on two displays, because each display's scale gives the shape another width:
-    /// then the one the pill is on wins. Null when Windows reports no
-    /// display.
+    /// Fits the shape fully into the work area of the display the pill's middle is on at this place, or of the nearest
+    /// one when that display is gone. The pill decides for both shapes, so opening and closing the notes never moves
+    /// the overlay to another display. Null when Windows reports no display.
     /// </summary>
     public static MeetingOverlayBounds? Fit(
         MeetingOverlayPlace? remembered,
         MeetingOverlayShape shape,
+        IReadOnlyList<MeetingOverlayDisplay> displays) =>
+        Fit(remembered, shape, MeetingOverlayShape.Pill, displays);
+
+    /// <summary>The place after a drag: the display that the middle of the dropped shape itself is on.</summary>
+    public static MeetingOverlayBounds? Drop(
+        MeetingOverlayPlace dropped,
+        MeetingOverlayShape shape,
+        IReadOnlyList<MeetingOverlayDisplay> displays) =>
+        Fit(dropped, shape, shape, displays);
+
+    private static MeetingOverlayBounds? Fit(
+        MeetingOverlayPlace? remembered,
+        MeetingOverlayShape shape,
+        MeetingOverlayShape deciding,
         IReadOnlyList<MeetingOverlayDisplay> displays)
     {
         ArgumentNullException.ThrowIfNull(displays);
@@ -48,8 +61,8 @@ public static class MeetingOverlayPlacement
         if (remembered is { } place)
         {
             var display = displays.MinBy(candidate => (
-                DistanceFromMiddle(At(place, shape, candidate), candidate.WorkArea),
-                DistanceFromMiddle(At(place, MeetingOverlayShape.Pill, candidate), candidate.WorkArea)));
+                DistanceFromMiddle(At(place, deciding, candidate), candidate.WorkArea),
+                DistanceFromMiddle(At(place, shape, candidate), candidate.WorkArea)));
             return Clamp(At(place, shape, display), display.WorkArea);
         }
 
