@@ -46,6 +46,7 @@ public partial class App
         SharedHttpClients.CreateClient(timeout: Timeout.InfiniteTimeSpan);
     private readonly Dictionary<string, SpeechEngineTransientDelivery> _speechEngineDeliveries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SpeechEngineTransientDelivery> _egOneDeliveries = new(StringComparer.Ordinal);
+    private SpeechEngineTransientDelivery? _egMDelivery;
     private CancellationTokenSource? _modelDownload;
     private Task? _modelDelivery;
     private CancellationTokenSource? _onboardingDownloadCancellation;
@@ -439,6 +440,7 @@ public partial class App
             await RefreshLivePreviewModelInventoryAsync().ConfigureAwait(true);
             await RefreshSpeechEngineInventoryAsync().ConfigureAwait(true);
             await RefreshEgOneInventoryAsync().ConfigureAwait(true);
+            await RefreshEgMInventoryAsync().ConfigureAwait(true);
             await RefreshEgOneConfiguredProviderFromStoreAsync(_settings.Preferences.Polish).ConfigureAwait(true);
             if (Leaving)
             {

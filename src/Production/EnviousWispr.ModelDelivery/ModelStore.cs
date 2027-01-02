@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 
@@ -6,6 +7,7 @@ namespace EnviousWispr.ModelDelivery;
 
 public sealed class ModelStore
 {
+    public const int DefaultMaxConcurrentDownloads = 4;
     internal const string ManifestFileName = ".model-manifest.json";
     internal const string LicenseFileName = ".license-notice.txt";
     internal const string ActiveFileName = "active.json";
@@ -25,12 +27,14 @@ public sealed class ModelStore
     };
 
     private readonly string _rootDirectory;
+    private readonly HttpClient _httpClient;
     private readonly ArtifactDownloader _downloader;
     private readonly ModelManifestVerifier _verifier;
     private readonly IDiskSpaceProbe _diskSpaceProbe;
     private readonly IModelDeliveryObserver _observer;
     private readonly ModelDeliveryOptions _options;
     private readonly Version _appVersion;
+    private readonly int _maxConcurrentDownloads;
 
     public ModelStore(
         string rootDirectory,
@@ -40,18 +44,42 @@ public sealed class ModelStore
         IDiskSpaceProbe? diskSpaceProbe = null,
         IModelDeliveryObserver? observer = null,
         ModelDeliveryOptions? options = null)
+        : this(
+            rootDirectory,
+            httpClient,
+            verifier,
+            appVersion,
+            diskSpaceProbe,
+            observer,
+            options,
+            DefaultMaxConcurrentDownloads)
+    {
+    }
+
+    internal ModelStore(
+        string rootDirectory,
+        HttpClient httpClient,
+        ModelManifestVerifier verifier,
+        Version appVersion,
+        IDiskSpaceProbe? diskSpaceProbe,
+        IModelDeliveryObserver? observer,
+        ModelDeliveryOptions? options,
+        int maxConcurrentDownloads)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
         ArgumentNullException.ThrowIfNull(httpClient);
         ArgumentNullException.ThrowIfNull(verifier);
         ArgumentNullException.ThrowIfNull(appVersion);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxConcurrentDownloads, 1);
 
         _rootDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootDirectory));
+        _httpClient = httpClient;
         _verifier = verifier;
         _appVersion = appVersion;
         _diskSpaceProbe = diskSpaceProbe ?? new WindowsDiskSpaceProbe();
         _observer = observer ?? NullModelDeliveryObserver.Instance;
         _options = options ?? new ModelDeliveryOptions();
+        _maxConcurrentDownloads = maxConcurrentDownloads;
         if (_options.DiskReserveBytes < 0 || _options.MaximumAttemptsPerSource is < 1 or > 10)
         {
             throw new ArgumentOutOfRangeException(nameof(options));
@@ -651,14 +679,64 @@ public sealed class ModelStore
 
         long completedBytes = 0;
         var totalBytes = manifest.Payload.Files.Sum(file => file.SizeBytes);
-        // One for the whole install: a line that drops between two files is the same dropped line.
-        var patience = _downloader.NewPatience();
         // The file that comes in parts goes last: its join then falls after the last byte, where the progress says
         // it is being checked, and not as a silent pause partway (#755).
-        foreach (var artifact in manifest.Payload.Files.OrderBy(file => file.IsSharded))
+        var nonSharded = manifest.Payload.Files.Where(file => !file.IsSharded).ToArray();
+        var sharded = manifest.Payload.Files.Where(file => file.IsSharded).ToArray();
+
+        ArtifactDownloader.PatienceCoordinator patience;
+        ArtifactDownloader shardedDownloader;
+        if (nonSharded.Length <= 1 || _maxConcurrentDownloads <= 1)
+        {
+            patience = _downloader.NewPatienceCoordinator();
+            shardedDownloader = _downloader;
+            foreach (var artifact in nonSharded)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var downloaded = await _downloader.DownloadArtifactAsync(
+                    staging,
+                    artifact,
+                    completedBytes,
+                    totalBytes,
+                    patience,
+                    cancellationToken).ConfigureAwait(false);
+                if (!downloaded.Succeeded)
+                {
+                    return downloaded;
+                }
+
+                completedBytes += artifact.SizeBytes;
+            }
+        }
+        else
+        {
+            var serializedObserver = new SerializedModelDeliveryObserver(_observer);
+            // One for the whole install: a line that drops between two files is the same dropped line.
+            patience = new ArtifactDownloader.PatienceCoordinator(
+                new DownloadPatience(_options.Clock, _options.LostLineLimit, serializedObserver));
+            shardedDownloader = new ArtifactDownloader(
+                new ArtifactDownloadTransport(_httpClient, _options.SilenceLimit, serializedObserver),
+                _options,
+                serializedObserver);
+            var concurrentFailure = await DownloadNonShardedConcurrentlyAsync(
+                staging,
+                nonSharded,
+                totalBytes,
+                patience,
+                serializedObserver,
+                cancellationToken).ConfigureAwait(false);
+            if (concurrentFailure is not null)
+            {
+                return concurrentFailure;
+            }
+
+            completedBytes = nonSharded.Sum(file => file.SizeBytes);
+        }
+
+        foreach (var artifact in sharded)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var downloaded = await _downloader.DownloadArtifactAsync(
+            var downloaded = await shardedDownloader.DownloadArtifactAsync(
                 staging,
                 artifact,
                 completedBytes,
@@ -674,6 +752,261 @@ public sealed class ModelStore
         }
 
         return await AdmitAsync(manifest, staging, activate, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ModelDeliveryResult?> DownloadNonShardedConcurrentlyAsync(
+        string staging,
+        ModelArtifact[] nonSharded,
+        long totalBytes,
+        ArtifactDownloader.PatienceCoordinator patience,
+        IModelDeliveryObserver observer,
+        CancellationToken cancellationToken)
+    {
+        var aggregator = new BatchProgressAggregator(nonSharded.Length, totalBytes, observer);
+        var pending = new List<int>(nonSharded.Length);
+        for (var i = 0; i < nonSharded.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var artifact = nonSharded[i];
+            var finalPath = DeliveryFiles.SafeCombine(staging, artifact.RelativePath);
+            if (File.Exists(finalPath) &&
+                await DeliveryFiles.MatchesAsync(finalPath, artifact, cancellationToken).ConfigureAwait(false))
+            {
+                aggregator.MarkCompleted(i, artifact.SizeBytes);
+            }
+            else
+            {
+                pending.Add(i);
+            }
+        }
+
+        if (pending.Count == 0)
+        {
+            return null;
+        }
+
+        var (failure, exception, deferredNetworkFailures) = await RunConcurrentWaveAsync(
+            staging,
+            nonSharded,
+            pending,
+            totalBytes,
+            patience,
+            aggregator,
+            allowDeferNetworkFailureBeforeBytesSeen: true,
+            cancellationToken).ConfigureAwait(false);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (exception is not null)
+        {
+            ExceptionDispatchInfo.Capture(exception).Throw();
+        }
+
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        if (deferredNetworkFailures.Count > 0)
+        {
+            if (!patience.HasSeenBytes)
+            {
+                return deferredNetworkFailures[0].Result;
+            }
+
+            // A sibling file delivered bytes while these slots had not yet observed any, so re-run them
+            // now that shared lost-line patience is armed.
+            var retryIndices = deferredNetworkFailures.Select(item => item.SlotIndex).ToList();
+            var retryWave = await RunConcurrentWaveAsync(
+                staging,
+                nonSharded,
+                retryIndices,
+                totalBytes,
+                patience,
+                aggregator,
+                allowDeferNetworkFailureBeforeBytesSeen: false,
+                cancellationToken).ConfigureAwait(false);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (retryWave.Exception is not null)
+            {
+                ExceptionDispatchInfo.Capture(retryWave.Exception).Throw();
+            }
+
+            if (retryWave.Failure is not null)
+            {
+                return retryWave.Failure;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<(
+        ModelDeliveryResult? Failure,
+        Exception? Exception,
+        List<(int SlotIndex, ModelDeliveryResult Result)> DeferredNetworkFailures)> RunConcurrentWaveAsync(
+        string staging,
+        ModelArtifact[] nonSharded,
+        List<int> pending,
+        long totalBytes,
+        ArtifactDownloader.PatienceCoordinator patience,
+        BatchProgressAggregator aggregator,
+        bool allowDeferNetworkFailureBeforeBytesSeen,
+        CancellationToken cancellationToken)
+    {
+        var workerCount = Math.Min(_maxConcurrentDownloads, pending.Count);
+        using var batchCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var cursor = -1;
+        ModelDeliveryResult? firstFailure = null;
+        Exception? firstException = null;
+        var deferredNetworkFailures = new List<(int SlotIndex, ModelDeliveryResult Result)>();
+        var failureLock = new Lock();
+
+        var workers = Enumerable.Range(0, workerCount).Select(_ => Task.Run(async () =>
+        {
+            while (!batchCts.Token.IsCancellationRequested)
+            {
+                var next = Interlocked.Increment(ref cursor);
+                if (next >= pending.Count)
+                {
+                    break;
+                }
+
+                var slotIndex = pending[next];
+                var artifact = nonSharded[slotIndex];
+                var slotObserver = aggregator.ForSlot(slotIndex, artifact.SizeBytes);
+                var slotDownloader = new ArtifactDownloader(
+                    new ArtifactDownloadTransport(_httpClient, _options.SilenceLimit, slotObserver),
+                    _options,
+                    slotObserver);
+                try
+                {
+                    var result = await slotDownloader.DownloadArtifactAsync(
+                        staging,
+                        artifact,
+                        completedBeforeArtifact: 0,
+                        totalBytes,
+                        patience,
+                        batchCts.Token).ConfigureAwait(false);
+                    if (!result.Succeeded)
+                    {
+                        if (allowDeferNetworkFailureBeforeBytesSeen &&
+                            result.Failure == ModelDeliveryFailure.NetworkUnavailable &&
+                            !patience.ExhaustedPatience)
+                        {
+                            lock (failureLock)
+                            {
+                                deferredNetworkFailures.Add((slotIndex, result));
+                            }
+
+                            continue;
+                        }
+
+                        lock (failureLock)
+                        {
+                            firstFailure ??= result;
+                        }
+
+                        await batchCts.CancelAsync().ConfigureAwait(false);
+                        break;
+                    }
+
+                    aggregator.MarkCompleted(slotIndex, artifact.SizeBytes);
+                }
+                catch (OperationCanceledException) when (batchCts.Token.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+                {
+                    lock (failureLock)
+                    {
+                        firstException ??= exception;
+                    }
+
+                    await batchCts.CancelAsync().ConfigureAwait(false);
+                    break;
+                }
+            }
+        }, CancellationToken.None)).ToArray();
+
+        await Task.WhenAll(workers).ConfigureAwait(false);
+        return (firstFailure, firstException, deferredNetworkFailures);
+    }
+
+    private sealed class BatchProgressAggregator(int slotCount, long totalBytes, IModelDeliveryObserver observer)
+    {
+        private readonly Lock _lock = new();
+        private readonly long[] _slotBytes = new long[slotCount];
+        private long _highWaterBytes;
+
+        public IModelDeliveryObserver ForSlot(int slotIndex, long artifactSizeBytes) =>
+            new SlotObserver(this, slotIndex, artifactSizeBytes);
+
+        public void MarkCompleted(int slotIndex, long artifactSizeBytes)
+        {
+            lock (_lock)
+            {
+                _slotBytes[slotIndex] = artifactSizeBytes;
+                RecomputeHighWaterLocked();
+            }
+        }
+
+        private void Report(int slotIndex, long artifactSizeBytes, ModelDeliveryEvent deliveryEvent)
+        {
+            lock (_lock)
+            {
+                if (deliveryEvent.CompletedBytes is { } slotCompleted)
+                {
+                    _slotBytes[slotIndex] = Math.Clamp(slotCompleted, 0L, artifactSizeBytes);
+                    var monotonicTotal = RecomputeHighWaterLocked();
+                    observer.Observe(deliveryEvent with
+                    {
+                        CompletedBytes = monotonicTotal,
+                        TotalBytes = totalBytes,
+                    });
+                    return;
+                }
+
+                observer.Observe(deliveryEvent);
+            }
+        }
+
+        private long RecomputeHighWaterLocked()
+        {
+            long sum = 0;
+            for (var i = 0; i < _slotBytes.Length; i++)
+            {
+                sum += _slotBytes[i];
+            }
+
+            if (sum > _highWaterBytes)
+            {
+                _highWaterBytes = sum;
+            }
+
+            return _highWaterBytes;
+        }
+
+        private sealed class SlotObserver(BatchProgressAggregator owner, int slotIndex, long artifactSizeBytes)
+            : IModelDeliveryObserver
+        {
+            public void Observe(ModelDeliveryEvent deliveryEvent) =>
+                owner.Report(slotIndex, artifactSizeBytes, deliveryEvent);
+        }
+    }
+
+    private sealed class SerializedModelDeliveryObserver(IModelDeliveryObserver inner) : IModelDeliveryObserver
+    {
+        private readonly Lock _lock = new();
+
+        public void Observe(ModelDeliveryEvent deliveryEvent)
+        {
+            lock (_lock)
+            {
+                inner.Observe(deliveryEvent);
+            }
+        }
     }
 
     private async Task<ModelDeliveryResult> AdmitAsync(

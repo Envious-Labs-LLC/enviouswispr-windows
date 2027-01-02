@@ -308,6 +308,10 @@ public static class SettingsSearchCatalog
         if (keywords.Contains(normalizedQuery, StringComparison.Ordinal))
         {
             score += 65;
+            if (queryTokens.Length > 1 && ContainsWholePhrase(keywords, normalizedQuery))
+            {
+                score += 45;
+            }
         }
 
         var specificTokenCount = queryTokens.Count(t => !index.StopWords.Contains(t) && !index.GenericWords.Contains(t));
@@ -550,6 +554,25 @@ public static class SettingsSearchCatalog
         return true;
     }
 
+    private static bool ContainsWholePhrase(string haystack, string phrase)
+    {
+        var index = 0;
+        while ((index = haystack.IndexOf(phrase, index, StringComparison.Ordinal)) >= 0)
+        {
+            var leftBoundary = index == 0 || haystack[index - 1] == ' ';
+            var end = index + phrase.Length;
+            var rightBoundary = end == haystack.Length || haystack[end] == ' ';
+            if (leftBoundary && rightBoundary)
+            {
+                return true;
+            }
+
+            index++;
+        }
+
+        return false;
+    }
+
     private static bool IsIgnoredInvisibleRune(Rune rune)
     {
         if (Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format)
@@ -666,7 +689,7 @@ public static class SettingsSearchCatalog
         new("meetings.transcript-engine", "Meeting transcript engine", "Models · EnviousMeet", "meetings", "models", "MeetingTranscriptEngineChangeButton", "MeetingsPage", "enviousmeet meeting transcript engine speech model whisper parakeet match dictation"),
         new("meetings.transcript-language", "Meeting transcript language", "Models · EnviousMeet", "meetings", "models", "MeetingTranscriptLanguageComboBox", "MeetingTranscriptEngineChangeButton", "enviousmeet meeting transcript language whisper parakeet auto detect translate locale", AdditionalFallbacks: [new("MeetingsPage")]),
         new("meetings.auto-summary", "Write a summary when a meeting ends", "Summaries · EnviousMeet", "meetings", "summaries", "WriteSummaryWhenMeetingEndsToggle", "MeetingsPage", "automatic summary by itself after meeting ends enviousmeet"),
-        new("meetings.summary-provider", "Meeting summary engine", "Summaries · EnviousMeet", "meetings", "summaries", "MeetingSummaryProviderComboBox", "MeetingSummaryChangeButton", "ai summary provider notes meeting recap", ScoreAdjustment: -10, FallbackRevealHint: "Choose Change to open summary engine choices.", AdditionalFallbacks: [new("MeetingsPage", "Open Summaries and choose Change to pick your summary engine.")]),
+        new("meetings.summary-provider", "Meeting summary engine", "Summaries · EnviousMeet", "meetings", "summaries", "MeetingSummaryProviderComboBox", "MeetingSummaryChangeButton", "ai summary provider notes meeting recap eg-m egm local offline", ScoreAdjustment: -10, FallbackRevealHint: "Choose Change to open summary engine choices.", AdditionalFallbacks: [new("MeetingsPage", "Open Summaries and choose Change to pick your summary engine.")]),
         new("meetings.summary-model", "Meeting summary model", "Summaries · EnviousMeet", "meetings", "summaries", "MeetingSummaryModelRow", "MeetingSummaryProviderComboBox", "enviousmeet meeting summary model id cloud ollama", ScoreAdjustment: -12, FallbackRevealHint: "Choose a summary provider to show Model ID.", AdditionalFallbacks: [new("MeetingSummaryChangeButton", "Choose Change, then pick a summary provider, to show Model ID."), new("MeetingsPage", "Choose Change, then pick a summary provider, to show Model ID.")]),
         new("meetings.about-you", "About you", "Summaries · EnviousMeet", "meetings", "summaries", "MeetingSummaryAboutYouFieldsPanel", "MeetingSummaryProviderComboBox", "your name role company meeting summary identity context", FallbackRevealHint: "Choose an AI Summary provider to show About you.", AdditionalFallbacks: [new("MeetingSummaryChangeButton", "Choose Change and pick an AI Summary provider to show About you."), new("MeetingsPage", "Choose Change and pick an AI Summary provider to show About you.")]),
         new("meetings.call-apps", "Notice calls in", "Call Apps · EnviousMeet", "meetings", "call-apps", "MeetingsCallAppsHelpButton", "MeetingsPage", "zoom teams slack webex discord chrome edge meet browser calls"),

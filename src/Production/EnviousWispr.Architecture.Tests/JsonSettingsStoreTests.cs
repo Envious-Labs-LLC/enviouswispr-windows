@@ -758,6 +758,60 @@ public sealed class JsonSettingsStoreTests
         });
     }
 
+    [Fact]
+    public async Task MeetingSummaryEgMRoundTripsCleanlyWhileDictationPolishEgMIsRejected()
+    {
+        await WithTestDirectoryAsync(async directory =>
+        {
+            var validPath = Path.Combine(directory, "settings-egm-meeting.json");
+            var store = new JsonSettingsStore(validPath);
+            var settings = AppSettings.Default with
+            {
+                Preferences = AppSettings.Default.Preferences with
+                {
+                    Meetings = new MeetingPreferences(
+                        SummaryProvider: PolishProvider.EgM,
+                        SummaryModelId: EgMModelCatalog.ModelId),
+                },
+            };
+
+            await store.SaveAsync(settings);
+            var loaded = await store.LoadAsync();
+            Assert.Equal(SettingsLoadStatus.Loaded, loaded.Status);
+            Assert.Equal(PolishProvider.EgM, loaded.Settings.Preferences.EffectiveMeetings.SummaryProvider);
+            Assert.Equal(EgMModelCatalog.ModelId, loaded.Settings.Preferences.EffectiveMeetings.SummaryModelId);
+
+            // Portable profile export/import roundtrip preserves MeetingSummary EgM.
+            var profilePath = Path.Combine(directory, "profile-egm.json");
+            var profileService = new JsonPortableProfileService();
+            var exported = await profileService.ExportAsync(settings.ToPortableProfile(), profilePath);
+            Assert.True(exported.Succeeded);
+            var imported = await profileService.ImportAsync(profilePath);
+            Assert.Equal(PortableProfileImportStatus.Imported, imported.Status);
+            Assert.Equal(PolishProvider.EgM, imported.Profile!.Preferences.EffectiveMeetings.SummaryProvider);
+
+            // Dictation AI Polish must never accept PolishProvider.EgM.
+            var invalidDictationSettings = AppSettings.Default with
+            {
+                Preferences = AppSettings.Default.Preferences with
+                {
+                    Polish = new PolishPreferences(PolishProvider.EgM, EgMModelCatalog.ModelId),
+                },
+            };
+            await Assert.ThrowsAsync<ArgumentException>(() => store.SaveAsync(invalidDictationSettings));
+
+            var tamperedJson = System.Text.Json.JsonSerializer.Serialize(
+                invalidDictationSettings,
+                JsonSettingsStore.SerializerOptions);
+            var tamperedPath = Path.Combine(directory, "settings-egm-polish-tampered.json");
+            await File.WriteAllTextAsync(tamperedPath, tamperedJson);
+
+            var tamperedLoaded = await new JsonSettingsStore(tamperedPath).LoadAsync();
+            Assert.Equal(SettingsLoadStatus.Invalid, tamperedLoaded.Status);
+            Assert.NotEqual(PolishProvider.EgM, tamperedLoaded.Settings.Preferences.Polish.Provider);
+        });
+    }
+
     internal static AppSettings CreatePopulatedSettings() => AppSettings.Default with
     {
         LaunchCount = 7,

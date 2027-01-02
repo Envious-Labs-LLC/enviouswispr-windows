@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using EnviousWispr.Core.Audio;
+using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Errors;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.Core.Speakers;
@@ -469,6 +470,28 @@ public enum MeetingSummaryFailureReason
     Failed = 11,
     NotesUnreadable = 12,
     OllamaTooOld = 13,
+    EgMNotInstalled = 14,
+    EgMMemoryTooLow = 15,
+}
+
+public sealed record EgMSummaryRequest(
+    string Transcript,
+    string Notes,
+    DateTimeOffset CreatedAtUtc,
+    string? CallWithLine,
+    string? UserName,
+    string? UserContext,
+    IReadOnlyDictionary<int, string>? SpeakerNames,
+    string? CustomVocabularyHint,
+    string? LanguageCode = null,
+    bool HasUserTypedTitle = false);
+
+public interface IEgMSummaryProvider : IPromptCompletionProvider
+{
+    Task<PromptCompletionResult> SummarizeAsync(
+        EgMSummaryRequest request,
+        IPromptCompletionProvider? callTransport,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record MeetingSummaryOutcome(

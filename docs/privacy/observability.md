@@ -28,7 +28,7 @@ JSONL writer, exporter, or HTTP transport, apart from the `dictationId` of the l
 | `event` | `AppEventCode` enum | Content-free lifecycle, crash, performance-stage, recovery, and delivery outcome. |
 | `failure` | `AppFailureCategory` enum | Low-cardinality failure grouping. |
 | `elapsedMilliseconds` | optional integer, 0–86,400,000 | Bounded stage/runtime duration. Values outside the bound are removed. |
-| `provider` | optional `DiagnosticProvider` enum | EG-1, Ollama, OpenAI, Anthropic, or Gemini only. No endpoint/model string. |
+| `provider` | optional `DiagnosticProvider` enum | EG-1, S1-mini, EG-M, Ollama, OpenAI, Anthropic, Gemini, or dictionary model only. No endpoint/model string. |
 | `errorCode` | optional `AppErrorCode` enum | Typed product failure, never exception text. |
 | `engine` | optional `DiagnosticEngineChoice` enum | Parakeet, Whisper, Cohere Large, or Cohere Small only. |
 | `hardwareClass` | optional `DiagnosticHardwareClass` enum | Unknown, CPU-only, GPU-present, or NVIDIA-GPU (earlier test builds wrote NVIDIA-CUDA). No device name, vendor/product ID, memory size, driver version, or fingerprint. |
@@ -93,7 +93,7 @@ person said or typed.
     `speech_model`, `polish_choice` (none, eg_one, ollama, openai, claude, gemini).
   - `model_delivery.attempt_completed`, when a model download attempt ends: `model` (parakeet-ultra,
     cohere-transcribe-large, cohere-transcribe-small, whisper-large-v3-turbo, whisper-small, eg-1, eg-1-mini,
-    eg-1-micro, or other), `result` (ok, failed, cancelled), `failure` (the download's failure category, absent
+    eg-1-micro, s1-mini, eg-m, or other), `result` (ok, failed, cancelled), `failure` (the download's failure category, absent
     when it succeeded), `seconds`, `during_setup`.
   - `update.offered`, when a copy from our website finds a newer version, once for each version in one run:
     `from_version`, `to_version`, `automatic` (whether automatic updates are on).

@@ -14,6 +14,7 @@ public enum DiagnosticProvider
     Gemini,
     DictionaryModel,
     S1Mini,
+    EgM,
 }
 
 public static class DiagnosticProviderIds
@@ -23,6 +24,7 @@ public static class DiagnosticProviderIds
         {
             "eg-one" or "eg-1" => DiagnosticProvider.EgOne,
             "s1-mini" => DiagnosticProvider.S1Mini,
+            "eg-m" or "egm" => DiagnosticProvider.EgM,
             "ollama" => DiagnosticProvider.Ollama,
             "openai" => DiagnosticProvider.OpenAi,
             "anthropic" => DiagnosticProvider.Anthropic,

@@ -109,6 +109,10 @@ internal static class MainWindowHostBinder
             Subscribe(h => _window.EgOneModelRemoveRequested += h, _models.EgOneModelRemoveRequested);
             _window.EgOneTestLiveRequested = _models.EgOneTestLiveRequested;
             _window.GetEgOneServerActivities = _models.GetEgOneServerActivities;
+            Subscribe(h => _window.EgMModelDownloadRequested += h, _models.EgMModelDownloadRequested);
+            Subscribe(h => _window.EgMModelDownloadCancelRequested += h, _models.EgMModelDownloadCancelRequested);
+            Subscribe(h => _window.EgMModelRemoveRequested += h, _models.EgMModelRemoveRequested);
+            _window.RefreshEgMInventoryRequested = _models.RefreshEgMInventoryRequested;
             Subscribe(h => _window.SpeechEngineDownloadRequested += h, _models.SpeechEngineDownloadRequested);
             Subscribe(h => _window.SpeechEngineRemoveRequested += h, _models.SpeechEngineRemoveRequested);
             _window.IsSpeechEngineBusy = _models.IsSpeechEngineBusy;
@@ -230,6 +234,10 @@ internal static class MainWindowHostBinder
             Unsubscribe(h => _window.EgOneModelRemoveRequested -= h, _models.EgOneModelRemoveRequested);
             _window.EgOneTestLiveRequested = null;
             _window.GetEgOneServerActivities = null;
+            Unsubscribe(h => _window.EgMModelDownloadRequested -= h, _models.EgMModelDownloadRequested);
+            Unsubscribe(h => _window.EgMModelDownloadCancelRequested -= h, _models.EgMModelDownloadCancelRequested);
+            Unsubscribe(h => _window.EgMModelRemoveRequested -= h, _models.EgMModelRemoveRequested);
+            _window.RefreshEgMInventoryRequested = null;
             Unsubscribe(h => _window.SpeechEngineDownloadRequested -= h, _models.SpeechEngineDownloadRequested);
             Unsubscribe(h => _window.SpeechEngineRemoveRequested -= h, _models.SpeechEngineRemoveRequested);
             _window.IsSpeechEngineBusy = null;

@@ -179,13 +179,20 @@ public enum PolishProvider
 
     /// <summary>S1-mini by Superwhisper, run by the app as EG-1 is. Ref: #841.</summary>
     S1Mini,
+
+    /// <summary>EG-M local meeting summary model (EnviousMeet summaries only, never dictation AI Polish).</summary>
+    EgM,
 }
 
 public static class PolishProviderKinds
 {
-    /// <summary>True for a model the app downloads and runs itself on this PC: EG-1 and S1-mini.</summary>
+    /// <summary>True for a dictation polish model the app downloads and runs itself on this PC: EG-1 and S1-mini.</summary>
     public static bool IsBuiltInLocal(this PolishProvider provider) =>
         provider is PolishProvider.EgOne or PolishProvider.S1Mini;
+
+    /// <summary>True for the local meeting summary model the app downloads and runs for EnviousMeet: EG-M.</summary>
+    public static bool IsBuiltInMeetingSummaryLocal(this PolishProvider provider) =>
+        provider == PolishProvider.EgM;
 }
 
 /// <summary>How long the local EG-1 polish model sits idle before releasing memory (ref: macOS #3853).</summary>

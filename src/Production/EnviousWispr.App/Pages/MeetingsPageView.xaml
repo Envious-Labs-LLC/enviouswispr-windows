@@ -548,7 +548,7 @@
                                     </Grid.ColumnDefinitions>
                                     <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8BD;" AutomationProperties.AccessibilityView="Raw" />
                                     <TextBlock x:Name="MeetingSummaryProviderLabel" Grid.Column="1" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Summary provider'}" VerticalAlignment="Center" />
-                                    <ComboBox x:Name="MeetingSummaryProviderComboBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryProviderLabel, Mode=OneTime}" SelectionChanged="MeetingSummaryProviderComboBox_SelectionChanged" />
+                                    <ComboBox x:Name="MeetingSummaryProviderComboBox" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryProviderLabel, Mode=OneTime}" DropDownOpened="MeetingSummaryProviderComboBox_DropDownOpened" SelectionChanged="MeetingSummaryProviderComboBox_SelectionChanged" />
                                 </controls:SettingRow>
                                 <controls:SettingRow x:Name="MeetingSummaryModelRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingM}" Visibility="Collapsed">
                                     <Grid.ColumnDefinitions>
@@ -602,6 +602,41 @@
                                     </StackPanel>
                                     <TextBox x:Name="MeetingSummaryOllamaEndpointBox" MaxLength="2048" x:FieldModifier="internal" Grid.Column="2" MinWidth="220" PlaceholderText="http://127.0.0.1:11434" AutomationProperties.LabeledBy="{x:Bind MeetingSummaryOllamaEndpointLabel, Mode=OneTime}" LostFocus="MeetingSummaryField_LostFocus" />
                                 </controls:SettingRow>
+                                <Border x:Name="MeetingSummaryEgMCard" x:FieldModifier="internal" Padding="14,12" Background="{ThemeResource BrandPageBgBrush}" BorderBrush="{ThemeResource BrandDividerBrush}" BorderThickness="1" CornerRadius="{StaticResource BrandSectionRadius}" Visibility="Collapsed">
+                                    <StackPanel Spacing="{StaticResource BrandSpacingS}">
+                                        <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8D2;" AutomationProperties.AccessibilityView="Raw" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                                <TextBlock x:Name="MeetingSummaryEgMTitleText" x:FieldModifier="internal" Style="{StaticResource BrandRowLabelStyle}" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="MeetingSummaryEgMSubtitleText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Built-in local meeting summary model'}" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="MeetingSummaryEgMSpecsText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Border x:Name="MeetingSummaryEgMStatusChip" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource BrandNeutralChipStyle}" VerticalAlignment="Top">
+                                                <TextBlock x:Name="MeetingSummaryEgMStatusChipText" x:FieldModifier="internal" Style="{StaticResource BrandNeutralChipTextStyle}" />
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock x:Name="MeetingSummaryEgMDetailText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                                        <Grid x:Name="MeetingSummaryEgMProgressRow" x:FieldModifier="internal" ColumnSpacing="{StaticResource BrandSpacingS}" Visibility="Collapsed">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ProgressBar x:Name="MeetingSummaryEgMProgress" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='EG-M download progress'}" Maximum="100" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="MeetingSummaryEgMProgressText" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource BrandHelperStyle}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <StackPanel x:Name="MeetingSummaryEgMActionsPanel" x:FieldModifier="internal" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                            <Button x:Name="MeetingSummaryEgMDownloadButton" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Download EG-M model'}" Click="MeetingSummaryEgMDownloadButton_Click" Content="{l:T Text='Download'}" Style="{StaticResource BrandPrimaryButtonStyle}" Visibility="Collapsed" />
+                                            <Button x:Name="MeetingSummaryEgMCancelButton" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Cancel EG-M download'}" Click="MeetingSummaryEgMCancelButton_Click" Content="{l:T Text='Cancel'}" Style="{StaticResource BrandQuietButtonStyle}" Visibility="Collapsed" />
+                                            <Button x:Name="MeetingSummaryEgMRemoveButton" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Remove EG-M model'}" Click="MeetingSummaryEgMRemoveButton_Click" Content="{l:T Text='Remove'}" Style="{StaticResource BrandDestructiveButtonStyle}" Visibility="Collapsed" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="MeetingSummaryEgMNoticeText" x:FieldModifier="internal" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource BrandWarningBrush}" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
 
                             <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />

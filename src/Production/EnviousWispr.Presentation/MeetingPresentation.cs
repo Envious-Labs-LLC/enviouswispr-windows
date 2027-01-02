@@ -296,6 +296,7 @@ public static class MeetingSummaryEngineCatalog
     public static IReadOnlyList<MeetingSummaryEngineChoice> Choices =>
     [
         new(PolishProvider.None, Loc.T("Off")),
+        new(PolishProvider.EgM, Loc.T("EG-M (built-in on this PC)")),
         new(PolishProvider.OpenAI, "OpenAI"),
         new(PolishProvider.Anthropic, "Anthropic (Claude)"),
         new(PolishProvider.Gemini, "Google Gemini"),
@@ -348,12 +349,20 @@ public static class MeetingSummaryCopy
                 Loc.T("The summary was cut off before finishing. Try again or choose a larger model."),
             MeetingSummaryFailureReason.OllamaTooOld =>
                 Loc.T("Summaries need Ollama 0.12.6 or later. Update Ollama if it is older, make sure it is running, then try again."),
+            MeetingSummaryFailureReason.EgMNotInstalled =>
+                Loc.T("EG-M is not installed on this PC yet. Download it in EnviousMeet settings or choose another summary engine."),
+            MeetingSummaryFailureReason.EgMMemoryTooLow =>
+                Loc.T("EG-M requires 16 GB memory on this PC. Choose another summary engine in EnviousMeet settings."),
+            MeetingSummaryFailureReason.TimedOut when provider == PolishProvider.EgM =>
+                Loc.T("EG-M took too long to write the summary. Try again or choose another summary engine."),
             MeetingSummaryFailureReason.TimedOut when provider == PolishProvider.Ollama =>
                 Loc.T("Ollama took too long to write the summary. Try again, or choose a smaller model."),
             MeetingSummaryFailureReason.TimedOut =>
                 Loc.T("The summary request timed out. Check your connection and try again."),
             MeetingSummaryFailureReason.CredentialMissing =>
                 Loc.T("Add or refresh your API credential for the summary provider in AI Polish settings."),
+            MeetingSummaryFailureReason.ProviderUnavailable when provider == PolishProvider.EgM =>
+                Loc.T("EG-M could not run on this PC right now. Try again or choose another summary engine in EnviousMeet settings."),
             MeetingSummaryFailureReason.ProviderUnavailable =>
                 Loc.T("The summary provider is currently unreachable."),
             MeetingSummaryFailureReason.Rejected =>
@@ -652,6 +661,33 @@ public enum MeetingSummarySettingsTarget
     AiPolishSettings = 2,
 }
 
+/// <summary>Runtime installation, memory eligibility, and download state for the local EG-M meeting summary model.</summary>
+public sealed record EgMModelState(
+    bool IsInstalled,
+    bool CanRemove,
+    bool HasBundledManifest,
+    bool HasServerExecutable,
+    bool IsRamSupported,
+    double InstalledRamGb,
+    SpeechModelDelivery DeliveryStage = SpeechModelDelivery.Missing,
+    double? DownloadPercent = null,
+    string? StatusDetail = null,
+    string? BundleSizeText = null,
+    string? InstalledVersion = null)
+{
+    public static EgMModelState Unknown(
+        double installedRamGb = EgMModelCatalog.MinimumMemoryGb,
+        string? bundleSizeText = null) => new(
+        IsInstalled: false,
+        CanRemove: false,
+        HasBundledManifest: false,
+        HasServerExecutable: false,
+        IsRamSupported: EgMModelCatalog.IsRamSupported(installedRamGb),
+        InstalledRamGb: installedRamGb,
+        DeliveryStage: SpeechModelDelivery.Unknown,
+        BundleSizeText: bundleSizeText);
+}
+
 /// <summary>Inputs needed to evaluate EnviousMeet AI Summary readiness without touching UI controls or stores.</summary>
 public sealed record MeetingSummaryReadinessContext(
     PolishProvider SummaryProvider,
@@ -661,7 +697,8 @@ public sealed record MeetingSummaryReadinessContext(
     bool IsCloudKeyRejected = false,
     OpenAiAuthMode OpenAiAuthMode = OpenAiAuthMode.ApiKey,
     ChatGptSessionSnapshot? ChatGptSession = null,
-    bool ChatGptStorageUnreadable = false);
+    bool ChatGptStorageUnreadable = false,
+    EgMModelState? EgMState = null);
 
 /// <summary>Presentation state for the closed/open AI Summary engine card in EnviousMeet settings.</summary>
 public sealed record MeetingSummarySettingsCardModel(
@@ -823,6 +860,9 @@ public static class MeetingSummaryCardPresentation
     {
         switch (context.SummaryProvider)
         {
+            case PolishProvider.EgM:
+                return EvaluateEgMSummaryProvider(context);
+
             case PolishProvider.EgOne:
                 return new ProviderReadinessEvaluation(
                     State: MeetingSummaryCardState.SelectedNeedsSetup,
@@ -859,6 +899,170 @@ public static class MeetingSummaryCardPresentation
                     SettingsActionText: Loc.T("EnviousMeet settings"),
                     SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
         }
+    }
+
+    private static ProviderReadinessEvaluation EvaluateEgMSummaryProvider(
+        MeetingSummaryReadinessContext context)
+    {
+        var egm = context.EgMState;
+        var enMeetSettings = Loc.T("EnviousMeet settings");
+
+        if (egm is null)
+        {
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: EgMModelCatalog.DisplayName,
+                SettingsDetailText: Loc.T("Download EG-M (~6.5 GB) to summarize meetings locally on this PC."),
+                StatusBadgeText: Loc.T("Needs setup"),
+                ChipStyleKey: "BrandWarningChipStyle",
+                ChipTextStyleKey: "BrandWarningChipTextStyle",
+                DetailExplanation: Loc.T("Set up EG-M in EnviousMeet settings to write local summaries."),
+                SettingsActionText: enMeetSettings,
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+
+        if (!egm.IsRamSupported)
+        {
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: EgMModelCatalog.DisplayName,
+                SettingsDetailText: Loc.T("Requires 16 GB memory on this PC. Choose another summary engine."),
+                StatusBadgeText: Loc.T("Unavailable"),
+                ChipStyleKey: "BrandWarningChipStyle",
+                ChipTextStyleKey: "BrandWarningChipTextStyle",
+                DetailExplanation: Loc.T("Requires 16 GB memory on this PC. Choose another AI Summary provider in EnviousMeet settings."),
+                SettingsActionText: enMeetSettings,
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+
+        if (egm.DeliveryStage == SpeechModelDelivery.Downloading)
+        {
+            var detail = !string.IsNullOrWhiteSpace(egm.StatusDetail)
+                ? egm.StatusDetail!
+                : egm.DownloadPercent is { } pct
+                    ? Loc.Format("Downloading EG-M ({0}%).", Math.Clamp((int)Math.Round(pct, MidpointRounding.AwayFromZero), 0, 100))
+                    : Loc.T("Downloading EG-M on this PC.");
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: EgMModelCatalog.DisplayName,
+                SettingsDetailText: detail,
+                StatusBadgeText: Loc.T("Downloading..."),
+                ChipStyleKey: "BrandAccentChipStyle",
+                ChipTextStyleKey: "BrandAccentChipTextStyle",
+                DetailExplanation: Loc.T("EG-M is still downloading. Wait for it to finish or choose another summary engine in EnviousMeet settings."),
+                SettingsActionText: enMeetSettings,
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+
+        if (egm.DeliveryStage == SpeechModelDelivery.Activating)
+        {
+            var detail = !string.IsNullOrWhiteSpace(egm.StatusDetail)
+                ? egm.StatusDetail!
+                : Loc.T("Verifying EG-M files on this PC.");
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: EgMModelCatalog.DisplayName,
+                SettingsDetailText: detail,
+                StatusBadgeText: Loc.T("Activating..."),
+                ChipStyleKey: "BrandAccentChipStyle",
+                ChipTextStyleKey: "BrandAccentChipTextStyle",
+                DetailExplanation: Loc.T("EG-M is finishing setup on this PC. Try again in a moment."),
+                SettingsActionText: enMeetSettings,
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+
+        if (egm.IsInstalled && egm.HasServerExecutable)
+        {
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.Ready,
+                EngineTitle: EgMModelCatalog.DisplayName,
+                SettingsDetailText: Loc.T("Summarizes meetings on this PC with EG-M."),
+                StatusBadgeText: Loc.T("Ready"),
+                ChipStyleKey: "BrandSuccessChipStyle",
+                ChipTextStyleKey: "BrandSuccessChipTextStyle",
+                DetailExplanation: string.Empty,
+                SettingsActionText: string.Empty,
+                SettingsTarget: MeetingSummarySettingsTarget.None);
+        }
+
+        if (egm.IsInstalled)
+        {
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: EgMModelCatalog.DisplayName,
+                SettingsDetailText: Loc.T("EG-M model files are installed, but the local summary runtime was not found."),
+                StatusBadgeText: Loc.T("Needs setup"),
+                ChipStyleKey: "BrandWarningChipStyle",
+                ChipTextStyleKey: "BrandWarningChipTextStyle",
+                DetailExplanation: Loc.T("EG-M model files are present on this PC, but the local summary runtime is missing. Reinstall EnviousWispr or choose another summary engine in EnviousMeet settings."),
+                SettingsActionText: enMeetSettings,
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+
+        if (egm.DeliveryStage == SpeechModelDelivery.Failed)
+        {
+            var detail = !string.IsNullOrWhiteSpace(egm.StatusDetail)
+                ? egm.StatusDetail!
+                : Loc.T("EG-M download failed. Retry below or choose another summary engine.");
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: EgMModelCatalog.DisplayName,
+                SettingsDetailText: detail,
+                StatusBadgeText: Loc.T("Download failed"),
+                ChipStyleKey: "BrandErrorChipStyle",
+                ChipTextStyleKey: "BrandErrorChipTextStyle",
+                DetailExplanation: Loc.T("EG-M could not finish downloading. Open EnviousMeet settings to retry or choose another summary engine."),
+                SettingsActionText: enMeetSettings,
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+
+        if (egm.DeliveryStage == SpeechModelDelivery.Cancelled)
+        {
+            var detail = !string.IsNullOrWhiteSpace(egm.StatusDetail)
+                ? egm.StatusDetail!
+                : Loc.T("Download cancelled. Download EG-M (~6.5 GB) to summarize meetings locally on this PC.");
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: EgMModelCatalog.DisplayName,
+                SettingsDetailText: detail,
+                StatusBadgeText: Loc.T("Needs setup"),
+                ChipStyleKey: "BrandWarningChipStyle",
+                ChipTextStyleKey: "BrandWarningChipTextStyle",
+                DetailExplanation: Loc.T("Download EG-M in EnviousMeet settings to write local summaries."),
+                SettingsActionText: enMeetSettings,
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+
+        if (egm.DeliveryStage == SpeechModelDelivery.CannotDownload || !egm.HasBundledManifest)
+        {
+            var detail = !string.IsNullOrWhiteSpace(egm.StatusDetail)
+                ? egm.StatusDetail!
+                : Loc.T("EG-M cannot be downloaded in this build. Choose another summary engine.");
+            return new ProviderReadinessEvaluation(
+                State: MeetingSummaryCardState.SelectedNeedsSetup,
+                EngineTitle: EgMModelCatalog.DisplayName,
+                SettingsDetailText: detail,
+                StatusBadgeText: Loc.T("Unavailable"),
+                ChipStyleKey: "BrandNeutralChipStyle",
+                ChipTextStyleKey: "BrandNeutralChipTextStyle",
+                DetailExplanation: Loc.T("EG-M is not available in this build. Choose another AI Summary provider in EnviousMeet settings."),
+                SettingsActionText: enMeetSettings,
+                SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
+        }
+
+        var missingDetail = !string.IsNullOrWhiteSpace(egm.StatusDetail)
+            ? egm.StatusDetail!
+            : Loc.T("Download EG-M (~6.5 GB) to summarize meetings locally on this PC.");
+        return new ProviderReadinessEvaluation(
+            State: MeetingSummaryCardState.SelectedNeedsSetup,
+            EngineTitle: EgMModelCatalog.DisplayName,
+            SettingsDetailText: missingDetail,
+            StatusBadgeText: Loc.T("Needs setup"),
+            ChipStyleKey: "BrandWarningChipStyle",
+            ChipTextStyleKey: "BrandWarningChipTextStyle",
+            DetailExplanation: Loc.T("Download EG-M in EnviousMeet settings to write local summaries."),
+            SettingsActionText: enMeetSettings,
+            SettingsTarget: MeetingSummarySettingsTarget.MeetingsSummarySettings);
     }
 
     private static ProviderReadinessEvaluation EvaluateChatGptPlanSummaryProvider(
@@ -1063,4 +1267,254 @@ public static class MeetingSummaryCardPresentation
         string DetailExplanation,
         string SettingsActionText,
         MeetingSummarySettingsTarget SettingsTarget);
+}
+
+/// <summary>Presentation model for the EG-M download and install block inside EnviousMeet Summaries.</summary>
+public sealed record MeetingEgMCardModel(
+    string Title,
+    string Subtitle,
+    string SpecsText,
+    string StatusText,
+    string StatusDetail,
+    string ChipStyleKey,
+    string ChipTextStyleKey,
+    bool IsReady,
+    bool IsInstalled,
+    bool IsRamSupported,
+    bool IsBlockedByMemory,
+    bool ShowDownloadButton,
+    string DownloadButtonText,
+    bool DownloadButtonEnabled,
+    string DownloadButtonAccessibleName,
+    bool ShowProgress,
+    double DownloadPercent,
+    string ProgressText,
+    bool ShowCancelButton,
+    string CancelButtonText,
+    string CancelButtonAccessibleName,
+    bool ShowRemoveButton,
+    string RemoveButtonText,
+    bool RemoveButtonEnabled,
+    string RemoveButtonAccessibleName,
+    string AutomationName);
+
+/// <summary>Confirmation dialog copy shown before removing downloaded EG-M model files.</summary>
+public sealed record MeetingEgMRemovalConfirmation(
+    string Title,
+    string Message,
+    string ConfirmButtonText,
+    string CancelButtonText);
+
+/// <summary>Pure presentation builder for the EG-M download/install card inside EnviousMeet Summaries.</summary>
+public static class MeetingEgMCardPresentation
+{
+    public const string DefaultBundleSizeLabel = "~6.5 GB";
+
+    public static string FormatBundleSize(string? bundleSizeText) =>
+        SizeText.Shown(
+            string.IsNullOrWhiteSpace(bundleSizeText) ? DefaultBundleSizeLabel : bundleSizeText.Trim(),
+            Loc.Language);
+
+    public static MeetingEgMRemovalConfirmation DescribeRemovalDialog(string? bundleSizeText = null) =>
+        new(
+            Title: Loc.Format("Remove {0}?", EgMModelCatalog.DisplayName),
+            Message: Loc.Format(
+                "Removing EG-M deletes its local model files ({0}) from this PC. You can download it again anytime.",
+                FormatBundleSize(bundleSizeText)),
+            ConfirmButtonText: Loc.T("Remove model"),
+            CancelButtonText: Loc.T("Keep model"));
+
+    public static MeetingEgMCardModel Describe(
+        EgMModelState? state,
+        bool otherDownloadInFlight = false,
+        bool isRemoving = false)
+    {
+        var effective = state ?? new EgMModelState(
+            IsInstalled: false,
+            CanRemove: false,
+            HasBundledManifest: true,
+            HasServerExecutable: false,
+            IsRamSupported: true,
+            InstalledRamGb: EgMModelCatalog.MinimumMemoryGb,
+            DeliveryStage: SpeechModelDelivery.Missing);
+
+        var bundleSize = FormatBundleSize(effective.BundleSizeText);
+        var title = EgMModelCatalog.DisplayName;
+        var subtitle = Loc.T("Built-in local meeting summary model");
+        var versionTag = string.IsNullOrWhiteSpace(effective.InstalledVersion)
+            ? null
+            : effective.InstalledVersion.StartsWith("v", StringComparison.OrdinalIgnoreCase)
+                ? effective.InstalledVersion.Trim()
+                : $"v{effective.InstalledVersion.Trim()}";
+        var specsPrefix = versionTag is not null ? $"{versionTag} \u00B7 {bundleSize}" : bundleSize;
+        var specsText = effective.IsInstalled
+            ? Loc.Format("{0} · Runs offline on this PC", specsPrefix)
+            : Loc.Format("{0} download · Runs offline on this PC", bundleSize);
+
+        var downloadAccessibleName = Loc.T("Download EG-M model");
+        var cancelText = Loc.T("Cancel");
+        var cancelAccessibleName = Loc.T("Cancel EG-M download");
+        var removeText = Loc.T("Remove");
+        var removeAccessibleName = Loc.T("Remove EG-M model");
+
+        string statusText;
+        string statusDetail;
+        string chipStyleKey;
+        string chipTextStyleKey;
+        bool isReady = false;
+        bool isBlockedByMemory = !effective.IsRamSupported;
+        bool showDownload = false;
+        string downloadButtonText = string.Empty;
+        bool downloadEnabled = false;
+        bool showProgress = false;
+        double downloadPercent = 0;
+        string progressText = string.Empty;
+        bool showCancel = false;
+        bool showRemove = false;
+        bool removeEnabled = false;
+
+        if (isRemoving)
+        {
+            statusText = Loc.T("Removing...");
+            statusDetail = Loc.T("Removing EG-M model files from this PC.");
+            chipStyleKey = "BrandNeutralChipStyle";
+            chipTextStyleKey = "BrandNeutralChipTextStyle";
+        }
+        else if (!effective.IsRamSupported)
+        {
+            statusText = Loc.T("Requires 16 GB memory");
+            statusDetail = effective.InstalledRamGb > 0
+                ? Loc.Format(
+                    "This PC has {0} of memory. EG-M requires 16 GB memory to run locally.",
+                    SizeText.Measured(effective.InstalledRamGb, "0.#", "GB", Loc.Language))
+                : Loc.T("Requires 16 GB memory on this PC. Choose another summary engine.");
+            chipStyleKey = "BrandWarningChipStyle";
+            chipTextStyleKey = "BrandWarningChipTextStyle";
+            showDownload = !effective.IsInstalled;
+            downloadButtonText = Loc.Format("Download ({0})", bundleSize);
+            downloadEnabled = false;
+            showRemove = effective.IsInstalled && effective.CanRemove;
+            removeEnabled = showRemove && !otherDownloadInFlight;
+        }
+        else if (effective.DeliveryStage == SpeechModelDelivery.Downloading)
+        {
+            var hasPercent = effective.DownloadPercent is not null;
+            downloadPercent = hasPercent ? Math.Clamp(effective.DownloadPercent!.Value, 0d, 100d) : 0d;
+            var roundedPercent = (int)Math.Round(downloadPercent, MidpointRounding.AwayFromZero);
+            progressText = hasPercent ? Loc.Format("{0}%", roundedPercent) : string.Empty;
+            statusText = hasPercent ? Loc.Format("Downloading ({0}%)", roundedPercent) : Loc.T("Downloading...");
+            statusDetail = !string.IsNullOrWhiteSpace(effective.StatusDetail)
+                ? effective.StatusDetail!
+                : Loc.Format("Downloading EG-M ({0}) to this PC.", bundleSize);
+            chipStyleKey = "BrandAccentChipStyle";
+            chipTextStyleKey = "BrandAccentChipTextStyle";
+            showProgress = hasPercent;
+            showCancel = true;
+        }
+        else if (effective.DeliveryStage == SpeechModelDelivery.Activating)
+        {
+            statusText = Loc.T("Activating...");
+            statusDetail = !string.IsNullOrWhiteSpace(effective.StatusDetail)
+                ? effective.StatusDetail!
+                : Loc.T("Verifying EG-M files on this PC.");
+            chipStyleKey = "BrandAccentChipStyle";
+            chipTextStyleKey = "BrandAccentChipTextStyle";
+        }
+        else if (effective.DeliveryStage == SpeechModelDelivery.Failed)
+        {
+            statusText = Loc.T("Download failed");
+            statusDetail = !string.IsNullOrWhiteSpace(effective.StatusDetail)
+                ? effective.StatusDetail!
+                : Loc.T("EG-M download failed. Check your connection and disk space, then try again.");
+            chipStyleKey = "BrandErrorChipStyle";
+            chipTextStyleKey = "BrandErrorChipTextStyle";
+            showDownload = !effective.IsInstalled && effective.HasBundledManifest;
+            downloadButtonText = Loc.T("Retry download");
+            downloadEnabled = showDownload && !otherDownloadInFlight;
+            showRemove = effective.IsInstalled && effective.CanRemove;
+            removeEnabled = showRemove && !otherDownloadInFlight;
+        }
+        else if (effective.IsInstalled && effective.HasServerExecutable)
+        {
+            isReady = true;
+            statusText = Loc.T("Installed · Ready");
+            statusDetail = Loc.T("Summarizes meetings on this PC with EG-M.");
+            chipStyleKey = "BrandSuccessChipStyle";
+            chipTextStyleKey = "BrandSuccessChipTextStyle";
+            showRemove = effective.CanRemove;
+            removeEnabled = showRemove && !otherDownloadInFlight;
+        }
+        else if (effective.IsInstalled)
+        {
+            statusText = Loc.T("Needs setup");
+            statusDetail = Loc.T("EG-M model files are installed, but the local summary runtime was not found.");
+            chipStyleKey = "BrandWarningChipStyle";
+            chipTextStyleKey = "BrandWarningChipTextStyle";
+            showRemove = effective.CanRemove;
+            removeEnabled = showRemove && !otherDownloadInFlight;
+        }
+        else if (effective.DeliveryStage == SpeechModelDelivery.Cancelled)
+        {
+            statusText = Loc.T("Download cancelled");
+            statusDetail = !string.IsNullOrWhiteSpace(effective.StatusDetail)
+                ? effective.StatusDetail!
+                : Loc.T("Download cancelled. Download EG-M (~6.5 GB) to summarize meetings locally on this PC.");
+            chipStyleKey = "BrandWarningChipStyle";
+            chipTextStyleKey = "BrandWarningChipTextStyle";
+            showDownload = effective.HasBundledManifest;
+            downloadButtonText = Loc.T("Retry download");
+            downloadEnabled = showDownload && !otherDownloadInFlight;
+        }
+        else if (effective.DeliveryStage == SpeechModelDelivery.CannotDownload || !effective.HasBundledManifest)
+        {
+            statusText = Loc.T("Not available yet");
+            statusDetail = !string.IsNullOrWhiteSpace(effective.StatusDetail)
+                ? effective.StatusDetail!
+                : Loc.T("EG-M cannot be downloaded in this build. Choose another summary engine.");
+            chipStyleKey = "BrandNeutralChipStyle";
+            chipTextStyleKey = "BrandNeutralChipTextStyle";
+        }
+        else
+        {
+            statusText = Loc.T("Not installed");
+            statusDetail = !string.IsNullOrWhiteSpace(effective.StatusDetail)
+                ? effective.StatusDetail!
+                : Loc.T("Download EG-M (~6.5 GB) to summarize meetings locally on this PC.");
+            chipStyleKey = "BrandNeutralChipStyle";
+            chipTextStyleKey = "BrandNeutralChipTextStyle";
+            showDownload = true;
+            downloadButtonText = Loc.Format("Download ({0})", bundleSize);
+            downloadEnabled = !otherDownloadInFlight;
+        }
+
+        var automationName = $"{title}. {subtitle}. {statusText}. {statusDetail}";
+
+        return new MeetingEgMCardModel(
+            Title: title,
+            Subtitle: subtitle,
+            SpecsText: specsText,
+            StatusText: statusText,
+            StatusDetail: statusDetail,
+            ChipStyleKey: chipStyleKey,
+            ChipTextStyleKey: chipTextStyleKey,
+            IsReady: isReady,
+            IsInstalled: effective.IsInstalled,
+            IsRamSupported: effective.IsRamSupported,
+            IsBlockedByMemory: isBlockedByMemory,
+            ShowDownloadButton: showDownload,
+            DownloadButtonText: downloadButtonText,
+            DownloadButtonEnabled: downloadEnabled,
+            DownloadButtonAccessibleName: downloadAccessibleName,
+            ShowProgress: showProgress,
+            DownloadPercent: downloadPercent,
+            ProgressText: progressText,
+            ShowCancelButton: showCancel,
+            CancelButtonText: cancelText,
+            CancelButtonAccessibleName: cancelAccessibleName,
+            ShowRemoveButton: showRemove,
+            RemoveButtonText: removeText,
+            RemoveButtonEnabled: removeEnabled,
+            RemoveButtonAccessibleName: removeAccessibleName,
+            AutomationName: automationName);
+    }
 }

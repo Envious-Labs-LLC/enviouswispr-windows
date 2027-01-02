@@ -1015,7 +1015,8 @@ public sealed class WindowsObservabilityService : IAsyncDisposable
         EgOneModelCatalog.FullId or
         EgOneModelCatalog.MiniId or
         EgOneModelCatalog.MicroId or
-        EgOneModelCatalog.S1MiniId => modelId,
+        EgOneModelCatalog.S1MiniId or
+        EgMModelCatalog.ModelId => modelId,
         _ => "other",
     };
 

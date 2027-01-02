@@ -4,16 +4,25 @@ using EnviousWispr.Audio;
 using EnviousWispr.Core.Audio;
 using EnviousWispr.Core.Diagnostics;
 using EnviousWispr.Core.Dictation;
+using EnviousWispr.Core.Distribution;
 using EnviousWispr.Core.History;
 using EnviousWispr.Core.Input;
 using EnviousWispr.Core.Meetings;
+using EnviousWispr.Core.Onboarding;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Presentation;
+using EnviousWispr.Core.Runtime;
 using EnviousWispr.Core.Settings;
 using EnviousWispr.LLM;
+using EnviousWispr.LLM.EgM;
 using EnviousWispr.Core.NoteApps;
+using EnviousWispr.ModelDelivery;
+using EnviousWispr.Pipeline;
 using EnviousWispr.Pipeline.Meetings;
 using EnviousWispr.Pipeline.NoteApps;
 using EnviousWispr.Presentation;
+using EnviousWispr.Services.Diagnostics;
+using EnviousWispr.Services.Distribution;
 using EnviousWispr.Services.History;
 using EnviousWispr.Services.Meetings;
 using EnviousWispr.Services.Shell;
@@ -38,6 +47,11 @@ public partial class App
     private WindowsMeetingUiHost? _meetingUiHost;
     private System.Threading.Timer? _trayMeetingTimer;
     private readonly object _meetingHealthGate = new();
+    private readonly object _egMServerGate = new();
+    private EgMServerManager? _egMServerManager;
+    private (string ServerExecutable, string ModelEntryPath, string? LoraPath)? _egMServerKey;
+    private string? _cachedActiveEgMModelDir;
+    private volatile bool _egMRemovalInProgress;
     private MeetingCaptureHealth _announcedMeetingHealth = MeetingCaptureHealth.Fine;
     private bool _saidNoSpeechEngine;
     private static readonly TimeSpan MeetingDeviceListLimit = TimeSpan.FromSeconds(1);
@@ -101,11 +115,18 @@ public partial class App
         _meetingSummaryService = new MeetingSummaryService(
             _meetingStore,
             () => _settings.Preferences.EffectiveMeetings,
-            prefs => CreateSummaryProvider(prefs, automatic: false),
+            prefs => ResolveSummaryProvider(prefs, automatic: false, out _),
             _meetingCoordinator.ApplySummaryHeaderAsync,
             TimeProvider.System,
-            createAutomaticProvider: prefs => CreateSummaryProvider(prefs, automatic: true),
-            onFault: RecordSummaryFault);
+            createAutomaticProvider: prefs => ResolveSummaryProvider(prefs, automatic: true, out _),
+            onFault: RecordSummaryFault,
+            resolveProvider: (prefs, automatic) =>
+            {
+                var provider = ResolveSummaryProvider(prefs, automatic, out var failureReason);
+                return (provider, failureReason);
+            },
+            getCustomWords: () => _settings.UserData.EffectiveCustomWords(),
+            isEgMDownloadingOrActivating: () => IsEgMDownloadOrActivationInFlight);
 
         _autoSummaries = new MeetingAutoSummaryWriter(
             new MeetingAutoSummaryEnvironment(
@@ -154,14 +175,40 @@ public partial class App
         Fault: DeliveryFault.KindOf(exception)));
 
     /// <summary>The provider for one summary; <paramref name="automatic"/> when nobody pressed for it.</summary>
-    private IPromptCompletionProvider? CreateSummaryProvider(MeetingPreferences prefs, bool automatic)
+    private IPromptCompletionProvider? ResolveSummaryProvider(
+        MeetingPreferences prefs,
+        bool automatic,
+        out MeetingSummaryFailureReason failureReason)
     {
         // ONE READ for the provider and for the question it asks, so they name the same place (#652).
         var polish = _settings.Preferences.Polish;
+        double? installedRamGb = prefs.SummaryProvider == PolishProvider.EgM
+            ? CurrentInstalledRamGb()
+            : null;
+        string? serverExe = null;
+        EnviousWispr.LLM.EgM.EgMModelFiles? modelFiles = null;
+        IEgMServerRuntime? egMRuntime = null;
+        if (prefs.SummaryProvider == PolishProvider.EgM &&
+            !_egMRemovalInProgress &&
+            installedRamGb is { } ram &&
+            EgMModelCatalog.IsRamSupported(ram))
+        {
+            serverExe = ResolveEgMServerExecutablePath();
+            if (!string.IsNullOrWhiteSpace(serverExe) && File.Exists(serverExe))
+            {
+                modelFiles = ResolveEgMModelFilesSyncOrCached();
+                if (modelFiles is not null && !_egMRemovalInProgress)
+                {
+                    egMRuntime = EnsureEgMServerRuntime(serverExe, modelFiles);
+                }
+            }
+        }
+
         return MeetingSummaryProviderFactory.Create(
             prefs,
             polish.OpenAiAuthMode,
             _credentialStore,
+            out failureReason,
             EnsureChatGptSessionStore(),
             polish.OllamaEndpoint,
             SummaryStillChosen(prefs, polish),
@@ -175,7 +222,404 @@ public partial class App
                         polish.OllamaEndpoint,
                         EffectivePolishProvider(now) == PolishProvider.Ollama ? ConfiguredOllama(now) : null);
                 }
-                : null);
+                : null,
+            installedRamGb: installedRamGb,
+            resolveEgMServerExecutable: () => _egMRemovalInProgress ? null : (serverExe ?? ResolveEgMServerExecutablePath()),
+            resolveEgMModelFiles: () => _egMRemovalInProgress ? null : (modelFiles ?? ResolveEgMModelFilesSyncOrCached()),
+            egMServerRuntime: egMRuntime);
+    }
+
+    private static double CurrentInstalledRamGb() =>
+        HardwareProfileSummary.GetCurrent().InstalledRamGb;
+
+    private string ResolveEgMServerExecutablePath() =>
+        EgMRuntimeLocator.ResolveServerExecutable(
+            AppContext.BaseDirectory,
+            _dataDirectory,
+            _installOrigin.IsReleased(),
+            Environment.GetEnvironmentVariable("ENVIOUSWISPR_EG1_SERVER_EXE"));
+
+    private async Task<(string? ModelDirectory, InstalledModelVersion? StoreInstalled)> ResolveEgMModelLocationAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var active = await Task.Run(
+            () => OfflineModelStore.OpenActiveOfflineAsync(EgMModelCatalog.ModelId, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+        var storeInstalled = active.Succeeded ? active.Installed : null;
+        var resolvedDirectory = InstalledModelLocator.Resolve(
+            Environment.GetEnvironmentVariable("ENVIOUSWISPR_EGM_MODEL_DIR"),
+            storeInstalled?.DirectoryPath,
+            EgMRuntimeLocator.DefaultModelDirectory(_dataDirectory),
+            DevelopmentModelDirectory(EgMModelCatalog.ModelId),
+            dir => EgMRuntimeLocator.IsModelDirectoryReady(dir));
+        Volatile.Write(ref _cachedActiveEgMModelDir, resolvedDirectory);
+        return (resolvedDirectory, storeInstalled);
+    }
+
+    private EnviousWispr.LLM.EgM.EgMModelFiles? ResolveEgMModelFilesSyncOrCached()
+    {
+        if (_egMRemovalInProgress)
+        {
+            return null;
+        }
+
+        var envOverride = Environment.GetEnvironmentVariable("ENVIOUSWISPR_EGM_MODEL_DIR");
+        var cachedDir = Volatile.Read(ref _cachedActiveEgMModelDir);
+        var resolvedDir = string.IsNullOrWhiteSpace(envOverride) &&
+            !string.IsNullOrWhiteSpace(cachedDir) &&
+            EgMRuntimeLocator.IsModelDirectoryReady(cachedDir)
+            ? cachedDir
+            : Task.Run(() => ResolveEgMModelLocationAsync()).GetAwaiter().GetResult().ModelDirectory;
+        var resolved = EgMRuntimeLocator.TryResolveInDirectory(resolvedDir);
+        return resolved is null
+            ? null
+            : new EnviousWispr.LLM.EgM.EgMModelFiles(resolved.BaseEntryPath, resolved.LoraAdapterPath);
+    }
+
+    private EgMServerManager EnsureEgMServerRuntime(
+        string serverExecutable,
+        EnviousWispr.LLM.EgM.EgMModelFiles modelFiles)
+    {
+        var nextKey = (
+            ServerExecutable: Path.GetFullPath(serverExecutable),
+            ModelEntryPath: Path.GetFullPath(modelFiles.ModelEntryPath),
+            LoraPath: string.IsNullOrWhiteSpace(modelFiles.LoraPath) ? null : Path.GetFullPath(modelFiles.LoraPath));
+
+        EgMServerManager? previousToDispose = null;
+        EgMServerManager current;
+        lock (_egMServerGate)
+        {
+            if (_egMServerManager is not null && _egMServerKey == nextKey)
+            {
+                return _egMServerManager;
+            }
+
+            previousToDispose = _egMServerManager;
+            var (decodeThreads, batchThreads) = HardwareProfileSummary.ChooseCpuThreadCounts();
+            var options = new EgMServerOptions(
+                ServerExecutable: nextKey.ServerExecutable,
+                ModelEntryPath: nextKey.ModelEntryPath,
+                LoraPath: nextKey.LoraPath,
+                Threads: decodeThreads,
+                BatchThreads: batchThreads,
+                ResolveModelFiles: ct => Task.Run(
+                    () => ResolveEgMModelFilesSyncOrCached()
+                        ?? new EnviousWispr.LLM.EgM.EgMModelFiles(nextKey.ModelEntryPath, nextKey.LoraPath),
+                    ct));
+            current = new EgMServerManager(options);
+            _egMServerManager = current;
+            _egMServerKey = nextKey;
+        }
+
+        if (previousToDispose is not null)
+        {
+            try
+            {
+                Task.Run(() => previousToDispose.DisposeAsync().AsTask()).GetAwaiter().GetResult();
+            }
+            catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+            {
+            }
+        }
+
+        return current;
+    }
+
+    private async Task StopEgMServerBeforeDeleteAsync()
+    {
+        Volatile.Write(ref _cachedActiveEgMModelDir, null);
+        EgMServerManager? manager;
+        lock (_egMServerGate)
+        {
+            manager = _egMServerManager;
+            _egMServerManager = null;
+            _egMServerKey = null;
+        }
+
+        if (manager is not null)
+        {
+            await manager.StopAsync().ConfigureAwait(false);
+            await manager.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private void TerminateEgMRuntimeImmediately()
+    {
+        EgMServerManager? manager;
+        lock (_egMServerGate)
+        {
+            manager = _egMServerManager;
+        }
+
+        manager?.TerminateImmediately();
+    }
+
+    private static string EgMBundleSizeText() =>
+        EgOneBundleSizeText(EgMModelCatalog.ModelId)
+        ?? WindowsSetupRules.FormatDownloadLabel(EgMModelCatalog.DownloadSizeBytes);
+
+    private async Task<EgMModelState> ProbeEgMModelAsync()
+    {
+        var installedRamGb = CurrentInstalledRamGb();
+        var isRamSupported = EgMModelCatalog.IsRamSupported(installedRamGb);
+        var (resolvedDir, storeInstalled) = await ResolveEgMModelLocationAsync().ConfigureAwait(true);
+        var storePackageInstalled = storeInstalled is not null;
+        var legacyRoot = EgMRuntimeLocator.DefaultModelDirectory(_dataDirectory);
+        var resolvedFiles = EgMRuntimeLocator.TryResolveInDirectory(resolvedDir);
+        var isInstalled = resolvedFiles is not null;
+        var canRemove = isInstalled &&
+            (storePackageInstalled ||
+             (EgMRuntimeLocator.IsModelDirectoryReady(legacyRoot) && Directory.Exists(legacyRoot)));
+        var hasBundledManifest = BundledModelManifests.TryRead(EgMModelCatalog.ModelId) is not null;
+        var hasServerExecutable = CheckEgOneServerExecutableExists();
+        var bundleSizeText = EgMBundleSizeText();
+
+        if (isInstalled)
+        {
+            var deliveryStage = _egMDelivery is { Stage: SpeechModelDelivery.Activating }
+                ? SpeechModelDelivery.Activating
+                : SpeechModelDelivery.Installed;
+            if (deliveryStage == SpeechModelDelivery.Installed)
+            {
+                _egMDelivery = null;
+            }
+
+            return new EgMModelState(
+                IsInstalled: true,
+                CanRemove: canRemove,
+                HasBundledManifest: hasBundledManifest,
+                HasServerExecutable: hasServerExecutable,
+                IsRamSupported: isRamSupported,
+                InstalledRamGb: installedRamGb,
+                DeliveryStage: deliveryStage,
+                StatusDetail: deliveryStage == SpeechModelDelivery.Activating ? _egMDelivery?.Detail : null,
+                BundleSizeText: bundleSizeText,
+                InstalledVersion: storeInstalled?.Version);
+        }
+
+        if (_egMDelivery is { } transient)
+        {
+            return new EgMModelState(
+                IsInstalled: false,
+                CanRemove: false,
+                HasBundledManifest: hasBundledManifest,
+                HasServerExecutable: hasServerExecutable,
+                IsRamSupported: isRamSupported,
+                InstalledRamGb: installedRamGb,
+                DeliveryStage: transient.Stage,
+                DownloadPercent: transient.Percent,
+                StatusDetail: transient.Detail,
+                BundleSizeText: bundleSizeText);
+        }
+
+        return new EgMModelState(
+            IsInstalled: false,
+            CanRemove: false,
+            HasBundledManifest: hasBundledManifest,
+            HasServerExecutable: hasServerExecutable,
+            IsRamSupported: isRamSupported,
+            InstalledRamGb: installedRamGb,
+            DeliveryStage: SpeechModelDelivery.Missing,
+            BundleSizeText: bundleSizeText);
+    }
+
+    private async Task RunScheduledDeliveryAsync(Func<Task> operation)
+    {
+        try
+        {
+            await operation().ConfigureAwait(true);
+        }
+        finally
+        {
+            RefreshEgMOtherDownloadInFlight();
+        }
+    }
+
+    private void RefreshEgMOtherDownloadInFlight()
+    {
+        if (!Leaving)
+        {
+            var otherDownloadInFlight = _modelDownload is not null &&
+                !EgMModelCatalog.IsModelId(_activeDownloadModelId);
+            _window?.SetEgMOtherDownloadInFlight(otherDownloadInFlight);
+        }
+    }
+
+    private bool IsEgMDownloadOrActivationInFlight =>
+        _egMDelivery?.Stage is SpeechModelDelivery.Downloading or SpeechModelDelivery.Activating ||
+        (_modelDownload is not null && EgMModelCatalog.IsModelId(_activeDownloadModelId));
+
+    private async Task RefreshEgMInventoryAsync()
+    {
+        var state = await ProbeEgMModelAsync().ConfigureAwait(true);
+        var otherDownloadInFlight = _modelDownload is not null &&
+            !EgMModelCatalog.IsModelId(_activeDownloadModelId);
+        _window?.SetEgMModel(state, otherDownloadInFlight);
+    }
+
+    private void OnEgMModelDownloadRequested()
+    {
+        if (Leaving)
+        {
+            return;
+        }
+
+        if (!EgMModelCatalog.IsRamSupported(CurrentInstalledRamGb()))
+        {
+            _egMDelivery = new(
+                SpeechModelDelivery.Missing,
+                Detail: Loc.T("Requires 16 GB memory on this PC. Choose another summary engine."));
+            _window?.ShowEgMNotice(Loc.T("Requires 16 GB memory"));
+            _ = RefreshEgMInventoryAsync();
+            return;
+        }
+
+        ScheduleModelDelivery(DeliverEgMModelAsync, busy => _window?.ShowEgMNotice(busy));
+    }
+
+    private async Task DeliverEgMModelAsync()
+    {
+        _window?.ShowEgMNotice(string.Empty);
+        if (!EgMModelCatalog.IsRamSupported(CurrentInstalledRamGb()))
+        {
+            _egMDelivery = new(
+                SpeechModelDelivery.Missing,
+                Detail: Loc.T("Requires 16 GB memory on this PC. Choose another summary engine."));
+            _window?.ShowEgMNotice(Loc.T("Requires 16 GB memory"));
+            await RefreshEgMInventoryAsync().ConfigureAwait(true);
+            return;
+        }
+
+        var existingState = await ProbeEgMModelAsync().ConfigureAwait(true);
+        if (existingState.IsInstalled)
+        {
+            _egMDelivery = null;
+            await RefreshEgMInventoryAsync().ConfigureAwait(true);
+            _meetingUiHost?.NotifyStateChanged();
+            return;
+        }
+
+        if (BundledModelManifests.TryRead(EgMModelCatalog.ModelId) is null)
+        {
+            var unavailable = Loc.T("EG-M cannot be downloaded in this build. Choose another summary engine.");
+            _egMDelivery = new(SpeechModelDelivery.CannotDownload, Detail: unavailable);
+            _window?.ShowEgMNotice(unavailable);
+            await RefreshEgMInventoryAsync().ConfigureAwait(true);
+            return;
+        }
+
+        using var download = new CancellationTokenSource();
+        _modelDownload = download;
+        _activeDownloadModelId = EgMModelCatalog.ModelId;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ModelDeliveryStarted));
+        _egMDelivery = new(
+            SpeechModelDelivery.Downloading,
+            Percent: 0,
+            Detail: Loc.Format("Downloading {0}…", EgMModelCatalog.DisplayName));
+        await RefreshEgMInventoryAsync().ConfigureAwait(true);
+        try
+        {
+            var result = await ProvisionWithUsageAsync(
+                CreateBundledProvisioner(),
+                EgMModelCatalog.ModelId,
+                download.Token).ConfigureAwait(true);
+            if (!result.Succeeded)
+            {
+                _logger.Write(new AppLogEntry(
+                    DateTimeOffset.UtcNow,
+                    AppEventCode.ModelDeliveryFailed,
+                    AppFailureCategory.ModelDelivery,
+                    clock.ElapsedMilliseconds));
+                _modelDownload = null;
+                _activeDownloadModelId = null;
+                var failureStage = result.Failure == ModelDeliveryFailure.Cancelled
+                    ? SpeechModelDelivery.Cancelled
+                    : SpeechModelDelivery.Failed;
+                var failureSentence = FailureSentence(result);
+                _egMDelivery = new(failureStage, Detail: failureSentence);
+                _window?.ShowEgMNotice(failureSentence);
+                await RefreshEgMInventoryAsync().ConfigureAwait(true);
+                return;
+            }
+
+            _logger.Write(new AppLogEntry(
+                DateTimeOffset.UtcNow,
+                AppEventCode.ModelDeliveryCompleted,
+                ElapsedMilliseconds: clock.ElapsedMilliseconds));
+        }
+        finally
+        {
+            _modelDownload = null;
+            _activeDownloadModelId = null;
+        }
+
+        if (Leaving)
+        {
+            return;
+        }
+
+        _egMDelivery = new(
+            SpeechModelDelivery.Activating,
+            Detail: Loc.T("Verifying EG-M files on this PC."));
+        await RefreshEgMInventoryAsync().ConfigureAwait(true);
+
+        _egMDelivery = null;
+        Volatile.Write(ref _cachedActiveEgMModelDir, null);
+        await RefreshEgMInventoryAsync().ConfigureAwait(true);
+        _meetingUiHost?.NotifyStateChanged();
+        if (_autoSummaries is { } autoSummaries)
+        {
+            _ = autoSummaries.WakeAsync();
+        }
+    }
+
+    private void OnEgMModelDownloadCancelRequested()
+    {
+        if (EgMModelCatalog.IsModelId(_activeDownloadModelId))
+        {
+            _modelDownload?.Cancel();
+        }
+    }
+
+    private void OnEgMModelRemoveRequested() =>
+        ScheduleModelDelivery(RemoveEgMModelAsync, busy => _window?.ShowEgMNotice(busy));
+
+    private async Task RemoveEgMModelAsync()
+    {
+        _egMRemovalInProgress = true;
+        _egMDelivery = null;
+        try
+        {
+            if (Leaving)
+            {
+                return;
+            }
+
+            var removalOutcome = await ModelPackageCleaner.RemoveAsync(
+                OfflineModelStore,
+                EgMModelCatalog.ModelId,
+                Path.Combine(ModelStoreRoot, EgMModelCatalog.ModelId),
+                StopEgMServerBeforeDeleteAsync).ConfigureAwait(true);
+
+            if (!removalOutcome.Succeeded)
+            {
+                _window?.ShowEgMNotice(
+                    Loc.T("Could not remove all files for EG-M because another process is using them. Try again in a moment."));
+            }
+
+            if (Leaving)
+            {
+                return;
+            }
+
+            await RefreshEgMInventoryAsync().ConfigureAwait(true);
+            _meetingUiHost?.NotifyStateChanged();
+        }
+        finally
+        {
+            _egMRemovalInProgress = false;
+        }
     }
 
     /// <summary>
@@ -494,6 +938,7 @@ public partial class App
             await _meetingCoordinator.DisposeAsync().ConfigureAwait(false);
         }
 
+        await StopEgMServerBeforeDeleteAsync().ConfigureAwait(false);
         _meetingStore?.Dispose();
     }
 

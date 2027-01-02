@@ -128,6 +128,7 @@ public sealed class ModelProvisioningTests
         EnviousWispr.Core.Polish.EgOneModelCatalog.FullId,
         EnviousWispr.Core.Polish.EgOneModelCatalog.MiniId,
         EnviousWispr.Core.Polish.EgOneModelCatalog.MicroId,
+        EnviousWispr.Core.Polish.EgMModelCatalog.ModelId,
     };
 
     [Fact]
@@ -142,14 +143,33 @@ public sealed class ModelProvisioningTests
             Assert.Equal(modelId, loaded.Manifest!.Payload.ModelId);
             if (MirrorOnlyPacks.Contains(modelId))
             {
-                // NO EXTERNAL UPSTREAM SERVES THESE FILES: NVIDIA CUDA redistributables ship inside archives
-                // and first-party EG-1 models are hosted solely on our own R2 bucket. Every file is whole
-                // (or a native GGUF shard), under the edge-cache ceiling, and pinned under its own prefix.
+                // NO EXTERNAL UPSTREAM SERVES THESE FILES: first-party EG-1 and EG-M models are hosted
+                // solely on our own R2 bucket. Every R2 object stays under the Cloudflare edge-cache ceiling,
+                // and any file over 512 MiB (such as EG-M shard 2) ships with empty whole-file sources and
+                // <= 300 MiB parts so a 404 is never negative-cached.
+                var isEgM = EnviousWispr.Core.Polish.EgMModelCatalog.IsModelId(modelId);
                 var isEgOne = EnviousWispr.Core.Polish.EgOneModelCatalog.IsKnown(modelId);
-                var expectedHost = isEgOne ? "models.enviouswispr.com" : "models.enviouslabs.co";
-                var expectedPrefix = isEgOne ? "/eg1/" : $"/{modelId}/";
+                var expectedHost = (isEgOne || isEgM) ? "models.enviouswispr.com" : "models.enviouslabs.co";
+                var expectedPrefix = isEgM ? "/egm/" : isEgOne ? "/eg1/" : $"/{modelId}/";
                 foreach (var file in loaded.Manifest.Payload.Files)
                 {
+                    if (isEgM && file.IsSharded)
+                    {
+                        Assert.Empty(file.Sources);
+                        Assert.NotNull(file.Parts);
+                        Assert.NotEmpty(file.Parts!);
+                        Assert.Equal(file.SizeBytes, file.Parts!.Sum(part => part.SizeBytes));
+                        foreach (var part in file.Parts!)
+                        {
+                            var partSource = Assert.Single(part.Sources);
+                            Assert.Equal(expectedHost, partSource.Host);
+                            Assert.StartsWith(expectedPrefix, partSource.AbsolutePath, StringComparison.Ordinal);
+                            Assert.True(part.SizeBytes <= 300L * 1024 * 1024, $"{modelId}/{file.RelativePath} has a part over 300 MiB");
+                        }
+
+                        continue;
+                    }
+
                     var source = Assert.Single(file.Sources);
                     Assert.Equal(expectedHost, source.Host);
                     Assert.StartsWith(expectedPrefix, source.AbsolutePath, StringComparison.Ordinal);
@@ -191,6 +211,7 @@ public sealed class ModelProvisioningTests
         }
 
         Assert.Contains(ParakeetModelIds.Final, BundledModelManifests.ModelIds);
+        Assert.Contains(EnviousWispr.Core.Polish.EgMModelCatalog.ModelId, BundledModelManifests.ModelIds);
         Assert.DoesNotContain(ParakeetModelIds.LegacyV3, BundledModelManifests.ModelIds);
         Assert.Equal(ManifestVerificationStatus.Unreachable, BundledModelManifests.Load("no-such-model", verifier).Status);
     }
