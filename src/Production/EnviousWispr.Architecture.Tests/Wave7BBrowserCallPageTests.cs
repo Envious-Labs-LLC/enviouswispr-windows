@@ -48,10 +48,13 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         await page.Searching(1);
         Assert.True(page.Shows(1, "a"));
         shown = false;
-        clock.Now += TimeSpan.FromSeconds(3);
-        _ = page.Shows(1, "a");
-        await page.Searching(1);
-        Assert.False(page.Shows(1, "a"));
+        foreach (var expected in new bool?[] { null, false }) // One miss is not yet a "no".
+        {
+            clock.Now += TimeSpan.FromSeconds(3);
+            _ = page.Shows(1, "a");
+            await page.Searching(1);
+            Assert.Equal(expected, page.Shows(1, "a"));
+        }
     }
 
     [Fact]

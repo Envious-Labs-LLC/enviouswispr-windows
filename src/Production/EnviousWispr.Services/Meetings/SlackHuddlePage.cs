@@ -5,15 +5,17 @@ namespace EnviousWispr.Services.Meetings;
 
 /// <summary>
 /// Whether a browser window shows the button that leaves a Slack huddle. The page is searched on a thread of its
-/// own, so a slow browser holds up no one, and an answer is asked again after a few seconds.
+/// own, so a slow browser holds up no one, and an answer is asked again after a few seconds. "No" takes two
+/// searches that found no button: a page just opened, or first asked by UI Automation, may not show it yet.
 /// </summary>
 internal sealed class SlackHuddlePage(Func<IntPtr, bool?> search, TimeProvider timeProvider)
 {
     private static readonly TimeSpan FreshFor = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan StuckAfter = TimeSpan.FromSeconds(10);
 
     public static SlackHuddlePage Shared { get; } = new(Search, TimeProvider.System);
 
-    private readonly Dictionary<IntPtr, (string Title, bool? Shown, DateTimeOffset At, Task Search)> _windows = [];
+    private readonly Dictionary<IntPtr, (string Title, int Misses, bool? Shown, DateTimeOffset At, Task Search)> _windows = [];
 
     /// <summary>The last answer for this window under this title, or null while there is none yet.</summary>
     public bool? Shows(IntPtr window, string title)
@@ -24,11 +26,15 @@ internal sealed class SlackHuddlePage(Func<IntPtr, bool?> search, TimeProvider t
             var now = timeProvider.GetUtcNow();
             if (!known || (entry.Search.IsCompleted && now - entry.At >= FreshFor))
             {
-                var last = known ? entry.Shown : null;
-                _windows[window] = (title, last, now, Task.Run(() => Answer(window, title)));
+                _windows[window] = (
+                    title, known ? entry.Misses : 0, known ? entry.Shown : null, now, Task.Run(() => Answer(window, title)));
             }
 
-            return _windows[window].Shown;
+            var current = _windows[window];
+            // An old "no" says nothing once the search after it hangs.
+            return !current.Search.IsCompleted && now - current.At >= StuckAfter && current.Shown == false
+                ? null
+                : current.Shown;
         }
     }
 
@@ -48,7 +54,13 @@ internal sealed class SlackHuddlePage(Func<IntPtr, bool?> search, TimeProvider t
         {
             if (_windows.TryGetValue(window, out var entry) && entry.Title == title)
             {
-                _windows[window] = entry with { Shown = shown, At = timeProvider.GetUtcNow() };
+                var misses = shown == false ? entry.Misses + 1 : 0;
+                _windows[window] = entry with
+                {
+                    Misses = misses,
+                    Shown = shown == false && misses < 2 ? null : shown,
+                    At = timeProvider.GetUtcNow(),
+                };
             }
         }
     }
