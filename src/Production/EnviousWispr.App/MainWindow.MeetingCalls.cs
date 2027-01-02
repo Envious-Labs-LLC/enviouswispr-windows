@@ -257,14 +257,28 @@ public sealed partial class MainWindow
         }
     }
 
-    private readonly ConditionalWeakTable<ScrollViewer, object> _followedLiveWords = new();
+    private sealed class LiveWordsFollow
+    {
+        public Guid? MeetingId { get; set; }
+        public bool On { get; set; } = true;
+    }
+
+    private readonly ConditionalWeakTable<ScrollViewer, LiveWordsFollow> _followedLiveWords = new();
 
     private void ShowLiveWords(ScrollViewer scroll, TextBlock block, MeetingRuntimeSnapshot current, string words)
     {
-        if (!_followedLiveWords.TryGetValue(scroll, out _))
+        if (!_followedLiveWords.TryGetValue(scroll, out var follow))
         {
-            _followedLiveWords.Add(scroll, block);
-            FollowNewestWords(scroll, block);
+            follow = new LiveWordsFollow();
+            _followedLiveWords.Add(scroll, follow);
+            FollowNewestWords(scroll, block, follow);
+        }
+
+        // Scrolling up in one meeting says nothing about the next.
+        if (follow.MeetingId != _meetingHost?.LiveWordsMeetingId)
+        {
+            follow.MeetingId = _meetingHost?.LiveWordsMeetingId;
+            follow.On = true;
         }
 
         var text = !string.IsNullOrWhiteSpace(words)
@@ -280,9 +294,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Keeps the newest words in view unless the reader has scrolled up.</summary>
-    private static void FollowNewestWords(ScrollViewer scroll, TextBlock block)
+    private static void FollowNewestWords(ScrollViewer scroll, TextBlock block, LiveWordsFollow follow)
     {
-        var follow = true;
         var offset = 0d;
         scroll.ViewChanged += (_, _) =>
         {
@@ -290,13 +303,13 @@ public sealed partial class MainWindow
             if (scroll.VerticalOffset != offset)
             {
                 offset = scroll.VerticalOffset;
-                follow = scroll.ScrollableHeight - offset <= 24;
+                follow.On = scroll.ScrollableHeight - offset <= 24;
             }
         };
         // After layout, so it also works for a page that was hidden when the words arrived.
         block.SizeChanged += (_, _) =>
         {
-            if (follow)
+            if (follow.On)
             {
                 scroll.ChangeView(null, scroll.ScrollableHeight, null, disableAnimation: true);
             }

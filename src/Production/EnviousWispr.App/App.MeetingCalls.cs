@@ -23,6 +23,7 @@ public partial class App
     private WindowsCaptureAudioSessionWatcher? _captureAudioSessionWatcher;
     private WindowsCallDetector? _callDetector;
     private WindowsCallMuteReader? _callMuteReader;
+    private DetectedCallSignal? _callWithReadControls; // The call of this recording whose buttons the app could read.
     private MeetingMuteFollowCoordinator? _meetingMuteFollowerCoordinator;
     private WindowsGoogleVoiceCallerReader? _googleVoiceCallerReader;
     private MeetingCallerCoordinator? _meetingCallerCoordinator;
@@ -155,6 +156,12 @@ public partial class App
         if (Leaving || _disposed)
         {
             return;
+        }
+
+        if (snapshot.State is MeetingMuteFollowState.Muted or MeetingMuteFollowState.Unmuted &&
+            _callDetector?.LatestSignal is { } call && (call.IsBrowser || call.IsTeamsApp))
+        {
+            _callWithReadControls = call;
         }
 
         PostToLiveWindow(window => window.SetMeetingMuteFollowStatus(snapshot));
@@ -317,6 +324,7 @@ public partial class App
                 }
             }
 
+            _callWithReadControls = null;
             _meetingMuteFollowerCoordinator?.StartSession();
             _meetingCallerCoordinator?.StartSession();
             _meetingCallNamesCoordinator?.StartSession();
@@ -630,6 +638,15 @@ public partial class App
             if (Leaving || _meetingCoordinator?.NextPress != MeetingPress.Stop)
             {
                 return;
+            }
+
+            // Muting can let go of the microphone too. Only a call whose buttons were read before and whose leave
+            // button is gone now is over; otherwise a late word may be somebody in the call, and it is kept.
+            if (micReleasedAtUtc is not null &&
+                (_callWithReadControls is not { } call || _callMuteReader is not { } reader ||
+                 await reader.ShowsLeaveButtonAsync(call, cancellationToken).ConfigureAwait(false)))
+            {
+                micReleasedAtUtc = null;
             }
 
             var stopResult = await _meetingCoordinator.StopMeetingAsync(micReleasedAtUtc, cancellationToken).ConfigureAwait(false);
