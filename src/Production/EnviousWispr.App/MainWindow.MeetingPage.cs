@@ -195,10 +195,13 @@ public sealed partial class MainWindow
         view.MeetingNotesSavedText.Text = MeetingNotesDraft.StatusText(editor.Status);
     }
 
-    /// <summary>The recording overlay's stop: the page's own, and nothing once the recording already stops.</summary>
-    internal Task StopMeetingFromOverlayAsync() =>
+    /// <summary>
+    /// The recording overlay's stop: the page's own, and nothing once the recording already stops. This window may be
+    /// closed to the tray, so a warning about the stop goes to <paramref name="warnOutside"/> too.
+    /// </summary>
+    internal Task StopMeetingFromOverlayAsync(Action<string, string> warnOutside) =>
         _meetingHost?.GetRuntimeSnapshot().NextPress == MeetingPress.Stop
-            ? ToggleMeetingRecordingFromUiAsync()
+            ? ToggleMeetingRecordingFromUiAsync(warnOutside)
             : Task.CompletedTask;
 
     // Names entered and not yet saved, so a redraw in between does not put the old ones back.

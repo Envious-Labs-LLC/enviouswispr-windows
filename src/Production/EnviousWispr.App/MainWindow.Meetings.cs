@@ -175,7 +175,7 @@ public sealed partial class MainWindow
         _ = RefreshHistoryAsync(showLoadingState: false);
     }
 
-    private async Task ToggleMeetingRecordingFromUiAsync()
+    private async Task ToggleMeetingRecordingFromUiAsync(Action<string, string>? warnOutside = null)
     {
         if (_meetingHost is null || _shuttingDownProductWindows)
         {
@@ -213,19 +213,17 @@ public sealed partial class MainWindow
             RefreshMeetingsPage();
             if (!stopResult.Succeeded)
             {
-                ShowMessage(
+                WarnAboutStop(
                     Loc.T("Meeting recording could not stop cleanly"),
-                    stopResult.ErrorMessage ?? Loc.T("Check your audio device settings."),
-                    InfoBarSeverity.Warning);
+                    stopResult.ErrorMessage ?? Loc.T("Check your audio device settings."));
                 return;
             }
 
             if (stopResult.UsedMicOnlyFallback)
             {
-                ShowMessage(
+                WarnAboutStop(
                     Loc.T("Recorded microphone only"),
-                    Loc.T("Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed."),
-                    InfoBarSeverity.Warning);
+                    Loc.T("Call audio capture was unavailable on this device. Your microphone track was saved and is being transcribed."));
             }
 
             if (stopResult.Record is { } stoppedRecord)
@@ -237,6 +235,12 @@ public sealed partial class MainWindow
             }
 
             return;
+
+            void WarnAboutStop(string title, string message)
+            {
+                ShowMessage(title, message, InfoBarSeverity.Warning);
+                warnOutside?.Invoke(title, message);
+            }
         }
 
         MeetingStartResult startResult;

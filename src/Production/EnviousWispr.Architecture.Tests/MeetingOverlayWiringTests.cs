@@ -133,6 +133,20 @@ public sealed class MeetingOverlayWiringTests : IDisposable
             "void StartMeetingPageExitSave()", "CloseMeetingOverlay?.Invoke()", "MeetingPageExitSave = ", "FlushAllAsync()");
     }
 
+    // When this fails, a stop from the overlay that went wrong looks like a good one while the main window is closed.
+    [Fact]
+    public void AStopFromTheOverlayThatGoesWrongIsAlsoSaidInTheTray()
+    {
+        Assert.Contains("window.StopMeetingFromOverlayAsync(ShowTrayWarning)", AppSource("App.MeetingOverlay.cs"), StringComparison.Ordinal);
+        Assert.Contains("ToggleMeetingRecordingFromUiAsync(warnOutside)", AppSource("MainWindow.MeetingPage.cs"), StringComparison.Ordinal);
+        InOrder(
+            AppSource("MainWindow.Meetings.cs"),
+            "Task ToggleMeetingRecordingFromUiAsync(",
+            "if (!stopResult.Succeeded)", "WarnAboutStop(",
+            "if (stopResult.UsedMicOnlyFallback)", "WarnAboutStop(",
+            "void WarnAboutStop(", "ShowMessage(", "warnOutside?.Invoke(title, message)");
+    }
+
     private static AppSettings With(MeetingPreferences meetings) =>
         AppSettings.Default with { Preferences = AppSettings.Default.Preferences with { Meetings = meetings } };
 

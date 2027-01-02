@@ -57,7 +57,7 @@ public partial class App
         var overlay = new MeetingRecordingOverlayWindow(notes);
         // Only here: a place that is still being saved would otherwise be undone by the next refresh.
         overlay.SetPlace(_settings.Preferences.EffectiveMeetings.RecordingOverlayPlace);
-        overlay.StopRequested += () => _ = window.StopMeetingFromOverlayAsync();
+        overlay.StopRequested += () => _ = window.StopMeetingFromOverlayAsync(ShowTrayWarning);
         overlay.OpenInHistoryRequested += meetingId =>
         {
             window.BringToFront();
