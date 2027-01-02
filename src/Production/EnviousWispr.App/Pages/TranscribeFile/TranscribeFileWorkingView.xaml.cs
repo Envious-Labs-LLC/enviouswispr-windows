@@ -63,7 +63,8 @@ public sealed partial class TranscribeFileWorkingView : UserControl
         _model = model;
         TitleText.Text = model.Title;
         SubtitleText.Text = model.Subtitle;
-        StopButton.IsEnabled = !model.IsStopping;
+        // Not switched off: the keyboard would leave the page, and a second press does nothing anyway.
+        StopButton.IsHitTestVisible = !model.IsStopping;
         StopText.Text = model.IsStopping ? Loc.T("Stopping...") : Loc.T("Stop");
         AutomationProperties.SetName(StopButton, StopText.Text);
         LengthText.Text = model.Length ?? "";
