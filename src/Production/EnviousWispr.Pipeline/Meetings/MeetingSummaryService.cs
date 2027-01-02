@@ -209,6 +209,7 @@ public sealed partial class MeetingSummaryService
         IProgress<bool>? waitsForTurn,
         CancellationToken cancellationToken)
     {
+        // Read before the notes, so notes changed in between count as newer than the summary.
         var record = await _store.TryGetAsync(meetingId, cancellationToken).ConfigureAwait(false);
         if (record is null)
         {
@@ -352,7 +353,8 @@ public sealed partial class MeetingSummaryService
             if (string.IsNullOrWhiteSpace(existingSummary))
             {
                 await _store.SaveSummaryAsync(meetingId, body, cancellationToken).ConfigureAwait(false);
-                await KeepSpeakerRevisionAsync(meetingId, record.SpeakerRevision, cancellationToken).ConfigureAwait(false);
+                await KeepSpeakerRevisionAsync(meetingId, record.SpeakerRevision, record.NotesRevision, cancellationToken)
+                    .ConfigureAwait(false);
                 await _store.ClearSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
                 await _applySummaryHeader(meetingId, title, subtitle, body, cancellationToken).ConfigureAwait(false);
                 return MeetingSummaryOutcome.SavedDirectly(body, title);
@@ -364,7 +366,8 @@ public sealed partial class MeetingSummaryService
                 title,
                 _timeProvider.GetUtcNow(),
                 record.SpeakerRevision,
-                subtitle);
+                subtitle,
+                record.NotesRevision);
             await _store.SaveSummaryCandidateAsync(meetingId, candidate, cancellationToken).ConfigureAwait(false);
             return MeetingSummaryOutcome.PendingCompare(body, title);
         }
@@ -381,7 +384,8 @@ public sealed partial class MeetingSummaryService
         }
 
         await _store.SaveSummaryAsync(meetingId, candidate.ProposedSummary, cancellationToken).ConfigureAwait(false);
-        await KeepSpeakerRevisionAsync(meetingId, candidate.SpeakerRevision, cancellationToken).ConfigureAwait(false);
+        await KeepSpeakerRevisionAsync(meetingId, candidate.SpeakerRevision, candidate.NotesRevision, cancellationToken)
+            .ConfigureAwait(false);
         await _store.ClearSummaryCandidateAsync(meetingId, cancellationToken).ConfigureAwait(false);
 
         await _applySummaryHeader(
@@ -399,11 +403,14 @@ public sealed partial class MeetingSummaryService
         CancellationToken cancellationToken = default) =>
         _store.ClearSummaryCandidateAsync(meetingId, cancellationToken);
 
-    /// <summary>Which change of the typed names the saved summary was written from. Ref: #837.</summary>
-    private Task<MeetingRecord?> KeepSpeakerRevisionAsync(Guid meetingId, int revision, CancellationToken cancellationToken) =>
+    /// <summary>Which change of the typed names, and of the notes, the saved summary was written from. Ref: #837, #842.</summary>
+    private Task<MeetingRecord?> KeepSpeakerRevisionAsync(
+        Guid meetingId, int revision, int? notesRevision, CancellationToken cancellationToken) =>
         _store.UpdateAsync(
             meetingId,
-            record => record.SummarySpeakerRevision == revision ? null : record with { SummarySpeakerRevision = revision },
+            record => record.SummarySpeakerRevision == revision && record.SummaryNotesRevision == notesRevision
+                ? null
+                : record with { SummarySpeakerRevision = revision, SummaryNotesRevision = notesRevision },
             cancellationToken);
 
     /// <summary>

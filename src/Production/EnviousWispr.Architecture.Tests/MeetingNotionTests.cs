@@ -522,7 +522,7 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
         Assert.Equal(made, again);
         Assert.Equal(1, _notion.Count("notion-create-pages"));
         Assert.True(_destination.SaveNotion(made, NoteParts.Default));
-        Assert.Equal(new NotionSetup(true, NoteParts.Default, "w", "Acme", made.Id, "Meetings"), _destination.ReadSetup().Setup);
+        Assert.Equal(new NotionSetup(true, NoteParts.Default, "w", "Acme", made.Id, "Meetings", _clock.GetUtcNow()), _destination.ReadSetup().Setup);
 
         _notion.Fail("notion-update-page", Fault.Tool("""{"code":"restricted_resource"}"""));
         Assert.Equal(new NotionPageMade(null, NoteSendReason.PlaceReadOnly), await _destination.UsePageAsync(under));
@@ -721,6 +721,82 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
             .ContinueWith(_ => { }, TaskScheduler.Default);
     }
 
+    // The user can take a page back into Notion's trash, and a page they changed or put pages in stays.
+    [Fact]
+    public async Task APageIsRemovedOnlyWhileItIsAsWeLeftIt()
+    {
+        await SignedInAndSetUp();
+        var id = (await _service.SendAsync(new(_id))).FilePath!;
+        var page = _notion.Page(id);
+        var (text, title) = (page.Text, page.Title);
+
+        page.Text = "theirs\n" + text;
+        Assert.Equal(NoteSendOutcome.Conflict, (await _service.RemoveAsync(_id)).Outcome);
+        (page.Text, page.Title) = (text, "Theirs");
+        Assert.Equal(NoteSendOutcome.Conflict, (await _service.RemoveAsync(_id)).Outcome);
+        page.Title = title;
+        _notion.Add(Guid.NewGuid().ToString("D"), "My page", id);
+        Assert.Equal(NoteSendReason.HasOtherPages, (await _service.RemoveAsync(_id)).Reason);
+        _notion.Remove(_notion.ChildOf(id)!);
+        _notion.Fail("notion-delete-pages", Fault.Lost);
+        Assert.Equal(NoteSendOutcome.Unsure, (await _service.RemoveAsync(_id)).Outcome);
+        Assert.True(Record().HasNote);
+
+        Assert.True((await _service.RemoveAsync(_id)).Succeeded);
+        Assert.Null(_notion.ChildOf(Parent));
+        Assert.True(Record().Removed);
+    }
+
+    // Turning Notion off and on leaves earlier meetings alone; a new sign-in or another page does not.
+    [Fact]
+    public async Task TheTimeNotionWasTurnedOnChangesOnlyWithTheSwitch()
+    {
+        DateTimeOffset? Since() => _destination.ReadSetup().Setup!.OnSince;
+        bool Save() => _destination.SaveNotion(new(Parent, "Meetings", null), NoteParts.Default);
+        var first = _clock.GetUtcNow();
+        await SignedInAndSetUp();
+        _clock.Advance(TimeSpan.FromHours(1));
+        await _destination.SignOutAsync();
+        await SignIn();
+        Assert.True(Save());
+        Assert.Equal(first, Since());
+
+        Assert.True(_destination.TurnOffNotion());
+        Assert.True(Save());
+        Assert.Equal(_clock.GetUtcNow(), Since());
+
+        // As the released version saves it: it stays on, with no time made up for it.
+        await File.WriteAllTextAsync(
+            Path.Combine(_root, "notion.json"),
+            $$$"""{"formatVersion":1,"notion":{"isOn":true,"parts":{"summary":true,"ownNotes":true,"transcript":false},"workspaceId":"w","workspaceName":"Acme","pageId":"{{{Parent}}}","pageName":"Meetings"}}""");
+        Assert.Equal(new(new(true, NoteParts.Default, "w", "Acme", Parent, "Meetings"), NoteAppsStoreState.Ready), _destination.ReadSetup());
+        Assert.True(Save());
+        Assert.Null(Since());
+        Assert.DoesNotContain("onSince", await File.ReadAllTextAsync(Path.Combine(_root, "notion.json")), StringComparison.Ordinal);
+    }
+
+    // The user's client note goes under the client's page, and the page they set up stays set up.
+    [Fact]
+    public async Task APageForOneNoteLeavesTheSavedOneAlone()
+    {
+        const string Client = "00000000-0000-0000-0000-000000000002";
+        await SignedInAndSetUp();
+        _notion.Add(Client, "Acme Corp", parent: null);
+        var saved = _destination.ReadSetup().Setup;
+        var place = _destination.PlaceOf(new(Client, "Acme Corp", null))!;
+
+        var sent = await _service.SendAsync(new(_id, Place: place));
+
+        Assert.Equal((NoteSendOutcome.Done, "Acme Corp"), (sent.Outcome, sent.Folder));
+        Assert.Equal(sent.FilePath, _notion.ChildOf(Client));
+        Assert.Equal(saved, _destination.ReadSetup().Setup);
+        INoteDestination app = _destination;
+        Assert.Null(app.Unavailable(place));
+        Assert.Equal(NoteSendReason.OtherWorkspace, app.Unavailable(place with { Home = "v" }));
+        await _destination.SignOutAsync();
+        Assert.Equal(NoteSendReason.SignedOut, app.Unavailable(place));
+    }
+
     private NotionDestination Destination() => new(_root, _secrets, "1.0", _notion, _clock);
 
     private async Task SignIn(NotionDestination? destination = null) => Assert.Equal(
@@ -783,7 +859,7 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>Time that moves only when the test says so; due timers ring as it does.</summary>
-    private sealed class ManualClock : TimeProvider
+    internal sealed class ManualClock : TimeProvider
     {
         private readonly List<Alarm> _alarms = [];
         private DateTimeOffset _now = new(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
@@ -902,6 +978,8 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
 
         public void Remove(string id) => _pages.Remove(id);
 
+        public string? ChildOf(string parent) => _pages.FirstOrDefault(page => page.Value.Parent == parent).Key;
+
         public FakePage Page(string id) => _pages[id];
 
         public int Count(string tool) => _calls.GetValueOrDefault(tool);
@@ -1014,7 +1092,7 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
                     result = new JsonObject { ["protocolVersion"] = "2025-06-18", ["capabilities"] = new JsonObject() };
                     break;
                 case "tools/list":
-                    string[] tools = ["notion-fetch", "notion-create-pages", "notion-update-page", "notion-list-pages", "notion-search"];
+                    string[] tools = ["notion-fetch", "notion-create-pages", "notion-update-page", "notion-list-pages", "notion-search", "notion-delete-pages"];
                     result = new JsonObject
                     {
                         ["tools"] = new JsonArray([.. tools.Select(name => new JsonObject { ["name"] = name })]),
@@ -1073,6 +1151,12 @@ public sealed class MeetingNotionTests : IAsyncLifetime, IDisposable
                     }
 
                     return (new JsonObject { ["page_id"] = target }, null);
+                case "notion-delete-pages":
+                    Assert.True((bool)arguments["user_confirmed"]!);
+                    var gone = (string)arguments["page_ids"]!.AsArray().Single()!;
+                    return _pages.Remove(gone)
+                        ? (new JsonObject { ["results"] = new JsonArray(new JsonObject { ["id"] = gone }) }, null)
+                        : (null, NotFound);
                 default:
                     var list = Lists.GetValueOrDefault((string?)arguments["source"] ?? "search", """{"results":[]}""");
                     return list.StartsWith('{') ? (JsonNode.Parse(list), null) : (null, NotFound);

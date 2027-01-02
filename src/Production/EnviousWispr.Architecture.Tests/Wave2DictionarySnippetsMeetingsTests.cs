@@ -116,6 +116,7 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         var appRoot = Path.Combine(root, "src", "Production", "EnviousWispr.App");
         var meetingsXamlPath = Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml");
         var meetingsDoc = AppXamlSources.LoadMeetingsPageDocument(root);
+        var noteAppsXamlPath = Path.Combine(appRoot, "Pages", "NoteAppsView.xaml");
         var navCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.Navigation.cs"));
         var engineCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingEngine.cs"));
         var callsCs = File.ReadAllText(Path.Combine(appRoot, "MainWindow.MeetingCalls.cs"));
@@ -156,11 +157,12 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
         Assert.NotNull(activeBanner);
         Assert.Equal("Collapsed", (string?)activeBanner!.Attribute("Visibility"));
 
-        // The Transcription tab has its own file.
+        // The Transcription and Note Apps tabs have their own files.
         var meetingsPage = new XElement(
             "page",
             meetingsDoc.Root,
-            XDocument.Load(Path.Combine(Path.GetDirectoryName(meetingsXamlPath)!, "MeetingTranscriptionView.xaml")).Root);
+            XDocument.Load(Path.Combine(Path.GetDirectoryName(meetingsXamlPath)!, "MeetingTranscriptionView.xaml")).Root,
+            XDocument.Load(noteAppsXamlPath).Root);
         var helpButtons = meetingsPage.Descendants(PresentationNamespace + "Button")
             .Where(b => (string?)b.Attribute("Style") == "{StaticResource BrandHelpButtonStyle}")
             .ToArray();
@@ -193,6 +195,9 @@ public sealed class Wave2DictionarySnippetsMeetingsTests
                      Path.Combine(appRoot, "Pages", "MeetingSummariesView.xaml"),
                      Path.Combine(appRoot, "MainWindow.MeetingSummaries.cs"),
                      Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml.cs"),
+                     noteAppsXamlPath,
+                     Path.Combine(appRoot, "Pages", "NoteAppsView.xaml.cs"),
+                     Path.Combine(appRoot, "MainWindow.NoteClients.cs"),
                      Path.Combine(appRoot, "MainWindow.Meetings.cs"),
                      Path.Combine(appRoot, "MainWindow.MeetingCalls.cs"),
                      Path.Combine(appRoot, "MainWindow.MeetingEngine.cs"),

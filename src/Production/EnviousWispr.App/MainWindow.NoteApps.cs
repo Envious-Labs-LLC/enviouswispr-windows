@@ -40,7 +40,7 @@ public sealed partial class MainWindow
 
     private OneNoteDestination? OneNote => _meetingHost?.OneNote;
 
-    private TextBlock? NoteAppsProblemText => _meetingsPageView?.NoteAppsProblemText;
+    private TextBlock? NoteAppsProblemText => _meetingsPageView?.NoteApps.NoteAppsProblemText;
 
     private bool IsNoteSending(Guid id, NoteApp app) =>
         _noteAttempts.TryGetValue((id, app), out var attempt) && attempt.Result is null;
@@ -57,7 +57,8 @@ public sealed partial class MainWindow
 
         var version = ++_noteRefreshVersion;
         // Each app is drawn when it answers: looking for a note in Notion can take a while.
-        await Task.WhenAll(AllNoteApps.Select(app => RefreshNoteStateAsync(meetingId, app, version))).ConfigureAwait(true);
+        await Task.WhenAll(AllNoteApps.Select(app => RefreshNoteStateAsync(meetingId, app, version))
+            .Append(RefreshNoteAutoAsync(meetingId, version))).ConfigureAwait(true);
     }
 
     private async Task RefreshNoteStateAsync(Guid meetingId, NoteApp app, int version)
@@ -89,6 +90,7 @@ public sealed partial class MainWindow
             last.Ask.IsAnswered(failure, last.PathBefore, state))
         {
             _noteAttempts.Remove((meetingId, app));
+            SaveTickedClient(last.Ask);
         }
 
         DrawNoteSend();
@@ -102,6 +104,7 @@ public sealed partial class MainWindow
         }
 
         view.MeetingDetailSendNotesButton.IsEnabled = AllNoteApps.Any(app => NoteStateOf(id, app) is not null);
+        var inPlaceOf = DrawNoteAuto(view, id);
         foreach (var app in AllNoteApps)
         {
             var attempt = _noteAttempts.GetValueOrDefault((id, app));
@@ -112,6 +115,7 @@ public sealed partial class MainWindow
                 sending: attempt is { Result: null },
                 app == NoteApp.Obsidian ? Obsidian?.ReadSetup().Setup.Obsidian?.VaultName : null,
                 app);
+            line = app == inPlaceOf ? null : line;
             if (view.ShowNoteLine(app, line) && line is not null)
             {
                 Speak(view.NoteLineText(app), line.Text);
@@ -152,8 +156,7 @@ public sealed partial class MainWindow
                 Func<Task> send = app switch
                 {
                     NoteApp.Notion => () => SendToNotionPageAsync(id),
-                    // The section is chosen in setup, so one click sends.
-                    NoteApp.OneNote => () => AttemptNoteAsync(id, app, new NoteAsk(new NoteSendRequest(id))),
+                    NoteApp.OneNote => () => SendToOneNoteSectionAsync(id),
                     _ => () => SendToChosenFolderAsync(id),
                 };
                 menu.Items.Add(NoteItem(
@@ -173,6 +176,8 @@ public sealed partial class MainWindow
                     () => _ = RunNoteClickAsync(
                         () => AttemptNoteAsync(id, app, new NoteAsk((NoteSendRequest?)null)), notSent),
                     state.IsOn));
+                note.Items.Add(NoteItem(
+                    MeetingNoteAppsText.RemoveItem(app), () => _ = RunNoteClickAsync(() => RemoveNoteAsync(id, app), notSent)));
                 menu.Items.Add(note);
                 break;
             default:
@@ -191,7 +196,7 @@ public sealed partial class MainWindow
         var last = _noteAttempts.GetValueOrDefault((id, app));
         var state = NoteStateOf(id, app);
         var ask = NoteAsk.For(action, id, last?.Ask, state, last?.Result?.Folder);
-        Func<Task> press = action switch
+        Func<Task> press = NoteAutoPress(id, app, action) ?? action switch
         {
             NoteLineAction.Open => () => OpenNoteAsync(id, app),
             NoteLineAction.Keep => () => KeepNoteAsync(id, app),
@@ -200,11 +205,32 @@ public sealed partial class MainWindow
             NoteLineAction.ChooseSection => ShowOneNoteSetupAsync,
             NoteLineAction.SignIn => () => ShowNotionSetupAsync(NotionSetupStart.SignIn),
             NoteLineAction.ChooseFolder => () => SendToChosenFolderAsync(id, NoteAsk.IsSecondCopy(last?.Ask, state)),
+            // The window forgot where a send to these two went, so it is asked with the place on screen.
+            NoteLineAction.TryAgain when last is null && ask is { Send.Again: false } && app == NoteApp.Notion =>
+                () => SendToNotionPageAsync(id),
+            NoteLineAction.TryAgain when last is null && ask is { Send.Again: false } && app == NoteApp.OneNote =>
+                () => SendToOneNoteSectionAsync(id),
+            _ when last is null && ask?.Send is not null => () => SendWhereItWasMeantAsync(id, app, ask),
             _ => () => ask is null ? Task.CompletedTask : AttemptNoteAsync(id, app, ask),
         };
         _ = RunNoteClickAsync(
             press,
             action == NoteLineAction.Open ? MeetingNoteAppsText.NoteNotFound(app) : MeetingNoteAppsText.NotSent(app));
+    }
+
+    // After a restart only the name of the folder is known, and another vault can have one of that name: the folder is
+    // asked for again, unless it is the one a send starts at. The other apps have no place but that one.
+    private async Task SendWhereItWasMeantAsync(Guid id, NoteApp app, NoteAsk ask)
+    {
+        var (_, start) = await NoteSendStartAsync(id, app).ConfigureAwait(true);
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
+        await (NoteAsk.At(ask, app, start) is { } there
+            ? AttemptNoteAsync(id, app, there)
+            : SendToChosenFolderAsync(id, ask.Send?.Again == true)).ConfigureAwait(true);
     }
 
     // The note in the app stays as it is; the line goes back to what the record says.
@@ -270,8 +296,11 @@ public sealed partial class MainWindow
             return;
         }
 
-        // A send saves the folder it was asked for, which the tab shows.
-        RefreshNoteAppsTab();
+        if (result is { Succeeded: true })
+        {
+            SaveTickedClient(ask);
+        }
+
         if (_activeDetailMeetingId == id)
         {
             // Turned off since the button was drawn: the person is taken to where it is turned on.
@@ -298,10 +327,22 @@ public sealed partial class MainWindow
             return;
         }
 
+        var (match, start) = await NoteSendStartAsync(id, NoteApp.Obsidian).ConfigureAwait(true);
+        if (_shuttingDownProductWindows)
+        {
+            return;
+        }
+
         var list = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(list, Loc.T("Folder"));
         var problem = NoteProblemText();
+        var remember = NoteFutureBox(match);
         var content = NotePanel(NoteText(Loc.T("Folder"), "BrandRowLabelStyle"), list, problem);
+        if (remember is not null)
+        {
+            content.Children.Add(remember);
+        }
+
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
@@ -312,29 +353,31 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = false,
         };
-        IReadOnlyList<string> folders = [];
+        IReadOnlyList<(NoteClientPlace Place, string Label)> places = [];
 
         async Task FillAsync()
         {
             var read = await obsidian.ListFoldersAsync(setup.VaultPath).ConfigureAwait(true);
-            folders = MeetingNoteAppsText.FolderChoices(setup.Folder, read);
-            // The vault itself has no folder name of its own, so it goes by the vault's.
-            list.ItemsSource = folders.Select(folder => folder.Length == 0 ? setup.VaultName : folder).ToArray();
+            // A client's folder can be in another vault than the one that is set up now; it is offered all the same.
+            places = MeetingNoteAppsText.PlaceChoices(
+                start,
+                MeetingNoteAppsText.FolderChoices(setup.Folder, read).Select(obsidian.PlaceOf).OfType<NoteClientPlace>().ToArray());
+            list.ItemsSource = places.Select(place => place.Label).ToArray();
             list.SelectedIndex = 0;
             if (read is null)
             {
                 SetLiveRegion(problem, MeetingNoteAppsText.FoldersUnreadable, Visibility.Visible);
             }
 
-            dialog.IsPrimaryButtonEnabled = true;
+            dialog.IsPrimaryButtonEnabled = places.Count > 0;
         }
 
         _ = RunNoteClickAsync(FillAsync, MeetingNoteAppsText.NotSent(NoteApp.Obsidian));
         if (await TryShowContentDialogAsync(dialog).ConfigureAwait(true) == ContentDialogResult.Primary &&
             !_shuttingDownProductWindows && list.SelectedIndex >= 0)
         {
-            var request = new NoteSendRequest(id, folders[list.SelectedIndex], Again: again);
-            await AttemptNoteAsync(id, NoteApp.Obsidian, new NoteAsk(request)).ConfigureAwait(true);
+            var ask = NoteAsk.To(id, places[list.SelectedIndex].Place, match, remember?.IsChecked == true, again);
+            await AttemptNoteAsync(id, NoteApp.Obsidian, ask).ConfigureAwait(true);
         }
     }
 
@@ -397,7 +440,7 @@ public sealed partial class MainWindow
 
     private void RefreshNoteAppsTab()
     {
-        if (_meetingsPageView is not { } view || NoteAppsProblemText is null || Obsidian is not { } obsidian)
+        if (_meetingsPageView?.NoteApps is not { } view || NoteAppsProblemText is null || Obsidian is not { } obsidian)
         {
             return;
         }
@@ -405,8 +448,8 @@ public sealed partial class MainWindow
         var read = obsidian.ReadSetup();
         var on = read.Setup.Obsidian is { IsOn: true } setup ? setup : null;
         view.NoteAppsObsidianOnText.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible;
-        view.NoteAppsObsidianStatusText.Text = on is null ? string.Empty : MeetingNoteAppsText.SetupDescription(on);
-        view.NoteAppsObsidianStatusText.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible;
+        view.NoteAppsObsidianStatusText.Text =
+            on is null ? MeetingNoteAppsText.ChooseVaultFirst : MeetingNoteAppsText.SetupDescription(on);
         view.NoteAppsObsidianButton.Content = on is null ? Loc.T("Set up") : Loc.T("Change");
         view.NoteAppsObsidianButton.IsEnabled = read.State != NoteAppsStoreState.NewerVersion;
         AutomationProperties.SetName(view.NoteAppsObsidianButton, on is null ? Loc.T("Set up Obsidian") : Loc.T("Change Obsidian"));
@@ -420,6 +463,8 @@ public sealed partial class MainWindow
             NoteAppsProblemText,
             problem ?? string.Empty,
             problem is null ? Visibility.Collapsed : Visibility.Visible);
+        // A client's line says where the notes go and whether that app is on.
+        RefreshNoteClients(view);
     }
 
     private async Task ShowObsidianSetupAsync()
@@ -589,6 +634,11 @@ public sealed partial class MainWindow
         foreach (var key in finished)
         {
             _noteAttempts.Remove(key);
+        }
+
+        if (saved)
+        {
+            _ = _noteAuto?.WakeAsync();
         }
 
         if (_activeDetailMeetingId is { } shown)

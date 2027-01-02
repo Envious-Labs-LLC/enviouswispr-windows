@@ -45,7 +45,7 @@ public sealed class ObsidianDestination : INoteDestination
 
     /// <summary>
     /// Turns Obsidian on with this vault and these parts. The folder chosen before is kept only in the vault it was
-    /// chosen in. False when it was not saved.
+    /// chosen in, and the time it was turned on while it stays on. False when it was not saved.
     /// </summary>
     public bool SaveObsidian(string vaultPath, NoteParts parts)
     {
@@ -54,7 +54,8 @@ public sealed class ObsidianDestination : INoteDestination
             string.Equals(current.VaultPath, vaultPath, StringComparison.OrdinalIgnoreCase)
                 ? current.Folder
                 : ObsidianSetup.DefaultFolder;
-        return SaveSetup(setup with { Obsidian = new(true, parts, vaultPath, folder) });
+        var since = setup.Obsidian is { IsOn: true } on ? on.OnSince : _time.GetUtcNow();
+        return SaveSetup(setup with { Obsidian = new(true, parts, vaultPath, folder, since) });
     }
 
     /// <summary>False when it was not saved.</summary>
@@ -101,8 +102,22 @@ public sealed class ObsidianDestination : INoteDestination
 
     NoteRecordFile INoteDestination.RecordFile { get; } = new("sent-notes.json", "obsidian");
 
+    /// <summary>A folder of the vault that is set up, for one client or one note. Null: there is no vault yet.</summary>
+    public NoteClientPlace? PlaceOf(string folder) =>
+        _setup.Read().Setup.Obsidian is { } setup && ObsidianNoteFiles.NormalizeFolder(folder) is { } inside
+            ? PlaceOf(setup, inside)
+            : null;
+
+    private static NoteClientPlace PlaceOf(ObsidianSetup setup, string folder) =>
+        new(NoteApp.Obsidian, setup.VaultPath, setup.VaultName, folder, folder);
+
     NoteTarget? INoteDestination.Target() =>
-        _setup.Read().Setup.Obsidian is { } setup ? new(setup.IsOn, setup.Parts) : null;
+        _setup.Read().Setup.Obsidian is { } setup
+            ? new(setup.IsOn, setup.Parts, PlaceOf(setup, setup.Folder), setup.OnSince)
+            : null;
+
+    // Whether the vault is there is found out by the send, which has a limit for a disk that does not answer.
+    NoteSendReason? INoteDestination.Unavailable(NoteClientPlace place) => null;
 
     string INoteDestination.FolderName(SentNote sent) => FolderOf(sent.VaultPath!, sent.FilePath!);
 
@@ -113,29 +128,30 @@ public sealed class ObsidianDestination : INoteDestination
             return (null, NoteResults.Failure(NoteSendReason.NotSetUp));
         }
 
-        if (ObsidianNoteFiles.NormalizeFolder(request.Folder ?? setup.Folder) is not { } folder)
+        var vault = request.Place?.Home ?? setup.VaultPath;
+        if (ObsidianNoteFiles.NormalizeFolder(request.Place?.Folder ?? request.Folder ?? setup.Folder) is not { } folder)
         {
             return (null, NoteResults.Failure(NoteSendReason.WriteFailed));
         }
 
-        if (request.Folder is not null && folder != setup.Folder)
+        if (request is { Place: null, Folder: not null, KeepAsDefault: true } && folder != setup.Folder)
         {
             // A setup that cannot be saved still sends this note where the person asked.
             _ = _setup.Save(new(setup with { Folder = folder }));
         }
 
-        return (new(setup.Parts, folder, (note, noteId) =>
+        return (new(request.Parts ?? setup.Parts, folder, (note, noteId) =>
         {
             var bytes = Encoding.UTF8.GetBytes(ObsidianNoteText.Text(note, noteId));
             var createFolder = request.CreateFolder || folder.Length == 0 ||
                 folder.Equals(ObsidianSetup.DefaultFolder, StringComparison.OrdinalIgnoreCase);
             var name = ObsidianNoteText.FileName(note);
             return Task.FromResult(new NoteDraft(
-                setup.VaultPath,
+                vault,
                 folder,
                 ObsidianNoteFiles.Hash(bytes),
                 mayWrite => Task.FromResult(new NoteWritten(
-                    ObsidianNoteFiles.Create(setup.VaultPath, folder, name, bytes, createFolder, mayWrite)))));
+                    ObsidianNoteFiles.Create(vault, folder, name, bytes, createFolder, mayWrite)))));
         }), null);
     }
 
@@ -180,6 +196,11 @@ public sealed class ObsidianDestination : INoteDestination
     Task<string?> INoteDestination.FollowAsync(SentNote sent) =>
         Task.FromResult(ObsidianNoteFiles.Find(
             sent.VaultPath!, FolderOf(sent.VaultPath!, sent.FilePath!), sent.NoteId, sent.FilePath).Path);
+
+    Task<NoteWritten> INoteDestination.RemoveAsync(SentNote sent, Func<bool> mayWrite) =>
+        Task.FromResult(new NoteWritten(ObsidianNoteFiles.Remove(
+            sent.VaultPath!, FolderOf(sent.VaultPath!, sent.FilePath!), sent.FilePath!, sent.NoteId, sent.FileHash!,
+            _recycle, mayWrite)));
 
     private static string FolderOf(string vaultPath, string filePath)
     {

@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EnviousWispr.App.Pages.NoteAppsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:EnviousWispr.App.Controls"
+    xmlns:l="using:EnviousWispr.App.Localization">
+    <UserControl.Resources>
+        <!-- The client rows are made in code; their colours are here so they follow the theme. -->
+        <DataTemplate x:Key="NoteClientGlyphTemplate">
+            <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" Foreground="{ThemeResource BrandAccentBrush}" Glyph="{Binding}" />
+        </DataTemplate>
+        <DataTemplate x:Key="NoteClientDividerTemplate">
+            <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+        </DataTemplate>
+    </UserControl.Resources>
+    <StackPanel Spacing="{StaticResource BrandSpacingL}">
+        <StackPanel Spacing="{StaticResource BrandSpacingS}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                <FontIcon Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.SettingsTranscribeFileNavGlyph.Glyph, Mode=OneTime}" />
+                <TextBlock AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BrandSectionEyebrowStyle}" Text="{l:T Text='SEND NOTES TO'}" />
+            </StackPanel>
+            <Border Style="{StaticResource BrandSettingsCardStyle}">
+                <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                    <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE8B7;" AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Obsidian" VerticalAlignment="Center" />
+                                <Button Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Obsidian'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                    <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                    <Button.Flyout>
+                                        <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                            <TextBlock x:Name="NoteAppsObsidianHelpText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='A meeting note is a file in your Obsidian vault. A vault is the folder where Obsidian keeps your notes.'}" TextWrapping="Wrap" />
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock x:Name="NoteAppsObsidianStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingM}" VerticalAlignment="Center">
+                            <TextBlock x:Name="NoteAppsObsidianOnText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="{l:T Text='&#x2713; On'}" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Button x:Name="NoteAppsObsidianButton" x:FieldModifier="internal" Click="NoteAppsObsidianButton_Click" Content="{l:T Text='Set up'}" AutomationProperties.Name="{l:T Text='Set up Obsidian'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </controls:SettingRow>
+                    <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                    <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE7C3;" AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="Notion" VerticalAlignment="Center" />
+                                <Button Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Notion'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                    <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                    <Button.Flyout>
+                                        <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                            <TextBlock x:Name="NoteAppsNotionHelpText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock x:Name="NoteAppsNotionStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="NoteAppsNotionEndingText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandWarningBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingM}" VerticalAlignment="Center">
+                            <TextBlock x:Name="NoteAppsNotionOnText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="{l:T Text='&#x2713; On'}" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Button x:Name="NoteAppsNotionButton" x:FieldModifier="internal" Click="NoteAppsNotionButton_Click" Content="{l:T Text='Set up'}" AutomationProperties.Name="{l:T Text='Set up Notion'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </controls:SettingRow>
+                    <Border Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                    <controls:SettingRow ColumnSpacing="{StaticResource BrandSpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE70B;" AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource BrandSpacingXs}">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}">
+                                <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="OneNote" VerticalAlignment="Center" />
+                                <Button Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About OneNote'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                    <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                    <Button.Flyout>
+                                        <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                            <TextBlock x:Name="NoteAppsOneNoteHelpText" x:FieldModifier="internal" MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" TextWrapping="Wrap" />
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock x:Name="NoteAppsOneNoteStatusText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource BrandSpacingM}" VerticalAlignment="Center">
+                            <TextBlock x:Name="NoteAppsOneNoteOnText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" Foreground="{ThemeResource BrandSuccessBrush}" Text="{l:T Text='&#x2713; On'}" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Button x:Name="NoteAppsOneNoteButton" x:FieldModifier="internal" Click="NoteAppsOneNoteButton_Click" Content="{l:T Text='Set up'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </controls:SettingRow>
+                </StackPanel>
+            </Border>
+            <TextBlock x:Name="NoteAppsProblemText" x:FieldModifier="internal" Style="{StaticResource BrandErrorHelperStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
+        </StackPanel>
+
+        <StackPanel Spacing="{StaticResource BrandSpacingS}">
+            <Grid ColumnSpacing="{StaticResource BrandSpacingM}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource BrandSpacingS}" VerticalAlignment="Center">
+                    <FontIcon Style="{StaticResource BrandSectionEyebrowGlyphStyle}" Glyph="{x:Bind Host.MeetingsNavGlyph.Glyph, Mode=OneTime}" />
+                    <TextBlock AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BrandSectionEyebrowStyle}" Text="{l:T Text='CLIENTS'}" />
+                </StackPanel>
+                <!-- It names the switches below, which say it themselves to a screen reader. Inset as the card is. -->
+                <TextBlock Grid.Column="1" Margin="0,0,20,0" Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Send automatically'}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+            </Grid>
+            <Border x:Name="NoteClientsCard" x:FieldModifier="internal" AutomationProperties.Name="{l:T Text='Clients'}" Style="{StaticResource BrandSettingsCardStyle}">
+                <StackPanel Spacing="{StaticResource BrandSpacingM}">
+                    <StackPanel x:Name="NoteClientList" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingM}" Visibility="Collapsed" />
+                    <StackPanel x:Name="NoteClientsEmptyPanel" x:FieldModifier="internal" Spacing="{StaticResource BrandSpacingXs}" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='No clients yet'}" />
+                        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='A client appears here after you choose to send its future meetings.'}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Border x:Name="NoteClientsDivider" x:FieldModifier="internal" Height="1" Background="{ThemeResource BrandDividerBrush}" />
+                    <controls:SettingRow x:Name="NoteEveryoneElseRow" x:FieldModifier="internal" Background="{ThemeResource BrandHitTestBrush}" ColumnSpacing="{StaticResource BrandSpacingM}" IsDoubleTapEnabled="False" Tapped="SettingRow_Tapped">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Width="{StaticResource BrandRowIconColumnWidth}" Margin="{StaticResource BrandRowIconInset}" VerticalAlignment="Top" Foreground="{ThemeResource BrandAccentBrush}" Glyph="&#xE716;" AutomationProperties.AccessibilityView="Raw" />
+                        <Grid Grid.Column="1" ColumnSpacing="{StaticResource BrandSpacingM}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="{StaticResource BrandSpacingXs}" VerticalAlignment="Center">
+                                <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource BrandSpacingXs}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="NoteEveryoneElseLabel" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource BrandRowLabelStyle}" Text="{l:T Text='Everyone else'}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Style="{StaticResource BrandHelpButtonStyle}" AutomationProperties.Name="{l:T Text='About Everyone else'}" ToolTipService.ToolTip="{l:T Text='What is this?'}">
+                                        <FontIcon FontSize="{StaticResource BrandHelpGlyphSize}" Glyph="&#xE9CE;" />
+                                        <Button.Flyout>
+                                            <Flyout FlyoutPresenterStyle="{StaticResource BrandHelpFlyoutPresenterStyle}">
+                                                <TextBlock MaxWidth="{StaticResource BrandHelpFlyoutMaxWidth}" Style="{StaticResource BrandBodyStyle}" Text="{l:T Text='Notes of meetings with no client go there by themselves. Interviews, clients whose switch is off, and meetings where we can no longer check who was there still wait for your click.'}" TextWrapping="Wrap" />
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </Grid>
+                                <TextBlock x:Name="NoteEveryoneElseText" x:FieldModifier="internal" Style="{StaticResource BrandHelperStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button x:Name="NoteEveryoneElseEditButton" x:FieldModifier="internal" Grid.Column="1" Click="NoteEveryoneElseEditButton_Click" Content="{l:T Text='Edit'}" IsEnabled="False" AutomationProperties.Name="{l:T Text='Edit everyone else'}" Style="{StaticResource BrandQuietButtonStyle}" VerticalAlignment="Center" />
+                        </Grid>
+                        <ToggleSwitch x:Name="NoteEveryoneElseToggle" x:FieldModifier="internal" Grid.Column="2" MinWidth="0" AutomationProperties.LabeledBy="{x:Bind NoteEveryoneElseLabel, Mode=OneTime}" IsEnabled="False" OffContent="" OnContent="" Style="{StaticResource BrandToggleSwitchStyle}" Toggled="NoteEveryoneElseToggle_Toggled" VerticalAlignment="Center" />
+                    </controls:SettingRow>
+                </StackPanel>
+            </Border>
+            <TextBlock x:Name="NoteClientsProblemText" x:FieldModifier="internal" Style="{StaticResource BrandErrorHelperStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
+        </StackPanel>
+
+        <TextBlock Style="{StaticResource BrandHelperStyle}" Text="{l:T Text='Notes go straight from this PC to the app you choose. Envious Labs never receives them.'}" TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

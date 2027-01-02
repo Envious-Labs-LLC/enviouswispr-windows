@@ -205,19 +205,35 @@ public sealed class NotionDestination : INoteDestination
         }
     }
 
-    /// <summary>Turns Notion on with this page and these parts. False when it was not saved.</summary>
+    /// <summary>
+    /// Turns Notion on with this page and these parts. While it stays on, also through a new sign-in, it keeps the time
+    /// it was turned on. False when it was not saved.
+    /// </summary>
     public bool SaveNotion(NotionPage page, NoteParts parts)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(parts);
+        return PlaceOf(page) is { } place &&
+            _setup.Save(new(
+                true, parts, place.Home, place.HomeName, place.Folder, place.FolderName,
+                _setup.Read().Setup is { IsOn: true } on ? on.OnSince : _time.GetUtcNow()));
+    }
+
+    /// <summary>
+    /// A page as the place for one client or one note. Null: it is not known to be in the workspace signed in to.
+    /// </summary>
+    public NoteClientPlace? PlaceOf(NotionPage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
         var status = _session.Status();
         // The workspace the page is in: where it was confirmed, else where the saved setup has it.
         (string Id, string Name)? workspace = _confirmed.TryGetValue(page.Id, out var confirmed) ? confirmed
             : _setup.Read().Setup is { } current && current.PageId == page.Id ? (current.WorkspaceId, current.WorkspaceName)
             : status.SignedIn ? (status.WorkspaceId, status.WorkspaceName)
             : null;
-        return workspace is { } home && (!status.SignedIn || status.WorkspaceId == home.Id) &&
-            _setup.Save(new(true, parts, home.Id, home.Name, page.Id, page.Title));
+        return workspace is { } home && (!status.SignedIn || status.WorkspaceId == home.Id)
+            ? new(NoteApp.Notion, home.Id, home.Name, page.Id, page.Title)
+            : null;
     }
 
     /// <summary>False when it was not saved.</summary>
@@ -240,7 +256,19 @@ public sealed class NotionDestination : INoteDestination
     NoteRecordFile INoteDestination.RecordFile { get; } = new("sent-notes-notion.json", "notion");
 
     NoteTarget? INoteDestination.Target() =>
-        _setup.Read().Setup is { } setup ? new(setup.IsOn, setup.Parts) : null;
+        _setup.Read().Setup is { } setup
+            ? new(setup.IsOn, setup.Parts, new(
+                NoteApp.Notion, setup.WorkspaceId, setup.WorkspaceName, setup.PageId, setup.PageName), setup.OnSince)
+            : null;
+
+    NoteSendReason? INoteDestination.Unavailable(NoteClientPlace place)
+    {
+        var status = _session.Status();
+        return !status.Readable ? NoteSendReason.SignInUnreadable
+            : !status.SignedIn ? NoteSendReason.SignedOut
+            : status.WorkspaceId != place.Home ? NoteSendReason.OtherWorkspace
+            : null;
+    }
 
     string INoteDestination.FolderName(SentNote sent) => sent.ShownFolder ?? string.Empty;
 
@@ -251,7 +279,18 @@ public sealed class NotionDestination : INoteDestination
             return (null, NoteResults.Failure(NoteSendReason.NotSetUp));
         }
 
-        return (new(setup.Parts, setup.PageName, (note, noteId) =>
+        if (request.Place is { } place)
+        {
+            setup = setup with
+            {
+                WorkspaceId = place.Home,
+                WorkspaceName = place.HomeName,
+                PageId = place.Folder,
+                PageName = place.FolderName,
+            };
+        }
+
+        return (new(request.Parts ?? setup.Parts, setup.PageName, (note, noteId) =>
         {
             var body = NotionNoteText.Text(note, noteId);
             return Task.FromResult(new NoteDraft(
@@ -370,6 +409,53 @@ public sealed class NotionDestination : INoteDestination
 
     // Opening a meeting never contacts Notion.
     Task<string?> INoteDestination.FollowAsync(SentNote sent) => Task.FromResult<string?>(null);
+
+    Task<NoteWritten> INoteDestination.RemoveAsync(SentNote sent, Func<bool> mayWrite) => WriteAsync(
+        sent.ShownFolder ?? string.Empty,
+        sent.ShownHome ?? string.Empty,
+        NoteSendReason.NoteMissing,
+        limit => RemovePageAsync(sent, mayWrite, limit));
+
+    // Notion keeps a deleted page in its trash, where the person can put it back.
+    private async Task<NoteWritten> RemovePageAsync(SentNote sent, Func<bool> mayWrite, CancellationToken limit)
+    {
+        var id = sent.FilePath!;
+        var workspace = sent.VaultPath!;
+        if (await ReadIfThereAsync(id, workspace, limit).ConfigureAwait(false) is not { } page)
+        {
+            throw NotionFailure.Missing();
+        }
+
+        if (page.IsCut)
+        {
+            throw NotionFailure.Refused(NoteSendReason.WriteFailed);
+        }
+
+        if (page.HoldsPagesOrDatabases)
+        {
+            throw NotionFailure.Refused(NoteSendReason.HasOtherPages);
+        }
+
+        if (page.Version != sent.FileHash || !page.IsTitled(sent.Title ?? string.Empty))
+        {
+            return new(new(NoteSendOutcome.Conflict, FilePath: id, Folder: sent.ShownFolder));
+        }
+
+        if (!mayWrite())
+        {
+            throw NotionFailure.Refused(NoteSendReason.TimedOut);
+        }
+
+        var reply = await _client.CallAsync(
+            "notion-delete-pages",
+            new JsonObject { ["page_ids"] = new JsonArray(id), ["user_confirmed"] = true },
+            workspace,
+            limit).ConfigureAwait(false);
+        var isRemoved = reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("results", out var results) &&
+            results.ValueKind == JsonValueKind.Array && results.EnumerateArray().Any(entry =>
+                Text(entry, "id") is { } given && NotionPageContent.Id(given) == NotionPageContent.Id(id));
+        return isRemoved ? new(new(NoteSendOutcome.Done)) : Unanswered(sent.ShownFolder ?? string.Empty);
+    }
 
     // One write under one time limit. A failure says whether anything may have changed.
     private async Task<NoteWritten> WriteAsync(

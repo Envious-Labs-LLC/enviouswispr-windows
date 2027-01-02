@@ -192,6 +192,8 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("stealth", "Live recording overlay", "meetings", "general", "LiveRecordingOverlayRow");
         AssertTopHit("floating pill", "Live recording overlay", "meetings", "general", "LiveRecordingOverlayRow");
         AssertTopHit("only my voice", "Record only my voice", "meetings", "general", "RecordOnlyMyVoiceRow");
+        AssertTopHit("clients", "Clients", "meetings", "note-apps", "NoteClientsCard");
+        AssertTopHit("everyone else", "Everyone else", "meetings", "note-apps", "NoteEveryoneElseRow");
         AssertTopHit("live preview while recording", "Show Live Preview while recording", "meetings", "models", "LiveWordsDuringMeetingsToggle");
         AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "updates-licenses", "InstallUpdatesAutomaticallyToggle");
         AssertTopHit("input channel", "Microphone input channel", "settings-dictation", "microphone", "MicrophoneInputChannelRow");
@@ -431,6 +433,7 @@ public sealed class Wave8BSettingsSearchTests
         var names = LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingsPageView.xaml"));
         names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingSummariesView.xaml")));
         names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "MeetingTranscriptionView.xaml")));
+        names.UnionWith(LoadNamedElements(Path.Combine(appRoot, "Pages", "NoteAppsView.xaml")));
         return names;
     }
 

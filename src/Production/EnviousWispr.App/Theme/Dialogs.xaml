@@ -227,7 +227,7 @@
                                     <Grid x:Name="CommandSpace" Grid.Row="2" XYFocusKeyboardNavigation="Enabled" Padding="20,14,20,18" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource BrandDividerBrush}" Background="{TemplateBinding Background}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition x:Name="SecondaryColumn" Width="Auto" />
-                                            <ColumnDefinition x:Name="FirstSpacer" Width="*" />
+                                            <ColumnDefinition x:Name="FirstSpacer" Width="*" MinWidth="12" />
                                             <ColumnDefinition x:Name="PrimaryColumn" Width="Auto" />
                                             <ColumnDefinition x:Name="SecondSpacer" Width="{ThemeResource ContentDialogButtonSpacing}" />
                                             <ColumnDefinition x:Name="CloseColumn" Width="Auto" />

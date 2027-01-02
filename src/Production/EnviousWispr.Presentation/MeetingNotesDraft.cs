@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using EnviousWispr.Core.Localization;
 
 namespace EnviousWispr.Presentation;
@@ -22,8 +23,9 @@ public enum MeetingNotesStatus
 /// change and when asked to.
 /// </summary>
 /// <remarks>
-/// Used from the window's thread only. Notes stay open while a box shows them or the disk does not have them yet,
-/// and until then the disk is not read again: an older read can never replace newer typing.
+/// Used from the window's thread only, but for <see cref="IsSaved"/>. Notes stay open while a box shows them or
+/// the disk does not have them yet, and until then the disk is not read again: an older read can never replace
+/// newer typing.
 /// </remarks>
 /// <param name="read">The saved notes, empty when there are none, null when they could not be read.</param>
 /// <param name="save">False when nothing was written.</param>
@@ -33,6 +35,17 @@ public sealed class MeetingNotesDraft(
     public static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(500);
 
     private readonly Dictionary<Guid, Notes> _open = [];
+
+    // The meetings whose typing is not on the disk. Written on the window's thread, read from any.
+    private readonly ConcurrentDictionary<Guid, byte> _unsaved = [];
+
+    /// <summary>A meeting's typing that was not on the disk is there now. Raised on the window's thread.</summary>
+    public event Action<Guid>? BecameSaved;
+
+    /// <summary>
+    /// False while this meeting's typing waits for its save, is being written or was refused. Any thread may ask.
+    /// </summary>
+    public bool IsSaved(Guid meetingId) => !_unsaved.ContainsKey(meetingId);
 
     /// <summary>What a box says about its notes; empty when there is nothing to say.</summary>
     public static string StatusText(MeetingNotesStatus status) => status switch
@@ -83,6 +96,7 @@ public sealed class MeetingNotesDraft(
         if (_open.Remove(meetingId, out var notes))
         {
             notes.Forgotten = true;
+            _unsaved.TryRemove(meetingId, out _);
         }
     }
 
@@ -98,6 +112,7 @@ public sealed class MeetingNotesDraft(
 
         notes.Text = editor.Shown == current ? typed : KeepBoth(current, editor.Shown, typed);
         editor.Shown = typed;
+        MarkSaved(notes);
         notes.Status = MeetingNotesStatus.Editing;
         foreach (var box in notes.Editors.ToArray())
         {
@@ -191,12 +206,21 @@ public sealed class MeetingNotesDraft(
         var result = before == MeetingPageSave.Saved ? MeetingPageSave.Saved : MeetingPageSave.Nothing;
         if (text != notes.OnDisk)
         {
-            result = await TryWriteAsync(notes.MeetingId, text).ConfigureAwait(true)
-                ? MeetingPageSave.Saved
-                : MeetingPageSave.Refused;
-            if (result == MeetingPageSave.Saved)
+            notes.IsWriting = true;
+            try
             {
-                notes.OnDisk = text;
+                result = await TryWriteAsync(notes.MeetingId, text).ConfigureAwait(true)
+                    ? MeetingPageSave.Saved
+                    : MeetingPageSave.Refused;
+                if (result == MeetingPageSave.Saved)
+                {
+                    notes.OnDisk = text;
+                }
+            }
+            finally
+            {
+                notes.IsWriting = false;
+                MarkSaved(notes);
             }
         }
 
@@ -212,6 +236,24 @@ public sealed class MeetingNotesDraft(
         }
 
         return result;
+    }
+
+    // A write on its way counts also when its text was typed back: it may still put the other text there.
+    private void MarkSaved(Notes notes)
+    {
+        if (notes.Forgotten)
+        {
+            return;
+        }
+
+        if (notes.IsWriting || notes.Text != notes.OnDisk)
+        {
+            _unsaved[notes.MeetingId] = 0;
+        }
+        else if (_unsaved.TryRemove(notes.MeetingId, out _))
+        {
+            BecameSaved?.Invoke(notes.MeetingId);
+        }
     }
 
     private async Task<bool> TryWriteAsync(Guid meetingId, string text)
@@ -274,6 +316,8 @@ public sealed class MeetingNotesDraft(
         public MeetingNotesStatus Status { get; set; }
 
         public bool Forgotten { get; set; }
+
+        public bool IsWriting { get; set; }
 
         public int Change { get; set; }
 

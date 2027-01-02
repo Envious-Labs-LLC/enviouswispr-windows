@@ -22,6 +22,7 @@ public sealed partial class MeetingDetailView : UserControl
     private NoteLine? _noteLine;
     private NoteLine? _notionLine;
     private NoteLine? _oneNoteLine;
+    private NoteLine? _autoNoteLine;
 
     /// <summary>What the busy message covered on the status line, such as a failed new summary.</summary>
     private (string Text, Visibility Visibility)? _coveredSummaryStatus;
@@ -191,6 +192,17 @@ public sealed partial class MeetingDetailView : UserControl
         _ => MeetingNoteLineText,
     };
 
+    /// <summary>The line about sending this meeting by itself. It is read aloud only when its words change.</summary>
+    /// <param name="app">The app its buttons are about.</param>
+    internal void ShowAutoNoteLine(NoteApp app, NoteLine? line)
+    {
+        Draw(app, ref _autoNoteLine, line, MeetingAutoNoteLine, MeetingAutoNoteLineRing,
+            MeetingAutoNoteLineSavedGlyph, MeetingAutoNoteLineWarningGlyph, text: null, MeetingAutoNoteLineButtons);
+        MainWindow.SetLiveRegion(
+            MeetingAutoNoteLineText, line?.Text ?? string.Empty, line is null ? Visibility.Collapsed : Visibility.Visible);
+    }
+
+    /// <param name="text">Null: the caller writes the words.</param>
     private bool Draw(
         NoteApp app,
         ref NoteLine? drawn,
@@ -199,7 +211,7 @@ public sealed partial class MeetingDetailView : UserControl
         ProgressRing ring,
         FontIcon savedGlyph,
         FontIcon warningGlyph,
-        TextBlock text,
+        TextBlock? text,
         WrapRow buttons)
     {
         if (line is null ? drawn is null : drawn is { } shown && shown.Kind == line.Kind
@@ -216,7 +228,11 @@ public sealed partial class MeetingDetailView : UserControl
         ring.Visibility = ring.IsActive ? Visibility.Visible : Visibility.Collapsed;
         savedGlyph.Visibility = line?.Kind == NoteLineKind.Saved ? Visibility.Visible : Visibility.Collapsed;
         warningGlyph.Visibility = line?.Kind == NoteLineKind.Warning ? Visibility.Visible : Visibility.Collapsed;
-        text.Text = line?.Text ?? string.Empty;
+        if (text is not null)
+        {
+            text.Text = line?.Text ?? string.Empty;
+        }
+
         buttons.Children.Clear();
         foreach (var choice in line?.Buttons ?? [])
         {

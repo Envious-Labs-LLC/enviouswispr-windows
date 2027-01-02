@@ -15,6 +15,8 @@ public sealed partial class MeetingsPageView : UserControl
         ArgumentNullException.ThrowIfNull(host);
         Host = host;
         InitializeComponent();
+        NoteApps = new NoteAppsView(host);
+        MeetingsPanelNoteApps.Children.Add(NoteApps);
         MeetingsPanelModels.Attach(host);
         MeetingsPanelSummaries.Host = host;
         Visibility = MeetingsPage.Visibility;
@@ -36,11 +38,15 @@ public sealed partial class MeetingsPageView : UserControl
 
     internal MainWindow Host { get; }
 
+    /// <summary>The Note Apps tab.</summary>
+    internal NoteAppsView NoteApps { get; }
+
     internal ToggleSwitch LiveWordsDuringMeetingsToggle => MeetingsPanelModels.LiveWordsDuringMeetingsToggle;
 
     /// <summary>A named control of this page. Some tabs keep names of their own, which this looks through too.</summary>
     internal object? FindNamed(string name) =>
-        FindName(name) ?? MeetingsPanelModels.FindName(name) ?? MeetingsPanelSummaries.FindName(name);
+        FindName(name) ?? MeetingsPanelModels.FindName(name) ?? MeetingsPanelSummaries.FindName(name) ??
+        NoteApps.FindName(name);
 
     internal void Detach()
     {
@@ -60,15 +66,6 @@ public sealed partial class MeetingsPageView : UserControl
 
     private void GoToMeetingsGeneralTabButton_Click(object sender, RoutedEventArgs e) =>
         Host.GoToMeetingsGeneralTabButton_Click(sender, e);
-
-    private void NoteAppsObsidianButton_Click(object sender, RoutedEventArgs e) =>
-        Host.NoteAppsObsidianButton_Click(sender, e);
-
-    private void NoteAppsNotionButton_Click(object sender, RoutedEventArgs e) =>
-        Host.NoteAppsNotionButton_Click(sender, e);
-
-    private void NoteAppsOneNoteButton_Click(object sender, RoutedEventArgs e) =>
-        Host.NoteAppsOneNoteButton_Click(sender, e);
 
     private void OpenMicrophonePrivacyButton_Click(object sender, RoutedEventArgs e) =>
         Host.OpenMicrophonePrivacyButton_Click(sender, e);

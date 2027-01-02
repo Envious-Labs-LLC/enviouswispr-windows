@@ -61,6 +61,7 @@ public sealed partial class MainWindow
                 value.WakeAutoSummaries();
             }
 
+            WatchNoteAuto(value?.NoteAuto);
             UpdateHistoryMeetingToolbarState();
             RefreshMeetingsPage();
         }
@@ -698,7 +699,12 @@ public sealed partial class MainWindow
             _audioPlayback.Stop(id);
         }
 
-        await _meetingHost.DeleteAudioAsync(id).ConfigureAwait(true);
+        // The names of who was there go with it, so a note on its way ends first.
+        using (await HoldNoteSendsAsync(id).ConfigureAwait(true))
+        {
+            await _meetingHost.DeleteAudioAsync(id).ConfigureAwait(true);
+        }
+
         if (!_shuttingDownProductWindows && _activeDetailMeetingId == id)
         {
             await LoadMeetingDetailAsync(id).ConfigureAwait(true);
@@ -791,6 +797,7 @@ public sealed partial class MainWindow
     {
         StopMeetingElapsedTimer();
         _meetingSummaries.CancelAll();
+        WatchNoteAuto(null);
         if (_meetingHost is not null)
         {
             _meetingHost.StateChanged -= OnMeetingHostStateChanged;

@@ -14,10 +14,15 @@ public sealed record OneNoteSections(IReadOnlyList<OneNoteSection>? Sections, No
 /// <remarks>
 /// When a note is written, and what is recorded, is decided by <see cref="NoteSendService"/>. A page carries a hidden
 /// mark with the note's id, and OneNote's own link to it is the note's address; both must agree before it is written
-/// to. Only the text box we made is ever replaced, and no page is deleted. Nothing is logged.
+/// to. Only the text box we made is ever replaced, and only a page with nothing but that box on it is removed, into the
+/// notebook's own recycle bin. Nothing is logged.
 /// </remarks>
 public sealed class OneNoteDestination : INoteDestination
 {
+    // What a page can have that is no content of the person's. Anything else on it keeps it from being removed.
+    private static readonly string[] NoContent =
+        ["TagDef", "QuickStyleDef", "Meta", "MediaPlaylist", "MeetingInfo", "PageSettings", "Title"];
+
     private readonly OneNoteSetupStore _setup;
     private readonly OneNoteLane _lane;
     private readonly Func<bool> _installed;
@@ -79,13 +84,25 @@ public sealed class OneNoteDestination : INoteDestination
         }
     }
 
-    /// <summary>Turns OneNote on with this section and these parts. False when it was not saved.</summary>
+    /// <summary>
+    /// Turns OneNote on with this section and these parts. While it stays on it keeps the time it was turned on. False
+    /// when it was not saved.
+    /// </summary>
     public bool SaveOneNote(OneNoteSection section, NoteParts parts)
     {
         ArgumentNullException.ThrowIfNull(section);
         ArgumentNullException.ThrowIfNull(parts);
         return _setup.Save(new(
-            true, parts, section.NotebookPath, section.NotebookName, section.SectionPath, section.SectionName));
+            true, parts, section.NotebookPath, section.NotebookName, section.SectionPath, section.SectionName,
+            _setup.Read().Setup is { IsOn: true } on ? on.OnSince : _time.GetUtcNow()));
+    }
+
+    /// <summary>A section as the place for one client or one note.</summary>
+    public static NoteClientPlace PlaceOf(OneNoteSection section)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        return new(
+            NoteApp.OneNote, section.NotebookPath, section.NotebookName, section.SectionPath, section.SectionName);
     }
 
     /// <summary>False when it was not saved.</summary>
@@ -124,7 +141,13 @@ public sealed class OneNoteDestination : INoteDestination
     NoteRecordFile INoteDestination.RecordFile { get; } = new("sent-notes-onenote.json", "onenote");
 
     NoteTarget? INoteDestination.Target() =>
-        _setup.Read().Setup is { } setup ? new(setup.IsOn, setup.Parts) : null;
+        _setup.Read().Setup is { } setup
+            ? new(setup.IsOn, setup.Parts, new(
+                NoteApp.OneNote, setup.NotebookPath, setup.NotebookName, setup.SectionPath, setup.SectionName), setup.OnSince)
+            : null;
+
+    NoteSendReason? INoteDestination.Unavailable(NoteClientPlace place) =>
+        _installed() ? null : NoteSendReason.AppMissing;
 
     string INoteDestination.FolderName(SentNote sent) => sent.ShownFolder ?? string.Empty;
 
@@ -135,7 +158,18 @@ public sealed class OneNoteDestination : INoteDestination
             return (null, NoteResults.Failure(NoteSendReason.NotSetUp));
         }
 
-        return (new(setup.Parts, setup.SectionName, (note, noteId) =>
+        if (request.Place is { } place)
+        {
+            setup = setup with
+            {
+                NotebookPath = place.Home,
+                NotebookName = place.HomeName,
+                SectionPath = place.Folder,
+                SectionName = place.FolderName,
+            };
+        }
+
+        return (new(request.Parts ?? setup.Parts, setup.SectionName, (note, noteId) =>
         {
             var box = OneNoteNoteText.Box(note, noteId);
             var words = OneNoteNoteText.WordsHash(box);
@@ -218,6 +252,49 @@ public sealed class OneNoteDestination : INoteDestination
 
     // The saved link is the address; nothing is asked of OneNote.
     Task<string?> INoteDestination.FollowAsync(SentNote sent) => Task.FromResult<string?>(null);
+
+    Task<NoteWritten> INoteDestination.RemoveAsync(SentNote sent, Func<bool> mayWrite) =>
+        WriteAsync(sent.ShownFolder ?? string.Empty, mayWrite, (app, allow) => RemovePage(app, sent, allow));
+
+    private static NoteWritten RemovePage(IOneNoteApp app, SentNote sent, Func<bool> mayWrite)
+    {
+        var folder = sent.ShownFolder ?? string.Empty;
+        var pages = Parse(app.Hierarchy(string.Empty, OneNoteScope.Pages));
+        if (OurPage(app, pages, sent.NoteId, sent.FilePath!) is not { } found)
+        {
+            return Refused(Gone(pages, sent.VaultPath!), folder);
+        }
+
+        if (found.Parent is { } section && Barred(section) is { } barred)
+        {
+            return Refused(barred, folder);
+        }
+
+        // The pages that hang under it would go out of sight with it.
+        if (found.ElementsAfterSelf().FirstOrDefault() is { } next && Level(next) > Level(found))
+        {
+            return Refused(NoteSendReason.HasOtherPages, folder);
+        }
+
+        var page = Parse(app.Page(Id(found)));
+        var box = OneNoteNoteText.BoxOf(page, sent.NoteId);
+        if (box is null || OneNoteNoteText.BoxHash(page, box) != sent.FileHash ||
+            OneNoteNoteText.TitleOf(page) != Words(sent.Title ?? string.Empty) ||
+            page.Root!.Elements().Any(part => part != box && !NoContent.Contains(part.Name.LocalName)))
+        {
+            return new(new(NoteSendOutcome.Conflict, FilePath: sent.FilePath, Folder: folder));
+        }
+
+        if (!mayWrite())
+        {
+            return Refused(NoteSendReason.TimedOut, folder);
+        }
+
+        app.DeletePage(Id(found));
+        return new(new(NoteSendOutcome.Done));
+    }
+
+    private static int Level(XElement page) => (int?)page.Attribute("pageLevel") ?? 1;
 
     // One write. The engine stops waiting by its own limit, and then "allow" refuses; a failure after it allowed
     // the write says whether the note may be there all the same.

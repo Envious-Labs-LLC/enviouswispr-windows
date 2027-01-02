@@ -17,7 +17,7 @@ public sealed partial class MainWindow
         _ = RunNoteClickAsync(ShowOneNoteSetupAsync, MeetingNoteAppsText.ChoiceNotSaved);
 
     // Reads our own file and the registry: OneNote is not started by showing the tab.
-    private NoteAppsStoreState RefreshOneNoteCard(MeetingsPageView view)
+    private NoteAppsStoreState RefreshOneNoteCard(NoteAppsView view)
     {
         var read = OneNote?.ReadSetup() ?? new OneNoteSetupRead(null, NoteAppsStoreState.Ready);
         var installed = OneNote?.IsInstalled == true;
@@ -25,8 +25,7 @@ public sealed partial class MainWindow
         view.NoteAppsOneNoteOnText.Visibility = installed && on is not null ? Visibility.Visible : Visibility.Collapsed;
         view.NoteAppsOneNoteStatusText.Text = !installed
             ? Words.NotInstalled
-            : on is null ? string.Empty : MeetingNoteAppsText.OneNoteDescription(on);
-        view.NoteAppsOneNoteStatusText.Visibility = installed && on is null ? Visibility.Collapsed : Visibility.Visible;
+            : on is null ? Words.ChooseSectionFirst : MeetingNoteAppsText.OneNoteDescription(on);
         view.NoteAppsOneNoteHelpText.Text = Words.Help;
         // Without OneNote there is nothing to set up; a setup that is on can still be turned off.
         view.NoteAppsOneNoteButton.Visibility = installed || on is not null ? Visibility.Visible : Visibility.Collapsed;
