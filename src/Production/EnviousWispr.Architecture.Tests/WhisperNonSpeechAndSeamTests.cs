@@ -172,6 +172,9 @@ public sealed class WhisperNonSpeechAndSeamTests
     [InlineData("\u5BF9", "\u5BF9")]
     [InlineData("\U00020BB7", "\U00020BB7")]
     [InlineData("see [1] first", "see [1] first")]
+    [InlineData("Hi [Sounds of a satellite in space]", "Hi")]
+    [InlineData("Hi (and it took in a big wave)", "Hi (and it took in a big wave)")]
+    [InlineData("[He has a meeting in high school.] Yes", "[He has a meeting in high school.] Yes")]
     public void ThePreviewShowsNoNoteAboutASoundAndKeepsEveryWordBesideIt(string heard, string shown) =>
         Assert.Equal(shown, LivePreviewTextFormatter.WithoutSoundNotes(heard));
 
@@ -196,6 +199,53 @@ public sealed class WhisperNonSpeechAndSeamTests
 
         // "Hello" is agreed by now and "my" is still settling: the hum takes neither away.
         Assert.Equal(["Hello there", "Hello my", "Hello my friend"], effects.Texts);
+    }
+
+    [Theory]
+    [InlineData("whisper", 3, new[] { "Hello my friend", "Hello my friend again" })]
+    [InlineData("whisper", 4, new[] { "Hello my friend", "Hello", "Hello my friend again" })]
+    [InlineData("parakeet", 1, new[] { "Hello my friend", "Hello", "Hello my friend again" })]
+    public async Task WordsSomeLooksMissedStayOnTheScreenForTwoSecondsWithWhisper(string engineId, int looksThatMissed, string[] shown)
+    {
+        var session = DictationSessionId.Create();
+        var engine = new ScriptedPreviewEngine(
+            ["Hello my friend", .. Enumerable.Repeat("Hello", looksThatMissed), "Hello my friend again"], engineId);
+        var effects = new CapturingPreviewEffects { Engine = engine, Audio = new FixedAudioSource(session) };
+        var clock = new Deterministic.ManualClock();
+        var controller = new LivePreviewController(effects, new CapturingLogger(), clock, holdUnsettledWords: false);
+
+        await controller.StartAsync(session);
+        for (var pass = 1; pass <= looksThatMissed + 1; pass++)
+        {
+            await clock.WhenRegistered(pass).WaitAsync(TimeSpan.FromSeconds(10));
+            clock.Advance(LivePreviewCadence.CalmFloor);
+        }
+
+        await effects.WaitForCountAsync(shown.Length);
+        await controller.StopAsync();
+
+        Assert.Equal(shown, effects.Texts);
+    }
+
+    [Fact]
+    public void OnlyAMissedEndingWaitsAndACorrectionOrACommitShowsAtOnce()
+    {
+        static TimeSpan At(double seconds) => TimeSpan.FromSeconds(seconds);
+        var ending = new LivePreviewMissedEnding();
+
+        Assert.Equal("I said no more", ending.Show("I said no more", 0, At(1)));
+        Assert.Empty(ending.Show("I said.", 0, At(2)));
+        Assert.Equal("I say", ending.Show("I say", 0, At(2.5)));
+        Assert.Equal("I say so now", ending.Show("I say so now", 0, At(3)));
+        Assert.Empty(ending.Show("I say", 0, At(4)));
+
+        // Heard again, so the next miss gets its own two seconds.
+        Assert.Equal("I say so now", ending.Show("I say so now", 0, At(5)));
+        Assert.Empty(ending.Show("I say", 0, At(6.5)));
+        Assert.Equal("I say", ending.Show("I say", 0, At(8.5)));
+
+        Assert.Equal("I say so now", ending.Show("I say so now", 0, At(9)));
+        Assert.Equal("I say", ending.Show("I say", 16_000, At(9.5)));
     }
 
     [Fact]
@@ -424,10 +474,10 @@ public sealed class WhisperNonSpeechAndSeamTests
             Task.FromResult(new TextCommitResult(TextDeliveryRoute.ClipboardOnly, Delivered: true, ClipboardFallback: false, ClipboardRestored: false));
     }
 
-    private sealed class ScriptedPreviewEngine(string[] texts) : ILivePreviewEngine
+    private sealed class ScriptedPreviewEngine(string[] texts, string engineId = "whisper") : ILivePreviewEngine
     {
         private int _index;
-        public string EngineId => "whisper";
+        public string EngineId => engineId;
         public Task<RuntimeWorkerResult> StartAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new RuntimeWorkerResult(true, RuntimeWorkerState.Ready));
         public Task<LivePreviewUpdate> PreviewAsync(AudioSnapshot snapshot, long sequence, CancellationToken cancellationToken = default)

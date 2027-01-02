@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         }
 
         UpdateCallDetectionControls(snapshot.Preferences.CallDetectionMode);
-        ShowAddedCallApps(view, snapshot.Preferences.EffectiveAddedCallApps);
+        ShowCallApps(view, snapshot.Preferences);
         SyncFollowCallMuteSwitch(view, snapshot.Preferences.FollowCallMuteInMeetings);
         RefreshMeetingMuteStatusBadge(view, snapshot);
         RefreshMeetingAboutYouVisibility(snapshot.Preferences.SummaryProvider);
@@ -197,7 +197,6 @@ public sealed partial class MainWindow
             _ => Loc.T("Manual recording only. Microphone activity in call apps is not monitored."),
         };
         view.CallDetectionModeHintText.Text = modeHint;
-        view.MeetingsCallAppsStatusText.Text = modeHint;
     }
 
     private void RefreshMeetingLiveWordsPanel(MeetingRuntimeSnapshot? snapshot = null)
@@ -294,6 +293,11 @@ public sealed partial class MainWindow
         UpdateCallDetectionControls(mode);
         await _meetingHost.SaveMeetingPreferencesAsync(p => p with { CallDetectionMode = mode })
             .ConfigureAwait(true);
+        if (_meetingsPageView is { } view && !_shuttingDownProductWindows)
+        {
+            // Off pauses the switches on the Call Apps tab.
+            ShowCallApps(view, _meetingHost.GetRuntimeSnapshot().Preferences);
+        }
     }
 
     public bool TryShowMeetingCallAskCard(string? appName)

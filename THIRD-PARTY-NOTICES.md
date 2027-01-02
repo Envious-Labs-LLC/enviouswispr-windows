@@ -38,7 +38,7 @@ the result. Canonical validation rejects missing license metadata or notice drif
 | Velopack | 1.2.161 | expression: MIT | not-applicable |
 | WeCantSpell.Hunspell | 7.0.1 | file: embedded package file license.txt | F25E0F8A8B9D551C3D5EAD234EFB2C89E2F24A0943C4E919173C89E7D4BE9A23 |
 
-Model packs and EG-1 are separately delivered artifacts, outside this NuGet inventory. No package
+Model packs, EG-1, and EG-M are separately delivered artifacts, outside this NuGet inventory. No package
 carries NVIDIA CUDA or cuDNN libraries, and the app does not download them. Earlier test builds offered
 them on NVIDIA PCs under the NVIDIA CUDA Toolkit EULA (https://docs.nvidia.com/cuda/eula/) and the
 NVIDIA cuDNN Software License Agreement
@@ -89,6 +89,23 @@ The file is version 1.0 (Hugging Face revision 34add00a of superwhisper/s1-mini-
 models.enviouslabs.co unchanged from the publisher's build, with that Hugging Face revision as the second
 source. The Superwhisper name and marks belong to Superwhisper and are not covered by the Apache License
 (section 6); the app uses the name only to say whose model this is.
+
+## EG-M
+
+EG-M is an optional local EnviousMeet meeting summarization model, downloaded only when a person asks for it
+and not part of the package. It is distributed by Envious Labs LLC under the Apache License, Version 2.0,
+whose full text and attribution ship in `licenses` as `EG-M-MODEL-LICENSE.txt` (and beside the downloaded
+model files as `LICENSE.txt`).
+
+- Base model weights: Gemma 4 12B It (`google/gemma-4-12b-it`), Copyright Google LLC, Apache-2.0
+  (https://huggingface.co/google/gemma-4-12b-it)
+- Quantized GGUF conversion: `gemma-4-12b-it-IQ4_XS.gguf` (IQ4_XS GGUF quantization by Unsloth), Apache-2.0
+- LoRA summary adapter: `egm-12b-biz-dpo-v2-lora.gguf` (`egm-12b-biz-dpo-v2` by Envious Labs LLC), Apache-2.0
+
+Modifications (Apache-2.0 section 4(b)): Envious Labs LLC modified the distribution by splitting the Unsloth
+IQ4_XS GGUF base weights into 24 shards (`egm-base-00001..00024-of-00024.gguf`, with shard 2 transferred in
+two parts) for CDN delivery and adding the `egm-12b-biz-dpo-v2-lora.gguf` LoRA adapter. Each file is verified
+against its published SHA-256 before use.
 
 ## Speech check model
 

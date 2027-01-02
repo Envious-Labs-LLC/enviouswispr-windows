@@ -1,5 +1,6 @@
 using EnviousWispr.Core.Localization;
 using EnviousWispr.Core.Credentials;
+using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
 
 namespace EnviousWispr.Presentation;
@@ -38,6 +39,7 @@ public static class PolishProviderCopy
     public static string DisplayName(PolishProvider provider) => provider switch
     {
         PolishProvider.EgOne => "EG-1",
+        PolishProvider.EgM => EgMModelCatalog.DisplayName,
         PolishProvider.S1Mini => "S1-mini",
         PolishProvider.OpenAI => "OpenAI",
         PolishProvider.Anthropic => "Anthropic",

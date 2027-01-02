@@ -124,6 +124,7 @@ public static class AppSettingsValidator
         Dictation.TranslationTargetCatalog.IsSupported(preferences.Dictation.TranslationTargetLanguage) &&
         HasDistinctDictationGestures(preferences.Dictation) &&
         Enum.IsDefined(preferences.Polish.Provider) &&
+        preferences.Polish.Provider != PolishProvider.EgM &&
         Enum.IsDefined(preferences.Polish.UnloadPolicy) &&
         Enum.IsDefined(preferences.Polish.OpenAiAuthMode) &&
         (preferences.Polish.ModelId is null ||
@@ -167,6 +168,9 @@ public static class AppSettingsValidator
          (meetings.SummaryUserContext is null || meetings.SummaryUserContext.Length <= 256) &&
          MeetingTranscriptEngineCatalog.IsValidPreferenceEngineId(meetings.TranscriptEngineId) &&
          MeetingTranscriptEngineCatalog.IsValidPreferenceLanguageCode(meetings.TranscriptLanguageCode) &&
+         (meetings.CallAppsOff is null ||
+             (meetings.CallAppsOff.Count <= CallAppCatalog.Switches.Count &&
+              meetings.CallAppsOff.All(id => CallAppCatalog.Switches.Any(app => app.Id == id)))) &&
          (meetings.AddedCallApps is null ||
              (meetings.AddedCallApps.Count <= AddedCallApp.MaximumCount &&
               meetings.AddedCallApps.All(app => app is not null &&

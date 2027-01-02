@@ -56,18 +56,34 @@ public sealed class ArtifactDownloader
         CancellationToken cancellationToken) =>
         DownloadArtifactAsync(staging, artifact, completedBeforeArtifact, totalBytes, NewPatience(), cancellationToken);
 
-    /// <summary>The same, for a run of several files that share one <paramref name="patience"/>.</summary>
-    internal async Task<ModelDeliveryResult> DownloadArtifactAsync(
+    internal Task<ModelDeliveryResult> DownloadArtifactAsync(
         string staging,
         ModelArtifact artifact,
         long completedBeforeArtifact,
         long totalBytes,
         DownloadPatience patience,
         CancellationToken cancellationToken) =>
+        DownloadArtifactAsync(
+            staging,
+            artifact,
+            completedBeforeArtifact,
+            totalBytes,
+            new PatienceCoordinator(patience),
+            cancellationToken);
+
+    internal async Task<ModelDeliveryResult> DownloadArtifactAsync(
+        string staging,
+        ModelArtifact artifact,
+        long completedBeforeArtifact,
+        long totalBytes,
+        PatienceCoordinator patience,
+        CancellationToken cancellationToken) =>
         (await FetchAsync(staging, artifact, completedBeforeArtifact, totalBytes, patience, cancellationToken)
             .ConfigureAwait(false)).Result;
 
     internal DownloadPatience NewPatience() => new(_options.Clock, _options.LostLineLimit, _observer);
+
+    internal PatienceCoordinator NewPatienceCoordinator() => new(NewPatience());
 
     /// <summary>The download, and whether this run put bytes on disk that were not there before.</summary>
     private async Task<(ModelDeliveryResult Result, bool BroughtNewBytes)> FetchAsync(
@@ -75,7 +91,7 @@ public sealed class ArtifactDownloader
         ModelArtifact artifact,
         long completedBeforeArtifact,
         long totalBytes,
-        DownloadPatience patience,
+        PatienceCoordinator patience,
         CancellationToken cancellationToken)
     {
         var finalPath = DeliveryFiles.SafeCombine(staging, artifact.RelativePath);
@@ -103,7 +119,14 @@ public sealed class ArtifactDownloader
             if (parts.Result.Succeeded ||
                 (parts.Result.Failure == ModelDeliveryFailure.NetworkUnavailable && parts.BroughtNewBytes))
             {
-                return parts;
+                return (parts.Result, parts.BroughtNewBytes);
+            }
+
+            if (artifact.Sources.Count == 0)
+            {
+                // A sharded file with no whole-file fallback has no second chance; if the assembled
+                // parts themselves failed hash verification, emit OperationFailed once here.
+                return (parts.AssemblyIntegrityMismatch ? Fail(parts.Result.Failure) : parts.Result, parts.BroughtNewBytes);
             }
 
             broughtNewBytes = parts.BroughtNewBytes;
@@ -134,7 +157,6 @@ public sealed class ArtifactDownloader
                     BeforeFirstWrite = dropParts,
                     Wrote = current =>
                     {
-                        patience.Restored();
                         if (current.Reached > Math.Max(furthest, current.ResumedFrom))
                         {
                             patience.NewBytes();
@@ -143,11 +165,13 @@ public sealed class ArtifactDownloader
                         {
                             // Bytes it had before are time spent all the same. Counted piece by piece, so
                             // a long retransfer adds up and only a computer that slept is over the limit.
+                            patience.Restored();
                             patience.Spend((2 * _options.SilenceLimit) + ClockSlack);
                         }
                     },
                 };
-                patience.Begin();
+                var spendOnExit = false;
+                patience.EnterStretch();
                 try
                 {
                     var outcome = await _transport.DownloadAttemptAsync(
@@ -194,6 +218,8 @@ public sealed class ArtifactDownloader
                         refused = true;
                         break;
                     }
+
+                    spendOnExit = true;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -203,6 +229,7 @@ public sealed class ArtifactDownloader
                 {
                     // The source stayed silent past its limit.
                     lineLost = true;
+                    spendOnExit = true;
                 }
                 catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.ProxyAuthenticationRequired)
                 {
@@ -219,9 +246,19 @@ public sealed class ArtifactDownloader
                 {
                     // The request did not reach the source, or the connection failed under it.
                     lineLost = true;
+                    spendOnExit = true;
                 }
-
-                patience.Spend((2 * _options.SilenceLimit) + ClockSlack);
+                finally
+                {
+                    if (spendOnExit)
+                    {
+                        patience.ExitStretch((2 * _options.SilenceLimit) + ClockSlack);
+                    }
+                    else
+                    {
+                        patience.LeaveStretchWithoutSpending();
+                    }
+                }
 
                 _observer.Observe(new(
                     DateTimeOffset.UtcNow,
@@ -256,8 +293,15 @@ public sealed class ArtifactDownloader
                 }
 
                 var delay = retryAfter ?? _options.DelayForAttempt(failed);
-                await Task.Delay(delay, patience.Clock, cancellationToken).ConfigureAwait(false);
-                patience.Spend(delay + ClockSlack);
+                patience.EnterStretch();
+                try
+                {
+                    await Task.Delay(delay, patience.Clock, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    patience.ExitStretch(delay + ClockSlack);
+                }
             }
 
             if (delivered && !refused)
@@ -286,12 +330,12 @@ public sealed class ArtifactDownloader
     /// stay until the whole file's first bytes arrive; only a concatenation that does not hash removes
     /// them at once.
     /// </remarks>
-    private async Task<(ModelDeliveryResult Result, bool BroughtNewBytes)> TryDownloadPartsAsync(
+    private async Task<(ModelDeliveryResult Result, bool BroughtNewBytes, bool AssemblyIntegrityMismatch)> TryDownloadPartsAsync(
         string staging,
         ModelArtifact artifact,
         long completedBeforeArtifact,
         long totalBytes,
-        DownloadPatience patience,
+        PatienceCoordinator patience,
         CancellationToken cancellationToken)
     {
         var finalPath = DeliveryFiles.SafeCombine(staging, artifact.RelativePath);
@@ -318,7 +362,7 @@ public sealed class ArtifactDownloader
             broughtNewBytes |= downloaded.BroughtNewBytes;
             if (!downloaded.Result.Succeeded)
             {
-                return (downloaded.Result, broughtNewBytes);
+                return (downloaded.Result, broughtNewBytes, false);
             }
 
             offset += part.SizeBytes;
@@ -361,7 +405,7 @@ public sealed class ArtifactDownloader
                 ModelDeliveryEventCode.ArtifactVerified,
                 CompletedBytes: completedBeforeArtifact + artifact.SizeBytes,
                 TotalBytes: totalBytes));
-            return (new(true), true);
+            return (new(true), true, false);
         }
 
         // THE PARTS EACH MATCHED AND THE WHOLE DID NOT, which means the manifest describes
@@ -372,7 +416,129 @@ public sealed class ArtifactDownloader
             ModelDeliveryFailure.IntegrityMismatch));
         DeliveryFiles.DeleteIfExists(partialPath);
         DeleteParts(staging, artifact);
-        return (new(false, ModelDeliveryFailure.IntegrityMismatch), broughtNewBytes);
+        return (new(false, ModelDeliveryFailure.IntegrityMismatch), broughtNewBytes, true);
+    }
+
+    internal sealed class PatienceCoordinator(DownloadPatience inner)
+    {
+        private readonly Lock _lock = new();
+        private int _activeStretches;
+        private bool _bytesSeen;
+        private bool _exhaustedPatience;
+
+        public TimeProvider Clock => inner.Clock;
+
+        public bool HasSeenBytes
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _bytesSeen;
+                }
+            }
+        }
+
+        public bool ExhaustedPatience
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _exhaustedPatience;
+                }
+            }
+        }
+
+        public bool StillTrying
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    if (inner.StillTrying)
+                    {
+                        return true;
+                    }
+
+                    if (_bytesSeen)
+                    {
+                        _exhaustedPatience = true;
+                    }
+
+                    return false;
+                }
+            }
+        }
+
+        public void EnterStretch()
+        {
+            lock (_lock)
+            {
+                if (_activeStretches++ == 0)
+                {
+                    inner.Begin();
+                }
+            }
+        }
+
+        public void ExitStretch(TimeSpan longestItCanBe)
+        {
+            lock (_lock)
+            {
+                inner.Spend(longestItCanBe);
+                if (_activeStretches > 0)
+                {
+                    _activeStretches--;
+                }
+            }
+        }
+
+        public void LeaveStretchWithoutSpending()
+        {
+            lock (_lock)
+            {
+                if (_activeStretches > 0)
+                {
+                    _activeStretches--;
+                }
+            }
+        }
+
+        public void NewBytes()
+        {
+            lock (_lock)
+            {
+                _bytesSeen = true;
+                _exhaustedPatience = false;
+                inner.Restored();
+                inner.NewBytes();
+            }
+        }
+
+        public void Spend(TimeSpan longestItCanBe)
+        {
+            lock (_lock)
+            {
+                inner.Spend(longestItCanBe);
+            }
+        }
+
+        public void Lost()
+        {
+            lock (_lock)
+            {
+                inner.Lost();
+            }
+        }
+
+        public void Restored()
+        {
+            lock (_lock)
+            {
+                inner.Restored();
+            }
+        }
     }
 
     private static void DeleteParts(string staging, ModelArtifact artifact)

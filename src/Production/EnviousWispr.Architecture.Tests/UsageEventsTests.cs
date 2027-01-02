@@ -118,18 +118,22 @@ public sealed class UsageEventsTests
         var events = await CaptureAsync(service =>
         {
             service.RecordModelDeliveryAttempt(EgOneModelCatalog.FullId, UsageModelResult.Ok, null, TimeSpan.FromSeconds(61.9), duringSetup: true);
+            service.RecordModelDeliveryAttempt(EgMModelCatalog.ModelId, UsageModelResult.Ok, null, TimeSpan.FromSeconds(12.2), duringSetup: false);
             service.RecordModelDeliveryAttempt(
                 "somebody's own model", UsageModelResult.Failed, DayOfWeek.Friday, TimeSpan.Zero, duringSetup: false);
         });
 
-        Assert.Equal(2, events.Count);
+        Assert.Equal(3, events.Count);
         Assert.Equal(EgOneModelCatalog.FullId, events[0].Text("model"));
         Assert.Equal("ok", events[0].Text("result"));
         Assert.Equal(61, events[0].Properties.GetProperty("seconds").GetInt64());
         Assert.True(events[0].Properties.GetProperty("during_setup").GetBoolean());
         Assert.False(events[0].Properties.TryGetProperty("failure", out _));
-        Assert.Equal("other", events[1].Text("model"));
-        Assert.Equal("Friday", events[1].Text("failure"));
+        Assert.Equal(EgMModelCatalog.ModelId, events[1].Text("model"));
+        Assert.Equal("ok", events[1].Text("result"));
+        Assert.False(events[1].Properties.GetProperty("during_setup").GetBoolean());
+        Assert.Equal("other", events[2].Text("model"));
+        Assert.Equal("Friday", events[2].Text("failure"));
     }
 
     [Fact]

@@ -73,6 +73,19 @@
       "openRequirements": []
     },
     {
+      "id": "egm-model",
+      "artifactClass": "model",
+      "plannedPayload": "EG-M meeting summary model (Gemma 4 12B It IQ4_XS 24-shard GGUF + Envious Labs egm-12b-biz-dpo-v2 LoRA adapter + LICENSE.txt), downloaded on request and not part of the package",
+      "upstreamIdentity": "google/gemma-4-12b-it by Google LLC (Apache-2.0), IQ4_XS GGUF conversion by Unsloth (Apache-2.0), and Envious Labs egm-12b-biz-dpo-v2 LoRA adapter (Apache-2.0)",
+      "observedLicense": "Apache-2.0",
+      "sourceUrl": "https://models.enviouswispr.com/egm/EG-M-MODEL-LICENSE.txt",
+      "sourceRevision": "egm-1.0-g4-12b-biz-v2 (24 base shards egm-base-00001..00024-of-00024.gguf, egm-12b-biz-dpo-v2-lora.gguf, and LICENSE.txt; 6506932110 bytes pinned by size and SHA-256 in models/manifests/eg-m.json)",
+      "shipDisposition": "approved-to-ship",
+      "approvedBy": "Saurabh Vaish",
+      "approvedAt": "2027-01-01",
+      "openRequirements": []
+    },
+    {
       "id": "llama-server-windows",
       "artifactClass": "native-runtime",
       "plannedPayload": "Pinned Windows llama.cpp server (Vulkan + CPU backends) used only for local EG-1",

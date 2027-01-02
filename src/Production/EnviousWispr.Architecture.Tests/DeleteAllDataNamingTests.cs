@@ -38,6 +38,8 @@ public sealed class DeleteAllDataNamingTests
         ["Path.Combine \"models\" normalizedId"] = "speech and polish models",
         ["EgOneRuntimeLocator.ResolveModelFile"] = "speech and polish models",
         ["EgOneRuntimeLocator.ResolveServerExecutable"] = "speech and polish models",
+        ["EgMRuntimeLocator.DefaultModelDirectory"] = "speech and polish models",
+        ["EgMRuntimeLocator.ResolveServerExecutable"] = "speech and polish models",
         ["Path.Combine \"diagnostics\" \"app.jsonl\""] = "Diagnostic logs",
         ["new ObsidianDestination"] = "note app settings",
         ["new NotionDestination"] = "note app settings",

@@ -179,13 +179,20 @@ public enum PolishProvider
 
     /// <summary>S1-mini by Superwhisper, run by the app as EG-1 is. Ref: #841.</summary>
     S1Mini,
+
+    /// <summary>EG-M local meeting summary model (EnviousMeet summaries only, never dictation AI Polish).</summary>
+    EgM,
 }
 
 public static class PolishProviderKinds
 {
-    /// <summary>True for a model the app downloads and runs itself on this PC: EG-1 and S1-mini.</summary>
+    /// <summary>True for a dictation polish model the app downloads and runs itself on this PC: EG-1 and S1-mini.</summary>
     public static bool IsBuiltInLocal(this PolishProvider provider) =>
         provider is PolishProvider.EgOne or PolishProvider.S1Mini;
+
+    /// <summary>True for the local meeting summary model the app downloads and runs for EnviousMeet: EG-M.</summary>
+    public static bool IsBuiltInMeetingSummaryLocal(this PolishProvider provider) =>
+        provider == PolishProvider.EgM;
 }
 
 /// <summary>How long the local EG-1 polish model sits idle before releasing memory (ref: macOS #3853).</summary>
@@ -613,8 +620,14 @@ public sealed record MeetingPreferences(
     // (#919); with no summary service chosen nothing is written or sent. This is the only place the default is decided.
     bool WriteSummaryWhenMeetingEnds = true,
     // Programs the person added as call apps (#913). They name folders on this PC, so they stay out of a profile.
-    IReadOnlyList<AddedCallApp>? AddedCallApps = null)
+    IReadOnlyList<AddedCallApp>? AddedCallApps = null,
+    // The call apps switched off on the Call Apps tab, by CallAppCatalog.Switches id. Everything else is on, so a
+    // call app a later version learns starts on. An added app carries its own switch.
+    IReadOnlyList<string>? CallAppsOff = null)
 {
+    [JsonIgnore]
+    public IReadOnlyList<string> EffectiveCallAppsOff => CallAppsOff ?? [];
+
     [JsonIgnore]
     public IReadOnlyList<AddedCallApp> EffectiveAddedCallApps => AddedCallApps ?? [];
 

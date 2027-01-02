@@ -79,6 +79,27 @@ public static class CallAppCatalog
         ["discordcanary"] = "Discord",
     };
 
+    public const string BrowserSwitch = "browser";
+
+    /// <summary>The switches on the Call Apps tab, in order: one for each app, and one for every browser.</summary>
+    public static IReadOnlyList<(string Id, string AppName)> Switches { get; } =
+    [
+        ("zoom", "Zoom"),
+        ("teams", "Microsoft Teams"),
+        ("slack", "Slack"),
+        ("webex", "Webex"),
+        ("discord", "Discord"),
+        (BrowserSwitch, string.Empty),
+    ];
+
+    /// <summary>The switch a program on the microphone belongs to, or null when it has none.</summary>
+    public static string? SwitchFor(string? processName) => ClassifyProcess(processName, out var app) switch
+    {
+        CallAppRole.Browser => BrowserSwitch,
+        CallAppRole.CallApp => Switches.First(entry => entry.AppName == app).Id,
+        _ => null,
+    };
+
     private static readonly Dictionary<string, string> CallingSiteHosts = new(StringComparer.OrdinalIgnoreCase)
     {
         ["voice.google.com"] = "Google Voice",

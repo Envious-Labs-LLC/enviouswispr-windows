@@ -1,3 +1,5 @@
+using EnviousWispr.Core.Settings;
+
 namespace EnviousWispr.Presentation;
 
 /// <summary>
@@ -11,6 +13,7 @@ namespace EnviousWispr.Presentation;
 public sealed class MeetingSummaryActivity
 {
     private readonly Dictionary<Guid, CancellationTokenSource> _writing = [];
+    private readonly Dictionary<Guid, PolishProvider> _providers = [];
     private readonly Dictionary<Guid, string> _failures = [];
     private readonly HashSet<Guid> _waiting = [];
 
@@ -30,7 +33,7 @@ public sealed class MeetingSummaryActivity
     public string? FailureFor(Guid meetingId) => _failures.GetValueOrDefault(meetingId);
 
     /// <summary>The token to write under, or null while this meeting's summary is already being written.</summary>
-    public CancellationToken? Begin(Guid meetingId)
+    public CancellationToken? Begin(Guid meetingId, PolishProvider? provider = null)
     {
         if (_writing.ContainsKey(meetingId))
         {
@@ -39,6 +42,11 @@ public sealed class MeetingSummaryActivity
 
         var cancellation = new CancellationTokenSource();
         _writing[meetingId] = cancellation;
+        if (provider is { } assigned)
+        {
+            _providers[meetingId] = assigned;
+        }
+
         _failures.Remove(meetingId);
         return cancellation.Token;
     }
@@ -52,6 +60,7 @@ public sealed class MeetingSummaryActivity
         }
 
         _writing.Remove(meetingId);
+        _providers.Remove(meetingId);
         _waiting.Remove(meetingId);
         cancellation.Dispose();
         if (failure is not null)
@@ -67,10 +76,23 @@ public sealed class MeetingSummaryActivity
     {
         _failures.Remove(meetingId);
         _waiting.Remove(meetingId);
+        _providers.Remove(meetingId);
         if (_writing.Remove(meetingId, out var cancellation))
         {
             cancellation.Cancel();
             cancellation.Dispose();
+        }
+    }
+
+    /// <summary>Cancels only active summary writes started under <paramref name="provider"/>.</summary>
+    public void CancelProvider(PolishProvider provider)
+    {
+        foreach (var meetingId in _writing.Keys.ToArray())
+        {
+            if (_providers.TryGetValue(meetingId, out var assigned) && assigned == provider)
+            {
+                Forget(meetingId);
+            }
         }
     }
 

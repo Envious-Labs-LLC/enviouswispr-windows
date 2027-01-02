@@ -14,6 +14,9 @@ public sealed class PrivacySafeObservabilityTests
     [Theory]
     [InlineData("eg-one", DiagnosticProvider.EgOne)]
     [InlineData("eg-1", DiagnosticProvider.EgOne)]
+    [InlineData("s1-mini", DiagnosticProvider.S1Mini)]
+    [InlineData("eg-m", DiagnosticProvider.EgM)]
+    [InlineData("egm", DiagnosticProvider.EgM)]
     [InlineData("ollama", DiagnosticProvider.Ollama)]
     [InlineData("openai", DiagnosticProvider.OpenAi)]
     [InlineData("anthropic", DiagnosticProvider.Anthropic)]
@@ -23,6 +26,14 @@ public sealed class PrivacySafeObservabilityTests
         DiagnosticProvider expected)
     {
         Assert.Equal(expected, DiagnosticProviderIds.FromProviderId(providerId));
+        var record = PrivacySafeDiagnosticRecord.From(new AppLogEntry(
+            DateTimeOffset.UtcNow,
+            AppEventCode.PolishCompleted,
+            Provider: expected));
+        Assert.Equal(expected, record.Provider);
+        var line = LocalDiagnosticLine.From(record, null);
+        Assert.True(JsonLineFileLogger.TryParseRecord(JsonLineFileLogger.Serialize(line), out var parsed));
+        Assert.Equal(expected, parsed!.Provider);
     }
 
     [Theory]

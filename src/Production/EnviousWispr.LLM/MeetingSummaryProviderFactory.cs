@@ -3,6 +3,7 @@ using EnviousWispr.Core.Dictation;
 using EnviousWispr.Core.Meetings;
 using EnviousWispr.Core.Polish;
 using EnviousWispr.Core.Settings;
+using EnviousWispr.LLM.EgM;
 
 namespace EnviousWispr.LLM;
 
@@ -55,6 +56,7 @@ public static class MeetingSummaryProviderFactory
             PolishProvider.OpenAI or PolishProvider.Anthropic or PolishProvider.Gemini => true,
             PolishProvider.Ollama => !string.IsNullOrWhiteSpace(modelId) &&
                                      !IsSmallDictationOnlyModel(modelId),
+            PolishProvider.EgM => true,
             _ => false,
         };
     }
@@ -68,6 +70,11 @@ public static class MeetingSummaryProviderFactory
         if (!IsSupportedSummaryProvider(provider, meetings.SummaryModelId))
         {
             return null;
+        }
+
+        if (provider == PolishProvider.EgM)
+        {
+            return new MeetingSummaryDestination(EgMModelCatalog.ModelId, OnThisPc: true);
         }
 
         if (provider != PolishProvider.Ollama)
@@ -109,16 +116,80 @@ public static class MeetingSummaryProviderFactory
         IChatGptSessionTokenSource? chatGptSessionSource = null,
         string? defaultOllamaEndpoint = null,
         Func<bool>? stillChosen = null,
-        Func<string>? ollamaKeepAlive = null)
+        Func<string>? ollamaKeepAlive = null,
+        double? installedRamGb = null,
+        Func<string?>? resolveEgMServerExecutable = null,
+        Func<EgMModelFiles?>? resolveEgMModelFiles = null,
+        EgMServerOptions? egMServerOptions = null,
+        Func<EgMServerOptions, IEgMSummaryProvider>? createEgMProvider = null,
+        IEgMServerRuntime? egMServerRuntime = null,
+        Func<string, bool>? fileExists = null) =>
+        Create(
+            meetingPreferences,
+            openAiAuthMode,
+            apiKeyStore,
+            out _,
+            chatGptSessionSource,
+            defaultOllamaEndpoint,
+            stillChosen,
+            ollamaKeepAlive,
+            installedRamGb,
+            resolveEgMServerExecutable,
+            resolveEgMModelFiles,
+            egMServerOptions,
+            createEgMProvider,
+            egMServerRuntime,
+            fileExists);
+
+    public static IPromptCompletionProvider? Create(
+        MeetingPreferences meetingPreferences,
+        OpenAiAuthMode openAiAuthMode,
+        IApiKeyStore apiKeyStore,
+        out MeetingSummaryFailureReason failureReason,
+        IChatGptSessionTokenSource? chatGptSessionSource = null,
+        string? defaultOllamaEndpoint = null,
+        Func<bool>? stillChosen = null,
+        Func<string>? ollamaKeepAlive = null,
+        double? installedRamGb = null,
+        Func<string?>? resolveEgMServerExecutable = null,
+        Func<EgMModelFiles?>? resolveEgMModelFiles = null,
+        EgMServerOptions? egMServerOptions = null,
+        Func<EgMServerOptions, IEgMSummaryProvider>? createEgMProvider = null,
+        IEgMServerRuntime? egMServerRuntime = null,
+        Func<string, bool>? fileExists = null)
     {
         ArgumentNullException.ThrowIfNull(meetingPreferences);
         ArgumentNullException.ThrowIfNull(apiKeyStore);
 
-        if (!IsSupportedSummaryProvider(meetingPreferences.SummaryProvider, meetingPreferences.SummaryModelId))
+        if (meetingPreferences.SummaryProvider == PolishProvider.None)
         {
+            failureReason = MeetingSummaryFailureReason.ProviderNotConfigured;
             return null;
         }
 
+        if (!IsSupportedSummaryProvider(meetingPreferences.SummaryProvider, meetingPreferences.SummaryModelId))
+        {
+            failureReason = meetingPreferences.SummaryProvider == PolishProvider.Ollama &&
+                            string.IsNullOrWhiteSpace(meetingPreferences.SummaryModelId)
+                ? MeetingSummaryFailureReason.ProviderNotConfigured
+                : MeetingSummaryFailureReason.UnsupportedModel;
+            return null;
+        }
+
+        if (meetingPreferences.SummaryProvider == PolishProvider.EgM)
+        {
+            return CreateEgM(
+                out failureReason,
+                installedRamGb,
+                resolveEgMServerExecutable,
+                resolveEgMModelFiles,
+                egMServerOptions,
+                createEgMProvider,
+                egMServerRuntime,
+                fileExists);
+        }
+
+        failureReason = MeetingSummaryFailureReason.None;
         return meetingPreferences.SummaryProvider switch
         {
             PolishProvider.OpenAI => new OpenAiPolishProvider(
@@ -156,6 +227,97 @@ public static class MeetingSummaryProviderFactory
                     ollamaKeepAlive)),
             _ => null,
         };
+    }
+
+    private static IEgMSummaryProvider? CreateEgM(
+        out MeetingSummaryFailureReason failureReason,
+        double? installedRamGb,
+        Func<string?>? resolveEgMServerExecutable,
+        Func<EgMModelFiles?>? resolveEgMModelFiles,
+        EgMServerOptions? egMServerOptions,
+        Func<EgMServerOptions, IEgMSummaryProvider>? createEgMProvider,
+        IEgMServerRuntime? egMServerRuntime,
+        Func<string, bool>? fileExists)
+    {
+        if (installedRamGb is { } ram && !EgMModelCatalog.IsRamSupported(ram))
+        {
+            failureReason = MeetingSummaryFailureReason.EgMMemoryTooLow;
+            return null;
+        }
+
+        var exists = fileExists ?? File.Exists;
+        var serverExe = resolveEgMServerExecutable?.Invoke() ?? egMServerOptions?.ServerExecutable;
+        if (string.IsNullOrWhiteSpace(serverExe) || !exists(serverExe))
+        {
+            failureReason = MeetingSummaryFailureReason.EgMNotInstalled;
+            return null;
+        }
+
+        string? modelEntryPath;
+        string? loraPath;
+        if (resolveEgMModelFiles is not null)
+        {
+            var resolvedFiles = resolveEgMModelFiles();
+            if (resolvedFiles is null ||
+                string.IsNullOrWhiteSpace(resolvedFiles.ModelEntryPath) ||
+                !exists(resolvedFiles.ModelEntryPath))
+            {
+                failureReason = MeetingSummaryFailureReason.EgMNotInstalled;
+                return null;
+            }
+
+            modelEntryPath = resolvedFiles.ModelEntryPath;
+            loraPath = string.IsNullOrWhiteSpace(resolvedFiles.LoraPath)
+                ? Path.Combine(
+                    Path.GetDirectoryName(Path.GetFullPath(modelEntryPath)) ?? string.Empty,
+                    EgMRuntimeDefaults.LoraFilename)
+                : resolvedFiles.LoraPath;
+        }
+        else if (egMServerOptions is not null)
+        {
+            if (string.IsNullOrWhiteSpace(egMServerOptions.ModelEntryPath) ||
+                !exists(egMServerOptions.ModelEntryPath))
+            {
+                failureReason = MeetingSummaryFailureReason.EgMNotInstalled;
+                return null;
+            }
+
+            modelEntryPath = egMServerOptions.ModelEntryPath;
+            loraPath = egMServerOptions.ResolveEffectiveLoraPath(modelEntryPath);
+        }
+        else
+        {
+            failureReason = MeetingSummaryFailureReason.EgMNotInstalled;
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(loraPath) || !exists(loraPath))
+        {
+            failureReason = MeetingSummaryFailureReason.EgMNotInstalled;
+            return null;
+        }
+
+        var effectiveOptions = egMServerOptions is not null
+            ? egMServerOptions with
+            {
+                ServerExecutable = serverExe,
+                ModelEntryPath = modelEntryPath,
+                LoraPath = loraPath,
+            }
+            : new EgMServerOptions(serverExe, modelEntryPath, loraPath);
+
+        failureReason = MeetingSummaryFailureReason.None;
+        if (createEgMProvider is not null)
+        {
+            return createEgMProvider(effectiveOptions);
+        }
+
+        if (egMServerRuntime is not null)
+        {
+            return new EgMSummaryProvider(egMServerRuntime, effectiveOptions, ownsRuntime: false);
+        }
+
+        return new EgMSummaryProvider(effectiveOptions);
     }
 
     /// <summary>The cloud model a summary choice means: the one named, or the provider's default.</summary>

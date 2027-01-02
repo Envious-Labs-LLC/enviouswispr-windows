@@ -1218,7 +1218,11 @@ public partial class App
             _window?.ShutdownProductWindows();
             _logger.Write(new AppLogEntry(DateTimeOffset.UtcNow, AppEventCode.ShellClosed));
         },
-        AbortPolishRuntime: AbortPolishRuntime,
+        AbortPolishRuntime: () =>
+        {
+            AbortPolishRuntime();
+            TerminateEgMRuntimeImmediately();
+        },
         // THE EXIT POLICY: a transcription in flight is cut short rather than waited for once the
         // bounded preservation window ends, and so is the polish warm-up; the session's shutdown then
         // waits for the cut to land. Cancellation is not quiescence - the shutdown's report says whether it landed.
