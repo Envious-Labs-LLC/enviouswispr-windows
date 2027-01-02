@@ -2905,7 +2905,11 @@ public sealed partial class DesignSystemTokenTests
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace((string?)labels[0].Attribute("Text")))
+            // Words with an apostrophe cannot stand in the attribute form, so they come as <TextBlock.Text><l:T Text="..." />.
+            var words = (string?)labels[0].Attribute("Text") ??
+                (string?)labels[0].Elements().SingleOrDefault(child => child.Name.LocalName == "TextBlock.Text")?
+                    .Elements().SingleOrDefault(child => child.Name.LocalName == "T")?.Attribute("Text");
+            if (string.IsNullOrWhiteSpace(words))
             {
                 faults.Add($"the label {labelName} has no text, so {identity} is announced as nothing");
             }

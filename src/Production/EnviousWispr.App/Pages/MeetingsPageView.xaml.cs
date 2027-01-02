@@ -84,6 +84,9 @@ public sealed partial class MeetingsPageView : UserControl
     private void SettingRow_Tapped(object sender, TappedRoutedEventArgs e) =>
         Host.SettingRow_Tapped(sender, e);
 
+    private void RecordOnlyMyVoiceSwitch_Toggled(object sender, RoutedEventArgs e) =>
+        Host.RecordOnlyMyVoiceSwitch_Toggled(sender, e);
+
     private void FollowCallMuteSwitch_Toggled(object sender, RoutedEventArgs e) =>
         Host.FollowCallMuteSwitch_Toggled(sender, e);
 

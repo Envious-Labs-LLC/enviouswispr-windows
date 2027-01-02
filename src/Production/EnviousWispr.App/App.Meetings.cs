@@ -101,6 +101,7 @@ public partial class App
             IsSpeechEngineChanging: () => _engineReconfiguration.CurrentCount == 0,
             IsHistoryEnabled: () => _settings.Preferences.History.IsEnabled,
             DetectSpeakers: DetectSpeakersAsync,
+            GetSavedMeetingPreferencesAsync: GetSavedMeetingPreferencesAsync,
             GetSummaryOwedFor: () =>
             {
                 var preferences = _settings.Preferences;
@@ -1281,6 +1282,19 @@ public partial class App
             cancellationToken).ConfigureAwait(false);
         _meetingUiHost?.NotifyStateChanged();
         return true;
+    }
+
+    /// <summary>The meeting settings once every change made before this call is saved: an unchanged record is never
+    /// written, it only waits its turn behind them.</summary>
+    private async Task<MeetingPreferences> GetSavedMeetingPreferencesAsync()
+    {
+        if (_presentation is not { Closing: false } presentation)
+        {
+            return _settings.Preferences.EffectiveMeetings;
+        }
+
+        _ = await presentation.Settings.SaveAsync(current => current).ConfigureAwait(false);
+        return presentation.Settings.Current.Preferences.EffectiveMeetings;
     }
 
     private async Task SaveMeetingPreferencesFromAppAsync(

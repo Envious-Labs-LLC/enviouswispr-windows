@@ -103,9 +103,9 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Contains(entries, e => e.DisplayName.Contains("Blocked words", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(entries, e => e.DisplayName.Contains("Remote desktop", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(entries, e => e.DisplayName.Contains("Install updates automatically", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(entries, e => e.DisplayName.Contains("Follow call mute", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Leave my voice out when I'm muted", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(entries, e => e.DisplayName.Contains("About you", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(entries, e => e.DisplayName.Contains("Audio storage", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.DisplayName.Contains("Record only my voice", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Empty(SettingsSearchCatalog.Search("   "));
         Assert.Empty(SettingsSearchCatalog.Search("...---!!!"));
 
-        AssertTopHit("Follow call mute", "Follow call mute", "meetings", "general", "FollowCallMuteRow");
+        AssertTopHit("Follow call mute", "Leave my voice out when I'm muted", "meetings", "general", "FollowCallMuteRow");
         AssertTopHit("duck spotify music", "Other audio during dictation", "settings-dictation", "microphone", "OtherAudioRow");
         AssertTopHit("mute spotify while recording", "Other audio during dictation", "settings-dictation", "microphone", "OtherAudioRow");
         Assert.Equal("dictation.mic.other-audio", SettingsSearchCatalog.Search("mute spotify while recording")[0].Entry.Id);
@@ -187,7 +187,9 @@ public sealed class Wave8BSettingsSearchTests
         AssertTopHit("ollama endpoint", "Ollama endpoint", "settings-ai-polish", null, "OllamaEndpointTextBoxRow");
         AssertTopHit("ollama models", "Ollama models", "settings-ai-polish", null, "OllamaModelsRow");
         AssertTopHit("blocked words", "Blocked words", "dictionary", "learn-from", "ManageBlockedWordsButton");
-        AssertTopHit("manage storage", "Audio storage", "meetings", "general", "MeetingStorageHelpButton");
+        AssertTopHit("manage storage", "Recorded meetings", "meetings", "general", "MeetingRecordingsHelpButton");
+        AssertTopHit("only my voice", "Record only my voice", "meetings", "general", "RecordOnlyMyVoiceRow");
+        AssertTopHit("live preview while recording", "Show Live Preview while recording", "meetings", "models", "LiveWordsDuringMeetingsToggle");
         AssertTopHit("install updates automatically", "Install updates automatically", "settings-app", "updates-licenses", "InstallUpdatesAutomaticallyToggle");
         AssertTopHit("input channel", "Microphone input channel", "settings-dictation", "microphone", "MicrophoneInputChannelRow");
         AssertTopHit("closing film", "Closing film & Guided setup", "settings-diagnostics", null, "RunSetupAgainButton");
@@ -204,7 +206,7 @@ public sealed class Wave8BSettingsSearchTests
         Assert.Equal("strasse cafe", SettingsSearchCatalog.NormalizeText("Straße Café"));
         Assert.Equal(string.Empty, SettingsSearchCatalog.NormalizeText("\u200B\uFE0F\u200D"));
 
-        AssertTopHit("f\u200Bollow\uFE0F \u200Ccall\u200D m\uFEFFute", "Follow call mute", "meetings", "general", "FollowCallMuteRow");
+        AssertTopHit("f\u200Bollow\uFE0F \u200Ccall\u200D m\uFEFFute", "Leave my voice out when I'm muted", "meetings", "general", "FollowCallMuteRow");
         AssertTopHit("p\u00ADolish\uFE0F", "AI Polish", "settings-ai-polish", null, "EnableAiPolishToggle");
         AssertTopHit("àbout yôu", "About you", "meetings", "summaries", "MeetingSummaryAboutYouFieldsPanel");
 

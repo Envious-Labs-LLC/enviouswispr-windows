@@ -565,8 +565,8 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
     public void MeetingPresentationAndMeetingsPageMarkupSatisfyMuteFollowAnd5490ClarityContracts()
     {
         Assert.Equal("Mic muted via call", MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Muted));
-        Assert.Equal("Following call mute", MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Unmuted));
-        Assert.Equal("Following call mute", MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Checking));
+        Assert.Equal("Leaving your voice out when you're muted", MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Unmuted));
+        Assert.Equal("Leaving your voice out when you're muted", MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Checking));
         Assert.Equal("EnviousMeet can't see your mute button, so your voice is being recorded.", MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.CannotSee));
         Assert.Null(MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Unbound));
         Assert.Null(MeetingMuteCopy.FormatStatusBadge(MeetingMuteFollowState.Disabled));
@@ -597,7 +597,8 @@ public sealed partial class Wave7BEnviousMeetMuteAndClarityTests
         Assert.Equal("False", (string?)muteRow.Attribute("IsDoubleTapEnabled"));
 
         Assert.True(named.TryGetValue("FollowCallMuteLabel", out var muteLabel));
-        Assert.Equal("{l:T Text='Follow call mute'}", (string?)muteLabel.Attribute("Text"));
+        Assert.Equal("Leave my voice out when I'm muted", MeetingMuteCopy.FollowSwitchTitle);
+        Assert.Contains(muteLabel.Descendants(), e => (string?)e.Attribute("Text") == MeetingMuteCopy.FollowSwitchTitle);
         Assert.Equal("Raw", (string?)muteLabel.Attribute("AutomationProperties.AccessibilityView"));
 
         Assert.True(named.TryGetValue("FollowCallMuteSwitch", out var muteSwitch));

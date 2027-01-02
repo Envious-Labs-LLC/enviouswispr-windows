@@ -623,7 +623,9 @@ public sealed record MeetingPreferences(
     IReadOnlyList<AddedCallApp>? AddedCallApps = null,
     // The call apps switched off on the Call Apps tab, by CallAppCatalog.Switches id. Everything else is on, so a
     // call app a later version learns starts on. An added app carries its own switch.
-    IReadOnlyList<string>? CallAppsOff = null)
+    IReadOnlyList<string>? CallAppsOff = null,
+    // Record the microphone and not the sound this PC plays. MeetingCoordinator reads it once, when a recording starts.
+    bool RecordOnlyMyVoice = false)
 {
     [JsonIgnore]
     public IReadOnlyList<string> EffectiveCallAppsOff => CallAppsOff ?? [];
